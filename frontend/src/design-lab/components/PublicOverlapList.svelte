@@ -134,29 +134,29 @@
     width: var(--overlap-width);
     max-height: var(--overlap-height);
     overflow: hidden;
-    border: 1px solid #ddd6c8;
+    border: 1px solid var(--ui-line);
     border-radius: .375rem;
-    background: #faf8f1;
-    color: #262421;
-    color-scheme: light;
+    background: var(--ui-raised);
+    color: var(--ui-ink);
+    color-scheme: var(--uec-color-scheme);
     box-shadow: 0 5px 18px #0003;
   }
-  header { display: flex; align-items: center; justify-content: space-between; gap: .25rem; padding: .2rem .25rem .2rem .8rem; border-bottom: 1px solid #e0d9cd; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: .25rem; padding: .2rem .25rem .2rem .8rem; border-bottom: 1px solid var(--ui-line); }
   h2 { margin: 0; font-size: .95rem; line-height: 1.3; font-weight: 650; }
   button { border: 0; color: inherit; background: transparent; font: inherit; cursor: pointer; touch-action: manipulation; }
-  button:focus-visible, a:focus-visible { outline: 2px solid #8d413d; outline-offset: -3px; }
+  button:focus-visible, a:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px; }
   .close { flex: 0 0 44px; height: 44px; padding: 0; font-size: 1.25rem; line-height: 1; }
   ul { min-height: 0; margin: 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; list-style: none; }
-  li + li { border-top: 1px solid #e7e0d4; }
+  li + li { border-top: 1px solid var(--ui-line); }
   .overlap-member { display: grid; grid-template-columns: 8px minmax(0, 1fr) min-content; align-items: center; gap: .65rem; width: 100%; min-height: 48px; padding: .4rem .8rem; text-align: left; color: inherit; text-decoration: none; }
-  .close:hover, .overlap-member:hover { background: #eee8dc; }
+  .close:hover, .overlap-member:hover { background: var(--ui-hover); }
   .activity-dot { width: 7px; height: 7px; border-radius: 50%; }
   .member-text { overflow-wrap: anywhere; }
   .member-text strong { display: block; font-size: .875rem; line-height: 1.25; font-weight: 600; }
-  .pending-name { display: block; width: 62%; height: .65rem; margin: .22rem 0; border-radius: .2rem; background: #e7e0d4; }
+  .pending-name { display: block; width: 62%; height: .65rem; margin: .22rem 0; border-radius: .2rem; background: var(--ui-line); }
   .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  small { display: block; margin-top: .1rem; color: #5e5952; font-size: .75rem; line-height: 1.25; }
-  .chevron { color: #5e5952; }
+  small { display: block; margin-top: .1rem; font-size: .75rem; line-height: 1.25; }
+  small, .chevron { color: var(--ui-muted); }
   @media (max-width: 40rem) {
     .public-overlap-panel {
       inset: auto 0 0;

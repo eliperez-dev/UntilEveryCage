@@ -99,6 +99,14 @@ for (const mobile of [false, true]) test(`overlap marker opens its records with 
   await expect(members(page)).toHaveCount(8);
   await expect(members(page).nth(1)).toContainText('Synthetic facility 2');
   await expect(members(page).first()).toBeFocused();
+  await expect(overlap(page)).toHaveCSS('background-color', 'rgb(28, 28, 28)');
+  await expect(overlap(page)).toHaveCSS('color-scheme', 'dark');
+  const more = page.getByRole('button', { name: 'More tools', exact: true });
+  await more.click();
+  await page.getByRole('combobox', { name: 'Theme', exact: true }).selectOption('light');
+  await more.click();
+  await expect(overlap(page)).toHaveCSS('background-color', 'rgb(250, 248, 241)');
+  await expect(overlap(page)).toHaveCSS('color-scheme', 'light');
   const frame = (await overlap(page).boundingBox())!;
   const canvas = (await page.locator('.maplibregl-canvas').boundingBox())!;
   if (mobile) {
