@@ -25,8 +25,8 @@
   import { createMapResumeGuard, releaseIdentityKey } from './mapResume';
   import { createPublicPinSummaries } from './publicPinSummaries';
 
-  let { active = true, activationId = 0, nearbyCommand = null, onnearbyconsumed }: {
-    active?: boolean; activationId?: number; nearbyCommand?: NearbySearchCommand | null; onnearbyconsumed?(id: number): void;
+  let { active = true, activationId = 0, initialQuery, nearbyCommand = null, onnearbyconsumed }: {
+    active?: boolean; activationId?: number; initialQuery?: string | undefined; nearbyCommand?: NearbySearchCommand | null; onnearbyconsumed?(id: number): void;
   } = $props();
   let handledNearbyCommand = -1;
   let mounted = $state(false);
@@ -34,7 +34,8 @@
   let resumeStatus = $state<'checking' | 'ready' | 'error'>('checking');
   const resumeGuard = createMapResumeGuard();
 
-  let labState = $state<LabState>(decodeLabHash(typeof location === 'undefined' ? '' : location.hash));
+  const initialState = decodeLabHash(typeof location === 'undefined' ? '' : location.hash);
+  let labState = $state<LabState>({ ...initialState, query: untrack(() => initialQuery) ?? initialState.query });
   const overlapFromHash = () => location.hash.startsWith('#/map?') ? new URLSearchParams(location.hash.split('?')[1]).get('overlap') : null;
   let restoreOverlapId = $state(typeof location === 'undefined' ? null : overlapFromHash());
   let pendingSelectionDismissalCamera: Pick<LabState, 'viewport' | 'navigationViewport' | 'basemap' | 'listOpen' | 'filters'> | null = null;

@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { createNavigationCommitGuard } from './navigationCommit';
   import { clearMapBuildRecovery, recoverMapBuild } from './mapBuildRecovery';
-  import { canonicalRouteHref, mapHrefFromHash, parseRoute, safeMapHref, type RouteState } from './routeState';
+  import { canonicalRouteHref, legacyMapBookmark, mapHrefFromHash, parseRoute, safeMapHref, type RouteState } from './routeState';
   import LandingPage from './LandingPage.svelte';
   import AboutPage from './AboutPage.svelte';
   import ContributePage from './ContributePage.svelte';
@@ -31,6 +31,8 @@
   let nearbyCommand = $state<NearbySearchCommand | null>(null);
   let nearbyCommandId = 0;
 
+  const legacyBookmark = legacyMapBookmark(window.location);
+  if (legacyBookmark) window.history.replaceState(window.history.state, '', legacyBookmark.href);
   let route = $state<RouteState>(parseRoute(window.location.hash, false, SECURE_INBOX_LOCAL));
   let routeGeneration = 0;
   let navigationCommit: ReturnType<typeof createNavigationCommitGuard> | undefined;
@@ -140,7 +142,7 @@
 
 {#if DesignLab && publicMapVisited && !reviewMode}
   <div class="retained-public-map" hidden={route.kind !== 'map'} inert={route.kind !== 'map'}>
-    <DesignLab active={route.kind === 'map'} activationId={publicMapActivation} {nearbyCommand} onnearbyconsumed={id => { if (nearbyCommand?.id === id) nearbyCommand = null; }} />
+    <DesignLab active={route.kind === 'map'} activationId={publicMapActivation} initialQuery={legacyBookmark?.query} {nearbyCommand} onnearbyconsumed={id => { if (nearbyCommand?.id === id) nearbyCommand = null; }} />
   </div>
 {/if}
 

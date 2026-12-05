@@ -62,6 +62,48 @@ export function mapHrefFromHash(hash: string, releaseOverride?: string): string 
   return mapHrefFromParams(new URLSearchParams(hash.split('?')[1] ?? ''), releaseOverride);
 }
 
+const legacyLayerCategories = {
+  slaughter: 'slaughter',
+  processing: 'processing_and_preparation',
+  labs: 'research_and_animal_use',
+  breeders: 'animal_keeping_and_production',
+  dealers: 'other_regulated_premises',
+  exhibitors: 'other_regulated_premises',
+};
+
+export function legacyMapBookmark({ pathname, search, hash }: Pick<Location, 'pathname' | 'search' | 'hash'>): { href: string; query: string } | undefined {
+  if (hash || !['/', '/index.html', '/v2-preview/', '/v2-preview/index.html'].includes(pathname)) return;
+  const legacy = new URLSearchParams(search);
+  const map = new URLSearchParams();
+
+  const lat = safeNumeric(legacy, 'lat', -90, 90);
+  const lng = safeNumeric(legacy, 'lng', -Infinity, Infinity);
+  const zoom = safeNumeric(legacy, 'zoom', 2, 19);
+  if (lat !== undefined && lng !== undefined && zoom !== undefined) {
+    const lon = Number(lng);
+    map.set('lat', lat);
+    map.set('lon', Math.abs(lon) <= 180 ? lng : String(((lon + 180) % 360 + 360) % 360 - 180));
+    // MapLibre's world is twice as wide as Leaflet's at the same zoom number.
+    map.set('z', String(Number(zoom) - 1));
+  }
+
+  const country = legacy.get('country')?.toUpperCase();
+  if (country && /^[A-Z]{2}$/.test(country)) map.set('country', country === 'UK' ? 'GB' : country);
+
+  const layers = new Set(legacy.get('layers')?.split(','));
+  if (!Object.keys(legacyLayerCategories).every(layer => layers.has(layer))) {
+    for (const [layer, category] of Object.entries(legacyLayerCategories)) {
+      if (layers.has(layer)) map.append('category', category);
+    }
+  }
+
+  // V1 shared search text in its URL. Restore it in memory only.
+  const searchText = legacy.get('search')?.trim() ?? '';
+  const query = searchText.length <= 120 ? searchText : '';
+  if (query) map.set('list', 'open');
+  if (map.size) return { href: pathname.replace(/index\.html$/, '') + mapHrefFromParams(map), query };
+}
+
 export function databaseMapHref(hash: string): string {
   const params = new URLSearchParams(hash.split('?')[1] ?? '');
   const context = safeMapHref(params.get('map'));

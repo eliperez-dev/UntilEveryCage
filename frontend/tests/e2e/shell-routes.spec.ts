@@ -25,6 +25,18 @@ test('the shared shell exposes map search through its four primary destinations'
   await expect(page.getByRole('combobox', { name: 'Search across public release records' })).toBeVisible();
 });
 
+test('a V1 bookmark restores the map view and opens its search in memory', async ({ page }) => {
+  await page.goto('./?lat=44.5&lng=-95.1&zoom=8&country=US&state=all&layers=slaughter&search=Example+Farm');
+  await expect(page.getByRole('combobox', { name: 'Search across public release records' })).toHaveValue('Example Farm');
+  await expectRoute(page, '/map');
+  expect(new URL(page.url()).search).toBe('');
+  const params = routePath(page).searchParams;
+  for (const [key, value] of Object.entries({ lat: '44.5', lon: '-95.1', z: '7', country: 'US', category: 'slaughter' })) {
+    expect(params.get(key)).toBe(value);
+  }
+  expect(params.has('q')).toBe(false);
+});
+
 test('a record URL is directly addressable and has a route-specific heading', async ({ page }) => {
   await page.goto('./#/records/synthetic-record-1');
   await expect(new URL(page.url()).hash).toBe('#/records/synthetic-record-1');

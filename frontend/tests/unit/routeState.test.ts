@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canonicalRouteHref, databaseMapHref, mapHrefFromHash, mapHrefFromParams, parseRoute, safeMapHref, serializeRoute } from '../../src/app/routeState';
+import { canonicalRouteHref, databaseMapHref, legacyMapBookmark, mapHrefFromHash, mapHrefFromParams, parseRoute, safeMapHref, serializeRoute } from '../../src/app/routeState';
 
 describe('routeState', () => {
   it('exposes local secure routes only under the explicit development gate without retaining credentials', () => {
@@ -18,6 +18,20 @@ describe('routeState', () => {
     expect(parseRoute('#/map')).toEqual({ kind: 'map' });
     expect(parseRoute('#/map?release_id=release-2026-10')).toEqual({ kind: 'map', releaseId: 'release-2026-10' });
     expect(serializeRoute({ kind: 'map', releaseId: 'release-2026-10' })).toBe('#/map?release_id=release-2026-10');
+  });
+
+  it('translates V1 map bookmarks without putting their search text in the new URL', () => {
+    const bookmark = (path: string) => legacyMapBookmark(new URL(path, 'https://example.test'));
+    const allLayers = 'slaughter,processing,labs,breeders,dealers,exhibitors';
+    expect(bookmark(`/?lat=40.7128&lng=-74.006&zoom=12&country=all&state=all&layers=${allLayers}`))
+      .toEqual({ href: '/#/map?lat=40.7128&lon=-74.006&z=11', query: '' });
+    expect(bookmark('/index.html?lat=50&lng=359&zoom=19&country=UK&layers=dealers,exhibitors,slaughter&search=Example+Farm'))
+      .toEqual({ href: '/#/map?lat=50&lon=-1&z=18&list=open&category=slaughter&category=other_regulated_premises&country=GB', query: 'Example Farm' });
+    expect(bookmark('/?lat=200&lng=bad&zoom=12&country=CA'))
+      .toEqual({ href: '/#/map?country=CA', query: '' });
+    expect(bookmark('/?utm_source=example')).toBeUndefined();
+    expect(bookmark('/?lat=50&lng=-1&zoom=12#/about')).toBeUndefined();
+    expect(bookmark('/about.html?lat=50&lng=-1&zoom=12')).toBeUndefined();
   });
 
   it('redirects old database bookmarks into map search while preserving safe context', () => {
