@@ -932,6 +932,8 @@
   "Pin colors": "Couleurs des repères",
   "Copy link to this map view": "Copier le lien de cette vue",
   "Expand clusters at zoom": "Dissocier les groupes au zoom",
+  "Start clustering at": "Regrouper à partir de",
+  "Reset settings": "Réinitialiser les paramètres",
   "Switch to satellite at zoom": "Passer au satellite au zoom",
   "Newest release": "Dernière version",
   "Facilities mapped": "Établissements cartographiés",

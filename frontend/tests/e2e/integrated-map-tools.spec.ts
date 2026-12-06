@@ -44,6 +44,15 @@ for (const width of [320, 1440]) test(`Settings controls the basemap at ${width}
   const switchZoom = page.getByRole('slider', { name: 'Switch to satellite at zoom' });
   await expect(style).toHaveValue('automatic');
   await expect(switchZoom).toHaveValue('9');
+  const start = page.getByRole('slider', { name: 'Start clustering at', exact: true });
+  await expect(start).toHaveValue('3000');
+  if (width === 1440) {
+    const isClustering = () => page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getSource('locations').getClusterOptions().cluster);
+    await start.fill('2');
+    await expect.poll(isClustering).toBe(true);
+    await start.fill('3');
+    await expect.poll(isClustering).toBe(false);
+  }
   await switchZoom.fill('4');
   await expect.poll(async () => (await page.evaluate(visibleBasemap)).tiles[0]).toContain('World_Imagery');
   await switchZoom.fill('7');
@@ -87,5 +96,9 @@ for (const width of [320, 1440]) test(`Settings controls the basemap at ${width}
     await page.goto(map);
     await settings.click();
     await expect(style).toHaveValue('vector');
+    await page.getByRole('button', { name: 'Reset settings', exact: true }).click();
+    await expect(style).toHaveValue('automatic');
+    await expect(switchZoom).toHaveValue('9');
+    expect(new URLSearchParams(new URL(page.url()).hash.split('?')[1]).get('country')).toBe('US');
   }
 });

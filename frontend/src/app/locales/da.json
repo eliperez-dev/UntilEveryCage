@@ -932,6 +932,8 @@
   "Pin colors": "Nålefarver",
   "Copy link to this map view": "Kopiér link til denne kortvisning",
   "Expand clusters at zoom": "Vis enkeltmarkører ved zoom",
+  "Start clustering at": "Start klyngedannelse ved",
+  "Reset settings": "Nulstil indstillinger",
   "Switch to satellite at zoom": "Skift til satellit ved zoom",
   "Newest release": "Nyeste udgivelse",
   "Facilities mapped": "Kortlagte faciliteter",

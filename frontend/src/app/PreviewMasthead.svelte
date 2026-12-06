@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick, type Snippet } from "svelte";
   import type { MapDisplaySettings } from '../design-lab/contract';
+  import { MAX_CLUSTER_START_COUNT } from '../design-lab/components/mapWorkspace';
   import { mapDiagnosticsRequested } from './mapDiagnostics';
   import MapPinLegend from '../features/locations/MapPinLegend.svelte';
   import { language, tr, LANGUAGE_OPTIONS, languageLoadState, selectLanguage, type Language } from './language';
@@ -19,6 +20,7 @@
     mapControlsReady = false,
     mapDisplaySettings = null,
     onmapdisplaychange,
+    onresetmapsettings,
     mapTools,
   }: {
     current: "landing" | "map" | "database" | "api" | "methodology" | "about" | "faq" | "contribute";
@@ -36,6 +38,7 @@
     mapControlsReady?: boolean;
     mapDisplaySettings?: MapDisplaySettings | null;
     onmapdisplaychange?(patch: Partial<MapDisplaySettings>): void;
+    onresetmapsettings?(): void;
     mapTools?: Snippet;
   } = $props();
 
@@ -191,10 +194,17 @@
       {#if mapDisplaySettings && onmapdisplaychange}<section class="map-display-tools" role="group" aria-label={tr('Map display', $language)}>
         <label for="map-clustering-choice">{tr('Clustering', $language)}</label>
         <select id="map-clustering-choice" disabled={!mapControlsReady} value={mapDisplaySettings.clusterMode} onchange={event => onmapdisplaychange?.({ clusterMode: event.currentTarget.value as MapDisplaySettings['clusterMode'] })}><option value="auto">{tr('Automatic', $language)}</option><option value="on">{tr('On', $language)}</option><option value="off">{tr('Off', $language)}</option></select>
+        <label class="size-label" for="map-cluster-start"><span>{tr('Start clustering at', $language)}</span><output for="map-cluster-start">{mapDisplaySettings.clusterStartCount.toLocaleString($language)}</output></label>
+        <input id="map-cluster-start" type="range" aria-label={tr('Start clustering at', $language)} disabled={!mapControlsReady || mapDisplaySettings.clusterMode !== 'auto'} min="1" max={MAX_CLUSTER_START_COUNT} step="1" value={mapDisplaySettings.clusterStartCount} oninput={event => onmapdisplaychange?.({ clusterStartCount: event.currentTarget.valueAsNumber })} />
         <label class="size-label" for="map-cluster-cutoff"><span>{tr('Expand clusters at zoom', $language)}</span><output for="map-cluster-cutoff">{mapDisplaySettings.clusterMaxZoom}</output></label>
         <input id="map-cluster-cutoff" type="range" aria-label={tr('Expand clusters at zoom', $language)} disabled={!mapControlsReady || mapDisplaySettings.clusterMode === 'off'} min="4" max="14" step="0.5" value={mapDisplaySettings.clusterMaxZoom} oninput={event => onmapdisplaychange?.({ clusterMaxZoom: event.currentTarget.valueAsNumber })} />
       </section>{/if}
       <section><label for="release-choice">{tr('Current release', $language)}</label><select id="release-choice" aria-label={tr('Current release', $language)} title={displayedReleaseLabel} value={selectedReleaseId ?? ''} disabled={!releaseOptions.length || !onreleasechange} onchange={event => onreleasechange?.(event.currentTarget.value)}>{#if selectedReleaseId && !releaseOptions.some(release => release.id === selectedReleaseId)}<option value={selectedReleaseId} disabled>{tr('Selected release unavailable', $language)}</option>{/if}{#if releaseOptions.length}{#each releaseOptions as release}<option value={release.id}>{displayReleaseLabel(release.label)}</option>{/each}{:else}<option value="">{tr(displayedReleaseLabel, $language)}</option>{/if}</select></section>
+      {/if}
+      {#if onresetmapsettings}
+        <section class="map-settings-actions reset-settings">
+          <button type="button" disabled={!mapControlsReady} onclick={onresetmapsettings}>{tr('Reset settings', $language)}</button>
+        </section>
       {/if}
       {#if debugPanel}
         <details class="debug-tools" bind:open={debugOpen}>
@@ -280,6 +290,7 @@
     --pin-legend-font-size: .75rem;
   }
   .map-settings-actions { border-top: 1px solid var(--ui-line); }
+  .reset-settings { border-top: 0; }
   .map-settings-actions :is(button, a) {
     display: flex;
     align-items: center;
@@ -303,7 +314,7 @@
   .map-display-tools .size-label, .tools-menu :global(.map-tool-settings .size-label) { display:flex; justify-content:space-between; align-items:center; gap:1rem; }
   .size-label output, .tools-menu :global(.map-tool-settings output) { font-variant-numeric:tabular-nums; color:var(--ui-muted); }
   .map-display-tools input[type=range], .tools-menu :global(.map-tool-settings input[type=range]) { width:100%; min-width:0; min-height:44px; margin:0; accent-color:var(--ui-ink); cursor:pointer; }
-  .tools-menu :is(select,input):disabled { opacity:.58; cursor:default; }
+  .tools-menu :is(button,select,input):disabled { opacity:.58; cursor:default; }
   @media (pointer: fine) and (min-width: 39rem) {
     .tools-menu select, .tools-menu :global(.map-tool-settings select), .map-display-tools input[type=range], .tools-menu :global(.map-tool-settings input[type=range]) { min-height:36px; }
   }

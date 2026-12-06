@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick, untrack, type Snippet } from "svelte";
   import { get, writable } from "svelte/store";
-  import { parseMapStyle, readSatelliteZoom, saveMapStyle, saveSatelliteZoom } from '../../../map/mapStyle';
+  import { DEFAULT_SATELLITE_ZOOM, parseMapStyle, readSatelliteZoom, saveMapStyle, saveSatelliteZoom } from '../../../map/mapStyle';
   import type {
     DirectionViewProps,
     LabRecord,
@@ -436,6 +436,14 @@
   let displayRequestSequence = 0;
   function changeMapDisplay(patch: Partial<MapDisplaySettings>) {
     displaySettingsRequest.set({ id:++displayRequestSequence, patch });
+  }
+  function resetMapSettings() {
+    changeMapDisplay(DEFAULT_MAP_DISPLAY_SETTINGS);
+    if (!publicMap) return;
+    satelliteZoom = DEFAULT_SATELLITE_ZOOM;
+    saveSatelliteZoom(satelliteZoom);
+    saveMapStyle('automatic');
+    dispatch({ type: 'map-style', value: 'automatic' });
   }
   function receiveMapDisplaySettings(snapshot: MapDisplaySettings) {
     mapDisplaySettings.set(snapshot);
@@ -1218,7 +1226,7 @@
   </section>
 {/snippet}
 <section class="field-view" bind:this={fieldElement}>
-  {#if active}<div class="field-masthead" inert={phoneSearchOpen}><PreviewMasthead privateTools={mode === "real-preview" || mode === "candidate-preview"} publicReleaseLabel={mode === "candidate-preview" ? $candidatePreviewLabel : publicReleaseLabel(publicMapMeta?.releaseId, publicMapMeta?.releaseLabel)} releaseDescription={mode === "candidate-preview" && $candidatePreviewLabel ? 'Configured private candidate release.' : null} {releaseOptions} selectedReleaseId={mode === "public-release" ? selectedPublicReleaseId : null} {...(onreleasechange ? { onreleasechange } : {})} current="map" {mapHref} {databaseHref} {copyMapHref} {debugPanel} ondebugchange={(open) => debugOpen.set(open)} mapControlsReady={$mapControlsReady} mapDisplaySettings={$mapDisplaySettings} onmapdisplaychange={changeMapDisplay} {mapTools} /></div>{/if}
+  {#if active}<div class="field-masthead" inert={phoneSearchOpen}><PreviewMasthead privateTools={mode === "real-preview" || mode === "candidate-preview"} publicReleaseLabel={mode === "candidate-preview" ? $candidatePreviewLabel : publicReleaseLabel(publicMapMeta?.releaseId, publicMapMeta?.releaseLabel)} releaseDescription={mode === "candidate-preview" && $candidatePreviewLabel ? 'Configured private candidate release.' : null} {releaseOptions} selectedReleaseId={mode === "public-release" ? selectedPublicReleaseId : null} {...(onreleasechange ? { onreleasechange } : {})} current="map" {mapHref} {databaseHref} {copyMapHref} {debugPanel} ondebugchange={(open) => debugOpen.set(open)} mapControlsReady={$mapControlsReady} mapDisplaySettings={$mapDisplaySettings} onmapdisplaychange={changeMapDisplay} onresetmapsettings={resetMapSettings} {mapTools} /></div>{/if}
   <div class="workspace" use:measureWorkspace class:public-map={publicMap} class:workspace-open={workspaceOpen && !detailCollapsed} class:stacked-popup={publicMap && stackSearchPopup && Boolean(mapState.selectedId)} class:detail-active={showingDetail} class:mobile-discovery={$mobileLayout&&mode==='public-release'} style:--mobile-sheet-height={`${$sheetHeight}px`} style:--visual-workspace-height={`${$workspaceHeight}px`} style:--workspace-width={$railWidth === null ? `${searchWidthPercent}vw` : `${$railWidth}px`} style:--search-dock-width={`${searchDockWidth}px`} style:--result-row-padding={`${$layoutTuning.rowPadding}px`} style:--result-type-scale={$layoutTuning.typeScale}>
     <main class="map-stage" inert={phoneSearchOpen} aria-label={tr('Investigative map field', $language)}>
     {#if mode === "synthetic" && mapState.scenario === "loading"}<div class="status" role="status">

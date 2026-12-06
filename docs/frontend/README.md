@@ -232,8 +232,8 @@ API schemas own supported fields. They are not additional roadmaps.
   results and facility panels. Preserve all other category colors, category
   meanings and precision cues.
 - Default cluster radius is 50 px and the camera-zoom cutoff is 9.0. Preserve
-  explicit debug overrides. Automatic clustering also stops below 3,000 matching
-  mapped facilities. Panning does not
+  explicit debug overrides. Start clustering at sets the minimum number of
+  matching mapped facilities in Automatic mode and defaults to 3,000. Panning does not
   toggle clustering or rebuild the index. Clusters group geographically, not into a
   visible square grid. Exact and approximate records participate in clustering;
   do not make areas disappear between zoom levels or clear valid markers while
@@ -260,6 +260,8 @@ API schemas own supported fields. They are not additional roadmaps.
   zoom are saved on the device. An explicit map link style takes precedence
   without changing the saved preference. The copy action shares the
   camera, release, style and filters through the existing public map route.
+  Reset settings restores public map display defaults and retains the current
+  view, release, filters, and Debug-only tuning.
   Selecting a U.S. state outlines the same Natural Earth geometry used by
   the API to filter public map points. Country filters have no outline.
   Local preview retains separate camera controls and lazy

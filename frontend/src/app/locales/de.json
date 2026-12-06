@@ -932,6 +932,8 @@
   "Pin colors": "Markierungsfarben",
   "Copy link to this map view": "Link zu dieser Kartenansicht kopieren",
   "Expand clusters at zoom": "Cluster auflösen bei Zoom",
+  "Start clustering at": "Cluster bilden ab",
+  "Reset settings": "Einstellungen zurücksetzen",
   "Switch to satellite at zoom": "Bei Zoom zu Satellit wechseln",
   "Newest release": "Neueste Datenausgabe",
   "Facilities mapped": "Kartierte Einrichtungen",

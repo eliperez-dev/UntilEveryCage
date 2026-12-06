@@ -25,8 +25,10 @@ test('Settings updates the renderer and keeps the inline debug controls in sync'
   const icons = menu.locator('.map-tool-settings').getByRole('slider', { name: 'Icon size', exact: true });
   const mode = menu.getByLabel('Clustering', { exact: true });
   const cutoff = menu.getByRole('slider', { name: 'Expand clusters at zoom' });
+  const start = menu.getByRole('slider', { name: 'Start clustering at', exact: true });
   await expect(icons).toHaveValue(String(DEFAULT_FACILITY_PIN_SCALE));
   await expect(cutoff).toHaveValue('9');
+  await start.fill('1500');
   const camera = () => page.evaluate(() => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
     return [map.getCenter().toArray(), map.getZoom(), map.getPitch(), map.getBearing()];
@@ -37,6 +39,7 @@ test('Settings updates the renderer and keeps the inline debug controls in sync'
   await mode.selectOption('off');
   await expect(cutoff).toBeDisabled();
   await mode.selectOption('on');
+  await expect(start).toBeDisabled();
   await cutoff.fill('11.5');
   await expect.poll(() => page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getSource('locations').getClusterOptions().clusterMaxZoom)).toBe(11);
   expect(await camera()).toEqual(originalCamera);
@@ -49,10 +52,16 @@ test('Settings updates the renderer and keeps the inline debug controls in sync'
   await expect(debug.locator('#pin-scale')).toHaveValue('1.1');
   await debug.locator('#cluster-max-zoom').fill('10');
   await expect(cutoff).toHaveValue('10');
-  await debug.getByRole('button', { name: 'Reset temporary settings', exact: true }).click();
+  await debug.locator('#cluster-radius').fill('65');
+  await debug.getByRole('button', { name: 'Close debug menu', exact: true }).click();
+  await menu.getByRole('button', { name: 'Reset settings', exact: true }).click();
   await expect(mode).toHaveValue('auto');
   await expect(cutoff).toHaveValue('9');
   await expect(icons).toHaveValue(String(DEFAULT_FACILITY_PIN_SCALE));
+  await expect(start).toHaveValue('3000');
+  await menu.locator('.debug-tools > summary').click();
+  await debug.getByText('Map tuning', { exact: true }).click();
+  await expect(debug.locator('#cluster-radius')).toHaveValue('65');
   await debug.getByRole('button', { name: 'Close debug menu', exact: true }).click();
   await expect(debug).toHaveCount(0);
   await expect(menu).toBeVisible();

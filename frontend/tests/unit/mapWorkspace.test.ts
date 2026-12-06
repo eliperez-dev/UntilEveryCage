@@ -15,15 +15,17 @@ describe('map workspace population', () => {
     expect(CLUSTERING_POPULATION_THRESHOLD).toBe(3000);
     const below = collection(feature('reference', 2998), feature('coordinate'));
     expect(representedMappedCount(below)).toBe(2999);
-    expect(clusterFilteredPopulation(below)).toBe(false);
+    expect(clusterFilteredPopulation(representedMappedCount(below))).toBe(false);
     const threshold = collection(feature('reference', 2999), feature('coordinate'));
-    expect(clusterFilteredPopulation(threshold)).toBe(true);
-    expect(clusterFilteredPopulation(collection())).toBe(false);
+    expect(clusterFilteredPopulation(representedMappedCount(threshold))).toBe(true);
+    expect(clusterFilteredPopulation(0)).toBe(false);
   });
 
   it('retains explicit debug choices on either side of the automatic threshold', () => {
-    expect(clusterFilteredPopulation(collection(feature('small')), true)).toBe(true);
-    expect(clusterFilteredPopulation(collection(feature('large', 4000)), false)).toBe(false);
+    expect(clusterFilteredPopulation(1, true)).toBe(true);
+    expect(clusterFilteredPopulation(4000, false)).toBe(false);
+    expect(clusterFilteredPopulation(50, null, 50)).toBe(true);
+    expect(clusterFilteredPopulation(50, null, 51)).toBe(false);
   });
 
   it('uses every matching mapped ID rather than the loaded result page', () => {

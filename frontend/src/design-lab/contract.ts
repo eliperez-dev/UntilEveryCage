@@ -62,7 +62,7 @@ export type LabAction =
 
 export type PublicPinSummary = Readonly<{ name: string; nameProvided?: boolean; categoryKey: string; activityLabel?: string | undefined; locality?: string; country?: string }>;
 export type PublicPinSummaryResolver = (id: string, signal: AbortSignal) => PublicPinSummary | null | Promise<PublicPinSummary | null>;
-export type MapDisplaySettings = Readonly<{ clusterMode: 'auto' | 'on' | 'off'; clusterMaxZoom: number; pinScale: number }>;
+export type MapDisplaySettings = Readonly<{ clusterMode: 'auto' | 'on' | 'off'; clusterMaxZoom: number; clusterStartCount: number; pinScale: number }>;
 export type MapDisplaySettingsRequest = Readonly<{ id: number; patch: Partial<MapDisplaySettings> }>;
 
 export interface DirectionViewProps {

@@ -35,7 +35,7 @@ export function indexCacheReasonLabel(reason: string | undefined): string | null
 export type DiagnosticInput = Readonly<{
   mode: string; release: string | null; manifest: string | null; restrictionGeneration: number | null;
   search?: SearchDiagnostics | undefined;
-  loadedMapped: number; filteredMapped: number; renderedMarks: number | null;
+  loadedMapped: number; filteredMapped: number; renderedMarks: number | null; clusteringThreshold?: number;
   feedRequests: number; decodedBytes: number | null; cacheEntries: number | null;
   indexUpdates?: number;
   feedMs: number | null; indexMs: number | null; rebuildMs: number | null;
@@ -70,7 +70,7 @@ export function safeDiagnosticSnapshot(input: DiagnosticInput) {
       matchingMappedCount: finite(input.search?.matchingMappedCount ?? null),
       scope: input.search?.scope === 'area' || input.search?.scope === 'radius' ? input.search.scope : null,
     },
-    population: { loaded: finite(input.loadedMapped), filtered: finite(input.filteredMapped), renderedMarks: finite(input.renderedMarks), clusteringThreshold: CLUSTERING_POPULATION_THRESHOLD },
+    population: { loaded: finite(input.loadedMapped), filtered: finite(input.filteredMapped), renderedMarks: finite(input.renderedMarks), clusteringThreshold: input.clusteringThreshold ?? CLUSTERING_POPULATION_THRESHOLD },
     projection: { requests: finite(input.feedRequests), decodedBytes: finite(input.decodedBytes), cacheEntries: finite(input.cacheEntries), indexUpdates: finite(input.indexUpdates ?? null) },
     timingMs: { feed: finite(input.feedMs), index: finite(input.indexMs), rebuild: finite(input.rebuildMs), cameraMoveend: finite(input.cameraMoveendMs), cameraIdle: finite(input.cameraIdleMs) },
     viewport: { width: finite(input.width), height: finite(input.height), canvasWidth: finite(input.canvasWidth), canvasHeight: finite(input.canvasHeight), zoom: finite(input.zoom), bearing: finite(input.bearing), pitch: finite(input.pitch) },

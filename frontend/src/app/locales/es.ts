@@ -704,6 +704,8 @@ export const es = {
   "Pin colors": "Colores de los marcadores",
   "Copy link to this map view": "Copiar enlace a esta vista del mapa",
   "Expand clusters at zoom": "Separar grupos al nivel de zoom",
+  "Start clustering at": "Agrupar a partir de",
+  "Reset settings": "Restablecer ajustes",
   "Switch to satellite at zoom": "Cambiar a satélite al nivel de zoom",
   "Newest release": "Versión más reciente",
   "Facilities mapped": "Instalaciones en el mapa",

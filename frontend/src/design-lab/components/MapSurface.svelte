@@ -559,6 +559,7 @@
   let clusterMaxZoom = $state(DEFAULT_CLUSTER_MAX_ZOOM);
   let clusterEnabledOverride = $state<boolean | null>(null);
   let filteredMappedCount = $state(0);
+  let clusterStartCount = $state(CLUSTERING_POPULATION_THRESHOLD);
   let referenceRadiusKm = $state<number>(DEFAULT_REFERENCE_RADIUS_KM);
   let referenceOpacity = $state(0.22);
   let visibleApproximateCount = $state(0);
@@ -892,12 +893,13 @@
         const startedAt = performance.now();
         roundedClusterTilesAvailable = setClusterTileRounding(map!, clusterMaxZoom);
         nativeIndexUpdates++;
+        const enabled = clusteringEnabled;
         await source.setClusterOptions({
-          cluster: clusterEnabledOverride ?? filteredMappedCount >= CLUSTERING_POPULATION_THRESHOLD,
+          cluster: enabled,
           clusterRadius,
           clusterMaxZoom: nativeClusterMaxZoom(clusterMaxZoom),
         });
-        appliedNativeClustering = clusterEnabledOverride ?? filteredMappedCount >= CLUSTERING_POPULATION_THRESHOLD;
+        appliedNativeClustering = enabled;
         nativeRebuildMs = Math.round(performance.now() - startedAt);
         clusterSettingsError = useRoundedClusterTiles(clusterMaxZoom) && !roundedClusterTilesAvailable
           ? `This MapLibre build cannot apply half-zoom tile selection; effective cutoff is zoom ${nativeClusterMaxZoom(clusterMaxZoom) + 1}.`
@@ -974,7 +976,8 @@
     debugDimensions = { width: host.clientWidth, height: host.clientHeight, canvasWidth: canvas.width, canvasHeight: canvas.height };
   }
   const debugClusterMode = $derived(clusterEnabledOverride === null ? 'auto' : clusterEnabledOverride ? 'on' : 'off');
-  const currentDisplaySettings: MapDisplaySettings = $derived({ clusterMode: debugClusterMode, clusterMaxZoom, pinScale });
+  const clusteringEnabled = $derived(clusterFilteredPopulation(filteredMappedCount, clusterEnabledOverride, clusterStartCount));
+  const currentDisplaySettings: MapDisplaySettings = $derived({ clusterMode: debugClusterMode, clusterMaxZoom, clusterStartCount, pinScale });
   let handledDisplaySettingsId = 0;
   $effect(() => { onDisplaySettingsChange?.(currentDisplaySettings); });
   $effect(() => {
@@ -982,11 +985,13 @@
     if (!request || !Number.isSafeInteger(request.id) || request.id <= 0 || request.id <= handledDisplaySettingsId || !active || !nativeStyleReady || !map) return;
     handledDisplaySettingsId = request.id;
     const next = mergeMapDisplaySettings(currentDisplaySettings, request.patch);
-    const clusterChanged = next.clusterMode !== debugClusterMode || next.clusterMaxZoom !== clusterMaxZoom;
+    const wasClustering = clusteringEnabled;
+    const cutoffChanged = next.clusterMaxZoom !== clusterMaxZoom;
     clusterEnabledOverride = next.clusterMode === 'auto' ? null : next.clusterMode === 'on';
     clusterMaxZoom = next.clusterMaxZoom;
+    clusterStartCount = next.clusterStartCount;
     pinScale = next.pinScale;
-    if (clusterChanged) scheduleClusterSettings();
+    if (cutoffChanged || wasClustering !== clusteringEnabled) scheduleClusterSettings();
     updateVisualSettings();
   });
   const ms = (value: number | null) => value === null ? 'Not sampled' : `${value} ms`;
@@ -998,7 +1003,7 @@
     { label: 'Matching mapped IDs', value: `${searchDiagnostics?.matchesStatus ?? mapMatchesStatus} · ${searchDiagnostics?.matchingMappedCount ?? mapMatchingIds?.length ?? 'No mask'}` },
     { label: 'Spatial scope', value: searchDiagnostics?.scope ?? searchScope?.kind ?? 'None' },
     { label: 'Filtered / loaded mapped', value: `${filteredMappedCount.toLocaleString()} / ${nativeRepresentedCount.toLocaleString()}` },
-    { label: 'Clustering', value: `${debugClusterMode} · ${(clusterEnabledOverride ?? filteredMappedCount >= CLUSTERING_POPULATION_THRESHOLD) ? 'on' : 'off'} · threshold ${CLUSTERING_POPULATION_THRESHOLD.toLocaleString()}` },
+    { label: 'Clustering', value: `${debugClusterMode} · ${clusteringEnabled ? 'on' : 'off'} · threshold ${clusterStartCount.toLocaleString($language)}` },
     { label: 'Map container / canvas', value: `${debugDimensions.width} × ${debugDimensions.height} / ${debugDimensions.canvasWidth} × ${debugDimensions.canvasHeight}` },
     { label: 'Zoom / bearing / pitch', value: `${mapState.viewport.zoom.toFixed(2)} / ${(mapState.viewport.bearing ?? 0).toFixed(1)}° / ${cameraPitch.toFixed(1)}°` },
     { label: 'Basemap / terrain', value: `${appliedBasemap ?? 'Not loaded'} / ${terrainEnabled ? 'on' : 'off'}` },
@@ -1039,7 +1044,7 @@
   const diagnosticSnapshot = $derived(safeDiagnosticSnapshot({
     mode, release: publicReleaseId ?? null, manifest: publicReleaseManifestIdentity?.manifestSha256 ?? null,
     restrictionGeneration: publicReleaseManifestIdentity?.suppressionGeneration ?? null, search: searchDiagnostics,
-    loadedMapped: nativeRepresentedCount, filteredMapped: filteredMappedCount, renderedMarks: nativeRenderedCount,
+    loadedMapped: nativeRepresentedCount, filteredMapped: filteredMappedCount, renderedMarks: nativeRenderedCount, clusteringThreshold: clusterStartCount,
     feedRequests: nativeFeedRequests, decodedBytes: nativeDecodedBytes, cacheEntries: nativeCacheEntries,
     indexUpdates: nativeIndexUpdates,
     feedMs: nativeFeedMs, indexMs: nativeIndexMs, rebuildMs: nativeRebuildMs,
@@ -1056,7 +1061,8 @@
       satelliteHits: tileCacheDiagnostic.satelliteHits, satelliteMisses: tileCacheDiagnostic.satelliteMisses, satelliteDelegations: tileCacheDiagnostic.satelliteDelegations },
   }));
   function resetTemporarySettings() {
-    clusterRadius = DEFAULT_CLUSTER_RADIUS; clusterMaxZoom = DEFAULT_CLUSTER_MAX_ZOOM; clusterEnabledOverride = null;
+    clusterRadius = DEFAULT_CLUSTER_RADIUS; clusterMaxZoom = DEFAULT_CLUSTER_MAX_ZOOM;
+    clusterStartCount = CLUSTERING_POPULATION_THRESHOLD; clusterEnabledOverride = null;
     referenceRadiusKm = DEFAULT_REFERENCE_RADIUS_KM; referenceOpacity = 0.22; coordinateRadius = 6.5;
     pinScale = DEFAULT_FACILITY_PIN_SCALE; showReferenceLabels = false; useV1Pins = true; clusterZoomDuration = 460; clusterRebuildDebounce = 150;
     clusterMotionDuration = DEFAULT_CLUSTER_MOTION_MS; clusterMotionLimit = DEFAULT_CLUSTER_MOTION_LIMIT; clusterMotionIdleDelay = DEFAULT_CLUSTER_IDLE_MS; nativeMotionController?.cancel();
@@ -1120,7 +1126,7 @@
     loadClusterImages();
     invalidateOverlap(); visibleNativeCollection = data;
     filteredMappedCount = representedMappedCount(data);
-    const enabled = clusterFilteredPopulation(data, clusterEnabledOverride);
+    const enabled = clusteringEnabled;
     if (hasRealPreviewMapLayers(instance)) {
       updateNativeClustering(instance, enabled);
       nativeIndexUpdates++;
@@ -1403,7 +1409,7 @@
     const visible = filteredNativeCollection(nativeFullCollection);
     invalidateOverlap(); visibleNativeCollection = visible;
     filteredMappedCount = representedMappedCount(visible);
-    updateNativeClustering(map, clusterFilteredPopulation(visible, clusterEnabledOverride));
+    updateNativeClustering(map, clusteringEnabled);
     nativeIndexUpdates++;
     setRealPreviewMapData(map, withPersistentIndexIdentity(visible));
     updateVisualSettings();
