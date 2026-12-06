@@ -26,6 +26,17 @@ Set secrets through the deployment platform's secret store or an equivalent
 private mechanism. Do not put them in the repository, image, command history,
 URLs, browser bundles, diagnostics, or logs.
 
+Production database pools require certificate-verified TLS, including the
+restricted community pool. The runtime overrides URL `sslmode=disable` or
+`sslmode=prefer` with `require`; a database without TLS cannot be used in
+production. Development retains its local non-TLS connection behavior.
+
+For rate limiting, forwarded client addresses are trusted only behind the
+configured proxy networks. Walk the forwarded chain from the right, skipping
+trusted proxies; the first untrusted hop is the client. The edge proxy must
+append the connecting address or replace untrusted incoming headers. Never
+configure all client networks as trusted proxies.
+
 | Variable | Production requirement | Failure behavior |
 | --- | --- | --- |
 | `UEC_RUNTIME_MODE` | `production` | Startup exits before bind. |

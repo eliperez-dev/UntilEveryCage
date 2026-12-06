@@ -40,6 +40,7 @@ for (const canonicalName of [null, 'Name not provided'] as const) test(`unmapped
   await page.addInitScript(() => localStorage.setItem('uec-language', 'de'));
   await mockPublicRecord(page, { canonical_name: canonicalName, display_precision: 'unmapped', latitude: null, longitude: null });
   await page.goto(`./#/map?release_id=${release}&list=open`);
+  await expect(page.locator('.map-stage')).toBeAttached({ timeout: 15_000 });
   const name = canonicalName ?? de['Name not provided'];
   const result = page.locator(`[data-record-id="${id}"]`);
   await expect(result.locator('strong')).toHaveText(name);

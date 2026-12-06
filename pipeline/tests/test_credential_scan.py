@@ -17,7 +17,7 @@ NAMED_SCRIPTS = (
     ROOT / "dirty-datasets/it/geocode_italy_v2.py",
     ROOT / "dirty-datasets/it/geocode_italy_test.py",
 )
-ASSIGNMENT = re.compile(r"(?i)\b(?:api[_-]?key|access[_-]?token|client[_-]?secret|password)\b\s*[:=]\s*(['\"])([^'\"]+)\1")
+ASSIGNMENT = re.compile(r"(?i)\b(?:[a-z0-9]+[_-])*(?:api[_-]?key|access[_-]?token|client[_-]?secret|secret[_-]?key|auth[_-]?token|password)\b\s*[:=]\s*(['\"])([^'\"]+)\1")
 PLACEHOLDER_MARKERS = ("example", "placeholder", "redacted", "dummy", "changeme", "your_", "replace_me", "test-token", "not-a-real")
 
 
@@ -48,6 +48,32 @@ def embedded_non_placeholder_credentials() -> list[tuple[str, int]]:
 
 
 class CredentialRemediationTests(unittest.TestCase):
+    def test_scanner_detects_prefixed_environment_variable_assignments(self):
+        for name in ("API_KEY", "GEOCODIO_API_KEY", "UEC_COMMUNITY_EMAIL_API_KEY", "AWS_SECRET_KEY", "POSTGRES_PASSWORD"):
+            with self.subTest(name=name):
+                match = ASSIGNMENT.search(f'{name} = "synthetic-credential-value"')
+                self.assertIsNotNone(match)
+                self.assertEqual(match.group(2), "synthetic-credential-value")
+
+    def test_local_secret_files_are_ignored_in_every_directory(self):
+        paths = [
+            ".env", ".env.production", "frontend/.env.local", "operator.env",
+            ".aws/credentials", "nested/.aws/credentials", ".ssh/config",
+            "reviewer.pem", "nested/reviewer.key", "operator.p12", "operator.pfx",
+            "id_rsa", "nested/id_ed25519",
+        ]
+        result = subprocess.run(
+            ["git", "check-ignore", "--no-index", "-z", "--stdin"], cwd=ROOT,
+            input=b"\0".join(path.encode() for path in paths) + b"\0", capture_output=True, check=True,
+        )
+        self.assertEqual({path.decode() for path in result.stdout.split(b"\0") if path}, set(paths))
+        result = subprocess.run(
+            ["git", "check-ignore", "--no-index", "-z", "--stdin"], cwd=ROOT,
+            input=b".env.example\0frontend/.env.example\0", capture_output=True,
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, b"")
+
     def test_named_geocodio_scripts_use_runtime_environment_only(self):
         assignment = re.compile(r"(?im)^\s*GEOCODIO_API_KEY\s*=")
         for path in NAMED_SCRIPTS:
@@ -63,7 +89,7 @@ class CredentialRemediationTests(unittest.TestCase):
                 module = importlib.util.module_from_spec(spec)
                 with patch("urllib.request.urlopen", side_effect=AssertionError("network access during import")):
                     spec.loader.exec_module(module)
-                with patch.dict(os.environ, {}, clear=True):
+                with patch.object(os, "environ", {}):
                     with self.assertRaisesRegex(RuntimeError, "GEOCODIO_API_KEY is required"):
                         module.get_geocodio_api_key()
 

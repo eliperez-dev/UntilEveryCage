@@ -1,8 +1,7 @@
 import { defineConfig } from 'vitest/config';
 
-// Keep Vitest's Vite 5-compatible runtime isolated from the app's Vite 6 build.
-// Component tests can add the Svelte transform once the integration suite lands;
-// Phase 2's current tests exercise the framework-independent boundaries.
+// Keep framework-independent tests separate from the app's Svelte transforms.
+// Vitest and the app share the patched Vite 6 runtime.
 export default defineConfig({
   test: { environment: 'jsdom', include: ['tests/unit/**/*.test.ts', 'tests/integration/**/*.test.ts'] },
 });

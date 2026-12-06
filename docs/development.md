@@ -194,6 +194,11 @@ The doctor reports missing dependencies with a corrective command and distinguis
 
 The root JavaScript commands exercise the legacy static/Jest application. The Svelte V2 preview has its own pinned dependencies and commands in [`frontend/`](../frontend/README.md):
 
+The legacy suite uses Jest 30 with security overrides for `glob` and
+`test-exclude`'s `minimatch`. Verify override changes with
+`npm test -- --coverage`. The V2 suite uses Vitest 4 and Zod 4 with the patched
+Vite 6 build toolchain.
+
 ```powershell
 cd frontend
 npm ci
@@ -204,6 +209,11 @@ npm run boundary
 npm run build
 npm run dev
 ```
+
+If another service occupies the default test port, set `UEC_PLAYWRIGHT_PORT`
+to an unused loopback port for browser tests. The database-backed standard
+gate accepts `-DatabasePort <unused-port>` and connects through IPv4 loopback,
+matching its Compose publication boundary.
 
 The fixture preview is available for isolated UI/unit checks without a database. Use the approved v0 copy for data-backed UI development. `npm run test:e2e:fixture` starts its own local preview and proves fixture behavior only. Do not add `?mode=local-v2` until `python scripts/dev.py --json doctor` reports a healthy environment, then use `up`, `probe`, and `npm run test:e2e:local` as documented in the frontend README. `status` distinguishes a running Axum process from a database-only local environment, and `probe` reports a concise next step when the backend is unavailable. Port conflicts and an unavailable Docker engine are environment problems, not a reason to stop an unknown process or silently fall back to fixtures.
 

@@ -1,4 +1,7 @@
-param()
+param(
+  [ValidateRange(1024, 65535)]
+  [int]$DatabasePort = 55434
+)
 
 $ErrorActionPreference = 'Stop'
 $phase = 'initialization'
@@ -12,8 +15,8 @@ trap {
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $compose = Join-Path $root 'docker-compose.pipeline.yml'
 $project = 'uec-standard'
-$port = '55434'
-$databaseUrl = "postgresql://uec:uec-local-development-only@localhost:$port/uec"
+$port = "$DatabasePort"
+$databaseUrl = "postgresql://uec:uec-local-development-only@127.0.0.1:$port/uec"
 
 Push-Location $root
 try {
@@ -54,7 +57,7 @@ try {
   if ($LASTEXITCODE -ne 0) { throw "Real-preview test database creation failed (exit $LASTEXITCODE)." }
   & docker compose -p $project -f $compose exec -T postgres psql -v ON_ERROR_STOP=1 -U uec -d $previewTestDatabase -c 'CREATE EXTENSION postgis'
   if ($LASTEXITCODE -ne 0) { throw "Real-preview PostGIS extension creation failed (exit $LASTEXITCODE)." }
-  $env:UEC_REAL_PREVIEW_TEST_DATABASE_URL = "postgresql://uec:uec-local-development-only@localhost:$port/$previewTestDatabase"
+  $env:UEC_REAL_PREVIEW_TEST_DATABASE_URL = "postgresql://uec:uec-local-development-only@127.0.0.1:$port/$previewTestDatabase"
   # Candidate-bridge integration coverage owns a different empty database in
   # this same disposable Compose stack. It never reuses the contract seed DB
   # or the retained private preview database.
@@ -64,7 +67,7 @@ try {
   if ($LASTEXITCODE -ne 0) { throw "V0 bridge test database creation failed (exit $LASTEXITCODE)." }
   & docker compose -p $project -f $compose exec -T postgres psql -v ON_ERROR_STOP=1 -U uec -d $bridgeTestDatabase -c 'CREATE EXTENSION postgis'
   if ($LASTEXITCODE -ne 0) { throw "V0 bridge PostGIS extension creation failed (exit $LASTEXITCODE)." }
-  $bridgeTestDatabaseUrl = "postgresql://uec:uec-local-development-only@localhost:$port/${bridgeTestDatabase}?sslmode=disable"
+  $bridgeTestDatabaseUrl = "postgresql://uec:uec-local-development-only@127.0.0.1:$port/${bridgeTestDatabase}?sslmode=disable"
   python pipeline/scripts/maintenance/apply-migrations.py --database-url $bridgeTestDatabaseUrl
   if ($LASTEXITCODE -ne 0) { throw "V0 bridge test database migration failed (exit $LASTEXITCODE)." }
   $env:UEC_V0_BRIDGE_TEST_DATABASE = $bridgeTestDatabase
@@ -78,7 +81,7 @@ try {
   & docker compose -p $project -f $compose exec -T postgres psql -v ON_ERROR_STOP=1 -U uec -d $cohortTestDatabase -c 'CREATE EXTENSION postgis'
   if ($LASTEXITCODE -ne 0) { throw "Cohort review PostGIS extension creation failed (exit $LASTEXITCODE)." }
   $env:UEC_COHORT_REVIEW_TEST_DATABASE = $cohortTestDatabase
-  $env:UEC_COHORT_REVIEW_TEST_DATABASE_URL = "postgresql://uec:uec-local-development-only@localhost:$port/${cohortTestDatabase}?sslmode=disable"
+  $env:UEC_COHORT_REVIEW_TEST_DATABASE_URL = "postgresql://uec:uec-local-development-only@127.0.0.1:$port/${cohortTestDatabase}?sslmode=disable"
   python pipeline/scripts/maintenance/apply-migrations.py --database-url $env:UEC_COHORT_REVIEW_TEST_DATABASE_URL
   if ($LASTEXITCODE -ne 0) { throw "Cohort review test database migration failed (exit $LASTEXITCODE)." }
   $phase = 'repository hygiene'
