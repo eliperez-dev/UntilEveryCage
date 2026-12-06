@@ -127,8 +127,7 @@ for (const width of [320, 390, 1440]) {
     expect(page.url()).not.toContain('slaughter%20houses');
 
     await query.fill('France');
-    await expect(page.getByRole('option', { name: 'France Country' })).toBeVisible();
-    await page.getByRole('option', { name: 'France Country' }).click();
+    await query.press('Enter');
     await expect.poll(() => calls.some(call => call.params.country_code === 'FR')).toBe(true);
     await expect(results.getByRole('button', { name: /Remove filter: Ohio/ })).toBeHidden();
     await results.getByRole('button', { name: 'Remove filter: France' }).click();
