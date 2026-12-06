@@ -421,6 +421,14 @@ for (const width of [390, 1440]) test(`plain search results and record browsing 
   await expect(popup).toHaveCSS('font-size', '14px');
   await expect(panel).toHaveCount(0);
   await expect(results).toBeVisible();
+  const searchBox = (await page.locator('aside.results').boundingBox())!;
+  const popupBox = (await popup.boundingBox())!;
+  if (width === 390) {
+    expect(popupBox.y).toBeGreaterThanOrEqual(searchBox.y + searchBox.height);
+    await expect(popup).toHaveClass(/map-summary-below/);
+  } else {
+    expect(popupBox.x).toBeGreaterThanOrEqual(searchBox.x + searchBox.width);
+  }
   if (width === 1440) await expect.poll(position).toEqual(expectedPosition(8));
   else await expect.poll(async () => (await position()).zoom).toBe(16);
   await expect(page).toHaveURL(new RegExp(`selected=${rows[8]!.facility_id}`));
@@ -465,6 +473,7 @@ test('record steps wait for imagery and reuse the decoded tiles when returning',
 });
 
 test('detached records use a fast random cursor and retain Previous and Next across reloads', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   const calls = await install(page, 20);
   await page.addInitScript(cursor => { crypto.randomUUID = () => cursor as ReturnType<Crypto['randomUUID']>; }, rows[1]!.facility_id);
   await page.goto(`./#/records/${rows[0]!.facility_id}?profile=official&release_id=${release}`);
@@ -476,11 +485,22 @@ test('detached records use a fast random cursor and retain Previous and Next acr
   await expect.poll(details).toEqual([0, 2, 3, 4].map(path));
   expect(list().map(call => call.params)).toEqual([{ profile: 'official', cursor: rows[1]!.facility_id, limit: '8', release_id: release }]);
   const next = navigation.getByRole('button', { name: 'Next (Random Record)', exact: true });
+  await expect(next).toBeVisible();
+  const back = (await navigation.getByRole('link', { name: 'Back to map', exact: true }).boundingBox())!;
+  const copy = (await navigation.getByRole('button', { name: 'Copy link', exact: true }).boundingBox())!;
+  expect(copy.y).toBe(back.y);
+  expect(copy.width).toBeCloseTo(back.width);
+  expect((await next.boundingBox())!.x).toBe(back.x);
   for (const index of [2, 3, 4, 5, 6, 7]) {
     await next.click();
     await expect(page.getByRole('heading', { name: rows[index]!.canonical_name, exact: true })).toBeVisible();
   }
   const previous = navigation.getByRole('link', { name: 'Previous', exact: true });
+  const previousBox = (await previous.boundingBox())!;
+  const nextBox = (await next.boundingBox())!;
+  expect(previousBox.x).toBe(back.x);
+  expect(nextBox.x).toBe(copy.x);
+  expect(previousBox.y).toBe(nextBox.y);
   for (const index of [6, 5, 4]) {
     await previous.click();
     await expect(page.getByRole('heading', { name: rows[index]!.canonical_name, exact: true })).toBeVisible();
@@ -489,7 +509,12 @@ test('detached records use a fast random cursor and retain Previous and Next acr
   expect(saved).toEqual([0, 2, 3, 4, 5, 6, 7].map(index => rows[index]!.facility_id));
   calls.length = 0;
   await page.reload();
-  await expect.poll(details).toEqual([4, 5, 3, 6, 2, 7, 0].map(path));
+  await expect.poll(() => {
+    // An in-flight prefetch from before reload may still arrive first.
+    const requests = details();
+    const firstRecord = requests.indexOf(path(4));
+    return firstRecord < 0 ? [] : requests.slice(firstRecord);
+  }).toEqual([4, 5, 3, 6, 2, 7, 0].map(path));
   expect(list()).toHaveLength(0);
   await previous.click();
   await expect(page.getByRole('heading', { name: rows[3]!.canonical_name, exact: true })).toBeVisible();
@@ -633,7 +658,7 @@ test('public exact destinations offer external maps while approximate records do
   await open(page);
   await page.getByRole('button', { name: 'Search map', exact: true }).click();
   const panel = page.locator('.map-record-panel');
-  const maps = panel.getByRole('link', { name: 'Open in Google Maps', exact: true });
+  const maps = panel.getByRole('link', { name: 'Get directions', exact: true });
   await page.getByRole('link', { name: 'Open full record: Synthetic facility 001', exact: true }).click();
   await panel.getByRole('tab', { name: 'Location', exact: true }).click();
   await expect(maps).toHaveAttribute('href', 'https://www.google.com/maps/search/?api=1&query=39.2%2C-94.5');

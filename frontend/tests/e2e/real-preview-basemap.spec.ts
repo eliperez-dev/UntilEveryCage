@@ -9,7 +9,7 @@ test('switching between Street and Satellite keeps the native projection', async
     if (new URL(request.url()).pathname.endsWith('/map/feed')) feedRequests++;
   });
   await page.goto('./#/map?z=8');
-  await page.getByRole('button', { name: 'More tools', exact: true }).click();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
   const mapStyle = page.getByRole('combobox', { name: 'Map style', exact: true });
   await expect(mapStyle).toHaveValue('automatic');
   await page.waitForFunction(() => {
@@ -37,7 +37,7 @@ test('unavailable satellite imagery leaves Street active', async ({ page }) => {
   test.setTimeout(45_000);
   await page.route('**/World_Imagery/**', route => route.abort());
   await page.goto('./#/map?z=8');
-  await page.getByRole('button', { name: 'More tools', exact: true }).click();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
   const mapStyle = page.getByRole('combobox', { name: 'Map style', exact: true });
   await mapStyle.selectOption('satellite');
   await expect(page.getByRole('alert').filter({ hasText: 'Satellite imagery is unavailable' })).toBeVisible({ timeout: 30_000 });

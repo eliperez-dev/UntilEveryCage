@@ -44,11 +44,11 @@ test('candidate map exposes projection-cache invalidation through Tools', async 
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
     return Boolean(map?.isStyleLoaded() && map.isSourceLoaded('locations'));
   }, undefined, { timeout: 60_000 });
-  await page.getByRole('button', { name: 'More tools' }).click();
-  await page.getByLabel('Enable debug menu').check();
-  await page.getByRole('button', { name: 'Debug menu' }).click();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.locator('#shared-tools-menu').getByRole('button', { name: 'Debug menu', exact: true }).click();
   const debug = page.getByRole('complementary', { name: 'Debug menu' });
-  await expect(debug.getByRole('button', { name: 'Clear map projection cache' })).toBeVisible({ timeout: 60_000 });
+  await debug.getByText('Renderer & timing', { exact: true }).click();
+  await expect(debug.getByRole('button', { name: 'Clear projection cache' })).toBeVisible({ timeout: 60_000 });
   await debug.getByRole('button', { name: 'Clear map projection cache' }).click();
   await expect(debug.locator('small[role="status"]')).toContainText(/cache/i);
 });

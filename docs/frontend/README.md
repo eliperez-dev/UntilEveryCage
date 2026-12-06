@@ -36,12 +36,13 @@ API schemas own supported fields. They are not additional roadmaps.
   and landing shell use neutral near-black. The landing record caption and full
   curated records use warm paper. Map imagery, pins and clusters keep their own colors.
 - One centered navigation group: `Map Data | Community About`.
-  Brand/logo left, language and available map tools right. All four destinations
-  remain usable on mobile.
+  Brand and logo are on the left. The Language and Settings icons are on every
+  page. All four destinations remain usable on mobile.
   No old hover-subpage navigation, disabled account placeholder or extra header strip.
-- Release selection/history and diagnostics belong in More tools, not a separate
+- Release selection/history and diagnostics belong in Settings, not a separate
   header Release button. Display dataset dates; retain immutable IDs internally.
   Application semver comes from the backend Rust crate, not a frontend constant.
+  Opening Debug menu from another page goes to the map and opens live diagnostics.
 - The default landing page leads with the map and data downloads. A rotating
   compact example shows satellite imagery for a published facility with source-provided
   facility coordinates, its activity and locality, and links to the map and full
@@ -158,7 +159,7 @@ API schemas own supported fields. They are not additional roadmaps.
   Opening or closing search and filters leaves the facility viewer in place.
   Browser Back and Forward restore committed queries and filters while the app
   is open. The browser history entry contains a key to an in-memory query.
-  Basemap controls live in More tools. Automatic basemap shows Street below
+  Basemap controls live in Settings. Automatic basemap shows Street below
   zoom 9 and Satellite at zoom 9 and above. Advanced holds clustering, pin
   appearance, release selection, and diagnostics.
 - The map fills the space below the header, including when navigation wraps.
@@ -219,7 +220,7 @@ API schemas own supported fields. They are not additional roadmaps.
   recently loaded summaries can render immediately. For a new record, the
   summary waits for the release-pinned detail response. The small in-memory
   display cache clears when the release, restrictions or search context changes.
-- Facility icons default to 96% size. More tools and the existing debug slider
+- Facility icons default to 96% size. Settings and the existing debug slider
   share renderer settings for clustering, icon size and optimized dots; changes
   retain camera, filters and selection and are not persisted.
 - Use MapLibre, the existing V1 PNG pin family and V2 taxonomy mappings.
@@ -251,13 +252,15 @@ API schemas own supported fields. They are not additional roadmaps.
   changes dismiss the list. Membership uses the current filtered public feed.
   Geographically coincident native clusters open the same list. Ordinary
   geographic clusters keep their expansion.
-- More tools holds the public Map style setting with Automatic, Street, and
+- Settings holds the public Map style setting with Automatic, Street, and
   Satellite options. Local preview retains separate camera controls and lazy
   terrain. Terrain failures leave a usable flat map. Keep provider attribution
   and preserve the facility data and geographic focus when changing map style.
 - Clicking a real pin, PNG, cluster or search result must work on cold load.
   Pin selection, detail opening and camera focus must work with Search map
   collapsed as well as expanded, using the same existing selection behavior.
+  Show on map keeps the results visible and places the summary below the pin
+  when there is more room there.
   Closing detail with X, Escape or Back leaves the focused camera in place.
   Preserve allowlisted camera, style, selection and release context on navigation.
   Public URLs omit fixture parameters such as `scenario=default`.
@@ -319,7 +322,7 @@ API schemas own supported fields. They are not additional roadmaps.
   Source and review shows the source and its origin. The source name links to
   the validated HTTPS source URL when available. Missing links stay plain text.
   The facility heading shows the name.
-- Public source-reported and exact facility points also offer `Open in Google Maps`
+- Public source-reported and exact facility points also offer `Get directions`
   in the full record's Location tab. It sends only the public destination to the external map, never
   the visitor's origin. Approximate, city, coarse, mailing-locality and unmapped
   records have no external-map action. Existing Show on map remains available

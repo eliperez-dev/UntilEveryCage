@@ -179,7 +179,7 @@ test('optimized overlap markers and coincident native clusters open the list', a
   await page.setViewportSize({ width: 1440, height: 900 });
   await install(page, 18);
   await expect.poll(() => page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getLayoutProperty('v1-source-pins', 'icon-size'))).toBeCloseTo(.48);
-  const more = page.getByRole('button', { name: 'More tools', exact: true });
+  const more = page.getByRole('button', { name: 'Settings', exact: true });
   await more.click();
   await page.getByText('Advanced', { exact: true }).click();
   await page.getByRole('checkbox', { name: 'Use optimized pins', exact: true }).check();

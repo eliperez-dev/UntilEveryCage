@@ -362,7 +362,7 @@
 <svelte:head>{#if !embedded && !example}<title>{record ? recordNamePresentation(record, label => tr(label, $language)) : tr('Record', $language)} · Until Every Cage</title>{/if}</svelte:head>
 <div class="record-layout" class:embedded class:example>
   {#if !example}
-  <nav class="record-navigation" aria-label={tr('Record navigation', $language)}>
+  <nav class="record-navigation" class:detached-toolbar={detached && !embedded} aria-label={tr('Record navigation', $language)}>
     {@render moveControl?.()}
     {#if !embedded}
       <a class="record-action" href={returnResultsHref ?? backMapHref}>
@@ -497,7 +497,7 @@
           </dl>
           {#if externalMapHref}
             <a class="record-action tab-action" href={externalMapHref} target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">
-              {tr('Open in Google Maps', $language)}
+              {tr('Get directions', $language)}
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10" /></svg>
             </a>
           {/if}
@@ -673,6 +673,26 @@
     .embedded .compact-action span { display: none; }
   }
   .random-record { grid-auto-columns: max-content; }
+  @container (max-width: 32rem) {
+    .detached-toolbar {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: stretch;
+      gap: .375rem;
+    }
+    .detached-toolbar .random-record {
+      grid-column: 1 / -1;
+      grid-auto-columns: minmax(0, 1fr);
+      gap: inherit;
+      margin: 0;
+    }
+    .detached-toolbar .record-action {
+      justify-content: center;
+      min-height: 44px;
+      padding-inline: .5rem;
+      text-align: center;
+    }
+  }
   .next-page-error { flex-basis: 100%; font-size: .75rem; }
   .record-action:hover,
   .public-record :global(.location-preview .preview-link:hover > span),

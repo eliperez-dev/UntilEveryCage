@@ -25,7 +25,7 @@ async function install(page:Page){
 }
 async function open(page:Page){await page.goto(`./#/map?release_id=${release}&list=closed&lat=39.2&lon=-94.5&z=5`);await expect(page.locator('.maplibregl-canvas')).toBeVisible({timeout:15_000});}
 
-for (const width of [320, 1440]) test(`More tools controls the basemap at ${width}px`, async ({ page }) => {
+for (const width of [320, 1440]) test(`Settings controls the basemap at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 844 });
   await install(page);
   const tile = await page.evaluate(() => {
@@ -39,7 +39,7 @@ for (const width of [320, 1440]) test(`More tools controls the basemap at ${widt
   await page.route('**/World_Imagery/**', raster);
   await page.route('https://tile.openstreetmap.org/**', raster);
   await open(page);
-  await page.getByRole('button', { name: 'More tools', exact: true }).click();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
   const style = page.getByRole('combobox', { name: 'Map style', exact: true });
   await style.selectOption('satellite');
   await expect.poll(async () => (await page.evaluate(visibleBasemap)).tiles[0]).toContain('World_Imagery');

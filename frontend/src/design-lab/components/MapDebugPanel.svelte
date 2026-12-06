@@ -4,14 +4,14 @@
   import type { CacheTuning, DebugMetric, LayoutTuning, WorldCacheTuning } from './mapDebug';
   let { session, renderer, errors = [], clusterMode, clusterRadius, clusterMaxZoom, clusterDuration, clusterMotionDuration, clusterMotionLimit, clusterMotionIdleDelay, rebuildDelay,
     pinScale, usePins, coordinateRadius, privateReferences = false, referenceRadius, referenceOpacity, referenceLabels,
-    layout, snapshot, onclose, oncluster, onvisual, oninteraction, onlayout, onreset, onclearcache,
+    layout, publicMap = false, snapshot, onclose, oncluster, onvisual, oninteraction, onlayout, onreset, onclearcache,
     cacheTuning, tileFadeUnavailable = false, oncache, onresetcaches, onclearindex, oncleartiles, worldTuning, onworld, onclearworld
   }: {
     session: readonly DebugMetric[]; renderer: readonly DebugMetric[]; errors?: readonly string[];
     clusterMode: 'auto' | 'on' | 'off'; clusterRadius: number; clusterMaxZoom: number; clusterDuration: number; clusterMotionDuration: number; clusterMotionLimit: number; clusterMotionIdleDelay: number; rebuildDelay: number;
     pinScale: number; usePins: boolean; coordinateRadius: number; privateReferences?: boolean;
     referenceRadius: number; referenceOpacity: number; referenceLabels: boolean;
-    layout: LayoutTuning; snapshot: unknown; onclose(): void;
+    layout: LayoutTuning; publicMap?: boolean; snapshot: unknown; onclose(): void;
     oncluster(key: 'mode' | 'radius' | 'cutoff', value: string | number): void;
     onvisual(key: 'pinScale' | 'pins' | 'coordinateRadius' | 'referenceRadius' | 'referenceOpacity' | 'referenceLabels', value: number | boolean): void;
     oninteraction(key: 'duration' | 'debounce' | 'motionDuration' | 'motionLimit' | 'motionIdleDelay', value: number): void;
@@ -96,7 +96,7 @@
     </fieldset>
     <fieldset><legend>Marks</legend>
       <label class="checkbox" for="v1-pin-mode"><input id="v1-pin-mode" type="checkbox" checked={usePins} onchange={e => onvisual('pins', e.currentTarget.checked)} />Facility pins</label>
-      {#if usePins}<label for="pin-scale">{tr('Facility pin size', $language)}<output>{Math.round(pinScale * 100)}%</output></label><input id="pin-scale" type="range" min="0.6" max="1.6" step="0.05" value={pinScale} oninput={e => onvisual('pinScale', Number(e.currentTarget.value))} />
+      {#if usePins}<label for="pin-scale">{tr('Facility pin size', $language)}<output>{Math.round(pinScale * 100)}%</output></label><input id="pin-scale" type="range" min="0.6" max="1.6" step="0.01" value={pinScale} oninput={e => onvisual('pinScale', Number(e.currentTarget.value))} />
       {:else}<label for="coordinate-radius">Point size<output>{coordinateRadius} px</output></label><input id="coordinate-radius" type="range" min="3" max="12" step="0.5" value={coordinateRadius} oninput={e => onvisual('coordinateRadius', Number(e.currentTarget.value))} />{/if}
       {#if privateReferences}<label for="reference-radius">Display radius<output>{referenceRadius.toFixed(2)} km</output></label><input id="reference-radius" type="range" min="0.25" max="5" step="0.25" value={referenceRadius} oninput={e => onvisual('referenceRadius', Number(e.currentTarget.value))} />
       <label for="reference-opacity">Area opacity<output>{Math.round(referenceOpacity * 100)}%</output></label><input id="reference-opacity" type="range" min="0.02" max="0.35" step="0.01" value={referenceOpacity} oninput={e => onvisual('referenceOpacity', Number(e.currentTarget.value))} />
@@ -108,11 +108,13 @@
     <label for="cluster-motion-limit">{tr('Animation mark limit', $language)}<output>{clusterMotionLimit}</output></label><input id="cluster-motion-limit" type="range" min="50" max="2000" step="50" value={clusterMotionLimit} oninput={e => oninteraction('motionLimit', Number(e.currentTarget.value))} />
     <label for="cluster-rebuild-debounce">Slider rebuild delay<output>{rebuildDelay} ms</output></label><input id="cluster-rebuild-debounce" type="range" min="0" max="500" step="25" value={rebuildDelay} oninput={e => oninteraction('debounce', Number(e.currentTarget.value))} /></fieldset>
   </details>
-  <details open><summary>{tr('Layout & density', $language)}</summary><fieldset><legend class="sr-only">{tr('Layout & density', $language)}</legend>
+  <details><summary>{tr('Layout & density', $language)}</summary><fieldset><legend class="sr-only">{tr('Layout & density', $language)}</legend>
+    {#if !publicMap}
     {#if mobileLayout}
     <label for="debug-sheet-height">{tr('Mobile sheet height', $language)}<output>{layout.mobileSheetPercent ?? 60}%</output></label><input id="debug-sheet-height" type="range" min="35" max="65" step="1" value={layout.mobileSheetPercent ?? 60} oninput={e => onlayout({...layout, mobileSheetPercent: Number(e.currentTarget.value)})} />
     <label for="debug-sheet-expanded">{tr('Expanded sheet height', $language)}<output>{layout.mobileExpandedPercent ?? 90}%</output></label><input id="debug-sheet-expanded" type="range" min="75" max="95" step="1" value={layout.mobileExpandedPercent ?? 90} oninput={e => onlayout({...layout, mobileExpandedPercent: Number(e.currentTarget.value)})} />
     {:else}<label for="debug-panel-width">{tr('Panel width', $language)}<output>{Math.round(layout.panelWidthPercent)}%</output></label><input id="debug-panel-width" type="range" min="25" max="55" step="1" value={layout.panelWidthPercent} oninput={e => onlayout({...layout, panelWidthPercent: Number(e.currentTarget.value)})} />{/if}
+    {/if}
     <label for="debug-row-padding">{tr('Result spacing', $language)}<output>{layout.rowPadding} px</output></label><input id="debug-row-padding" type="range" min="10" max="22" step="1" value={layout.rowPadding} oninput={e => onlayout({...layout, rowPadding: Number(e.currentTarget.value)})} />
     <label for="debug-type-scale">{tr('Text size', $language)}<output>{Math.round(layout.typeScale * 100)}%</output></label><input id="debug-type-scale" type="range" min="0.9" max="1.15" step="0.05" value={layout.typeScale} oninput={e => onlayout({...layout, typeScale: Number(e.currentTarget.value)})} />
   </fieldset></details>
@@ -127,4 +129,6 @@
   .cache-controls .checkbox { min-height:44px; }
   .cache-controls fieldset { margin-bottom:1rem; }
   .cache-controls input:disabled { opacity:.4; }
+  .map-diagnostics { border-radius: .85rem; overscroll-behavior: contain; }
+  .map-diagnostics button, .map-diagnostics select { border-radius: .45rem; }
 </style>

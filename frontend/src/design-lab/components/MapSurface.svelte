@@ -1,5 +1,6 @@
 <script lang="ts">
   import { language, tr } from '../../app/language';
+  import { mapDiagnosticsRequested } from '../../app/mapDiagnostics';
   import MapDebugPanel from './MapDebugPanel.svelte';
   import { safeDiagnosticSnapshot, mapFeedCacheDiagnostics, indexCacheReasonLabel, type CacheTuning, type LayoutTuning, type SearchDiagnostics, type WorldCacheTuning } from './mapDebug';
   import { clearClusterIndexCache, trimClusterIndexCache, INDEX_CACHE_CHANNEL, INDEX_CACHE_FIELD, type IndexCacheDiagnostic } from '../../map/clusterIndexCache';
@@ -1008,7 +1009,7 @@
     { label: 'Clustering', value: `${debugClusterMode} · ${(clusterEnabledOverride ?? filteredMappedCount >= CLUSTERING_POPULATION_THRESHOLD) ? 'on' : 'off'} · threshold ${CLUSTERING_POPULATION_THRESHOLD.toLocaleString()}` },
     { label: 'Map container / canvas', value: `${debugDimensions.width} × ${debugDimensions.height} / ${debugDimensions.canvasWidth} × ${debugDimensions.canvasHeight}` },
     { label: 'Zoom / bearing / pitch', value: `${mapState.viewport.zoom.toFixed(2)} / ${(mapState.viewport.bearing ?? 0).toFixed(1)}° / ${cameraPitch.toFixed(1)}°` },
-    { label: 'Basemap / terrain', value: `${mapState.basemap} / ${terrainEnabled ? 'on' : 'off'}` },
+    { label: 'Basemap / terrain', value: `${appliedBasemap ?? 'Not loaded'} / ${terrainEnabled ? 'on' : 'off'}` },
   ]);
   const debugRenderer = $derived(usingMvt ? [
     { label: 'Renderer', value: 'Vector tiles' },
@@ -1098,7 +1099,11 @@
     }
   });
   $effect(() => {
-    if (suppressDiagnostics && diagnosticsOpen) setDiagnosticsOpen(false, false);
+    if ((!active || !diagnosticsEnabled || suppressDiagnostics) && diagnosticsOpen) setDiagnosticsOpen(false, false);
+    if (active && diagnosticsEnabled && !suppressDiagnostics && $mapDiagnosticsRequested) {
+      mapDiagnosticsRequested.set(false);
+      setDiagnosticsOpen(true);
+    }
   });
   let pinModeGeneration = 0;
   async function updatePinMode() {
@@ -2451,7 +2456,7 @@
       clusterMode={debugClusterMode} {clusterRadius} {clusterMaxZoom} clusterDuration={clusterZoomDuration} {clusterMotionDuration} {clusterMotionLimit} {clusterMotionIdleDelay} rebuildDelay={clusterRebuildDebounce}
       {pinScale} usePins={useV1Pins} {coordinateRadius} privateReferences={isRealPreview() && !usingMvt}
       referenceRadius={referenceRadiusKm} {referenceOpacity} referenceLabels={showReferenceLabels}
-      layout={layoutTuning} snapshot={diagnosticSnapshot} onclose={() => setDiagnosticsOpen(false)}
+      layout={layoutTuning} publicMap={mode === "public-release"} snapshot={diagnosticSnapshot} onclose={() => setDiagnosticsOpen(false)}
       {cacheTuning} tileFadeUnavailable={terrainEnabled} oncache={updateCacheTuning} onresetcaches={resetCacheTuning} onclearindex={clearBuiltIndex} oncleartiles={clearViewedTiles}
       {worldTuning} onworld={updateWorldTuning} onclearworld={clearWorldCache}
       oncluster={(key, value) => { if (key === 'mode') clusterEnabledOverride = value === 'auto' ? null : value === 'on'; else if (key === 'radius') clusterRadius = Number(value); else clusterMaxZoom = Number(value); scheduleClusterSettings(); }}
