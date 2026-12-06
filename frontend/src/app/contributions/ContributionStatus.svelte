@@ -51,6 +51,7 @@
   onMount(() => { fromFragment(); return () => { requestGeneration += 1; }; });
   const contributeHref = $derived(`#/contribute${returnMapHref !== '#/map' ? `?map=${encodeURIComponent(returnMapHref)}` : ''}`);
 </script>
+<svelte:head><title>{tr('Contribution status', $language)} · Until Every Cage</title></svelte:head>
 <svelte:window onhashchange={fromFragment} />
 <section class="tracking-page" aria-labelledby="tracking-heading">
   <header class="page-heading"><div><h1 id="tracking-heading">{tr(result ? 'Your submission' : 'Track a submission', $language)}</h1>{#if result}<p class="reference">{tr('Reference', $language)} <span>{result.submission_id}</span></p>{/if}</div><a href={contributeHref}>{tr('Back to Contribute', $language)}</a></header>

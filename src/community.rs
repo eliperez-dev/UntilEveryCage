@@ -616,10 +616,22 @@ async fn create_submission(
         };
         if stored.is_err() { return unavailable(); }
     }
-    if cs.config.email.is_some() && email::enqueue(&tx, Uuid::new_v4(), submission_id, "reviewer_alert", None).await.is_err() {
-        return unavailable();
+    if let Some(config) = &cs.config.email {
+        if input.email_updates {
+            // Keep the cleartext tracking link in the restricted outbox only until delivery.
+            let confirmation = config.confirmation(submission_id, &receipt);
+            if email::enqueue(&tx, Uuid::new_v4(), submission_id, "status_update", Some(&confirmation)).await.is_err() {
+                return unavailable();
+            }
+        }
+        if email::enqueue(&tx, Uuid::new_v4(), submission_id, "reviewer_alert", None).await.is_err() {
+            return unavailable();
+        }
     }
     if tx.execute("INSERT INTO uec.community_submission_events(submission_id,action,reason_code,actor_role) VALUES($1,'received','intake_received','system')", &[&submission_id]).await.is_err() || tx.commit().await.is_err() { return unavailable(); }
+    if let Some(config) = &cs.config.email {
+        config.wake_worker();
+    }
     (
         StatusCode::CREATED,
         Json(json!({"submission_id":submission_id,"receipt_secret":receipt,"status":"received"})),
@@ -880,6 +892,9 @@ async fn disposition(
         }
     }
     if tx.execute("INSERT INTO uec.community_submission_events(submission_id,action,reason_code,actor_role,release_id,source_record_id) VALUES($1,$2,$3,'operator',$4,$5)",&[&id,&d.action,&d.reason_code,&d.release_id,&d.community_record_id]).await.is_err()||tx.commit().await.is_err(){return unavailable()}
+    if let Some(config) = &cs.config.email {
+        config.wake_worker();
+    }
     Json(json!({"submission_id":id,"status":status})).into_response()
 }
 

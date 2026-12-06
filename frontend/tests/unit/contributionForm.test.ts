@@ -8,12 +8,15 @@ describe('contribution intake model', () => {
     drafts.evidence.description = 'Synthetic evidence';
     expect(drafts.correction.description).toBe('');
     expect(buildIntakePayload('facility', drafts.facility)).toEqual({ kind: 'facility', consent: true, label: 'Synthetic name', claimed_precision: 'unknown' });
+    expect(buildIntakePayload('facility', drafts.facility, true)).not.toHaveProperty('email_updates');
     expect(() => buildIntakePayload('facility', emptyIntakeDraft())).toThrow();
   });
   it('preserves structured facility fields and assigns country and locality separately', () => {
     const draft = { ...emptyIntakeDraft(), label: ' Synthetic place ', consent: true, countryCode: 'dk', locality: 'Synthetic locality', claimedActivity: 'slaughter', locationText: 'Synthetic broad area', latitude: 55, longitude: 12, precision: 'coarse' as const, locationInputMethod: 'manual_pin' as const, sourceUrl: 'https://example.test/source', observedOn: '2026-10-01', description: 'Synthetic note', contactEmail: 'synthetic@example.test' };
     expect(buildIntakePayload('facility', draft)).toMatchObject({ label: 'Synthetic place', country_code: 'DK', locality: 'Synthetic locality', claimed_activity: 'slaughter', location_text: 'Synthetic broad area', claimed_latitude: 55, claimed_longitude: 12, claimed_precision: 'coarse', location_input_method: 'manual_pin', source_url: draft.sourceUrl, observed_on: draft.observedOn, description: draft.description, contact_email: draft.contactEmail });
     expect(buildIntakePayload('facility', { ...draft, precision: 'unmapped' })).not.toHaveProperty('claimed_latitude');
+    expect(buildIntakePayload('facility', draft)).not.toHaveProperty('email_updates');
+    expect(buildIntakePayload('facility', draft, true)).toHaveProperty('email_updates', true);
   });
   it.each(['evidence', 'correction', 'duplicate', 'privacy_removal'] as const)('accepts a pasted target for %s without requiring public lookup', kind => {
     const draft = { ...emptyIntakeDraft(), consent: true, targetReference: `https://example.test/#/records/${id}`, duplicateReference: `#/locations/${second}`, description: 'Synthetic explanation' };

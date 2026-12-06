@@ -3,6 +3,7 @@ import type { LocalProfile } from './LocalLocationRepository';
 import type { LocationSourceFacts } from '../domain/location';
 
 export type AphisReportKind = 'annual_reports' | 'inspections';
+export const APHIS_INSPECTION_SEARCH_URL = 'https://aphis.my.site.com/PublicSearchTool/s/inspection-reports';
 export type AphisReportPage = Readonly<{
   data: readonly PublicAphisReportLink[];
   releaseId: string;

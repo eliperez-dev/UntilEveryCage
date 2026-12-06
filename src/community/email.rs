@@ -11,7 +11,8 @@ use axum::{
 };
 use serde::Deserialize;
 use serde_json::json;
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
+use tokio::sync::Notify;
 use tokio_postgres::Error;
 use uuid::Uuid;
 
@@ -21,6 +22,7 @@ pub(super) struct Config {
     sender: String,
     reviewer: String,
     site_origin: String,
+    wake: Arc<Notify>,
 }
 
 impl Config {
@@ -54,7 +56,19 @@ impl Config {
             sender,
             reviewer,
             site_origin: site.origin().ascii_serialization(),
+            wake: Arc::new(Notify::new()),
         })
+    }
+
+    pub(super) fn confirmation(&self, submission_id: Uuid, receipt: &str) -> String {
+        format!(
+            "We received your contribution. Follow its status using your private link:\n\n{}/#/contribution-status?submission_id={submission_id}&receipt_secret={receipt}",
+            self.site_origin
+        )
+    }
+
+    pub(super) fn wake_worker(&self) {
+        self.wake.notify_one();
     }
 }
 
@@ -79,6 +93,7 @@ pub(super) async fn enqueue(
 
 pub(super) fn status_message(status: &str) -> Option<&'static str> {
     match status {
+        "held" => Some("Your contribution is awaiting further review."),
         "screened" => Some("The privacy review of your submission is complete."),
         "rejected" => Some("Your submission was not accepted."),
         "published" => Some("Your submission was linked to a published community record."),
@@ -302,7 +317,10 @@ pub(super) async fn run(pool: deadpool_postgres::Pool, config: Config) {
                 }
             }
         }
-        tokio::time::sleep(Duration::from_secs(15)).await;
+        tokio::select! {
+            _ = config.wake.notified() => {},
+            _ = tokio::time::sleep(Duration::from_secs(15)) => {},
+        }
     }
 }
 
@@ -316,15 +334,15 @@ mod tests {
         http::Request,
         routing::post,
     };
-    use std::sync::{Arc, Mutex};
+    use std::sync::Mutex;
     use tower::ServiceExt;
 
     #[test]
     fn status_email_only_describes_publicly_trackable_decisions() {
-        for status in ["received", "held", "restricted", "removed"] {
+        for status in ["received", "restricted", "removed"] {
             assert!(status_message(status).is_none());
         }
-        for status in ["screened", "rejected", "published"] {
+        for status in ["held", "screened", "rejected", "published"] {
             assert!(status_message(status).is_some());
         }
     }
@@ -362,6 +380,7 @@ mod tests {
             sender: "sender@example.test".into(),
             reviewer: "review@example.test".into(),
             site_origin: "https://project.example.test".into(),
+            wake: Arc::new(Notify::new()),
         };
         settings.email = Some(mail.clone());
         settings.validate_email_schema(Some(&pool)).await.unwrap();
@@ -504,27 +523,34 @@ mod tests {
             .unwrap();
         assert!(deliver_next(&pool, &http, &mail, &endpoint).await.unwrap());
         client.execute("UPDATE uec.community_email_outbox SET next_attempt_at=now() WHERE attempts=1 AND finished_at IS NULL",&[]).await.unwrap();
-        for _ in 0..4 {
+        for _ in 0..5 {
             assert!(deliver_next(&pool, &http, &mail, &endpoint).await.unwrap());
         }
         assert!(!deliver_next(&pool, &http, &mail, &endpoint).await.unwrap());
         delivery_server.abort();
         let calls = captured.lock().unwrap();
-        assert_eq!(calls.len(), 5);
+        assert_eq!(calls.len(), 6);
         assert_eq!(calls.iter().filter(|(id, _)| *id == calls[0].0).count(), 2);
         assert_eq!(
-            calls
+            calls[1..]
                 .iter()
                 .filter(|(_, body)| body["to"] == json!(["contributor@example.test"]))
                 .count(),
-            2
+            3
         );
-        assert!(calls.iter().all(|(_, body)| {
-            body["reply_to"] == "review@example.test"
-                && !body
-                    .to_string()
-                    .contains(contact["receipt_secret"].as_str().unwrap())
-        }));
+        let receipt_secret = contact["receipt_secret"].as_str().unwrap();
+        let tracking_link = format!(
+            "{}/#/contribution-status?submission_id={id}&receipt_secret={receipt_secret}",
+            mail.site_origin
+        );
+        let confirmations: Vec<_> = calls[1..]
+            .iter()
+            .filter(|(_, body)| body["text"].as_str().unwrap().contains(receipt_secret))
+            .collect();
+        assert_eq!(confirmations.len(), 1);
+        assert_eq!(confirmations[0].1["to"], json!(["contributor@example.test"]));
+        assert!(confirmations[0].1["text"].as_str().unwrap().contains(&tracking_link));
+        assert!(calls.iter().all(|(_, body)| body["reply_to"] == "review@example.test"));
         assert_eq!(
             client
                 .query_one(

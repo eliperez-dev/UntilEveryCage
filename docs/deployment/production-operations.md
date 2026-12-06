@@ -75,9 +75,13 @@ Set the following server-side Render environment values to enable delivery.
 | UEC_COMMUNITY_EMAIL_INBOX | Shared reviewer mailbox that receives alerts and replies |
 | UEC_COMMUNITY_EMAIL_SITE_URL | HTTPS origin used in reviewer links |
 
-The API writes delivery jobs with accepted intake and decisions. A bounded
-background task in the existing service sends through Resend over HTTPS.
-Resend receives the recipient, subject and message needed for delivery.
+The API writes delivery jobs with accepted intake and decisions, and wakes
+the worker after commit. Contributors who provide an address for updates
+receive a confirmation containing their private tracking link. Subsequent
+trackable status changes queue updates. A bounded background task in the
+existing service sends through Resend over HTTPS. Resend receives the recipient,
+subject and message needed for delivery. The confirmation link stays in the
+restricted outbox until the job finishes or expires.
 Send retries reuse a job key and stop inside the 24-hour queue window.
 The worker clears completed bodies and logs only kind and result. Contact
 expiry or deletion removes associated pending replies and status jobs.

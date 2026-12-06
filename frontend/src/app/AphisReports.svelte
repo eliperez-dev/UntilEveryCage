@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack, type Snippet } from 'svelte';
   import { language, tr } from './language';
-  import { AphisReportsRepository, canHaveAphisAnnualReports, isAphisRelevant, type AphisReportKind } from '../api/AphisReportsRepository';
+  import { APHIS_INSPECTION_SEARCH_URL, AphisReportsRepository, canHaveAphisAnnualReports, isAphisRelevant, type AphisReportKind } from '../api/AphisReportsRepository';
   import type { LocalProfile } from '../api/LocalLocationRepository';
   import type { LocationSourceFacts } from '../domain/location';
   import type { PublicAphisReportLink } from '../api/publicGraphSchema';
@@ -63,10 +63,13 @@
     const active = new AbortController();
     controller = active;
     lists = { annual_reports: newList(), inspections: newList() };
-    // The report resolver has a shared upstream concurrency limit. Start both
-    // lookups on open, one at a time, without blocking the record or its map.
-    const start = annualApplicable ? () => fetchPage('annual_reports', active, true) : () => Promise.resolve();
-    untrack(() => { void start().then(() => fetchPage('inspections', active)); });
+    // Give inspections the shared upstream slot before fetching annual history.
+    const includeAnnual = annualApplicable;
+    untrack(() => {
+      void fetchPage('inspections', active).then(() => {
+        if (includeAnnual) return fetchPage('annual_reports', active, true);
+      });
+    });
     return () => { active.abort(); };
   });
 </script>
@@ -74,7 +77,7 @@
 {#if relevant}
   <section class="aphis-reports" aria-labelledby="aphis-reports-heading">
     <h2 id="aphis-reports-heading">{tr('APHIS reports', $language)}</h2>
-    {#each groups as group (group.kind)}
+    {#each groups.filter(group => group.kind === 'inspections' || annualApplicable) as group (group.kind)}
       {@const list = lists[group.kind]}
       <section aria-label={tr(group.title, $language)}>
         <h3>{tr(group.title, $language)}</h3>
@@ -85,14 +88,12 @@
                 <span>{reference.evidence_type === 'annual_reports' ? `${tr('Annual report', $language)} · FY${reference.event_period}` : `${tr('Inspection', $language)} · ${reference.event_date}`}</span>
                 {#if reference.report_url}<a href={reference.report_url} target="_blank" rel="noopener noreferrer">{tr('Open report', $language)}</a>{/if}
                 {#if reference.column_e_url}<a href={reference.column_e_url} target="_blank" rel="noopener noreferrer">{tr('Column E narrative', $language)}</a>{/if}
-                {#if !reference.report_url && !reference.column_e_url}<a href={reference.source_url} target="_blank" rel="noopener noreferrer">{tr('Open APHIS source page', $language)}</a>{/if}
+                {#if group.kind === 'annual_reports' && !reference.report_url && !reference.column_e_url}<a href={reference.source_url} target="_blank" rel="noopener noreferrer">{tr('Open APHIS source page', $language)}</a>{/if}
               </li>
             {/each}
           </ul>
         {/if}
-        {#if group.kind === 'annual_reports' && !annualApplicable}
-          <p>{tr('Annual reports are for research facilities.', $language)}</p>
-        {:else if list.loading}
+        {#if list.loading}
           <p role="status">{tr('Loading reports…', $language)}</p>
         {:else if list.error}
           <p role="alert">{tr('Reports could not be loaded.', $language)} <button type="button" onclick={() => loadMore(group.kind)}>{tr('Retry', $language)}</button></p>
@@ -100,6 +101,9 @@
           <button type="button" onclick={() => loadMore(group.kind)}>{tr('Load more', $language)} {tr(group.title, $language).toLocaleLowerCase()}</button>
         {:else if !list.rows.length}
           <p>{tr(group.empty, $language)}</p>
+        {/if}
+        {#if group.kind === 'inspections' && !list.loading && (list.error || !list.rows.length || list.rows.some(row => !row.report_url))}
+          <p><a href={APHIS_INSPECTION_SEARCH_URL} target="_blank" rel="noopener noreferrer">{tr('Search USDA inspection reports', $language)}</a></p>
         {/if}
       </section>
     {/each}

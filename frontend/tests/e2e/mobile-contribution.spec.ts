@@ -4,7 +4,7 @@ const recordId = '27d7ef4b-39de-4d9f-bacc-4062f560321e';
 const submissionId = '18c6ef3a-28cd-4c8e-a9bb-3951f45f210d';
 const secret = 'synthetic-mobile-receipt';
 const map = '#/map?lat=44.5&lon=8.1&z=5&release_id=synthetic-release';
-async function setup(page: Page, options: { enabled?: boolean } = {}) {
+async function setup(page: Page, options: { enabled?: boolean; emailUpdates?: boolean } = {}) {
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
     return url.protocol.startsWith('http') && !['127.0.0.1', 'localhost'].includes(url.hostname) ? route.abort() : route.fallback();
@@ -13,7 +13,7 @@ async function setup(page: Page, options: { enabled?: boolean } = {}) {
     const path = new URL(route.request().url()).pathname;
     if (!path.startsWith('/api/')) return route.fallback();
     const json = (body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
-    if (path === '/api/community/capabilities') return json({ enabled: options.enabled !== false, types: ['facility', 'evidence', 'correction', 'duplicate', 'privacy_removal'] });
+    if (path === '/api/community/capabilities') return json({ enabled: options.enabled !== false, email_updates_enabled: options.emailUpdates === true, types: ['facility', 'evidence', 'correction', 'duplicate', 'privacy_removal'] });
     if (path === '/api/community/submissions') return json({ submission_id: submissionId, receipt_secret: secret, status: 'received' }, 201);
     if (path === '/api/community/status') return json({ submission_id: submissionId, status: 'held' });
     if (path === `/api/v2/locations/${recordId}`) return json({ api_version: 'v2', data: { facility_id: recordId, canonical_name: 'Synthetic Riverside Processing and Storage Facility', city: 'Sample town', country_code: 'DK', category: 'processing_and_preparation', display_precision: 'unmapped', latitude: null, longitude: null, source_type: 'official', publication_profile: 'official', factual_review_status: 'reviewed', privacy_screening_status: 'passed', project_approval: 'approved', reviewer_role: null, publication_warning: null, first_observed_at: null, last_observed_at: '2026-01-01T00:00:00Z', observation_count: 1, lifecycle_status: 'active_observed', provenance_source_id: 'synthetic.source', provenance_source: null, provenance_source_name: 'Synthetic authority', provenance_source_url: 'https://example.test/source', provenance_retrieved_at: '2026-01-01T00:00:00Z', source_rights_status: 'cleared', release_id: 'synthetic-release', release_ruleset_version: 'synthetic-rules' }, meta: { profile: 'official', release_id: 'synthetic-release', ruleset_version: 'synthetic-rules', release_created_at: '2026-01-01T00:00:00Z' } });
@@ -52,9 +52,10 @@ test('mobile task chooser preserves draft, target, update subtype and return-map
 });
 
 test('mobile validation, busy guard, receipt and tracking retain the real flow', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 720 }); await setup(page);
+  await page.setViewportSize({ width: 320, height: 720 }); await setup(page, { emailUpdates: true });
   let writes = 0; let releaseRequest: (() => void) | undefined;
   await page.route('**/api/community/submissions', async route => {
+    expect(route.request().postDataJSON()).toMatchObject({ contact_email: 'contributor@example.test', email_updates: true });
     writes++; await new Promise<void>(resolve => { releaseRequest = resolve; });
     await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ submission_id: submissionId, receipt_secret: secret, status: 'received' }) });
   });
@@ -62,6 +63,10 @@ test('mobile validation, busy guard, receipt and tracking retain the real flow',
   await page.getByRole('button', { name: 'Send for review', exact: true }).click();
   await expect(page.locator('input[name=label]')).toBeFocused(); expect(writes).toBe(0);
   await page.locator('input[name=label]').fill('Synthetic mobile submission');
+  const email = page.getByLabel('Email for follow-up (optional)');
+  await expect(email).toBeVisible();
+  await expect(email).not.toHaveAttribute('required');
+  await email.fill('contributor@example.test');
   await page.getByLabel(/I have permission/).check();
   await page.getByRole('button', { name: 'Send for review', exact: true }).click();
   await expect(chooser(page)).toBeDisabled(); await expect.poll(() => writes).toBe(1);

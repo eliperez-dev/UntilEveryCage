@@ -6,6 +6,7 @@
   import LandingPage from './LandingPage.svelte';
   import AboutPage from './AboutPage.svelte';
   import ContributePage from './ContributePage.svelte';
+  import ContributionStatus from './contributions/ContributionStatus.svelte';
   import ProjectFooter from './ProjectFooter.svelte';
   import PublicRecord from './PublicRecord.svelte';
   let ApiPage = $state<typeof import('./ApiPage.svelte').default | null>(null);
@@ -90,7 +91,8 @@
         apiModule ??= import('./ApiPage.svelte');
         void apiModule.then(module => { if (generation === routeGeneration) ApiPage = module.default; }).catch(() => { apiModule = null; if (generation === routeGeneration) loadError = 'The API page could not be opened.'; });
       }
-      if (route.kind === 'community' && route.page !== 'form' && !CommunityContributions) {
+      const needsCommunityModule = route.kind === 'community' && route.page !== 'form' && route.page !== 'status';
+      if (needsCommunityModule && !CommunityContributions) {
         communityModule ??= import('./CommunityContributions.svelte');
         void communityModule.then(module => {
           if (generation !== routeGeneration) return;
@@ -115,7 +117,7 @@
       }
       wasPublicMap = publicMap;
       if (generation !== routeGeneration) return;
-      if (route.kind !== 'community' || route.page === 'form') loading = false;
+      if (!needsCommunityModule || CommunityContributions) loading = false;
       loadError = '';
     } catch {
       loading = false;
@@ -189,9 +191,11 @@
       <p class="state" role="status">{tr('Loading map…', $language)}</p>
     {:else if route.kind === 'record'}
       <PublicRecord id={route.facilityId} profile={route.profile ?? 'official'} releaseId={route.releaseId} returnMapHref={returnMapHref} onrelease={label => verifiedReleaseLabel = label} />
-    {:else if route.kind === 'community'}
+    {:else if route.kind === 'community' && route.page === 'status'}
+      <ContributionStatus {returnMapHref} />
+    {:else if route.kind === 'community' && route.page !== 'form' && route.page !== 'status'}
       {#if CommunityContributions}
-        <CommunityContributions page={route.page} formKind={route.formKind ?? 'facility'} targetRecordId={route.targetRecordId ?? ''} claimId={route.claimId ?? ''} releaseId={route.releaseId ?? ''} returnMapHref={route.returnMapHref ?? '#/map'} />
+        <CommunityContributions page={route.page} claimId={route.claimId ?? ''} releaseId={route.releaseId ?? ''} />
       {:else}
         <p class="state" role="status">{tr('Preparing the community pilot…', $language)}</p>
       {/if}

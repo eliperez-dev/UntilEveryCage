@@ -312,11 +312,11 @@ test('APHIS source records load both report lists automatically and retry indepe
   const inspections = page.getByRole('region', { name: 'Inspection reports', exact: true });
   await expect(annual.getByRole('alert')).toContainText('Reports could not be loaded.');
   await expect(inspections.getByText('Inspection · 2025-02-03', { exact: true })).toBeVisible();
-  expect(kinds).toEqual(['annual_reports', 'inspections']);
+  expect(kinds).toEqual(['inspections', 'annual_reports']);
   await annual.getByRole('button', { name: 'Retry' }).click();
   await expect(annual.getByText('Annual report · FY2025', { exact: true })).toBeVisible();
   await expect(annual.getByRole('link', { name: 'Open report', exact: true })).toBeVisible();
-  expect(kinds).toEqual(['annual_reports', 'inspections', 'annual_reports']);
+  expect(kinds).toEqual(['inspections', 'annual_reports', 'annual_reports']);
   const reports = page.getByRole('tab', { name: 'Reports', exact: true });
   await expect(reports).toHaveAttribute('aria-selected', 'true');
   await reports.focus();
@@ -329,11 +329,11 @@ test('APHIS source records load both report lists automatically and retry indepe
   await details.press('Home');
   await expect(reports).toBeFocused();
   await expect(annual.getByText('Annual report · FY2025', { exact: true })).toBeVisible();
-  expect(kinds).toEqual(['annual_reports', 'inspections', 'annual_reports']);
+  expect(kinds).toEqual(['inspections', 'annual_reports', 'annual_reports']);
 });
 
 for (const [certificateClass, kinds] of [
-  ['Class R', ['annual_reports', 'annual_reports', 'inspections']],
+  ['Class R', ['inspections', 'annual_reports', 'annual_reports']],
   ['Class T', ['inspections']],
 ] as const) test(`APHIS ${certificateClass} loads applicable report history automatically`, async ({ page }) => {
   const requests: (string | null)[] = [];
@@ -352,7 +352,9 @@ for (const [certificateClass, kinds] of [
     await expect(annual.getByText('Annual report · FY2025', { exact: true })).toBeVisible();
     await expect(annual.getByText('Annual report · FY2024', { exact: true })).toBeVisible();
   } else {
-    await expect(annual.getByText('Annual reports are for research facilities.', { exact: true })).toBeVisible();
+    await expect(annual).toHaveCount(0);
+    const search = page.getByRole('link', { name: 'Search USDA inspection reports', exact: true });
+    await expect(search).toHaveAttribute('href', 'https://aphis.my.site.com/PublicSearchTool/s/inspection-reports');
   }
   expect(requests).toEqual(kinds);
 });

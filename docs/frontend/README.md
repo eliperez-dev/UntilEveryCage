@@ -419,9 +419,11 @@ Beside Copy tracking link, show: `Save this link. You cannot access your submiss
 
 Use one Track submission link, with its capability in the fragment and status
 credentials sent in a POST body. Accounts, uploads and receipt recovery are
-not implemented. With email delivery enabled, the optional follow-up contact
-section offers explicit opt-in to status email and reviewer replies. The
-private review queue offers Reply only for a currently opted-in contact. Public community browsing is offered only for an
+not implemented. The follow-up email field is visible at the bottom of every
+intake form. With email delivery enabled, entering an address opts the
+contributor into a confirmation with their private tracking link, status
+updates and reviewer replies. The private review queue offers Reply only for a
+currently opted-in contact. Public community browsing is offered only for an
 eligible published community release; intake never automatically changes the
 curated map, graph or counts. The [contribution contract](../governance/user-submitted-data.md)
 and [production runbook](../deployment/production-operations.md) own operational details.

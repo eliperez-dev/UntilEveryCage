@@ -170,7 +170,6 @@ test('optional email is private and receipt copying, fallback, and status work w
   await page.route('**/api/community/status', async route => { statusBody=route.request().postDataJSON(); await route.fulfill({contentType:'application/json',body:JSON.stringify({submission_id:id,status:'screened',contact_email:email})}); });
   await page.goto('./#/contribute?type=evidence');
   await page.getByRole('textbox',{name:'Facility',exact:true}).fill(second); await page.getByLabel(/What did you find/).fill('Synthetic evidence');
-  await page.getByText('Add follow-up contact (optional)',{exact:true}).click();
   await page.getByLabel('Email for follow-up (optional)',{exact:true}).fill(email); await page.getByLabel(/I have permission/).check();
   await page.getByRole('button',{name:'Send for review'}).click();
   await expect(page.getByRole('heading',{name:'Contribution received'})).toBeVisible();
@@ -191,7 +190,6 @@ test('optional email is private and receipt copying, fallback, and status work w
   expect(statusBody).toEqual({submission_id:id,receipt_secret:secret});
   expect(new URL(page.url()).search).not.toContain(secret);
   await page.getByRole('link',{name:'Contribute',exact:true}).click();
-  await page.getByText('Add follow-up contact (optional)',{exact:true}).click();
   await expect(page.getByLabel('Email for follow-up (optional)',{exact:true})).toHaveValue('');
   await expect(page.getByLabel('Private receipt',{exact:true})).toHaveCount(0);
 });

@@ -44,19 +44,19 @@ async function mockCommunityApi(page: Page) {
   });
 }
 test.beforeEach(async({page})=>mockCommunityApi(page));
-test('opted-in email is explicit and an eligible reviewer can queue one reply', async ({page}) => {
+test('email is optional and an eligible reviewer can queue one reply', async ({page}) => {
   await page.route('**/api/community/capabilities', route => route.fulfill({json:{enabled:true,
     types:['facility','evidence','correction','duplicate','privacy_removal'],email_updates_enabled:true}}));
   await page.goto('#/contribute');
   await page.getByLabel('Facility name').fill('Synthetic email test');
-  await page.getByText('Add follow-up contact (optional)', {exact:true}).click();
-  const email = page.getByRole('checkbox',{name:'Email me about this submission.'});
-  await expect(email).not.toBeChecked();
-  await email.check();
+  const email = page.getByLabel('Email for follow-up (optional)');
+  await expect(email).toBeVisible();
+  await expect(email).not.toHaveAttribute('required');
   await page.getByRole('checkbox',{name:'I have permission to share this information.'}).check();
+  await email.fill('invalid');
   await page.getByRole('button',{name:'Send for review',exact:true}).click();
-  await expect(page.getByText('Enter an email address for updates.')).toBeVisible();
-  await page.getByLabel('Email for follow-up (optional)').fill('synthetic@example.test');
+  await expect(page.getByText('Enter a valid email address or leave it blank.')).toBeVisible();
+  await email.fill('synthetic@example.test');
   const submitted = page.waitForRequest(request => request.url().endsWith('/api/community/submissions') && request.method()==='POST');
   await submitAndTrack(page);
   expect((await submitted).postDataJSON()).toMatchObject({contact_email:'synthetic@example.test',email_updates:true});
@@ -67,7 +67,7 @@ test('opted-in email is explicit and an eligible reviewer can queue one reply', 
     await route.fulfill(replies.length===1 ? {status:503,json:{}} : {status:202,json:{queued:true}});
   });
   await page.goto('#/contribution-review');
-  await page.getByLabel('Local operator token').fill('synthetic-operator-token');
+  await page.getByLabel('Operator token').fill('synthetic-operator-token');
   await page.getByRole('button',{name:'Open restricted queue'}).click();
   await page.getByRole('button',{name:'Reply',exact:true}).click();
   await page.getByLabel('Reply to contributor').fill('Synthetic reviewer reply.');
@@ -221,7 +221,7 @@ test('task, status and receipt layouts fit desktop/mobile in both themes',async(
 });test('the operator queue shows structured private context but never contact or receipt fields', async ({ page }) => {
   await page.goto('#/contribution-review');
   await expect(page.getByText(/Private intake warning/)).toBeVisible();
-  await page.getByLabel('Local operator token').fill('synthetic-operator-token');
+  await page.getByLabel('Operator token').fill('synthetic-operator-token');
   await page.getByRole('button', { name: 'Open restricted queue' }).click();
   for (const value of ['Synthetic facility claim', 'Denmark', 'Sample locality', 'Synthetic activity', '2026-09-20', 'Broad synthetic area', 'coarse', 'map pin', 'Synthetic queue context']) {
     await expect(page.getByText(value, { exact: false })).toBeVisible();
