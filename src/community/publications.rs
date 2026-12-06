@@ -98,8 +98,11 @@ async fn publish(
     let operator_key=actor.id.as_ref().map(|id|format!("named:{id}")).unwrap_or_else(||"legacy".into());
     let Ok(mut client)=pool(&api).await else{return unavailable()};
     let Ok(tx)=client.transaction().await else{return unavailable()};
-    let row=tx.query_opt("SELECT kind,status,claim::text FROM uec.community_submissions WHERE submission_id=$1",&[&id]).await;
+    let row=tx.query_opt("SELECT kind,status,claim::text,moderator_operator_id FROM uec.community_submissions WHERE submission_id=$1",&[&id]).await;
     let row=match row{Ok(Some(row))=>row,Ok(None)=>return receipt_not_found(),Err(_)=>return unavailable()};
+    // A non-posting credential must not gain staff authorship indirectly by
+    // replacing or publishing the body of an existing moderator draft.
+    if row.get::<_,Option<String>>(3).is_some() && !actor.posting_enabled {return disabled()}
     let claim:Value=serde_json::from_str(row.get::<_,&str>(2)).unwrap_or(Value::Null);
     let kind:&str=row.get(0);
     if !matches!(kind,"facility"|"evidence"|"general"|"reply") || !matches!(row.get::<_,&str>(1),"received"|"held"|"screened"|"rejected"|"published") || claim["publication_consent"]!=true {

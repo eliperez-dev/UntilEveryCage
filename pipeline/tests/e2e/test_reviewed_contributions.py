@@ -216,9 +216,12 @@ class ReviewedContributionAcceptance(unittest.TestCase):
         with psycopg.connect(self.dsn) as db:
             count,events,receipt=db.execute("SELECT (SELECT count(*) FROM uec.community_submissions WHERE submission_id=%s),(SELECT count(*) FROM uec.community_submission_events WHERE submission_id=%s AND action='received'),receipt_secret_sha256 FROM uec.community_submissions WHERE submission_id=%s",(staff['submission_id'],)*3).fetchone()
             self.assertEqual((count,events,receipt),(1,1,None))
-            with self.assertRaises(psycopg.Error):
+            with self.assertRaises(psycopg.errors.RaiseException):
                 db.execute("UPDATE uec.community_submissions SET moderator_operator_id='moderator-a' WHERE submission_id=%s",(visitor['submission_id'],))
             db.rollback()
+        approval=self.approval_body(staff,**approve)
+        self.assertEqual(self.request('/api/private/community/submissions/'+staff['submission_id']+'/publish',approval,self.maintenance_operator)[0],404)
+        self.assertEqual(self.request('/api/private/community/submissions/'+staff['submission_id']+'/publish',approval,self.legacy_operator)[0],404)
         code,topic=self.publish(staff,**approve);self.assertEqual(code,200)
         topic_id=topic['contribution_id']
         code,public=self.request('/api/community/contributions/'+topic_id)

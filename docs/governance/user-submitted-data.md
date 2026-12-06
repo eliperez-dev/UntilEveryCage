@@ -48,7 +48,8 @@ are operator aliases, not public accounts. Token changes take effect after servi
 Named human operators may additionally be configured with a `public_name` to
 author posts and replies. Credentials without that explicit permission,
 including the maintenance credential and legacy-only tokens, cannot author
-moderator content. Private authoring reuses normal bounded intake and admission
+moderator content or publish/revise a staff-authored version. Their existing
+visitor-review and protective removal permissions remain. Private authoring reuses normal bounded intake and admission
 caps, then the existing privacy, preview and publication checks. It issues no
 visitor receipt or initial confirmation/reviewer-alert email. A supplied follow-up
 contact retains the existing private retention and later status-email behavior.
