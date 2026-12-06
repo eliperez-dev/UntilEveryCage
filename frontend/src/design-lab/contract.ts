@@ -105,7 +105,7 @@ export interface DirectionViewProps {
   nextCursor?: string | null;
   pageLoading?: boolean;
   listRefreshing?: boolean;
-  onLoadMore?(): void;
+  onLoadMore?(): Promise<void> | void;
   /** Resolves an opaque administrative-reference key emitted by the private map feed. */
   onMapReference?(key: string, sourceId?: string): void;
   aggregateMemberRecords?: readonly LabRecord[];

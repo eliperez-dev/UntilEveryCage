@@ -223,8 +223,9 @@ async function mockPublicRecord(page: Page, overrides: Record<string, unknown> =
       const limit = Number(params.get('limit'));
       const nextPage = params.has('cursor');
       if (kind === 'annual_reports' && reportFailureRemaining > 0) { reportFailureRemaining -= 1; return route.fulfill({ status: 503, contentType: 'application/json', body: '{}' }); }
-      const items = Array.from({ length: options.annualHistory && !nextPage ? limit : 1 }, (_, index) => {
-        const offset = nextPage ? limit + index : index;
+      const itemCount = options.annualHistory && (annual ? nextPage : !nextPage) ? limit : 1;
+      const items = Array.from({ length: itemCount }, (_, index) => {
+        const offset = nextPage ? (annual ? 1 : limit) + index : index;
         return {
           reference_id: `550e8400-e29b-41d4-a716-${(446655440001 + offset + (annual ? 0 : 100)).toString()}`,
           source_id: annual ? 'us.aphis.annual-reports' : 'us.inspections', evidence_type: kind,
@@ -310,7 +311,7 @@ test('city-level geocoding keeps its approximation and actual provider score in 
   await expect(full.getByText('Synthetic geocoder', { exact: true })).toBeVisible();
   await expect(full.getByText('55, 10', { exact: true })).toBeVisible();
   await expect(full.getByText('Address', { exact: true })).toHaveCount(0);
-  await expect(full.locator('.location-preview')).toHaveAttribute('aria-label', 'Satellite location preview');
+  await expect(full.locator('.location-preview')).toHaveAttribute('aria-label', 'Approximate road map preview');
   const pageOrder = await full.evaluate(root => {
     const tabs = root.querySelector('.record-tabs');
     const preview = root.querySelector('.location-preview');
@@ -409,7 +410,7 @@ test('APHIS source records load both report lists automatically and retry indepe
 });
 
 for (const [certificateClass, kinds] of [
-  ['Class R', ['inspections', 'annual_reports']],
+  ['Class R', ['inspections', 'annual_reports', 'annual_reports']],
   ['Class T', ['inspections']],
 ] as const) test(`APHIS ${certificateClass} loads applicable report history automatically`, async ({ page }) => {
   const requests: (string | null)[] = [];
@@ -437,7 +438,7 @@ for (const [certificateClass, kinds] of [
     await expect(inspections.getByRole('listitem')).toHaveCount(5);
     await inspections.getByRole('button', { name: 'Load more inspection reports' }).click();
     await expect(inspections.getByRole('listitem')).toHaveCount(6);
-    expect(requests).toEqual([...kinds, 'annual_reports', 'inspections'].map(kind => `${kind}:5`));
+    expect(requests).toEqual([...kinds, 'inspections'].map(kind => `${kind}:5`));
   } else {
     await expect(annual).toHaveCount(0);
     const search = page.getByRole('link', { name: 'Search USDA inspection reports', exact: true });

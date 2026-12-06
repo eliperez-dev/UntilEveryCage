@@ -37,7 +37,7 @@
   } from "../contract";
   import { MvtMotionController } from "./mvtMotionController";
   import { JsonClusterMotionController } from "./jsonClusterMotionController";
-  import { NativeClusterMotionController, DEFAULT_CLUSTER_MOTION_MS, DEFAULT_CLUSTER_MOTION_LIMIT, DEFAULT_CLUSTER_IDLE_MS, type ClusterMotionState } from './nativeClusterMotion';
+  import { NativeClusterMotionController, DEFAULT_CLUSTER_MOTION_MS, DEFAULT_CLUSTER_MOTION_LIMIT, DEFAULT_CLUSTER_IDLE_MS, CLUSTER_MOTION_HIDDEN_STATE, type ClusterMotionState } from './nativeClusterMotion';
   import {
     addJsonLocationLayers,
     createJsonMapCollection,
@@ -200,9 +200,12 @@
       ? [popupLocation.longitude, popupLocation.latitude] as [number, number]
       : mapState.selectedId ? currentOverlapIndex()?.byId.get(mapState.selectedId)?.coordinates : undefined;
     if (!coordinates) { onPopupAnchor?.(null); return; }
-    const { x, y } = projectOverlap(coordinates);
-    const { clientWidth, clientHeight } = host;
-    onPopupAnchor?.(x >= 0 && x <= clientWidth && y >= 0 && y <= clientHeight ? { x, y } : null);
+    const location = new maplibregl.LngLat(wrappedMapLongitude(coordinates[0]), coordinates[1]);
+    const point = map.project(location);
+    const { clientWidth, clientHeight } = map.getCanvas();
+    const inViewport = point.x >= 0 && point.x < clientWidth && point.y >= 0 && point.y < clientHeight;
+    const visible = inViewport && !map._camera.transform.isLocationOccluded(location);
+    onPopupAnchor?.(visible ? { x: point.x, y: point.y } : null);
   }
   $effect(() => { if (onPopupAnchor) publishPopupAnchor(); });
   let nativeStyleReady = $state(false);
@@ -320,9 +323,13 @@
     }
     return overlapIndex;
   }
+  function wrappedMapLongitude(longitude: number): number {
+    return map?.getRenderWorldCopies() && map.getProjection()?.type !== 'globe'
+      ? longitude + Math.round((map.getCenter().lng - longitude) / 360) * 360
+      : longitude;
+  }
   function projectOverlap(coordinates: [number, number]): ScreenPoint {
-    const longitude = coordinates[0] + Math.round((map!.getCenter().lng - coordinates[0]) / 360) * 360;
-    return map!.project([longitude, coordinates[1]]);
+    return map!.project([wrappedMapLongitude(coordinates[0]), coordinates[1]]);
   }
   function overlapBounds(): OverlapBounds {
     const rect = host.getBoundingClientRect();
@@ -1710,6 +1717,29 @@
   });
   function bindInteractions() {
     if (!map) return;
+    // Layer-delegated clicks are separate callbacks for the same pointer event.
+    // Route that pointer to its top rendered mark before expanding a lower cluster.
+    const nativeMarks = ["clusters", "source-coordinate-points", "v1-source-pins", "approx-reference-pins", "approx-reference-circles", "approx-reference-points", OVERLAP_BADGE_LAYER];
+    const fixtureMarks = ["clusters", "exact-pins", "approximate-points", "source-coordinate-points"];
+    const tileMarks = ["mvt-clusters", "mvt-source-coordinates", "mvt-v1-source-pins", "mvt-reference-center"];
+    const markLayers = usingMvt ? tileMarks : isNativeMap() ? nativeMarks : fixtureMarks;
+    const clickedLayers = new WeakMap<Event, string | null>();
+    function topMark(event: any): string | null {
+      const instance = map;
+      if (!instance || !event.point) return null;
+      const original = event.originalEvent as Event | undefined;
+      let top = original ? clickedLayers.get(original) : undefined;
+      if (top === undefined) {
+        const layers = markLayers.filter(id => instance.getLayer(id));
+        top = instance.queryRenderedFeatures(event.point, { layers }).find(feature => feature.source !== 'locations' || feature.id === undefined
+          || !instance.getFeatureState({ source: 'locations', id: feature.id })[CLUSTER_MOTION_HIDDEN_STATE])?.layer.id ?? null;
+        if (original) clickedLayers.set(original, top);
+      }
+      return top;
+    }
+    function isTopMark(event: any, layer: string): boolean {
+      return !event.point || topMark(event) === layer;
+    }
     const focusRecord = (id: string, center: [number, number]) => {
       if (!map || !center.every(Number.isFinite)) return;
       selectionFocus = { id, center };
@@ -1744,7 +1774,7 @@
         onselect(key);
       };
       map.on("click", "mvt-clusters", (event: any) => {
-        if (activeFlight) return;
+        if (activeFlight || !isTopMark(event, 'mvt-clusters')) return;
         const feature = event.features?.[0],
           nextZoom = Number(feature?.properties?.next_zoom),
           parentKey = feature?.properties?.feature_key,
@@ -1779,21 +1809,21 @@
         });
       });
       map.on("click", "mvt-source-coordinates", (event: any) => {
-        if (activeFlight) return;
+        if (activeFlight || !isTopMark(event, 'mvt-source-coordinates')) return;
         selectMvtRecord(event.features?.[0]);
       });
       map.on("click", "mvt-v1-source-pins", (event: any) => {
-        if (activeFlight) return;
+        if (activeFlight || !isTopMark(event, 'mvt-v1-source-pins')) return;
         selectMvtRecord(event.features?.[0]);
       });
       map.on("click", "mvt-approx-reference-area", (event: any) => {
-        if (activeFlight) return;
+        if (activeFlight || topMark(event)) return;
         const key = event.features?.[0]?.properties?.feature_key;
         if (typeof key !== "string" || !/^[a-f0-9]{32}$/i.test(key)) return;
         inspectMvtReference(key, 0);
       });
       map.on("click", "mvt-reference-center", (event: any) => {
-        if (activeFlight) return;
+        if (activeFlight || !isTopMark(event, 'mvt-reference-center')) return;
         const feature = event.features?.[0],
           key = feature?.properties?.feature_key,
           count = Number(feature?.properties?.count);
@@ -1818,11 +1848,12 @@
       return;
     }
     map.on('click', OVERLAP_BADGE_LAYER, (event: any) => {
+      if (!isTopMark(event, OVERLAP_BADGE_LAYER)) return;
       const key = event.features?.[0]?.properties?.key;
       if (typeof key === 'string' && openOverlapBadge(key) && event.originalEvent) overlapHandledEvents.add(event.originalEvent);
     });
     map.on("click", "clusters", async (event: any) => {
-      if (activeFlight) return;
+      if (activeFlight || !isTopMark(event, 'clusters')) return;
       const feature = event.features?.[0],
         clusterId = feature?.properties?.cluster_id;
       if (typeof clusterId !== "number") return;
@@ -1862,7 +1893,7 @@
       ? ["source-coordinate-points", "v1-source-pins"]
       : ["exact-pins", "approximate-points", "source-coordinate-points"])
       map.on("click", layer, (event: any) => {
-        if (activeFlight) return;
+        if (activeFlight || !isTopMark(event, layer)) return;
         if (interceptPublicOverlap(event)) return;
         const properties = event.features?.[0]?.properties;
         const id = isRealPreview() ? properties?.key : properties?.id;
@@ -1887,6 +1918,7 @@
       });
     const handleReferenceClick = (event: any, layer: "aggregate-outer" | "approx-reference-points" | "approx-reference-pins" | "approx-reference-circles") => {
       if (activeFlight) return;
+      if (layer === 'aggregate-outer' ? topMark(event) : !isTopMark(event, layer)) return;
       // The visible point owns center clicks for approximate records; keep
       // the reference circle available for inspecting its selected area.
       if (layer === "aggregate-outer" && event.features?.[0]?.properties?.precision === "approximate" && map && event.point && event.features?.[0]?.geometry?.coordinates) {
@@ -2030,6 +2062,7 @@
     map = instance;
     instance.on("move", publishPopupAnchor);
     instance.on("resize", publishPopupAnchor);
+    instance.on("idle", publishPopupAnchor);
     publishPopupAnchor();
     instance.on('click', () => { closeOverlapList(); });
     const dismissOverlap = (event: KeyboardEvent) => {

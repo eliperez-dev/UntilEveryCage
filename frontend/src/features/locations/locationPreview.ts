@@ -9,9 +9,9 @@ export function locationPreviewMode(precision: string | null | undefined): Locat
     : 'roads';
 }
 
-export function locationPreviewZoom(precision: string | null | undefined, satellite = false): number {
-  if (satellite && isApproximateLocation(precision)) return 12;
-  return locationPreviewMode(precision) === 'satellite' ? 15 : 9;
+export function locationPreviewZoom(precision: string | null | undefined, detailPreview = false): number {
+  if (detailPreview && isApproximateLocation(precision)) return 12;
+  return locationPreviewMode(precision) === 'satellite' ? (detailPreview ? 16 : 15) : 9;
 }
 
 export function locationPreviewPinFile(

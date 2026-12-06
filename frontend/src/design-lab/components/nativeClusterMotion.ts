@@ -22,6 +22,16 @@ type Node = { key: string; id?: string | number; coordinates: [number, number]; 
 type Pair = { parent: Node; child: Node };
 type Motion = { direction: 'split' | 'merge'; pairs: Pair[]; parents: Node[]; appearing: Node[]; startedAt?: number };
 type Options = { getMap: () => MapLibreMap | undefined; reducedMotion: () => boolean; enabled: () => boolean; duration: () => number; limit: () => number; idleDelay?: () => number; onState?: (state: ClusterMotionState) => void };
+type DrawMark = [node: Node, from: Node, to: Node, progress: number, opacity: number];
+
+function someMarkCell(x: number, y: number, width: number, height: number, visit: (cell: string) => boolean): boolean {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+  const cellSize = 48;
+  for (let row = Math.floor(y / cellSize); row <= Math.floor((y + height) / cellSize); row++)
+    for (let col = Math.floor(x / cellSize); col <= Math.floor((x + width) / cellSize); col++)
+      if (visit(`${col},${row}`)) return true;
+  return false;
+}
 
 /** The same stable identity exists in native children and rendered features. */
 export function clusterMotionKey(properties: Properties): string | null {
@@ -557,25 +567,34 @@ export class NativeClusterMotionController {
     const result = { canvas, pixelRatio: image.pixelRatio || 1 }; this.images.set(id, result); return result;
   }
 
-  private drawNode(context: CanvasRenderingContext2D, node: Node, from: Node, to: Node, progress: number, opacity: number): void {
+  private projectNode(map: MapLibreMap, node: Node, coordinates: [number, number]): { x: number; y: number } {
+    const key = `${node.key}@${coordinates[0]}`;
+    let pixel = this.projected.get(key);
+    if (!pixel) { pixel = map.project(coordinates); this.projected.set(key, pixel); }
+    return pixel;
+  }
+
+  private markScale(map: MapLibreMap, node: Node): number {
+    let scale = this.frameScales.get(node.layer);
+    if (scale === undefined) {
+      scale = Number(map.getLayoutProperty(node.layer, 'icon-size'));
+      this.frameScales.set(node.layer, scale);
+    }
+    return Number.isFinite(scale) ? scale : node.key.startsWith('c:') ? 1 : 0.5;
+  }
+
+  private drawNode(context: CanvasRenderingContext2D, node: Node, from: Node, to: Node, progress: number, opacity: number, clusterCells?: Set<string>): void {
     const map = this.options.getMap(); if (!map || opacity <= 0) return;
-    const project = (value: Node, coordinates: [number, number]) => {
-      const key = `${value.key}@${coordinates[0]}`;
-      let pixel = this.projected.get(key);
-      if (!pixel) { pixel = map.project(coordinates); this.projected.set(key, pixel); }
-      return pixel;
-    };
     const cluster = node.key.startsWith('c:'), imageKey = clusterMotionImage(node.properties), image = this.image(imageKey);
     if (!image) return;
-    let nativeScale = this.frameScales.get(node.layer);
-    if (nativeScale === undefined) { nativeScale = Number(map.getLayoutProperty(node.layer, 'icon-size')); this.frameScales.set(node.layer, nativeScale); }
-    const scale = Number.isFinite(nativeScale) ? nativeScale : cluster ? 1 : 0.5;
+    const scale = this.markScale(map, node);
     const width = image.canvas.width / image.pixelRatio * scale, height = image.canvas.height / image.pixelRatio * scale;
     const pin = !cluster && node.layer !== 'approx-reference-points' ? this.pinSprite(imageKey, image) : undefined;
     for (const path of clusterMotionPaths(from.coordinates, to.coordinates, this.frameCenter, this.frameWorldBounds)) {
-      const start = project(from, path.from), end = from.key === to.key ? start : project(to, path.to);
+      const start = this.projectNode(map, from, path.from), end = from.key === to.key ? start : this.projectNode(map, to, path.to);
       const x = start.x + (end.x - start.x) * progress, y = start.y + (end.y - start.y) * progress;
       if (x < -width * 2 || x > this.frameWidth + width * 2 || y < -height * 2 || y > this.frameHeight + height * 2) continue;
+      if (cluster && clusterCells) someMarkCell(x - width / 2, y - height / 2, width, height, cell => { clusterCells.add(cell); return false; });
       context.save(); context.globalAlpha = opacity;
       if (pin) context.drawImage(pin.canvas, x + pin.left * scale, y + pin.top * scale, pin.width * scale, pin.height * scale);
       else context.drawImage(image.canvas, x - width / 2, y - (cluster ? height / 2 : height), width, height);
@@ -586,6 +605,39 @@ export class NativeClusterMotionController {
       }
       context.restore();
     }
+  }
+
+  /** Match the native layer order without moving stable pins off MapLibre's canvas. */
+  private drawFrame(context: CanvasRenderingContext2D, marks: readonly DrawMark[]): void {
+    const clusterCells = new Set<string>();
+    for (const mark of marks) if (mark[0].key.startsWith('c:')) this.drawNode(context, ...mark, clusterCells);
+    this.revealNativePins(context, clusterCells);
+    for (const mark of marks) if (!mark[0].key.startsWith('c:')) this.drawNode(context, ...mark);
+  }
+
+  private revealNativePins(context: CanvasRenderingContext2D, clusterCells: ReadonlySet<string>): void {
+    const map = this.options.getMap();
+    if (!map || !clusterCells.size) return;
+    context.save();
+    // The transition canvas sits above the map. Punch out a stable pin's
+    // silhouette wherever an animated cluster crosses its native artwork.
+    context.globalCompositeOperation = 'destination-out';
+    for (const node of this.presentNodes.values()) {
+      if (node.key.startsWith('c:') || this.hidden.has(node.key)) continue;
+      const image = this.image(clusterMotionImage(node.properties));
+      if (!image) continue;
+      const scale = this.markScale(map, node);
+      const width = image.canvas.width / image.pixelRatio * scale;
+      const height = image.canvas.height / image.pixelRatio * scale;
+      for (const path of clusterMotionPaths(node.coordinates, node.coordinates, this.frameCenter, this.frameWorldBounds)) {
+        const point = this.projectNode(map, node, path.from);
+        const left = point.x - width / 2;
+        const top = point.y - height;
+        if (someMarkCell(left, top, width, height, cell => clusterCells.has(cell)))
+          context.drawImage(image.canvas, left, top, width, height);
+      }
+    }
+    context.restore();
   }
 
   /** Cache only the fixed category artwork, never facility identities or counts.
@@ -632,9 +684,10 @@ export class NativeClusterMotionController {
     context.clearRect(0, 0, rect.width, rect.height);
     // Arrivals can change again during a different branch's short cue. Keep
     // their last native marks too; they must not disappear behind that cue.
-    for (const node of held.reverse()) this.drawNode(context, node, node, node, 1, 1);
+    const marks = held.reverse().map((node): DrawMark => [node, node, node, 1, 1]);
     if (!motion) {
       // Native queries return topmost first; canvas paint order is the reverse.
+      this.drawFrame(context, marks);
       this.heldDrawn = true;
       return;
     }
@@ -643,11 +696,11 @@ export class NativeClusterMotionController {
     const ease = 1 - Math.pow(1 - progress, 3);
     // Keep native stacking through the handoff. Interleaving parent/child pairs
     // in worker traversal order otherwise reverses overlapping facility pins.
-    for (const parent of motion.parents)
-      this.drawNode(context, parent, parent, parent, 1, motion.direction === 'split' ? 1 - ease : ease);
-    for (const { parent, child } of motion.pairs)
-      this.drawNode(context, child, motion.direction === 'split' ? parent : child, motion.direction === 'split' ? child : parent, ease, motion.direction === 'split' ? ease : 1 - ease);
-    for (const node of motion.appearing) this.drawNode(context, node, node, node, 1, ease);
+    const splitting = motion.direction === 'split';
+    for (const parent of motion.parents) marks.push([parent, parent, parent, 1, splitting ? 1 - ease : ease]);
+    for (const { parent, child } of motion.pairs) marks.push([child, splitting ? parent : child, splitting ? child : parent, ease, splitting ? ease : 1 - ease]);
+    for (const node of motion.appearing) marks.push([node, node, node, 1, ease]);
+    this.drawFrame(context, marks);
     this.heldDrawn = true;
     if (progress < 1) this.frame = requestAnimationFrame(() => this.draw());
     else {

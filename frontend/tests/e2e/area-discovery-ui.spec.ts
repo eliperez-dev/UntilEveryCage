@@ -19,7 +19,7 @@ const rows = Array.from({length:132}, (_, index) => ({
   taxonomy_leaf_activities:index === 4 ? [{ key:'logistics_and_storage', label:'Storage' }] : [], taxonomy_assignments:[],
 }));
 
-async function install(page:Page) {
+async function install(page:Page, pageSize = 100) {
   await page.route('https://**/*', route => process.env.UEC_AREA_CAPTURE_DIR && /^https:\/\/(?:tile\.openstreetmap\.org|server\.arcgisonline\.com)\//.test(route.request().url()) ? route.continue() : route.abort());
   const identity = {profile:'official',release_id:release,manifest_sha256:'a'.repeat(64),suppression_generation:1};
   const meta = {profile:'official',release_id:release,ruleset_version:'synthetic-rules',release_created_at:stamp};
@@ -35,7 +35,7 @@ async function install(page:Page) {
       (!params.radius_km || row.latitude !== null));
     let body:unknown;
     if(path === '/api/v2/releases/manifest') body = {api_version:'v2',data:{...identity,manifest:{}}};
-    else if(path === '/api/v2/locations') body = {api_version:'v2',data:filtered.slice(params.cursor ? 100 : 0,params.cursor ? 200 : 100),meta:{...meta,total_count:filtered.length,next_cursor:filtered.length > 100 && !params.cursor ? 'synthetic-page-two' : null,coverage_note:'Synthetic interface checks.'}};
+    else if(path === '/api/v2/locations') body = {api_version:'v2',data:filtered.slice(params.cursor ? pageSize : 0,params.cursor ? pageSize * 2 : pageSize),meta:{...meta,total_count:filtered.length,next_cursor:filtered.length > pageSize && !params.cursor ? 'synthetic-page-two' : null,coverage_note:'Synthetic interface checks.'}};
     else if(path.startsWith('/api/v2/locations/')) body = {api_version:'v2',data:rows.find(row => row.facility_id === path.split('/').pop()),meta};
     else if(path === '/api/v2/map/feed') body = {api_version:'v2',data:{type:'FeatureCollection',features:rows.filter(row => row.latitude !== null).map(row => ({type:'Feature',id:row.facility_id,geometry:{type:'Point',coordinates:[row.longitude,row.latitude]},properties:{facility_id:row.facility_id,source_id:row.provenance_source_id,category_key:row.category,category_keys:[row.category],precision:row.display_precision,weight:1}}))},meta:{...identity,feature_count:130,public_record_count:132,unmapped_count:2,release_label:'Synthetic area fixture',dataset_version:'synthetic'}};
     else if(path === '/api/v2/map/matches') body = {api_version:'v2',data:{facility_ids:filtered.filter(row => row.latitude !== null).map(row => row.facility_id)},meta:{...identity,total_count:filtered.length,mapped_count:filtered.filter(row => row.latitude !== null).length}};
@@ -125,8 +125,8 @@ for (const width of [390, 1440]) test(`satellite preview and record browsing pre
     context.fillRect(0, 0, 16, 16);
     return canvas.toDataURL('image/png').split(',')[1]!;
   }), 'base64');
-  await page.route('**/World_Imagery/MapServer/tile/15/**', route => route.fulfill({ body: tile, contentType: 'image/png' }));
-  await page.route('**/World_Imagery/MapServer/tile/12/**', route => route.fulfill({ body: tile, contentType: 'image/png' }));
+  await page.route('**/World_Imagery/MapServer/tile/17/**', route => route.fulfill({ body: tile, contentType: 'image/png' }));
+  await page.route('https://tile.openstreetmap.org/12/**', route => route.fulfill({ body: tile, contentType: 'image/png' }));
   await page.goto(`./#/map?release_id=${release}&list=open&country=US&lat=39.25&lon=-94.45&z=8`);
   const input = page.getByRole('combobox', { name: 'Search across public release records' });
   if (width === 1440) {
@@ -142,7 +142,9 @@ for (const width of [390, 1440]) test(`satellite preview and record browsing pre
   await expect(results.getByRole('button', { name: /Synthetic facility 005 Storage/ })).toHaveCount(1);
   await expect(results.getByRole('button', { name: /Synthetic facility 011 Other premises/ })).toHaveCount(1);
   await expect(results.getByRole('button', { name: /satellite preview|Preview satellite image/i })).toHaveCount(0);
-  await expect(row('Synthetic facility 010').getByRole('figure').locator('.satellite-area')).toBeVisible();
+  const streets = row('Synthetic facility 010').getByRole('figure', { name: 'Approximate road map preview' });
+  await expect(streets.locator('.satellite-area')).toBeVisible();
+  await expect(streets.locator('img[loading="lazy"]').first()).toHaveAttribute('src', /tile\.openstreetmap\.org\/12\//);
   await expect(image.locator('.satellite-area')).toHaveCount(0);
   const camera = await page.evaluate(() => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
@@ -155,7 +157,7 @@ for (const width of [390, 1440]) test(`satellite preview and record browsing pre
   const expectedPosition = (index: number) => ({ coordinates: [rows[index]!.longitude, rows[index]!.latitude].map(value => Number(value!.toFixed(3))), zoom: camera[1], moving: false });
   await image.scrollIntoViewIfNeeded();
   await expect.poll(() => image.locator('img.satellite-tile').first().evaluate(node => node.naturalWidth)).toBeGreaterThan(0);
-  await expect(image.locator('img[loading="lazy"]')).toHaveCount(4);
+  await expect(image.locator('img[loading="lazy"]')).toHaveCount(9);
   const open = eligible.getByRole('link', { name: 'Open full record: Synthetic facility 009', exact: true });
   const pin = eligible.getByRole('button', { name: 'Show on map: Synthetic facility 009', exact: true });
   const [pinBox, arrowBox] = await Promise.all([pin.boundingBox(), open.boundingBox()]);
@@ -250,7 +252,26 @@ for (const width of [390, 1440]) test(`satellite preview and record browsing pre
   await expect(page).toHaveURL(new RegExp(`selected=${rows[8]!.facility_id}`));
 });
 
-test('a direct approximate pin animates at the same zoom and draws a 750 metre radius', async ({ page }) => {
+for (const width of [390, 1440]) test(`Next loads a further results page at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 844 });
+  const calls = await install(page, 20);
+  await page.goto(`./#/map?release_id=${release}&list=open&lat=39.25&lon=-94.45&z=8`);
+  if (width === 390) await page.getByRole('combobox', { name: 'Search across public release records' }).click();
+  await page.getByRole('link', { name: 'Open full record: Synthetic facility 020', exact: true }).click();
+  const panel = page.locator('.map-record-panel');
+  await expect(panel.getByRole('heading', { name: 'Synthetic facility 020', exact: true })).toBeVisible();
+  await panel.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(panel.getByRole('heading', { name: 'Synthetic facility 021', exact: true })).toBeVisible();
+  expect(calls.filter(call => call.path === '/api/v2/locations' && call.params.cursor).map(call => call.params.cursor)).toEqual(['synthetic-page-two']);
+  await panel.getByRole('link', { name: 'Previous', exact: true }).click();
+  await expect(panel.getByRole('heading', { name: 'Synthetic facility 020', exact: true })).toBeVisible();
+  await panel.getByRole('link', { name: 'Next', exact: true }).click();
+  await expect(panel.getByRole('heading', { name: 'Synthetic facility 021', exact: true })).toBeVisible();
+  await panel.getByRole('link', { name: 'Back to results', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Open full record: Synthetic facility 021', exact: true })).toBeVisible();
+});
+
+test('a direct approximate pin animates and only shows its popup above the visible pin', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 844 });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await install(page);
@@ -282,6 +303,16 @@ test('a direct approximate pin animates at the same zoom and draws a 750 metre r
     return typeof north === 'number' ? Math.round((north - latitude!) * 111_195) : 0;
   }, target.latitude)).toBe(750);
   expect(await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getZoom())).toBe(14);
+  const popup = page.locator('.map-summary');
+  await expect(popup.getByRole('button', { name: 'Close record detail' })).toHaveCSS('width', '48px');
+  const pinY = await page.evaluate(({ longitude, latitude }) => {
+    const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
+    return map.getCanvas().getBoundingClientRect().top + map.project([longitude, latitude]).y;
+  }, target);
+  const popupBox = (await popup.boundingBox())!;
+  expect(pinY - popupBox.y - popupBox.height).toBeGreaterThanOrEqual(43);
+  await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.jumpTo({ center: [-97, 41] }));
+  await expect(popup).toHaveCount(0);
 });
 
 for(const width of [390,1280])test(`a failed first search retains the map and retries without resetting it at ${width}px`,async({page})=>{

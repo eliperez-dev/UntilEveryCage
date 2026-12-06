@@ -158,9 +158,9 @@ API schemas own supported fields. They are not additional roadmaps.
 - Resize applicable panels by dragging edges, not plus/minus width buttons.
   Do not change panel layout without the maintainer's specific approval.
 - The map stage fills the space below the header, including when navigation
-  wraps. On desktop Search opens its anchored resizable workspace at one-third
-  width, with a 448px minimum for the joined toolbar and a viewport-safe maximum;
-  the map remains full-size underneath it. Opening, closing or resizing the
+  wraps. On desktop Search opens its anchored resizable workspace at 30% of
+  viewport width by default, with a 403px minimum where space permits. The map
+  remains full-size underneath it. Opening, closing or resizing the
   overlay preserves the map canvas, camera and marker positions. Search results and filters use that overlay independently.
   Temporary record-search failures never unmount the map or replace its basemap with an
   error screen. Show a translated inline Search unavailable / Retry action,
@@ -175,20 +175,23 @@ API schemas own supported fields. They are not additional roadmaps.
   Closing it returns to Search map. The
   existing result scroller owns records and pagination.
   Selecting a public pin or result opens a compact summary over the map.
-  Mapped summaries follow the selected point within the viewport. Unmapped
+  Mapped summaries sit above the selected point and disappear when it leaves
+  the camera view. Unmapped
   results use the same summary without a pin. Show the name, locality,
   activity and generated description using the public record data. Map pin
   clicks animate at the current zoom. Search actions jump at that same zoom.
   View full record opens the release-pinned page for
   location methods and coordinates, source evidence, and connections.
   Search results keep their existing scope and pagination. Rows with eligible
-  published points show satellite imagery as they scroll into view. A pin
+  published points show satellite imagery as they scroll into view. Approximate
+  points use street maps with the red reference circle. A pin
   action moves the map to a published location and opens its summary. An arrow
   opens the full record in a resizable right-hand map panel on desktop, or
   across the workspace on phones. It also jumps the map to the record without
   opening the summary. Open full page takes the record to its URL.
   Both offer Back to results and Previous or Next among the loaded records.
-  Previous and Next align the search list and jump the map to the selected record. The current
+  Previous and Next align the search list and jump the map to the selected record.
+  Next can load a further results page from the map panel. The current
   record and its two neighbors can be held briefly in the open view's memory.
   Search text, result order and list position stay in memory. Search and the
   record panel sit flush against the map workspace edges.
@@ -244,7 +247,7 @@ API schemas own supported fields. They are not additional roadmaps.
   replacement data/index work settles.
 - A single approximate record uses the regular category pin, an accessible
   approximation cue and no cluster-style `1`. Do not flash fallback dots.
-  On selection/inspection and in satellite previews, show a red geographic
+  On selection/inspection and in street-map previews, show a red geographic
   area 1.5 kilometres across (750-metre radius) for the approximate point.
   Use supported source extent where available. No permanent approximation legend.
 - Shared public points use the standard pin shape in teal with a count in its head.
@@ -393,7 +396,8 @@ API schemas own supported fields. They are not additional roadmaps.
   bound is not a graph storage cap.
 - APHIS reports appear for relevant APHIS records. Opening a record loads
   up to five inspection reports automatically. For research and unrecognized
-  certificate classes, it also loads up to five annual reports. Each list has its own retry
+  certificate classes, it fills the first five annual report slots when history
+  is available, following short pages with a bounded number of requests. Each list has its own retry
   and pagination controls. The release-scoped lookup combines released
   evidence references with additional official historical document links for
   that same source identifier. Keep those origins structured and distinct.

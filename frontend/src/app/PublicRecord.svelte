@@ -18,6 +18,7 @@
   let {
     id, profile = 'official', releaseId, returnMapHref = '#/map',
     previousResultHref, nextResultHref, returnResultsHref, onresultstep, onreturnresults,
+    onnextpage, nextPageBusy = false, nextPageError = false,
     embedded = false, standaloneHref, onopenstandalone, onopenmap, onrecord, cacheContext, onrelease,
   }: {
     id: string;
@@ -29,6 +30,9 @@
     returnResultsHref?: string | undefined;
     onresultstep?: ((href: string) => void) | undefined;
     onreturnresults?: (() => void) | undefined;
+    onnextpage?: (() => void) | undefined;
+    nextPageBusy?: boolean;
+    nextPageError?: boolean;
     embedded?: boolean;
     standaloneHref?: string | undefined;
     onopenstandalone?: ((event: MouseEvent) => void) | undefined;
@@ -244,12 +248,14 @@
     {#if standaloneHref}
       <a class="record-action" href={standaloneHref} onclick={event => { if (isPlainLinkClick(event)) onopenstandalone?.(event); }}>{tr('Open full page', $language)}</a>
     {/if}
-    {#if previousResultHref || nextResultHref}
+    {#if previousResultHref || nextResultHref || onnextpage}
       <div class="result-steps">
         {#if previousResultHref}<a class="record-action" href={previousResultHref} rel="prev" onclick={event => handleResultStep(event, previousResultHref)}>{tr('Previous', $language)}</a>{/if}
         {#if nextResultHref}<a class="record-action" href={nextResultHref} rel="next" onclick={event => handleResultStep(event, nextResultHref)}>{tr('Next', $language)}</a>{/if}
+        {#if !nextResultHref && onnextpage}<button class="record-action" type="button" aria-busy={nextPageBusy} disabled={nextPageBusy} onclick={() => { focusAfterResultStep = true; onnextpage?.(); }}>{tr('Next', $language)}</button>{/if}
       </div>
     {/if}
+    {#if nextPageError}<span class="next-page-error" role="alert">{tr('Search unavailable', $language)}</span>{/if}
   </nav>
   <section class="public-record" class:paper-surface={profile === 'official'} aria-label={tr('Public record', $language)}>
     {#if profile === 'community'}<p class="warning"><strong>{tr("Unreviewed community claim: not verified by Until Every Cage.", $language)}</strong> {tr("Privacy screening is not factual review or project approval. Community counts are separate.", $language)}</p>{/if}
@@ -402,13 +408,15 @@
     position: sticky;
     inset-block-start: 0;
     z-index: 2;
-    gap: .35rem;
+    gap: .315rem;
     margin: 0;
     padding: .4rem var(--record-inset);
     border-block-end: 1px solid var(--line);
     background: var(--panel);
   }
-  .embedded .public-record { margin: var(--record-inset); }
+  .embedded .public-record { --record-padding: clamp(.9rem, 3.6vw, 2.25rem); margin: var(--record-inset); font-size: .84375rem; }
+  .embedded h1 { font-size: clamp(1.35rem, 3.6vw, 1.6875rem); }
+  .embedded .record-tabs button { font-size: .9em; }
   .result-steps {
     display: grid;
     grid-auto-flow: column;
@@ -440,13 +448,14 @@
     overflow-wrap: anywhere;
   }
   .result-steps .record-action { justify-content: center; text-align: center; }
-  .embedded .result-steps { grid-auto-columns: minmax(0, 5rem); gap: .35rem; }
+  .embedded .result-steps { grid-auto-columns: minmax(0, 4.5rem); gap: .315rem; }
   .embedded .record-navigation .record-action {
     padding: .3rem .55rem;
     border-color: var(--line);
     color: var(--ink);
-    font-size: .8125rem;
+    font-size: .75rem;
   }
+  .next-page-error { flex-basis: 100%; font-size: .75rem; }
   .record-action:hover,
   .public-record :global(.location-preview .preview-link:hover > span),
   .public-record :global(:is(.aphis-reports, .connections) button:hover:not(:disabled)) { background: var(--record-action-hover); }

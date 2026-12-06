@@ -165,14 +165,11 @@
   let overlapOpen = $state(false);
   let popupAnchor = $state<{ x: number; y: number } | null>(null);
   let mapSummary = $state<HTMLElement>();
-  let popupHeight = $state(184);
   let mapWidth = $state(0);
   const popupInset = $derived(Math.min(148, mapWidth / 2));
   const popupLeft = $derived(popupAnchor ? Math.max(popupInset, Math.min(mapWidth - popupInset, popupAnchor.x)) : mapWidth / 2);
-  const popupBelow = $derived(!!popupAnchor && !drawerMapRecord && popupAnchor.y < popupHeight + 84);
-  const popupTop = $derived(popupAnchor ? drawerMapRecord
-    ? Math.max(popupHeight + 12, popupAnchor.y - 24)
-    : popupAnchor.y + (popupBelow ? 16 : -34) : null);
+  const popupTop = $derived(popupAnchor ? popupAnchor.y - 44 : null);
+  const popupVisible = $derived(Boolean(popupAnchor || (selected?.id === popupId && selected?.latitude === null && selected?.longitude === null)));
   let mapStyle = $state<'automatic' | 'vector' | 'satellite'>('automatic');
   const automaticBasemap = $derived(publicMap && mapStyle === 'automatic' && mapState.basemap !== 'satellite');
   const facilityPageHref = $derived(selected ? serializeRoute({
@@ -210,20 +207,23 @@
   const mobileLayout = writable(false);
   let phoneSearchOpen = $state(false);
   const searchExpanded = $derived(phoneSearchOpen || (workspaceOpen && !mapState.selectedId && !overlapOpen));
+  const searchWidthPercent = $derived($layoutTuning.panelWidthPercent * (publicMap ? .9 : 1));
   const searchDockWidth = $derived(Math.min(
-    Math.max(448, $railWidth ?? mapWidth * $layoutTuning.panelWidthPercent / 100),
+    Math.max(publicMap ? 403 : 448, $railWidth ?? mapWidth * searchWidthPercent / 100),
     mapWidth,
   ));
   let recordPanel = $state<HTMLElement>();
-  let recordDrawer = $state<(NonNullable<ReturnType<typeof resultBrowseContext>> & { id: string }) | null>(null);
+  let recordDrawer = $state<(NonNullable<ReturnType<typeof resultBrowseContext>> & { id: string; searchKey: string }) | null>(null);
   let recordOpener: HTMLAnchorElement | null = null;
-  const minRecordWidth = 384;
+  const minRecordWidth = 346;
   const availableRecordWidth = $derived(Math.max(0, mapWidth - searchDockWidth));
   let preferredRecordWidth = $state<number | null>(null);
-  const visibleRecordWidth = $derived(Math.min(availableRecordWidth, preferredRecordWidth ?? 672));
+  const visibleRecordWidth = $derived(Math.min(availableRecordWidth, preferredRecordWidth ?? 605));
   const recordCoversWorkspace = $derived(Boolean(recordDrawer) && availableRecordWidth < minRecordWidth);
   let recordDrag: { pointerId: number; startX: number; startWidth: number } | null = null;
   const drawerResultIndex = $derived(recordDrawer?.ids.indexOf(recordDrawer.id) ?? -1);
+  let drawerPageRequest = $state<symbol | null>(null);
+  let drawerPageError = $state(false);
   $effect(() => {
     if (recordDrawer && (!active || recordDrawer.releaseIdentity !== publicReleaseIdentity || mapState.selectedId)) clearRecordPanel();
   });
@@ -299,7 +299,7 @@
   }
   function boundedRailWidth(width: number) {
     const available = Math.max(0, mapWidth - (publicMap ? 0 : 48));
-    const minimum = Math.min(448, available);
+    const minimum = Math.min(publicMap ? 403 : 448, available);
     const searchMaximum = recordDrawer ? available - minRecordWidth : available;
     const maximum = Math.max(minimum, Math.min(searchMaximum, Math.floor(window.innerWidth * .55)));
     return Math.max(minimum, Math.min(maximum, width));
@@ -757,7 +757,17 @@
     return mapHrefFromParams(params, publicReleaseId ?? undefined);
   });
   const canBrowseResults = $derived(publicMap && Boolean(publicReleaseId && publicReleaseIdentity) && dataStatus === "ready" && !listRefreshing);
-  const phoneRecords = $derived(records.slice(0, PUBLIC_SEARCH_PAGE_SIZE));
+  const browseSearchKey = $derived(JSON.stringify([mapState.query, mapState.sourceId, mapState.filters, mapState.searchScope]));
+  let phoneRecordLimit = $state(PUBLIC_SEARCH_PAGE_SIZE);
+  $effect(() => { void browseSearchKey; phoneRecordLimit = PUBLIC_SEARCH_PAGE_SIZE; });
+  const phoneRecords = $derived(records.slice(0, phoneRecordLimit));
+  const loadedDrawerNext = $derived.by(() => {
+    if (!recordDrawer || recordDrawer.searchKey !== browseSearchKey || aggregateOpen) return undefined;
+    const index = records.findIndex(row => row.id === recordDrawer?.id);
+    return index >= 0 ? records[index + 1]?.id : undefined;
+  });
+  const canExtendDrawer = $derived(Boolean(recordDrawer && recordDrawer.searchKey === browseSearchKey
+    && !aggregateOpen && !listRefreshing && (loadedDrawerNext || (nextCursor && onLoadMore))));
   function searchResultHref(id: string): string | undefined {
     if (!canBrowseResults || !publicReleaseId) return undefined;
     return resultRecordHref(id, publicReleaseId, searchResultsMapHref);
@@ -789,7 +799,7 @@
     searchInputElement()?.blur();
     drawerMapRecord = null;
     pendingRecordScroll = null;
-    recordDrawer = { ...context, id };
+    recordDrawer = { ...context, id, searchKey: browseSearchKey };
     jumpToDrawerResult(id);
     void tick().then(() => {
       if (recordDrawer?.id !== id || !recordPanel) return;
@@ -804,6 +814,8 @@
     recordDrag = null;
     pendingRecordScroll = null;
     centeredDrawerId = null;
+    drawerPageRequest = null;
+    drawerPageError = false;
   }
   function closeRecordPanel() {
     const context = recordDrawer;
@@ -843,12 +855,39 @@
   function stepRecordPanel(href: string) {
     const route = parseRoute(href);
     if (!recordDrawer || route.kind !== 'record' || !recordDrawer.ids.includes(route.facilityId)) return;
+    showDrawerResult(route.facilityId);
+  }
+  function showDrawerResult(id: string) {
+    if (!recordDrawer) return;
+    drawerPageError = false;
     drawerMapRecord = null;
-    recordDrawer.id = route.facilityId;
-    jumpToDrawerResult(route.facilityId);
+    recordDrawer.id = id;
+    jumpToDrawerResult(id);
     if (recordPanel) recordPanel.scrollTop = 0;
-    pendingRecordScroll = route.facilityId;
+    pendingRecordScroll = id;
     void tick().then(snapToRecord);
+  }
+  async function loadNextDrawerResult() {
+    const drawer = recordDrawer;
+    if (!drawer || !canExtendDrawer || drawerPageRequest || pageLoading) return;
+    const from = drawer.id;
+    const request = Symbol();
+    drawerPageRequest = request;
+    drawerPageError = false;
+    const isCurrent = () => drawerPageRequest === request && recordDrawer === drawer && drawer.id === from && drawer.searchKey === browseSearchKey;
+    try {
+      if (!loadedDrawerNext) await onLoadMore?.();
+      if (!isCurrent()) return;
+      const next = loadedDrawerNext;
+      if (!next) { drawerPageError = dataStatus === 'error' || dataStatus === 'unauthorized'; return; }
+      drawer.ids = records.map(row => row.id);
+      if (drawer.phoneSearch) phoneRecordLimit = records.length;
+      showDrawerResult(next);
+    } catch {
+      if (isCurrent()) drawerPageError = true;
+    } finally {
+      if (drawerPageRequest === request) drawerPageRequest = null;
+    }
   }
   function showDrawerRecordOnMap(record: Location) {
     if (!recordDrawer || record.id !== recordDrawer.id || record.lat === null || record.lon === null) return;
@@ -857,7 +896,7 @@
   }
   function rememberStandaloneRecord(event: MouseEvent) {
     if (!recordDrawer || !isPlainLinkClick(event)) return;
-    const { id: _id, ...context } = recordDrawer;
+    const { id: _id, searchKey: _searchKey, ...context } = recordDrawer;
     recordResultBrowse.set(context);
   }
   $effect(() => {
@@ -1210,7 +1249,7 @@
 {/snippet}
 <section class="field-view" bind:this={fieldElement}>
   {#if active}<div class="field-masthead" inert={phoneSearchOpen && !recordCoversWorkspace}><PreviewMasthead privateTools={mode === "real-preview" || mode === "candidate-preview"} publicReleaseLabel={mode === "candidate-preview" ? $candidatePreviewLabel : publicReleaseLabel(publicMapMeta?.releaseId, publicMapMeta?.releaseLabel)} releaseDescription={mode === "candidate-preview" && $candidatePreviewLabel ? 'Configured private candidate release.' : null} {releaseOptions} selectedReleaseId={mode === "public-release" ? selectedPublicReleaseId : null} {...(onreleasechange ? { onreleasechange } : {})} current="map" {mapHref} {databaseHref} debugEnabled={$debugEnabled} ondebugchange={(enabled) => { debugEnabled.set(enabled); if (!enabled) debugOpen.set(false); }} mapControlsReady={$mapControlsReady} mapDisplaySettings={$mapDisplaySettings} onmapdisplaychange={changeMapDisplay} {mapTools} /></div>{/if}
-  <div class="workspace" use:measureWorkspace class:public-map={publicMap} class:workspace-open={workspaceOpen && !detailCollapsed} class:detail-active={showingDetail} class:debug-active={$debugOpen} class:mobile-discovery={$mobileLayout&&mode==='public-release'} class:record-covers-workspace={recordCoversWorkspace} style:--mobile-sheet-height={`${$sheetHeight}px`} style:--visual-workspace-height={`${$workspaceHeight}px`} style:--workspace-width={$railWidth === null ? `${$layoutTuning.panelWidthPercent}vw` : `${$railWidth}px`} style:--result-row-padding={`${$layoutTuning.rowPadding}px`} style:--result-type-scale={$layoutTuning.typeScale}>
+  <div class="workspace" use:measureWorkspace class:public-map={publicMap} class:workspace-open={workspaceOpen && !detailCollapsed} class:detail-active={showingDetail} class:debug-active={$debugOpen} class:mobile-discovery={$mobileLayout&&mode==='public-release'} class:record-covers-workspace={recordCoversWorkspace} style:--mobile-sheet-height={`${$sheetHeight}px`} style:--visual-workspace-height={`${$workspaceHeight}px`} style:--workspace-width={$railWidth === null ? `${searchWidthPercent}vw` : `${$railWidth}px`} style:--result-row-padding={`${$layoutTuning.rowPadding}px`} style:--result-type-scale={$layoutTuning.typeScale}>
     <main class="map-stage" inert={(phoneSearchOpen || recordCoversWorkspace) && !drawerMapRecord} aria-label={tr('Investigative map field', $language)}>
     {#if mode === "synthetic" && mapState.scenario === "loading"}<div class="status" role="status">
         {tr('Loading records…', $language)}
@@ -1288,9 +1327,9 @@
       >
         {dataError}
       </div>{/if}
-    {#if active && publicMap && popupId && !overlapOpen && (popupRecord || popupError)}
-      <section class="map-summary" class:map-summary-anchored={popupTop !== null} class:map-summary-below={popupBelow} class:drawer-map-summary={drawerMapRecord}
-        bind:this={mapSummary} bind:offsetHeight={popupHeight} tabindex="-1" aria-label={tr('Location', $language)}
+    {#if active && publicMap && popupId && popupVisible && !overlapOpen && (popupRecord || popupError)}
+      <section class="map-summary" class:map-summary-anchored={popupTop !== null} class:drawer-map-summary={drawerMapRecord}
+        bind:this={mapSummary} tabindex="-1" aria-label={tr('Location', $language)}
         style:--popup-x={`${popupLeft}px`} style:--popup-y={popupTop === null ? undefined : `${popupTop}px`}
         style:--popup-arrow={popupAnchor ? `clamp(12px, calc(50% + ${popupAnchor.x - popupLeft}px), 100% - 12px)` : undefined}>
         <button class="summary-close" type="button" aria-label={tr('Close record detail', $language)} onclick={dismissSelection}>×</button>
@@ -1543,6 +1582,7 @@
             returnMapHref={recordDrawer.returnMapHref} returnResultsHref={recordDrawer.returnMapHref} onreturnresults={closeRecordPanel}
             previousResultHref={previousId ? resultRecordHref(previousId, recordDrawer.releaseId, recordDrawer.returnMapHref) : undefined}
             nextResultHref={nextId ? resultRecordHref(nextId, recordDrawer.releaseId, recordDrawer.returnMapHref) : undefined}
+            onnextpage={!nextId && canExtendDrawer ? loadNextDrawerResult : undefined} nextPageBusy={Boolean(drawerPageRequest) || pageLoading} nextPageError={drawerPageError}
             onresultstep={stepRecordPanel} standaloneHref={resultRecordHref(recordDrawer.id, recordDrawer.releaseId, recordDrawer.returnMapHref)}
             onopenstandalone={rememberStandaloneRecord} onopenmap={showDrawerRecordOnMap} onrecord={centerLoadedDrawerRecord} cacheContext={publicReleaseIdentity} />
         </div>
@@ -1571,18 +1611,18 @@
   .public-filter-button span { color: var(--muted); }
   .public-filter-button svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
   .public-filter-panel { display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0; }
-  .map-record-panel { position: absolute; z-index: 11; inset: 0 0 0 auto; display: flex; width: var(--record-width); background: var(--panel); border: 1px solid var(--line); }
+  .map-record-panel { position: absolute; z-index: 11; inset: 0 0 10% auto; display: flex; width: var(--record-width); background: var(--panel); border: 1px solid var(--line); }
   .map-record-scroll { flex: 1; min-width: 0; overflow: auto; overscroll-behavior: contain; }
   .record-resize { position: absolute; z-index: 3; inset: 0 auto 0 0; width: .8rem; cursor: ew-resize; touch-action: none; }
   .record-resize::after { content: ''; position: absolute; left: .25rem; top: 50%; transform: translateY(-50%); width: 2px; height: 2.5rem; background: var(--line-strong); }
   .record-resize:hover::after, .record-resize:focus-visible::after { background: var(--ink); }
   .record-resize:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
   .record-covers-workspace .map-tool-shell { visibility: hidden; }
-  .record-covers-workspace .map-record-panel { inset: 0; width: 100%; border: 0; }
+  .record-covers-workspace .map-record-panel { inset: 0 0 10%; width: 100%; border: 0; }
   .record-covers-workspace .map-record-panel.map-peek { inset-block-start: 54%; }
   .workspace.public-map .results.map-preview, .workspace.public-map .results.rail-collapsed { display: none; }
   .public-results-heading { display: flex; align-items: center; justify-content: space-between; gap: .35rem; min-height: 44px; flex: none; padding: 0 .4rem 0 .8rem; border-bottom: 1px solid var(--line); }
-  .public-results-heading p { min-width: 0; margin: 0; font-size: .875rem; line-height: 1.35; }
+  .public-results-heading p { min-width: 0; margin: 0; font-size: .8125rem; line-height: 1.35; }
   .public-results-heading p span { color: var(--ink-secondary); font-variant-numeric: tabular-nums; }
   .results-actions { display: flex; align-items: center; flex: none; }
   .results-actions button { font-size: .8125rem; }
@@ -1590,9 +1630,7 @@
   .results-expand svg { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; }
   .map-summary { position: absolute; z-index: 4; top: 48%; left: 50%; transform: translate(-50%, -50%); width: min(272px, calc(100% - 24px)); padding: .85rem 1rem .4rem; border: 1px solid #d5d1c7; border-radius: .4rem; background: #faf8f1; color: #262421; box-shadow: 0 5px 18px #0003; line-height: 1.4; overflow-wrap: anywhere; }
   .map-summary-anchored { top: var(--popup-y); left: var(--popup-x); transform: translate(-50%, -100%); }
-  .map-summary-below { top: clamp(72px, var(--popup-y), calc(100% - 142px)); transform: translateX(-50%); }
   .map-summary-anchored::after { position: absolute; top: 100%; left: var(--popup-arrow); width: 0; height: 0; border: .5rem solid transparent; border-top-color: #faf8f1; transform: translateX(-50%); content: ''; }
-  .map-summary-below::after { top: auto; bottom: 100%; border-top-color: transparent; border-bottom-color: #faf8f1; }
   .map-summary strong { display: block; padding-right: 2rem; font-weight: 650; }
   .map-summary p { margin: .25rem 0; color: #4d4943; font-size: .8125rem; }
   .map-summary .popup-description { max-height: 5.7em; overflow: auto; margin-block-start: .45rem; }
@@ -1600,7 +1638,7 @@
   .map-summary a, .map-summary button { color: inherit; font: inherit; }
   .map-summary a { display: inline-flex; align-items: center; min-height: 44px; }
   .summary-close { border: 0; background: none; cursor: pointer; }
-  .summary-close { position: absolute; top: 0; right: 0; width: 44px; height: 44px; }
+  .map-summary .summary-close { position: absolute; top: 0; right: 0; width: 48px; height: 48px; font-size: 1.55rem; line-height: 1; }
   @media (max-width:40rem) {
     .public-map .map-toolbar { inset: 0 0 auto; width: auto; max-width: none; transform: none; }
     .public-map .desktop-search { display: grid; }
@@ -1672,6 +1710,7 @@
   .field-view :global(.masthead) { position: relative; z-index: 6; flex: 0 0 auto; }
   .map-stage { position: relative; flex: 1 1 auto; min-height: 0; padding: 0; }
   .map-stage :global(.map-surface), .map-stage :global(.map-host) { position: absolute; inset: 0; }
+  .map-stage :global(.map-host) { isolation: isolate; }
   .workspace .map-stage :global(.diagnostics-toggle) { left:auto;right:.65rem;z-index:8; }
   .workspace .map-stage :global(.map-diagnostics) { left:auto;right:.65rem;width:min(25rem,calc(100% - 1.3rem)); }
   .search { display: flex; align-items: center; gap: .65rem; min-width: 0; height: 3.25rem; padding: 0 3.25rem 0 1rem; outline: 1px solid var(--ink); outline-offset: -1px; }
@@ -1865,7 +1904,16 @@
 /* The search input stays anchored as its joined results surface opens below. */
 .map-tool-shell { position:absolute;z-index:5;top:1rem;left:1.5rem;width:clamp(28rem,var(--workspace-width),calc(100% - 3rem));max-width:calc(100% - 3rem);height:calc(100% - 2rem);pointer-events:none; }
 @media (min-width: 40.001rem) {
-  .public-map .map-tool-shell { inset: 0 auto 0 0; width: clamp(min(28rem, 100%), var(--workspace-width), 100%); max-width: 100%; height: auto; }
+  .public-map .map-tool-shell { inset: 0 auto 10% 0; width: clamp(min(403px, 100%), var(--workspace-width), 100%); max-width: 100%; height: auto; }
+  .public-map .map-tool-shell .desktop-search .search,
+  .public-map .map-tool-shell .desktop-search .search input,
+  .public-map .map-tool-shell .desktop-search .search-toggle { height: 40px; min-height: 40px; }
+  .public-map .map-tool-shell .desktop-search .search input { font-size: .75rem; }
+  .public-map .map-tool-shell .public-search-close,
+  .public-map .map-tool-shell .clear-query,
+  .public-map .map-tool-shell .public-filter-button,
+  .public-map .map-tool-shell .public-results-heading { min-height: 40px; }
+  .workspace.public-map .map-tool-shell .results { top: 41px; }
 }
 .map-toolbar { position:relative;display:flex;align-items:stretch;width:100%;max-width:100%;border:1px solid var(--line);background:var(--panel);box-shadow:0 3px 14px #0002;pointer-events:auto; }
 .desktop-search { flex:1;min-width:0; }

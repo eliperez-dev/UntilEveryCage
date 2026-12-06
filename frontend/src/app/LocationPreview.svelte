@@ -1,7 +1,7 @@
 <script lang="ts">
   import { language, tr } from './language';
   import 'maplibre-gl/dist/maplibre-gl.css';
-  import type { Map as MapLibreMap } from 'maplibre-gl';
+  import type { Map as MapLibreMap, StyleSpecification } from 'maplibre-gl';
   import workerUrl from '../map/persistentMapWorker.ts?worker&url';
   import { CATEGORY_PRIMARY_BY_SOURCE_KEY } from '../features/locations/categoryPresentation';
   import { locationPreviewMode, locationPreviewPinFile, locationPreviewZoom } from '../features/locations/locationPreview';
@@ -12,7 +12,8 @@
   let error = $state(false);
   let pinLoaded = $state(false);
   let exact = $derived(locationPreviewMode(precision) === 'satellite');
-  let showSatellite = $derived(satellite || exact);
+  let approximate = $derived(isApproximateLocation(precision));
+  let showSatellite = $derived(!approximate && (satellite || exact));
 
   $effect(() => {
     const container = host;
@@ -32,11 +33,14 @@
         const [maplibregl, styles] = await Promise.all([import('maplibre-gl'), import('../map/baseMapStyle')]);
         if (disposed) return;
         maplibregl.setWorkerUrl(workerUrl);
+        const style = styles.createBaseStyle(imagery, { includeTransport: false }) as unknown as StyleSpecification;
+        const base = style.sources.base;
+        if (imagery === 'satellite' && base?.type === 'raster') base.tileSize = 128;
         const instance = new maplibregl.Map({
           container,
-          style: styles.createBaseStyle(imagery, { includeTransport: false }) as never,
+          style,
           center: [lon, lat],
-          zoom: locationPreviewZoom(precisionValue, imagery === 'satellite'),
+          zoom: locationPreviewZoom(precisionValue, true),
           attributionControl: { compact: true },
           interactive: false,
         });
@@ -49,7 +53,7 @@
         });
         instance.once('style.load', () => {
           if (disposed) return;
-          const area = imagery === 'satellite' && isApproximateLocation(precisionValue)
+          const area = isApproximateLocation(precisionValue)
             ? locationCircleRing(lon, lat, APPROXIMATE_LOCATION_RADIUS_KM) : null;
           if (area) {
             instance.addSource('record-approximate-area', {
@@ -88,15 +92,14 @@
 </section>
 
 <style>
-  .location-preview{position:relative;height:13rem;margin:1rem 0;border:1px solid #414843;background:#202421}.map{width:100%;height:100%}.approx,.map-error{position:absolute;left:.5rem;top:.5rem;margin:0;padding:.25rem .45rem;background:#171a18;color:#f1efe8;font:.75rem var(--ui-font)}.map-error{top:auto;bottom:.5rem}
+  .location-preview{position:relative;isolation:isolate;overflow:hidden;height:13rem;margin:1rem 0;border:1px solid #414843;background:#202421}.map{width:100%;height:100%}.approx,.map-error{position:absolute;z-index:3;left:.5rem;top:.5rem;margin:0;padding:.25rem .45rem;background:#171a18;color:#f1efe8;font:.75rem var(--ui-font)}.map-error{top:auto;bottom:.5rem}
   .linked { height: clamp(9rem, 27vw, 12rem); border-color: var(--line); }
-  .preview-link { position: absolute; inset: 0; display: flex; align-items: flex-start; justify-content: flex-end; padding: .5rem; color: var(--ink); text-decoration: none; }
+  .preview-link { position: absolute; z-index: 1; inset: 0; display: flex; align-items: flex-start; justify-content: flex-end; padding: .5rem; color: var(--ink); text-decoration: none; }
   .preview-link > span { display: inline-flex; align-items: center; min-height: 2.75rem; gap: .4rem; padding: .35rem .65rem; background: var(--panel); border: 1px solid var(--line); border-radius: .25rem; font: 500 .8125rem/1.4 var(--ui-font); }
   .preview-link svg { width: .875rem; height: .875rem; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .preview-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   .preview-link:hover > span { background: var(--panel-hover); }
   .linked :global(.maplibregl-ctrl-bottom-right) { z-index: 2; }
   .linked .approx, .linked .map-error { pointer-events: none; }
-  .linked .approx { top: auto; bottom: .5rem; max-width: calc(100% - 3rem); }
-  .linked .map-error { top: .5rem; bottom: auto; max-width: 53%; }
+  .linked .approx, .linked .map-error { max-width: 48%; }
 </style>

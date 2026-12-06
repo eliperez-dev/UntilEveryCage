@@ -13,33 +13,45 @@
   type ReportList = {
     rows: readonly PublicAphisReportLink[];
     cursor: string | null;
+    visited: Set<string | null>;
+    visibleCount: number;
     loading: boolean;
     error: boolean;
   };
 
   const repository = new AphisReportsRepository();
   const reportsPerPage = 5;
+  const maxAnnualRequestsPerBatch = 6;
   const groups = [
     { kind: 'annual_reports', title: 'Annual reports', empty: 'No annual reports found.' },
     { kind: 'inspections', title: 'Inspection reports', empty: 'No inspection reports found.' },
   ] as const;
-  const newList = (): ReportList => ({ rows: [], cursor: null, loading: true, error: false });
+  const newList = (): ReportList => ({ rows: [], cursor: null, visited: new Set(), visibleCount: reportsPerPage, loading: true, error: false });
   let lists = $state<Record<AphisReportKind, ReportList>>({ annual_reports: newList(), inspections: newList() });
   const relevant = $derived(isAphisRelevant(sourceId, sourceFacts));
   const annualApplicable = $derived(canHaveAphisAnnualReports(sourceId, sourceFacts));
   let controller: AbortController | undefined;
 
-  async function fetchPage(kind: AphisReportKind, active: AbortController) {
+  async function fetchBatch(kind: AphisReportKind, active: AbortController) {
     if (active.signal.aborted) return;
     const list = lists[kind];
+    const annual = kind === 'annual_reports';
+    const requestLimit = annual ? maxAnnualRequestsPerBatch : 1;
     try {
-      const cursor = list.cursor;
-      const page = await repository.page(facilityId, profile, kind, releaseId, reportsPerPage, cursor ?? undefined, active.signal);
-      if (active.signal.aborted) return;
-      const rows = new Map(list.rows.map(row => [row.reference_id, row]));
-      for (const row of page.data) rows.set(row.reference_id, row);
-      list.rows = [...rows.values()];
-      list.cursor = page.nextCursor === cursor ? null : page.nextCursor;
+      for (let request = 0; request < requestLimit; request += 1) {
+        const cursor = list.cursor;
+        if (annual && (list.rows.length >= list.visibleCount || list.visited.has(cursor))) break;
+        // A released report can fill only part of the first annual page. The
+        // cursor then leads into APHIS history at the same upstream page size.
+        const page = await repository.page(facilityId, profile, kind, releaseId, reportsPerPage, cursor ?? undefined, active.signal);
+        if (active.signal.aborted) return;
+        const rows = new Map(list.rows.map(row => [row.reference_id, row]));
+        for (const row of page.data) rows.set(row.reference_id, row);
+        list.rows = [...rows.values()];
+        if (annual) list.visited.add(cursor);
+        list.cursor = page.nextCursor === cursor || list.visited.has(page.nextCursor) ? null : page.nextCursor;
+        if (!list.cursor) break;
+      }
     } catch {
       if (!active.signal.aborted) list.error = true;
     } finally {
@@ -50,9 +62,12 @@
   function loadMore(kind: AphisReportKind) {
     const list = lists[kind];
     if (!controller || list.loading) return;
+    if (kind === 'annual_reports' && !list.error) {
+      list.visibleCount = Math.min(list.visibleCount, list.rows.length) + reportsPerPage;
+    }
     list.loading = true;
     list.error = false;
-    void fetchPage(kind, controller);
+    void fetchBatch(kind, controller);
   }
 
   $effect(() => {
@@ -63,8 +78,8 @@
     // Give inspections the shared upstream slot before fetching annual history.
     const includeAnnual = annualApplicable;
     untrack(() => {
-      void fetchPage('inspections', active).then(() => {
-        if (includeAnnual) return fetchPage('annual_reports', active);
+      void fetchBatch('inspections', active).then(() => {
+        if (includeAnnual) return fetchBatch('annual_reports', active);
       });
     });
     return () => { active.abort(); };
@@ -76,11 +91,12 @@
     <h2 id="aphis-reports-heading">{tr('APHIS reports', $language)}</h2>
     {#each groups.filter(group => group.kind === 'inspections' || annualApplicable) as group (group.kind)}
       {@const list = lists[group.kind]}
+      {@const visible = group.kind === 'annual_reports' ? list.rows.slice(0, list.visibleCount) : list.rows}
       <section aria-label={tr(group.title, $language)}>
         <h3>{tr(group.title, $language)}</h3>
-        {#if list.rows.length}
+        {#if visible.length}
           <ul>
-            {#each list.rows as reference (reference.reference_id)}
+            {#each visible as reference (reference.reference_id)}
               <li>
                 <span>{reference.evidence_type === 'annual_reports' ? `${tr('Annual report', $language)} · FY${reference.event_period}` : `${tr('Inspection', $language)} · ${reference.event_date}`}</span>
                 {#if reference.report_url}<a href={reference.report_url} target="_blank" rel="noopener noreferrer">{tr('Open report', $language)}</a>{/if}
@@ -94,7 +110,7 @@
           <p role="status">{tr('Loading reports…', $language)}</p>
         {:else if list.error}
           <p role="alert">{tr('Reports could not be loaded.', $language)} <button type="button" onclick={() => loadMore(group.kind)}>{tr('Retry', $language)}</button></p>
-        {:else if list.cursor}
+        {:else if list.cursor || visible.length < list.rows.length}
           <button type="button" onclick={() => loadMore(group.kind)}>{tr('Load more', $language)} {tr(group.title, $language).toLocaleLowerCase()}</button>
         {:else if !list.rows.length}
           <p>{tr(group.empty, $language)}</p>

@@ -29,7 +29,7 @@ test('desktop search stays anchored, shares its surface with results, and never 
   const input=page.locator('#field-search'),before=await input.boundingBox(),canvas=await page.locator('.map-stage').boundingBox();
   await page.locator('.maplibregl-canvas').evaluate(el=>{(window as any).__originalToolsCanvas=el});await input.click();
   await expect(page.locator('[data-record-id]')).toHaveCount(3);expect(await input.boundingBox()).toMatchObject({ x: before!.x, y: before!.y });expect(await page.locator('.map-stage').boundingBox()).toEqual(canvas);
-  const rail=(await page.locator('.results').boundingBox())!,toolbar=(await page.locator('.map-toolbar').boundingBox())!;expect(toolbar.x).toBeCloseTo(0,0);expect(rail.x).toBeCloseTo(toolbar.x,0);expect(rail.y).toBeCloseTo(toolbar.y+toolbar.height-1,0);expect(rail.width).toBeCloseTo(toolbar.width,0);expect(rail.width).toBeCloseTo(480,0);
+  const rail=(await page.locator('.results').boundingBox())!,toolbar=(await page.locator('.map-toolbar').boundingBox())!;expect(toolbar.x).toBeCloseTo(0,0);expect(rail.x).toBeCloseTo(toolbar.x,0);expect(rail.y).toBeCloseTo(toolbar.y+toolbar.height-1,0);expect(rail.width).toBeCloseTo(toolbar.width,0);expect(rail.width).toBeCloseTo(432,0);
   await expect(input).toHaveCount(1);await page.getByRole('button',{name:'Close workspace',exact:true}).click();expect(await input.boundingBox()).toEqual(before);
   expect(await page.locator('.maplibregl-canvas').evaluate(el=>el===(window as any).__originalToolsCanvas)).toBe(true);
 });
@@ -38,9 +38,9 @@ test('desktop toolbar and entire dropdown resize together while narrow layouts a
   await page.setViewportSize({width:1440,height:900});await install(page);await open(page);await page.locator('#field-search').click();
   const canvas=await page.locator('.map-stage').boundingBox(),input=page.locator('#field-search'),inputNode=await input.elementHandle();
   const resize=page.getByRole('button',{name:'Resize search panel',exact:true});await resize.focus();await page.keyboard.press('ArrowRight');
-  let toolbar=(await page.locator('.map-toolbar').boundingBox())!,panel=(await page.locator('.results').boundingBox())!;expect(toolbar.width).toBeCloseTo(504,0);expect(panel.width).toBeCloseTo(toolbar.width,0);expect(panel.x).toBe(toolbar.x);
+  let toolbar=(await page.locator('.map-toolbar').boundingBox())!,panel=(await page.locator('.results').boundingBox())!;expect(toolbar.width).toBeCloseTo(456,0);expect(panel.width).toBeCloseTo(toolbar.width,0);expect(panel.x).toBe(toolbar.x);
   const grip=(await resize.boundingBox())!;await page.mouse.move(grip.x+grip.width/2,grip.y+grip.height/2);await page.mouse.down();await page.mouse.move(grip.x+grip.width/2+80,grip.y+grip.height/2,{steps:6});await page.mouse.up();
-  toolbar=(await page.locator('.map-toolbar').boundingBox())!;panel=(await page.locator('.results').boundingBox())!;expect(toolbar.width).toBeCloseTo(584,0);expect(panel.width).toBeCloseTo(toolbar.width,0);expect(await page.locator('.map-stage').boundingBox()).toEqual(canvas);expect(await input.evaluate((node,original)=>node===original,inputNode)).toBe(true);
+  toolbar=(await page.locator('.map-toolbar').boundingBox())!;panel=(await page.locator('.results').boundingBox())!;expect(toolbar.width).toBeCloseTo(536,0);expect(panel.width).toBeCloseTo(toolbar.width,0);expect(await page.locator('.map-stage').boundingBox()).toEqual(canvas);expect(await input.evaluate((node,original)=>node===original,inputNode)).toBe(true);
   for(const width of [641,768]){await page.setViewportSize({width,height:800});toolbar=(await page.locator('.map-toolbar').boundingBox())!;panel=(await page.locator('.results').boundingBox())!;expect(toolbar.x).toBeCloseTo(0,0);expect(toolbar.x+toolbar.width).toBeLessThanOrEqual(width);expect(panel.width).toBeCloseTo(toolbar.width,0);expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)).toBe(false);}
 });
 

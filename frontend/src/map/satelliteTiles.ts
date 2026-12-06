@@ -1,17 +1,23 @@
 export const SATELLITE_TILE_TEMPLATE = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+const STREET_TILE_TEMPLATE = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 
-/** A two-by-two tile window centered at the published point. */
-export function satelliteTileWindow(latitude: number, longitude: number, zoom: number) {
+/** A tile window centered at the published point, with denser tiles for imagery. */
+export function locationTileWindow(latitude: number, longitude: number, previewZoom: number, imagery: 'satellite' | 'roads') {
+  const satellite = imagery === 'satellite';
+  const zoom = satellite ? previewZoom + 1 : previewZoom;
+  const columns = satellite ? 3 : 2;
+  const template = satellite ? SATELLITE_TILE_TEMPLATE : STREET_TILE_TEMPLATE;
   const count = 2 ** zoom;
   const radians = Math.max(-85.05112878, Math.min(85.05112878, latitude)) * Math.PI / 180;
   const x = (longitude + 180) / 360 * count;
   const y = Math.max(0, Math.min(count, (1 - Math.asinh(Math.tan(radians)) / Math.PI) * count / 2));
-  const left = Math.floor(x - 0.5);
-  const top = Math.max(0, Math.min(count - 2, Math.floor(y - 0.5)));
-  const tiles = [0, 1, 2, 3].map(index => {
-    const column = (left + index % 2 + count) % count;
-    const row = top + Math.floor(index / 2);
-    return SATELLITE_TILE_TEMPLATE.replace('{z}', String(zoom)).replace('{y}', String(row)).replace('{x}', String(column));
+  const centerOffset = (columns - 1) / 2;
+  const left = Math.floor(x - centerOffset);
+  const top = Math.max(0, Math.min(count - columns, Math.floor(y - centerOffset)));
+  const tiles = Array.from({ length: columns * columns }, (_, index) => {
+    const column = (left + index % columns + count) % count;
+    const row = top + Math.floor(index / columns);
+    return template.replace('{z}', String(zoom)).replace('{y}', String(row)).replace('{x}', String(column));
   });
-  return { tiles, offsetX: (left - x) * 50, offsetY: (top - y) * 50 };
+  return { tiles, satellite, columns, offsetX: (left - x) * 100 / columns, offsetY: (top - y) * 100 / columns };
 }
