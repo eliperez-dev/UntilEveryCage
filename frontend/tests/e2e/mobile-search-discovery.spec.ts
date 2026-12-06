@@ -141,6 +141,11 @@ for (const width of [320, 390, 1440]) {
     await query.press('Enter');
     await expect(results).toBeVisible();
     await expect(results.getByRole('button', { name: /Remove filter: Ohio/ })).toBeVisible();
+    const boundaryCount = () => page.evaluate(async () => {
+      const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
+      return (await map?.getSource('place-search-boundary')?.getData())?.features.length ?? 0;
+    });
+    await expect.poll(boundaryCount).toBe(1);
     await expect.poll(() => calls.filter(call => call.params.us_state === 'US-OH').map(call => call.path).sort())
       .toEqual(['/api/v2/locations', '/api/v2/map/matches']);
     expect(calls.filter(call => call.params.us_state === 'US-OH').every(call => call.params.category_keys === 'slaughter' && !call.params.q)).toBe(true);
@@ -150,6 +155,7 @@ for (const width of [320, 390, 1440]) {
     await query.press('Enter');
     await expect.poll(() => calls.some(call => call.params.country_code === 'FR')).toBe(true);
     await expect(results.getByRole('button', { name: /Remove filter: Ohio/ })).toBeHidden();
+    await expect.poll(boundaryCount).toBe(0);
     await results.getByRole('button', { name: 'Remove filter: France' }).click();
     await results.getByRole('button', { name: 'Remove filter: Slaughter' }).click();
 

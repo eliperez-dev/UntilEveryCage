@@ -1,17 +1,35 @@
 import type { MapDisplaySettings } from '../contract';
 import { DEFAULT_FACILITY_PIN_SCALE } from './facilityPinScale';
+import { DEFAULT_CLUSTER_MAX_ZOOM } from './realPreviewMapLayers';
+import { CLUSTERING_POPULATION_THRESHOLD, MAX_CLUSTER_START_COUNT } from './mapWorkspace';
 
 export const DEFAULT_MAP_DISPLAY_SETTINGS: MapDisplaySettings = Object.freeze({
-  clusterMode: 'auto', pinScale: DEFAULT_FACILITY_PIN_SCALE, optimizedPins: false, coordinateRadius: 6.5,
+  clusterMode: 'auto', clusterMaxZoom: DEFAULT_CLUSTER_MAX_ZOOM,
+  clusterStartCount: CLUSTERING_POPULATION_THRESHOLD, pinScale: DEFAULT_FACILITY_PIN_SCALE,
 });
+
+const displaySettingsKey = 'uec-map-display-settings';
+
+export function readMapDisplaySettings(): MapDisplaySettings {
+  try {
+    const stored = JSON.parse(localStorage.getItem(displaySettingsKey) ?? 'null');
+    if (stored && typeof stored === 'object') return mergeMapDisplaySettings(DEFAULT_MAP_DISPLAY_SETTINGS, stored);
+  } catch { /* Preferences may be blocked or malformed. */ }
+  return DEFAULT_MAP_DISPLAY_SETTINGS;
+}
+
+export function saveMapDisplaySettings(patch: Partial<MapDisplaySettings>): void {
+  try { localStorage.setItem(displaySettingsKey, JSON.stringify(mergeMapDisplaySettings(readMapDisplaySettings(), patch))); }
+  catch { /* This tab can still use the chosen settings. */ }
+}
 
 /** Accept partial UI requests, retaining current values for malformed input. */
 export function mergeMapDisplaySettings(current: MapDisplaySettings, patch: Partial<MapDisplaySettings>): MapDisplaySettings {
   const bounded = (value: unknown, fallback: number, low: number, high: number) => typeof value === 'number' && Number.isFinite(value) ? Math.max(low, Math.min(high, value)) : fallback;
   return {
     clusterMode: patch.clusterMode === 'auto' || patch.clusterMode === 'on' || patch.clusterMode === 'off' ? patch.clusterMode : current.clusterMode,
+    clusterMaxZoom: bounded(patch.clusterMaxZoom, current.clusterMaxZoom, 4, 14),
+    clusterStartCount: Math.round(bounded(patch.clusterStartCount, current.clusterStartCount, 1, MAX_CLUSTER_START_COUNT)),
     pinScale: bounded(patch.pinScale, current.pinScale, 0.6, 1.6),
-    optimizedPins: typeof patch.optimizedPins === 'boolean' ? patch.optimizedPins : current.optimizedPins,
-    coordinateRadius: bounded(patch.coordinateRadius, current.coordinateRadius, 3, 12),
   };
 }

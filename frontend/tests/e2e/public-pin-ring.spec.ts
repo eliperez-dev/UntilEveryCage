@@ -181,20 +181,6 @@ test('shared locations keep the teal pin and shadow below the clustering cutoff'
   await expect.poll(() => page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getLayoutProperty('v1-source-pins', 'icon-size'))).toBeCloseTo(.48);
   const more = page.getByRole('button', { name: 'Settings', exact: true });
   await more.click();
-  await page.getByText('Advanced', { exact: true }).click();
-  await page.getByRole('checkbox', { name: 'Use optimized pins', exact: true }).check();
-  await page.locator('#map-clustering-choice').selectOption('off');
-  await more.click();
-  await waitForMarker(page, 18);
-  const layers = await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getStyle().layers.map((layer: { id: string }) => layer.id));
-  expect(layers.indexOf('public-pin-stack-count')).toBeGreaterThanOrEqual(0);
-  expect(layers.indexOf('public-pin-stack-count')).toBeLessThan(layers.indexOf('source-coordinate-points'));
-  await clickPoint(page, 22);
-  await expect(members(page)).toHaveCount(18);
-  await page.keyboard.press('Escape');
-  await expect(overlap(page)).toHaveCount(0);
-  await more.click();
-  await page.getByText('Advanced', { exact: true }).click();
   await page.locator('#map-clustering-choice').selectOption('on');
   await more.click();
   await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.jumpTo({ zoom: 4 }));
@@ -233,7 +219,6 @@ test('different shared locations form a geographic bubble that expands instead o
   await install(page, 4, 0, i => [5 + Math.floor(i / 2) * .1, 45]);
   const settings = page.getByRole('button', {name:'Settings',exact:true});
   await settings.click();
-  await page.getByText('Advanced', {exact:true}).click();
   await page.locator('#map-clustering-choice').selectOption('on');
   await settings.click();
   await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.jumpTo({zoom:4}));

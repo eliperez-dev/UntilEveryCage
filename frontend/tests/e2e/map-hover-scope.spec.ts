@@ -69,13 +69,11 @@ test('pointer movement leaves the map quiet and a cold approximate click opens t
 test('pin-size tuning changes art without changing the source', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const state = await install(page);
-  await expect.poll(() => page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getLayoutProperty('v1-source-pins', 'icon-size'))).toBe(0.4);
+  await expect.poll(() => page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getLayoutProperty('v1-source-pins', 'icon-size'))).toBe(0.48);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('checkbox', { name: 'Enable debug menu', exact: true }).check();
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('button', { name: 'Debug menu', exact: true }).click();
+  await page.locator('#shared-tools-menu .debug-tools > summary').click();
   await page.getByText('Map tuning', { exact: true }).click();
-  const slider = page.locator('#pin-scale'); await expect(slider).toHaveValue('0.8');
+  const slider = page.locator('#pin-scale'); await expect(slider).toHaveValue('0.96');
   await page.evaluate(() => {
     const source = (window as any).__UEC_LOCAL_PREVIEW_MAP__.getSource('locations');
     (window as any).__syntheticSourceChanges = 0;
@@ -87,7 +85,7 @@ test('pin-size tuning changes art without changing the source', async ({ page })
   expect(await page.evaluate(() => (window as any).__syntheticSourceChanges)).toBe(0); expect(state.feeds).toBe(1);
 });
 
-for (const precision of ['source_reported', 'approximate', 'city']) test(`ordinary display controls keep ${precision} dots selectable and sync with debug/reset`, async ({ page }) => {
+for (const precision of ['source_reported', 'approximate', 'city']) test(`ordinary display controls keep ${precision} pins selectable and sync with debug/reset`, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const state = await install(page, precision, '&category=slaughter&country=BE');
   const camera = await page.evaluate(() => { const m = (window as any).__UEC_LOCAL_PREVIEW_MAP__; return [m.getCenter().toArray(), m.getZoom(), m.getPitch(), m.getBearing()]; });
@@ -99,11 +97,10 @@ for (const precision of ['source_reported', 'approximate', 'city']) test(`ordina
   });
   const more = page.getByRole('button', { name: 'Settings', exact: true }); await more.click();
   await expect(page.locator('#map-clustering-choice')).toHaveValue('auto');
-  await expect(page.getByRole('slider', { name: 'Icon size', exact: true })).toHaveValue('0.8');
-  await page.getByRole('checkbox', { name: 'Use optimized pins', exact: true }).check();
-  const dots = page.getByRole('slider', { name: 'Dot size', exact: true }); await expect(dots).toHaveValue('6.5'); await dots.fill('9');
-  const layer = precision === 'source_reported' ? 'source-coordinate-points' : 'approx-reference-circles';
-  await expect.poll(() => page.evaluate(target => { const m = (window as any).__UEC_LOCAL_PREVIEW_MAP__; return [m.getLayoutProperty(target, 'visibility'), m.getPaintProperty(target, 'circle-radius')]; }, layer)).toEqual(['visible', 9]);
+  await expect(page.getByRole('slider', { name: 'Icon size', exact: true })).toHaveValue('0.96');
+  await page.getByRole('slider', { name: 'Icon size', exact: true }).fill('1.2');
+  const layer = precision === 'source_reported' ? 'v1-source-pins' : precision === 'approximate' ? 'approx-reference-points' : 'approx-reference-pins';
+  await expect.poll(() => page.evaluate(target => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getLayoutProperty(target, 'icon-size'), layer)).toBe(0.6);
   expect(await page.evaluate(() => (window as any).__syntheticDisplayChanges)).toEqual({ data: 0, clusters: 0 });
   expect(await page.evaluate(() => { const m = (window as any).__UEC_LOCAL_PREVIEW_MAP__; return [m.getCenter().toArray(), m.getZoom(), m.getPitch(), m.getBearing()]; })).toEqual(camera);
   expect(new URL(page.url()).hash).toBe(beforeHash); expect(state.feeds).toBe(1);
@@ -111,21 +108,20 @@ for (const precision of ['source_reported', 'approximate', 'city']) test(`ordina
   await page.mouse.click(pixel.x, pixel.y); await expect.poll(() => new URL(page.url()).hash).toContain(`selected=${id}`);
   await more.click(); await page.locator('#map-clustering-choice').selectOption('off');
   await expect.poll(() => page.evaluate(() => (window as any).__syntheticDisplayChanges.clusters)).toBe(1);
-  await page.getByRole('checkbox', { name: 'Enable debug menu', exact: true }).check(); await more.click();
   await page.waitForFunction(() => !(window as any).__UEC_LOCAL_PREVIEW_MAP__.isMoving());
   const resetCamera = await page.evaluate(() => { const m = (window as any).__UEC_LOCAL_PREVIEW_MAP__; return [m.getCenter().toArray(), m.getZoom(), m.getPitch(), m.getBearing()]; });
-  await page.getByRole('button', { name: 'Debug menu', exact: true }).click(); await page.getByText('Map tuning', { exact: true }).click();
-  await expect(page.locator('#cluster-mode')).toHaveValue('off'); await expect(page.locator('#v1-pin-mode')).not.toBeChecked(); await expect(page.locator('#coordinate-radius')).toHaveValue('9');
+  await page.locator('#shared-tools-menu .debug-tools > summary').click(); await page.getByText('Map tuning', { exact: true }).click();
+  await expect(page.locator('#cluster-mode')).toHaveValue('off'); await expect(page.locator('#pin-scale')).toHaveValue('1.2');
   await page.getByRole('button', { name: 'Reset temporary settings', exact: true }).click();
-  await expect(page.locator('#v1-pin-mode')).toBeChecked(); await expect(page.locator('#cluster-mode')).toHaveValue('auto'); await expect(page.locator('#pin-scale')).toHaveValue('0.8');
-  await page.getByRole('button', { name: 'Close debug menu', exact: true }).click(); await more.click();
-  await expect(page.getByRole('checkbox', { name: 'Use optimized pins', exact: true })).not.toBeChecked(); await expect(page.locator('#map-clustering-choice')).toHaveValue('auto');
-  await expect(page.getByRole('slider', { name: 'Icon size', exact: true })).toHaveValue('0.8');
+  await expect(page.locator('#cluster-mode')).toHaveValue('auto'); await expect(page.locator('#pin-scale')).toHaveValue('0.96');
+  await page.getByRole('button', { name: 'Close debug menu', exact: true }).click();
+  await expect(page.locator('#map-clustering-choice')).toHaveValue('auto');
+  await expect(page.getByRole('slider', { name: 'Icon size', exact: true })).toHaveValue('0.96');
   expect(await page.evaluate(() => { const m = (window as any).__UEC_LOCAL_PREVIEW_MAP__; return [m.getCenter().toArray(), m.getZoom(), m.getPitch(), m.getBearing()]; })).toEqual(resetCamera);
   expect(new URL(page.url()).hash).toContain('category=slaughter'); expect(new URL(page.url()).hash).toContain('country=BE'); expect(state.feeds).toBe(1);
 });
 
-for (const precision of ['source_reported','approximate','city']) test(`Processing keeps graphite artwork in ${precision} pins and optimized dots`, async ({ page }, testInfo) => {
+for (const precision of ['source_reported','approximate','city']) test(`Processing keeps graphite artwork in ${precision} pins`, async ({ page }, testInfo) => {
   await page.setViewportSize({ width:1440, height:900 });
     await install(page, precision, '', 'processing_and_preparation');
     await expect.poll(() => page.evaluate(() => {
@@ -134,16 +130,4 @@ for (const precision of ['source_reported','approximate','city']) test(`Processi
         .some((feature:any)=>map.style.getLayer(feature.layer.id).layout.get('icon-image').evaluate(feature).name==='v1-pin-graphite');
     })).toBe(true);
     if (precision==='source_reported') await page.screenshot({path:testInfo.outputPath('processing-graphite-pin.png')});
-    await page.mouse.move(1400,800);
-    await page.getByRole('button',{name:'Settings',exact:true}).click();
-    await page.getByRole('checkbox',{name:'Use optimized pins',exact:true}).check();
-    await page.getByRole('button',{name:'Settings',exact:true}).click();
-    await expect.poll(()=>page.evaluate(()=>{
-      const map=(window as any).__UEC_LOCAL_PREVIEW_MAP__;
-      return map.queryRenderedFeatures({layers:['source-coordinate-points','approx-reference-circles']})
-        .some((feature:any)=>{
-          const color=map.style.getLayer(feature.layer.id).paint.get('circle-color').evaluate(feature);
-          return Math.abs(color.r-81/255)<.001 && Math.abs(color.g-91/255)<.001 && Math.abs(color.b-96/255)<.001;
-        });
-    })).toBe(true);
 });

@@ -65,11 +65,11 @@ describe('explicit map diagnostic export', () => {
   it('copies cache settings and aggregate counters without leaking nested state', () => {
     const snapshot = safeDiagnosticSnapshot({ ...input,
       cache: { indexEnabled: true, indexMaxMiB: 64, tileEnabled: true, tileMaxMiB: 32,
-        tileMaxEntries: 512, tileTtlHours: 168, ramTiles: 128, baselineOpacity: 1, tileFadeMs: 180, query: 'private-sentinel' },
+        tileMaxEntries: 512, tileTtlHours: 168, ramTiles: 128, baselineOpacity: 0.35, tileFadeMs: 240, basemapFadeMs: 240, query: 'private-sentinel' },
       cacheMetrics: { indexState: 'restored', builds: 0, restores: 1, indexStoredBytes: 123456, indexReason: 'cache-limit', tileEntries: 20, tileBytes: 9000,
         tileHits: 40, tileMisses: 20, tileEvictions: 0, httpDelegations: 0, providerUrl: 'private-sentinel' },
     } as DiagnosticInput);
-    expect(snapshot.cache).toMatchObject({ indexState: 'restored', builds: 0, restores: 1, indexStoredBytes: 123456, indexReason: 'cache-limit', ramTiles: 128, tileEntries: 20, tileFadeMs: 180 });
+    expect(snapshot.cache).toMatchObject({ indexState: 'restored', builds: 0, restores: 1, indexStoredBytes: 123456, indexReason: 'cache-limit', ramTiles: 128, tileEntries: 20, tileFadeMs: 240, basemapFadeMs: 240 });
     expect(JSON.stringify(snapshot)).not.toContain('sentinel');
   });
 

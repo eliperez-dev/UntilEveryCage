@@ -1,6 +1,6 @@
 <script lang="ts">
   import { language, tr } from '../../app/language';
-  import { mapDiagnosticsRequested } from '../../app/mapDiagnostics';
+  import { DEFAULT_SATELLITE_ZOOM } from '../../map/mapStyle';
   import MapDebugPanel from './MapDebugPanel.svelte';
   import { MunicipalityReferenceRepository } from '../../api/MunicipalityReferenceRepository';
   import { PublicReleaseRepository } from '../../api/PublicReleaseRepository';
@@ -13,6 +13,7 @@
   import { BASE_RASTER_FADE_MS, baseRasterSource } from '../../map/baseMapStyle';
   import { applyWorldBaselineBasemap, applyWorldBaselineOpacity, getWorldBaselineSettings, updateWorldBaselineSettings, resetWorldBaselineSettings, getWorldBaselineDiagnostics, subscribeWorldBaselineDiagnostics, warmWorldBaseline, cancelWorldBaselineWarmup, clearWorldBaselineCache } from '../../map/worldBaseline';
   import { syncSelectionOverlayWhenReady } from './selectionOverlay';
+  import { searchBoundaryBounds, syncSearchBoundary } from './searchBoundary';
   import { RASTER_READY_TIMEOUT_MS, waitForSourceReady, waitForTerrainSource } from './terrainReady';
   import { settleTerrainSelection, useCameraZoomLod, type CameraLodSource } from './selectionCamera';
   /**
@@ -21,7 +22,7 @@
    * in-memory native cluster source; camera movement must never reload it.
    * Synthetic fixtures retain their own transition controller.
    */
-  import { onMount, tick, untrack } from "svelte";
+  import { onMount, tick, untrack, type Snippet } from "svelte";
   import * as maplibregl from "maplibre-gl";
   import mapLibreWorkerUrl from "../../map/persistentMapWorker.ts?worker&url";
   import type { FilterSpecification, GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
@@ -77,12 +78,12 @@
   import { clearRealPreviewMapCache, createRealPreviewMapFeedRepository, RealPreviewMapFeedError, realPreviewMapCacheEntryCount } from "../../api/RealPreviewMapFeedRepository";
   import { clearTestReleaseMapCache, createTestReleaseMapFeedRepository, filterTestReleaseMapCollection, testReleaseMapCacheEntryCount } from "../../api/TestReleaseMapFeedRepository";
   import { canReusePublicMapFeed, clearPublicMapCache, createPublicMapFeedRepository, publicMapCacheEntryCount } from "../../api/PublicMapFeedRepository";
-  import { TERRAIN_EXAGGERATION, TERRAIN_SOURCE, TERRAIN_SOURCE_ID } from "../../map/terrain";
+  import { DEFAULT_TERRAIN_MODE, TERRAIN_EXAGGERATION, TERRAIN_SOURCE, TERRAIN_SOURCE_ID, type TerrainMode } from "../../map/terrain";
   import { CLUSTERING_POPULATION_THRESHOLD, clusterFilteredPopulation, maskPublicMapMatches, representedMappedCount, resizeWorkspaceMap } from './mapWorkspace';
   import { applyFacilityPinScale, DEFAULT_FACILITY_PIN_SCALE } from './facilityPinScale';
-  import { mergeMapDisplaySettings } from './mapDisplaySettings';
+  import { mergeMapDisplaySettings, readMapDisplaySettings } from './mapDisplaySettings';
   import { emptyAreaSummary, summarizeMappedArea } from '../../features/search/areaSummary';
-  import { canSearchRecords, publicSearchFilters } from '../../features/search/powerSearch';
+  import { canSearchRecords, publicSearchFilters, stateSearchBoundary } from '../../features/search/powerSearch';
   import PublicOverlapList from './PublicOverlapList.svelte';
   import { createPublicOverlapIndex, OVERLAP_BADGE_LAYER, OVERLAP_BADGE_SOURCE, OVERLAP_SHADOW_LAYER, withSharedPointKeys, publicOverlapMember, sharedPointPinImage, SHARED_POINT_PIN_IMAGE_PREFIX, SHARED_POINT_PIN_SCALE, type OverlapMember, type PublicOverlapIndex, type OverlapBounds, type ScreenPoint } from './publicPinOverlap';
 
@@ -107,8 +108,8 @@
     mapDiagnostics,
     referenceLoading = false,
     jumpTarget = null,
-    suppressDiagnostics = false,
-    debugEnabled = false,
+    debugOpen = false,
+    onDebugPanel,
     searchDiagnostics,
     layoutTuning = { panelWidthPercent: 100 / 3, rowPadding: 16, typeScale: 1 },
     onLayoutTuningChange,
@@ -121,7 +122,6 @@
     cameraViewRequest = null,
     onCameraPitchChange,
     onMapControlsReady,
-    ondebugopenchange,
     onviewport,
     onbounds,
     resolvePinSummary,
@@ -133,6 +133,8 @@
     onDisplaySettingsChange,
     fitResultsRequest = 0,
     automaticBasemap = false,
+    satelliteZoom = DEFAULT_SATELLITE_ZOOM,
+    terrainMode = DEFAULT_TERRAIN_MODE,
     popupLocation = null,
     onPopupAnchor,
     onStartupSettled,
@@ -164,8 +166,8 @@
     mapDiagnostics?: MapDiagnostics | undefined;
     referenceLoading?: boolean;
     jumpTarget?: Readonly<{ id: number; longitude: number; latitude: number; zoom?: number | undefined; offset?: [number, number] | undefined }> | null;
-    suppressDiagnostics?: boolean;
-    debugEnabled?: boolean;
+    debugOpen?: boolean;
+    onDebugPanel?(panel: Snippet<[() => void]> | undefined): void;
     searchDiagnostics?: SearchDiagnostics;
     layoutTuning?: LayoutTuning;
     onLayoutTuningChange?(value: LayoutTuning): void;
@@ -178,7 +180,6 @@
     cameraViewRequest?: Readonly<{ id: number; enable3d: boolean }> | null;
     onCameraPitchChange?(pitch: number): void;
     onMapControlsReady?(ready: boolean): void;
-    ondebugopenchange?(open: boolean): void;
     onviewport(value: Viewport): void;
     onbounds?(bounds: ViewportBounds): void;
     resolvePinSummary?: PublicPinSummaryResolver;
@@ -190,6 +191,8 @@
     onDisplaySettingsChange?(settings: MapDisplaySettings): void;
     fitResultsRequest?: number;
     automaticBasemap?: boolean;
+    satelliteZoom?: number;
+    terrainMode?: TerrainMode;
     popupLocation?: { longitude: number; latitude: number } | null;
     onPopupAnchor?(point: { x: number; y: number } | null): void;
   } = $props();
@@ -219,7 +222,7 @@
       .finally(() => { if (!controller.signal.aborted) municipalityLoading = false; });
     return () => controller.abort();
   });
-  const targetBasemap = $derived(automaticBasemap ? (mapState.viewport.zoom >= 9 ? "satellite" : "vector") : mapState.basemap);
+  const targetBasemap = $derived(automaticBasemap ? (mapState.viewport.zoom >= satelliteZoom ? "satellite" : "vector") : mapState.basemap);
   let failedBasemap = $state<Basemap | null>(null);
   function publishPopupAnchor() {
     if (!active || !map) { onPopupAnchor?.(null); return; }
@@ -249,6 +252,8 @@
   let terrainViewGeneration = 0;
   let terrainViewAbort: AbortController | undefined;
   let terrainRetryRequired = false;
+  let appliedTerrainMode: TerrainMode | undefined;
+  let cameraLocked = false;
   let basemapSwitching = $state(false);
   let pendingBasemap = $state<Basemap | undefined>();
   let basemapError = $state("");
@@ -560,7 +565,7 @@
   const defaultCacheTuning: CacheTuning = { indexEnabled: true, indexMaxMiB: 64,
     tileEnabled: initialTileCache.enabled, tileMaxMiB: initialTileCache.maxBytes / 1048576,
     tileMaxEntries: initialTileCache.maxEntries, tileTtlHours: initialTileCache.maxTtlMs / 3600000,
-    ramTiles: 128, baselineOpacity: 1, tileFadeMs: BASE_RASTER_FADE_MS };
+    ramTiles: 128, baselineOpacity: 0.35, tileFadeMs: BASE_RASTER_FADE_MS, basemapFadeMs: 240 };
   let cacheTuning = $state<CacheTuning>({ ...defaultCacheTuning });
   let indexCacheDiagnostic = $state<IndexCacheDiagnostic | null>(null);
   let tileCacheDiagnostic = $state(getTileCacheDiagnostics());
@@ -601,18 +606,19 @@
     ),
   );
   let featureListOpen = $state(false);
-  let diagnosticsOpen = $state(false);
+  const initialDisplaySettings = readMapDisplaySettings();
+  const diagnosticsOpen = $derived(active && mode !== 'synthetic' && debugOpen);
   let mvtAccessibleFeatures = $state<ReadonlyArray<{ key: string; label: string; kind: "coordinate" | "reference" }>>([]);
-  let diagnosticsToggle = $state<HTMLButtonElement>();
   let clusterRadius = $state(DEFAULT_CLUSTER_RADIUS);
-  let clusterMaxZoom = $state(DEFAULT_CLUSTER_MAX_ZOOM);
-  let clusterEnabledOverride = $state<boolean | null>(null);
+  let clusterMaxZoom = $state(initialDisplaySettings.clusterMaxZoom);
+  let clusterEnabledOverride = $state<boolean | null>(initialDisplaySettings.clusterMode === 'auto' ? null : initialDisplaySettings.clusterMode === 'on');
   let filteredMappedCount = $state(0);
+  let clusterStartCount = $state(initialDisplaySettings.clusterStartCount);
   let referenceRadiusKm = $state<number>(DEFAULT_REFERENCE_RADIUS_KM);
   let referenceOpacity = $state(0.22);
   let visibleApproximateCount = $state(0);
   let coordinateRadius = $state(6.5);
-  let pinScale = $state(DEFAULT_FACILITY_PIN_SCALE);
+  let pinScale = $state(initialDisplaySettings.pinScale);
   let debugDimensions = $state({ width: 0, height: 0, canvasWidth: 0, canvasHeight: 0 });
   let showReferenceLabels = $state(false);
   // Exact locations default to the retained V1 pin family. The toggle remains
@@ -684,7 +690,6 @@
         ].slice(0, 80)
       : [],
   );
-  const diagnosticsEnabled = $derived(mode !== "synthetic" && debugEnabled);
   const isRealPreview = () => mode === "real-preview" || mode === "candidate-preview";
   const isNativeMap = () => mode !== "synthetic";
   // The private development preview intentionally uses the reviewed, in-memory
@@ -700,8 +705,8 @@
   function setTerrain(enabled: boolean, explicitRetry = false): void {
     const instance = map;
     if (!instance || !nativeStyleReady) return;
-    if (!enabled) {
-      instance.setTerrain(null);
+    if (!enabled || terrainMode === 'disabled') {
+      if (instance.getTerrain()) instance.setTerrain(null);
       if (instance.getSource(TERRAIN_SOURCE_ID)) instance.removeSource(TERRAIN_SOURCE_ID);
       terrainEnabled = false;
       return;
@@ -727,13 +732,64 @@
       instance.easeTo({ pitch: 0, duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 300 });
     }
   }
+  function updateTerrainForCamera() {
+    if (!map || !active) return;
+    setTerrain(terrainMode === 'always' || (terrainMode === 'automatic' && (map.getPitch() > 0.5 || terrainPending)));
+  }
+  function cancelTerrainView() {
+    terrainViewGeneration++;
+    terrainViewAbort?.abort();
+    terrainViewAbort = undefined;
+    terrainPending = false;
+  }
+  function setCameraLock(instance: MapLibreMap, locked: boolean) {
+    if (cameraLocked === locked) return;
+    cameraLocked = locked;
+    if (locked) {
+      instance.stop();
+      instance.dragRotate.disable();
+      instance.touchZoomRotate.disableRotation();
+      instance.touchPitch.disable();
+      instance.keyboard.disableRotation();
+      // Constrain each rendered update without changing the pitch limit of
+      // MapLibre's retained camera transform, which terrain can reuse later.
+      instance.setTransformCameraUpdate(() => ({ pitch: 0, bearing: 0 }));
+      if (instance.getPitch() || instance.getBearing()) instance.jumpTo({ pitch: 0, bearing: 0 });
+    } else {
+      instance.setTransformCameraUpdate(null);
+      instance.dragRotate.enable();
+      instance.touchZoomRotate.enableRotation();
+      instance.touchPitch.enable();
+      instance.keyboard.enableRotation();
+    }
+  }
+  $effect(() => {
+    const preference = terrainMode;
+    const instance = map;
+    if (!active || !nativeStyleReady || !instance) return;
+    untrack(() => {
+      if (appliedTerrainMode !== preference) {
+        if (appliedTerrainMode !== undefined) {
+          cancelTerrainView();
+          terrainRetryRequired = false;
+          terrainError = "";
+        }
+        appliedTerrainMode = preference;
+        if (preference === 'disabled') setTerrain(false);
+        setCameraLock(instance, preference === 'disabled');
+      }
+      updateTerrainForCamera();
+    });
+  });
   async function setCameraView(enable3d: boolean): Promise<void> {
     const instance = map;
-    if (!instance || !active) return;
-    const generation = ++terrainViewGeneration;
-    terrainViewAbort?.abort();
-    terrainPending = false;
-    if (!enable3d && cameraPitch <= 0.5 && Math.abs(instance.getBearing()) <= 0.5) return;
+    if (!instance || !active || terrainMode === 'disabled') return;
+    cancelTerrainView();
+    const generation = terrainViewGeneration;
+    if (!enable3d && cameraPitch <= 0.5 && Math.abs(instance.getBearing()) <= 0.5) {
+      updateTerrainForCamera();
+      return;
+    }
     terrainError = "";
     if (enable3d) {
       setTerrain(true, true);
@@ -757,8 +813,6 @@
         settlePendingSelectionFocus();
       }
     }
-    // Keep healthy terrain in overhead mode once activated. Removing it would
-    // reset the camera elevation to sea level and change the geographic focus.
     const center = instance.getCenter();
     instance.easeTo({ center: [center.lng, center.lat], zoom: instance.getZoom(), bearing: enable3d ? instance.getBearing() : 0,
       pitch: enable3d ? 60 : 0, duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 450 });
@@ -794,6 +848,20 @@
     if (instance.getLayer(id)) instance.removeLayer(id);
     if (instance.getSource(id)) instance.removeSource(id);
   }
+  function waitForBasemapFade(duration: number, signal: AbortSignal): Promise<void> {
+    if (!duration || signal.aborted) return Promise.resolve();
+    return new Promise(resolve => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const frame = requestAnimationFrame(() => { timer = setTimeout(finish, duration); });
+      function finish() {
+        cancelAnimationFrame(frame);
+        clearTimeout(timer);
+        signal.removeEventListener('abort', finish);
+        resolve();
+      }
+      signal.addEventListener('abort', finish, { once: true });
+    });
+  }
   async function applyBasemapTiles(basemap: Basemap) {
     const instance = map;
     if (!active || !instance || basemapSwitching || appliedBasemap === basemap) return;
@@ -816,9 +884,8 @@
     const previousRaster = activeRaster;
     const stagedRaster = previousRaster === 'base' ? 'alternate-base' : 'base';
     try {
-      // A fresh source has no inherited provider tiles. Only reveal it once
-      // the current camera's coverage is ready, then remove the previous one
-      // in the same frame so missing tiles cannot expose the previous provider.
+      // Keep the outgoing layer behind the staged source until its coverage
+      // is ready and its fade has finished.
       instance.addSource(stagedRaster, baseRasterSource(basemap));
       useCameraZoomLod(instance.getSource(stagedRaster) as CameraLodSource);
       updateMapTileMemoryCache(instance, cacheTuning.ramTiles);
@@ -834,8 +901,15 @@
       if (targetBasemap !== basemap) controller.abort();
       controller.signal.throwIfAborted();
       if (!ready) throw new Error('Basemap tiles unavailable');
-      applyBaseAppearance(instance, basemap, stagedRaster);
+      const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : cacheTuning.basemapFadeMs;
+      instance.setPaintProperty(stagedRaster, 'raster-opacity-transition', { duration, delay: 0 });
       instance.setPaintProperty(stagedRaster, 'raster-opacity', 1);
+      await waitForBasemapFade(duration, controller.signal);
+      if (request !== basemapRequest || map !== instance) return;
+      if (targetBasemap !== basemap) controller.abort();
+      controller.signal.throwIfAborted();
+      applyBaseAppearance(instance, basemap, stagedRaster);
+      instance.setPaintProperty(stagedRaster, 'raster-fade-duration', cacheTuning.tileFadeMs);
       removeRaster(instance, previousRaster);
       activeRaster = stagedRaster;
       appliedBasemap = basemap;
@@ -942,12 +1016,13 @@
         const startedAt = performance.now();
         roundedClusterTilesAvailable = setClusterTileRounding(map!, clusterMaxZoom);
         nativeIndexUpdates++;
+        const enabled = clusteringEnabled;
         await source.setClusterOptions({
-          cluster: clusterEnabledOverride ?? filteredMappedCount >= CLUSTERING_POPULATION_THRESHOLD,
+          cluster: enabled,
           clusterRadius,
           clusterMaxZoom: nativeClusterMaxZoom(clusterMaxZoom),
         });
-        appliedNativeClustering = clusterEnabledOverride ?? filteredMappedCount >= CLUSTERING_POPULATION_THRESHOLD;
+        appliedNativeClustering = enabled;
         nativeRebuildMs = Math.round(performance.now() - startedAt);
         clusterSettingsError = useRoundedClusterTiles(clusterMaxZoom) && !roundedClusterTilesAvailable
           ? `This MapLibre build cannot apply half-zoom tile selection; effective cutoff is zoom ${nativeClusterMaxZoom(clusterMaxZoom) + 1}.`
@@ -1042,19 +1117,14 @@
     }
     visibleApproximateCount = instance.queryRenderedFeatures({ layers: ["aggregate-outer"] }).length;
   }
-  function setDiagnosticsOpen(open: boolean, restoreFocus = true): void {
-    diagnosticsOpen = open;
-    if (open) sampleDebugDimensions();
-    ondebugopenchange?.(open);
-    if (!open && restoreFocus) diagnosticsToggle?.focus();
-  }
   function sampleDebugDimensions() {
     if (!host || !map) return;
     const canvas = map.getCanvas();
     debugDimensions = { width: host.clientWidth, height: host.clientHeight, canvasWidth: canvas.width, canvasHeight: canvas.height };
   }
   const debugClusterMode = $derived(clusterEnabledOverride === null ? 'auto' : clusterEnabledOverride ? 'on' : 'off');
-  const currentDisplaySettings: MapDisplaySettings = $derived({ clusterMode: debugClusterMode, pinScale, optimizedPins: !useV1Pins, coordinateRadius });
+  const clusteringEnabled = $derived(clusterFilteredPopulation(filteredMappedCount, clusterEnabledOverride, clusterStartCount));
+  const currentDisplaySettings: MapDisplaySettings = $derived({ clusterMode: debugClusterMode, clusterMaxZoom, clusterStartCount, pinScale });
   let handledDisplaySettingsId = 0;
   $effect(() => { onDisplaySettingsChange?.(currentDisplaySettings); });
   $effect(() => {
@@ -1062,13 +1132,14 @@
     if (!request || !Number.isSafeInteger(request.id) || request.id <= 0 || request.id <= handledDisplaySettingsId || !active || !nativeStyleReady || !map) return;
     handledDisplaySettingsId = request.id;
     const next = mergeMapDisplaySettings(currentDisplaySettings, request.patch);
-    const clusterChanged = next.clusterMode !== debugClusterMode;
-    const pinModeChanged = next.optimizedPins !== !useV1Pins;
+    const wasClustering = clusteringEnabled;
+    const cutoffChanged = next.clusterMaxZoom !== clusterMaxZoom;
     clusterEnabledOverride = next.clusterMode === 'auto' ? null : next.clusterMode === 'on';
-    pinScale = next.pinScale; coordinateRadius = next.coordinateRadius; useV1Pins = !next.optimizedPins;
-    if (clusterChanged) scheduleClusterSettings();
+    clusterMaxZoom = next.clusterMaxZoom;
+    clusterStartCount = next.clusterStartCount;
+    pinScale = next.pinScale;
+    if (cutoffChanged || wasClustering !== clusteringEnabled) scheduleClusterSettings();
     updateVisualSettings();
-    if (pinModeChanged) void updatePinMode();
   });
   const ms = (value: number | null) => value === null ? 'Not sampled' : `${value} ms`;
   const debugSession = $derived([
@@ -1079,7 +1150,7 @@
     { label: 'Matching mapped IDs', value: `${searchDiagnostics?.matchesStatus ?? mapMatchesStatus} · ${searchDiagnostics?.matchingMappedCount ?? mapMatchingIds?.length ?? 'No mask'}` },
     { label: 'Spatial scope', value: searchDiagnostics?.scope ?? searchScope?.kind ?? 'None' },
     { label: 'Filtered / loaded mapped', value: `${filteredMappedCount.toLocaleString()} / ${nativeRepresentedCount.toLocaleString()}` },
-    { label: 'Clustering', value: `${debugClusterMode} · ${(clusterEnabledOverride ?? filteredMappedCount >= CLUSTERING_POPULATION_THRESHOLD) ? 'on' : 'off'} · threshold ${CLUSTERING_POPULATION_THRESHOLD.toLocaleString()}` },
+    { label: 'Clustering', value: `${debugClusterMode} · ${clusteringEnabled ? 'on' : 'off'} · threshold ${clusterStartCount.toLocaleString($language)}` },
     { label: 'Map container / canvas', value: `${debugDimensions.width} × ${debugDimensions.height} / ${debugDimensions.canvasWidth} × ${debugDimensions.canvasHeight}` },
     { label: 'Zoom / bearing / pitch', value: `${mapState.viewport.zoom.toFixed(2)} / ${(mapState.viewport.bearing ?? 0).toFixed(1)}° / ${cameraPitch.toFixed(1)}°` },
     { label: 'Basemap / terrain', value: `${appliedBasemap ?? 'Not loaded'} / ${terrainEnabled ? 'on' : 'off'}` },
@@ -1120,7 +1191,7 @@
   const diagnosticSnapshot = $derived(safeDiagnosticSnapshot({
     mode, release: publicReleaseId ?? null, manifest: publicReleaseManifestIdentity?.manifestSha256 ?? null,
     restrictionGeneration: publicReleaseManifestIdentity?.suppressionGeneration ?? null, search: searchDiagnostics,
-    loadedMapped: nativeRepresentedCount, filteredMapped: filteredMappedCount, renderedMarks: nativeRenderedCount,
+    loadedMapped: nativeRepresentedCount, filteredMapped: filteredMappedCount, renderedMarks: nativeRenderedCount, clusteringThreshold: clusterStartCount,
     feedRequests: nativeFeedRequests, decodedBytes: nativeDecodedBytes, cacheEntries: nativeCacheEntries,
     indexUpdates: nativeIndexUpdates,
     feedMs: nativeFeedMs, indexMs: nativeIndexMs, rebuildMs: nativeRebuildMs,
@@ -1137,7 +1208,8 @@
       satelliteHits: tileCacheDiagnostic.satelliteHits, satelliteMisses: tileCacheDiagnostic.satelliteMisses, satelliteDelegations: tileCacheDiagnostic.satelliteDelegations },
   }));
   function resetTemporarySettings() {
-    clusterRadius = DEFAULT_CLUSTER_RADIUS; clusterMaxZoom = DEFAULT_CLUSTER_MAX_ZOOM; clusterEnabledOverride = null;
+    clusterRadius = DEFAULT_CLUSTER_RADIUS; clusterMaxZoom = DEFAULT_CLUSTER_MAX_ZOOM;
+    clusterStartCount = CLUSTERING_POPULATION_THRESHOLD; clusterEnabledOverride = null;
     referenceRadiusKm = DEFAULT_REFERENCE_RADIUS_KM; referenceOpacity = 0.22; coordinateRadius = 6.5;
     pinScale = DEFAULT_FACILITY_PIN_SCALE; showReferenceLabels = false; useV1Pins = true; clusterZoomDuration = 460; clusterRebuildDebounce = 150;
     clusterMotionDuration = DEFAULT_CLUSTER_MOTION_MS; clusterMotionLimit = DEFAULT_CLUSTER_MOTION_LIMIT; clusterMotionIdleDelay = DEFAULT_CLUSTER_IDLE_MS; nativeMotionController?.cancel();
@@ -1172,11 +1244,10 @@
     }
   });
   $effect(() => {
-    if ((!active || !diagnosticsEnabled || suppressDiagnostics) && diagnosticsOpen) setDiagnosticsOpen(false, false);
-    if (active && diagnosticsEnabled && !suppressDiagnostics && $mapDiagnosticsRequested) {
-      mapDiagnosticsRequested.set(false);
-      setDiagnosticsOpen(true);
-    }
+    const publishPanel = onDebugPanel;
+    if (!active || mode === 'synthetic' || !publishPanel) return;
+    publishPanel(debugPanel);
+    return () => publishPanel(undefined);
   });
   let pinModeGeneration = 0;
   async function updatePinMode() {
@@ -1202,7 +1273,7 @@
     loadClusterImages();
     invalidateOverlap(); visibleNativeCollection = data;
     filteredMappedCount = representedMappedCount(data);
-    const enabled = clusterFilteredPopulation(data, clusterEnabledOverride);
+    const enabled = clusteringEnabled;
     if (hasRealPreviewMapLayers(instance)) {
       updateNativeClustering(instance, enabled);
       nativeIndexUpdates++;
@@ -1234,7 +1305,8 @@
     cacheTuning = { ...value, indexMaxMiB: bounded(value.indexMaxMiB, 8, 64), tileMaxMiB: bounded(value.tileMaxMiB, 4, 64),
       tileMaxEntries: bounded(value.tileMaxEntries, 32, 1024), tileTtlHours: bounded(value.tileTtlHours, 1, 168),
       ramTiles: bounded(value.ramTiles, 32, 256), baselineOpacity: bounded(value.baselineOpacity, 0, 1),
-      tileFadeMs: Number.isFinite(value.tileFadeMs) ? Math.round(bounded(value.tileFadeMs, 0, 400)) : BASE_RASTER_FADE_MS };
+      tileFadeMs: Number.isFinite(value.tileFadeMs) ? Math.round(bounded(value.tileFadeMs, 0, 1000)) : BASE_RASTER_FADE_MS,
+      basemapFadeMs: Number.isFinite(value.basemapFadeMs) ? Math.round(bounded(value.basemapFadeMs, 0, 1000)) : defaultCacheTuning.basemapFadeMs };
     updateTileCacheSettings({ enabled: value.tileEnabled, maxBytes: cacheTuning.tileMaxMiB * 1048576,
       maxEntries: cacheTuning.tileMaxEntries, maxTtlMs: cacheTuning.tileTtlHours * 3600000 });
     indexCacheChannel?.postMessage({ command: 'settings', session: indexCacheSession, enabled: value.indexEnabled, maxMiB: cacheTuning.indexMaxMiB });
@@ -1418,6 +1490,12 @@
     mapState.query, mapState.sourceId, mapState.filters, searchScope,
   ]));
   const areaSummaryNeedsMatches = $derived(canSearchRecords(mapState.query) || searchScope !== null);
+  const searchBoundary = $derived(mode === 'public-release' && searchScope?.kind === 'state'
+    ? stateSearchBoundary(searchScope.code) : null);
+  const boundaryBounds = $derived(searchBoundary && searchBoundaryBounds(searchBoundary));
+  $effect(() => {
+    if (mode === 'public-release' && active && nativeStyleReady && map) syncSearchBoundary(map, searchBoundary);
+  });
   const areaSummary = $derived.by((): AreaSummary => {
     // Match results must describe this exact release, restrictions and query.
     // A newly changed scope cannot briefly display the previous area's figures.
@@ -1461,10 +1539,10 @@
   $effect(() => {
     const request = fitResultsRequest;
     const value = areaSummary;
-    if (!active || !map || request <= handledFitResultsRequest || value.status !== 'ready' || !value.bounds) return;
+    const bounds = boundaryBounds ?? (value.status === 'ready' ? value.bounds : null);
+    if (!active || !map || request <= handledFitResultsRequest || !bounds) return;
     handledFitResultsRequest = request;
     pendingSelectionFocus = null; selectionFocus = null;
-    const bounds = value.bounds;
     // Fitting never changes membership. A single point keeps a useful limit.
     activeFlight = true;
     map.fitBounds([[bounds.west, bounds.south], [bounds.east, bounds.north]], {
@@ -1486,7 +1564,7 @@
     const visible = filteredNativeCollection(nativeFullCollection);
     invalidateOverlap(); visibleNativeCollection = visible;
     filteredMappedCount = representedMappedCount(visible);
-    updateNativeClustering(map, clusterFilteredPopulation(visible, clusterEnabledOverride));
+    updateNativeClustering(map, clusteringEnabled);
     nativeIndexUpdates++;
     setRealPreviewMapData(map, withPersistentIndexIdentity(visible));
     updateVisualSettings();
@@ -2073,8 +2151,8 @@
       style: style(),
       center: [mapState.viewport.centerLon, mapState.viewport.centerLat],
       zoom: mapState.viewport.zoom,
-      pitch: mapState.viewport.pitch ?? 0,
-      bearing: mapState.viewport.bearing ?? 0,
+      pitch: terrainMode === 'disabled' ? 0 : mapState.viewport.pitch ?? 0,
+      bearing: terrainMode === 'disabled' ? 0 : mapState.viewport.bearing ?? 0,
       attributionControl: {},
       fadeDuration: 0,
       // Retain one extra zoom level of native source tiles so recent pan/zoom
@@ -2100,6 +2178,7 @@
       return cleanupFailedInitialization;
     }
     map = instance;
+    setCameraLock(instance, terrainMode === 'disabled');
     instance.on("move", () => {
       publishPopupAnchor();
       if (coarseOverlapOpen() && overlapList) {
@@ -2165,6 +2244,7 @@
       updateMapTileMemoryCache(instance, cacheTuning.ramTiles);
       if (instance.getLayer(activeRaster)) instance.setPaintProperty(activeRaster, 'raster-fade-duration', cacheTuning.tileFadeMs);
       if (instance.getLayer('world-land')) instance.setPaintProperty('world-land', 'fill-opacity', cacheTuning.baselineOpacity);
+      applyWorldBaselineOpacity(instance, cacheTuning.baselineOpacity);
       applyWorldBaselineBasemap(instance, appliedBasemap ?? targetBasemap);
       applyWorldBaselineOpacity(instance, cacheTuning.baselineOpacity);
       nativeStyleGeneration++;
@@ -2173,9 +2253,7 @@
       loadClusterImages();
       nativeStyleReady = true;
       onMapControlsReady?.(true);
-      // Preserve terrain after its first activation, including overhead mode.
-      // A cold, never-tilted view still does not request elevation tiles.
-      if (active) setTerrain(instance.getPitch() > 0.5 || terrainEnabled);
+      updateTerrainForCamera();
       void (async () => {
         try {
           if (usingMvt) {
@@ -2211,18 +2289,13 @@
       }
     });
     instance.on("movestart", (event: any) => {
-      // Resume same-provider tile fades on the next move after an instant swap.
-      if (instance.getLayer(activeRaster) && instance.getPaintProperty(activeRaster, 'raster-fade-duration') !== cacheTuning.tileFadeMs)
-        instance.setPaintProperty(activeRaster, 'raster-fade-duration', cacheTuning.tileFadeMs);
       // A retained map emits a synthetic move when its canvas is resized on
       // return. Keep the restored list through that layout work.
       if (!coarseOverlapOpen() && (!overlapList?.restored || event?.originalEvent)) closeOverlapList();
       overlapKeyboardSignature = ''; overlapKeyboardMarkers = [];
       nativeMotionController?.onMoveStart();
       if (event?.originalEvent) { pendingSelectionFocus = null; selectionFocus = null; }
-      if (event?.originalEvent && terrainPending) {
-        terrainViewGeneration++; terrainViewAbort?.abort(); terrainPending = false;
-      }
+      if (event?.originalEvent && terrainPending) cancelTerrainView();
       if (usingMvt) mvtCameraStartedAt ??= performance.now();
       if (isNativeMap()) nativeCameraStartedAt ??= performance.now();
       if (mode === "synthetic") {
@@ -2286,6 +2359,7 @@
       }
       if (settlingSelectionFocus) return;
       activeFlight = false;
+      updateTerrainForCamera();
       settlePendingSelectionFocus();
       if (isNativeMap() && nativeCameraStartedAt !== null) {
         nativeCameraMoveendMs = Math.round(performance.now() - nativeCameraStartedAt);
@@ -2314,14 +2388,13 @@
       }
     });
     instance.on("pitch", () => updateCameraPitch(instance.getPitch()));
-    instance.on("pitchend", () => { if (active && instance.getPitch() > 0.5) setTerrain(true); });
     return () => {
       closeOverlapList();
       window.removeEventListener('keydown', dismissOverlap, true);
       unsubscribeTiles(); unsubscribeWorld(); cancelWorldBaselineWarmup(); indexCacheChannel?.close(); indexCacheChannel = undefined;
       setTileCachePersistenceAllowed(true);
       resizeObserver.disconnect();
-      terrainViewGeneration++; terrainViewAbort?.abort();
+      cancelTerrainView();
       if (resizeFrame !== undefined) cancelAnimationFrame(resizeFrame);
       basemapAbort?.abort();
       basemapRequest++;
@@ -2372,7 +2445,7 @@
     const instance = map;
     if (!enabled) {
       lifecyclePaused = true; resumePending = true;
-      terrainViewGeneration++; terrainViewAbort?.abort(); terrainPending = false;
+      cancelTerrainView();
       pendingSelectionFocus = null;
       mvtMotionController?.cancel(); jsonMotionController?.cancel(); nativeMotionController?.cancel();
       instance.stop(); activeFlight = false;
@@ -2384,7 +2457,7 @@
     lifecyclePaused = false;
     void tick().then(() => {
       if (!active || map !== instance) return;
-      if (nativeStyleReady && (instance.getPitch() > 0.5 || terrainEnabled)) setTerrain(true);
+      updateTerrainForCamera();
       instance.resize(); instance.triggerRepaint();
       requestAnimationFrame(() => {
         if (active && map === instance) {
@@ -2424,10 +2497,14 @@
   });
   $effect(() => {
     const viewport = mapState.viewport;
-    if (!active || !map) return;
+    if (!active || !nativeStyleReady || !map) return;
     // A search selection deliberately animates away from the previous URL
     // viewport. Do not snap it back while that flight is in progress.
     if (activeFlight) return;
+    if (terrainMode === 'disabled' && (viewport.pitch || viewport.bearing)) {
+      onviewport({ ...viewport, pitch: 0, bearing: 0 });
+      return;
+    }
     const center = map.getCenter();
     if (
       Math.abs(center.lat - viewport.centerLat) < 0.001 &&
@@ -2470,24 +2547,35 @@
     if (!loading && pending.observedLoading) pendingReference = undefined;
   });
   $effect(() => {
+    if (diagnosticsOpen) sampleDebugDimensions();
     if (diagnosticsOpen && usingMvt && map) updateMvtDiagnostics(map);
     if (diagnosticsOpen && isNativeMap() && map?.getLayer("clusters"))
       nativeRenderedCount = map.queryRenderedFeatures({ layers: ["clusters", "aggregate-outer", "approx-reference-pins", "approx-reference-circles", "approx-reference-points", "source-coordinate-points", "v1-source-pins"] }).length;
   });
 </script>
 
-<svelte:window
-  onkeydown={(event) => {
-    if (event.key !== "Escape") return;
-    if (diagnosticsOpen) setDiagnosticsOpen(false);
-  }}
-/>
+{#snippet debugPanel(close: () => void)}
+  <MapDebugPanel
+      session={debugSession} renderer={debugRenderer}
+      errors={[mapError && 'Map request failed', mapMatchesError && 'Matching pins request failed', basemapError && 'Basemap request failed', terrainError && 'Terrain unavailable', clusterSettingsError, pinModeError, mvtError && 'Tile request failed'].filter(Boolean)}
+      clusterMode={debugClusterMode} {clusterRadius} {clusterMaxZoom} clusterDuration={clusterZoomDuration} {clusterMotionDuration} {clusterMotionLimit} {clusterMotionIdleDelay} rebuildDelay={clusterRebuildDebounce}
+      {pinScale} usePins={useV1Pins} {coordinateRadius} privateReferences={isRealPreview() && !usingMvt}
+      referenceRadius={referenceRadiusKm} {referenceOpacity} referenceLabels={showReferenceLabels}
+      layout={layoutTuning} publicMap={mode === "public-release"} snapshot={diagnosticSnapshot} onclose={close}
+      {cacheTuning} tileFadeUnavailable={terrainEnabled} oncache={updateCacheTuning} onresetcaches={resetCacheTuning} onclearindex={clearBuiltIndex} oncleartiles={clearViewedTiles}
+      {worldTuning} onworld={updateWorldTuning} onclearworld={clearWorldCache}
+      oncluster={(key, value) => { if (key === 'mode') clusterEnabledOverride = value === 'auto' ? null : value === 'on'; else if (key === 'radius') clusterRadius = Number(value); else clusterMaxZoom = Number(value); scheduleClusterSettings(); }}
+      onvisual={(key, value) => { if (key === 'pinScale') pinScale = Number(value); else if (key === 'coordinateRadius') coordinateRadius = Number(value); else if (key === 'referenceRadius') referenceRadiusKm = Number(value); else if (key === 'referenceOpacity') referenceOpacity = Number(value); else showReferenceLabels = Boolean(value); updateVisualSettings(); }}
+      oninteraction={(key, value) => { nativeMotionController?.cancel(); if (key === 'duration') clusterZoomDuration = value; else if (key === 'motionDuration') clusterMotionDuration = value; else if (key === 'motionLimit') clusterMotionLimit = value; else if (key === 'motionIdleDelay') clusterMotionIdleDelay = value; else clusterRebuildDebounce = value; }}
+      onlayout={value => onLayoutTuningChange?.(value)} onreset={resetTemporarySettings} onclearcache={clearProjectionCache}
+    />
+{/snippet}
+
 {#if mode !== "synthetic" && feedStatus === "error"}<small class="map-status mvt-status" role="alert"
     >{mvtError}</small
   >{/if}
 {#if mode === 'public-release' && mapMatchesStatus === 'error'}<small class="map-status" role="alert">{mapMatchesError || 'Matching map locations could not be loaded.'}</small>{/if}
 <section
-  class:diagnostics-active={diagnosticsOpen}
   class="map-surface"
   aria-label={tr('Map showing records', $language)}
 >
@@ -2530,28 +2618,7 @@
       class="map-status"
       role="status"
       >Map page limit reached; zoom in to load a smaller area.</small
-    >{/if}{#if diagnosticsEnabled && !suppressDiagnostics}<button
-      class="diagnostics-toggle"
-      bind:this={diagnosticsToggle}
-      type="button"
-      aria-expanded={diagnosticsOpen}
-      aria-controls="map-diagnostics"
-      onclick={() => setDiagnosticsOpen(!diagnosticsOpen)}
-      >{tr('Debug menu', $language)}</button
-    >{#if diagnosticsOpen}<MapDebugPanel
-      session={debugSession} renderer={debugRenderer}
-      errors={[mapError && 'Map request failed', mapMatchesError && 'Matching pins request failed', basemapError && 'Basemap request failed', terrainError && 'Terrain unavailable', clusterSettingsError, pinModeError, mvtError && 'Tile request failed'].filter(Boolean)}
-      clusterMode={debugClusterMode} {clusterRadius} {clusterMaxZoom} clusterDuration={clusterZoomDuration} {clusterMotionDuration} {clusterMotionLimit} {clusterMotionIdleDelay} rebuildDelay={clusterRebuildDebounce}
-      {pinScale} usePins={useV1Pins} {coordinateRadius} privateReferences={isRealPreview() && !usingMvt}
-      referenceRadius={referenceRadiusKm} {referenceOpacity} referenceLabels={showReferenceLabels}
-      layout={layoutTuning} publicMap={mode === "public-release"} snapshot={diagnosticSnapshot} onclose={() => setDiagnosticsOpen(false)}
-      {cacheTuning} tileFadeUnavailable={terrainEnabled} oncache={updateCacheTuning} onresetcaches={resetCacheTuning} onclearindex={clearBuiltIndex} oncleartiles={clearViewedTiles}
-      {worldTuning} onworld={updateWorldTuning} onclearworld={clearWorldCache}
-      oncluster={(key, value) => { if (key === 'mode') clusterEnabledOverride = value === 'auto' ? null : value === 'on'; else if (key === 'radius') clusterRadius = Number(value); else clusterMaxZoom = Number(value); scheduleClusterSettings(); }}
-      onvisual={(key, value) => { if (key === 'pins') { useV1Pins = Boolean(value); void updatePinMode(); } else { if (key === 'pinScale') pinScale = Number(value); else if (key === 'coordinateRadius') coordinateRadius = Number(value); else if (key === 'referenceRadius') referenceRadiusKm = Number(value); else if (key === 'referenceOpacity') referenceOpacity = Number(value); else showReferenceLabels = Boolean(value); updateVisualSettings(); } }}
-      oninteraction={(key, value) => { nativeMotionController?.cancel(); if (key === 'duration') clusterZoomDuration = value; else if (key === 'motionDuration') clusterMotionDuration = value; else if (key === 'motionLimit') clusterMotionLimit = value; else if (key === 'motionIdleDelay') clusterMotionIdleDelay = value; else clusterRebuildDebounce = value; }}
-      onlayout={value => onLayoutTuningChange?.(value)} onreset={resetTemporarySettings} onclearcache={clearProjectionCache}
-    />{/if}{/if}{#if false && mode === "real-preview" && !usingMvt && hasMapFeatures}<button
+    >{/if}{#if false && mode === "real-preview" && !usingMvt && hasMapFeatures}<button
       class="feature-list-toggle"
       type="button"
       aria-expanded={featureListOpen}
@@ -2618,7 +2685,6 @@
     position: relative;
     overflow: hidden;
   }
-  .map-surface.diagnostics-active { contain:none; }
   .map-host {
     position: absolute;
     inset: 0;
@@ -2626,8 +2692,7 @@
   .overlap-keyboard-marker { position:absolute;z-index:4;width:44px;height:44px;transform:translate(-50%,-50%);padding:0;border:0;border-radius:50%;background:transparent;pointer-events:none; }
   .overlap-keyboard-marker:focus-visible { outline:3px solid #324679;outline-offset:2px;box-shadow:0 0 0 2px #fff8e9; }
   .terrain-status { top:6.8rem; left:.65rem; transform:none; }
-  .feature-list-toggle,
-  .diagnostics-toggle {
+  .feature-list-toggle {
     position: absolute;
     z-index: 4;
     right: 0.5rem;
@@ -2639,17 +2704,6 @@
     background: #171a18e8;
     font: 0.65rem var(--ui-font);
     cursor: pointer;
-  }
-  .diagnostics-toggle {
-    min-height: 44px;
-    min-width: 44px;
-    right: auto;
-    bottom: 0.65rem;
-    left: 1rem;
-    border-color: var(--line-strong);
-    background: var(--panel);
-    color: var(--ink);
-    font-size: .75rem;
   }
   .feature-list-toggle span {
     margin-left: 0.3rem;
@@ -2734,18 +2788,6 @@
     .startup-status { top: auto; bottom: 3.2rem; }
     .feature-list-toggle {
       bottom: 9rem;
-    }
-    .diagnostics-toggle {
-      top: auto;
-      right: auto;
-      bottom: 5.7rem;
-      left: 0.65rem;
-    }
-    .map-surface.diagnostics-active :global(.precision-legend) {
-      display: none;
-    }
-    .map-surface.diagnostics-active .feature-list-toggle {
-      display: none;
     }
   }
 </style>

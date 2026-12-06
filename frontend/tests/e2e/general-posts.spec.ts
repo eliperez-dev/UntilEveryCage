@@ -21,7 +21,7 @@ for(const width of [1440,390])test(`general posts have a forum preview, optional
  await page.getByRole('combobox',{name:'Country',exact:true}).selectOption('FR');
  await expect(page.getByRole('region',{name:'Draft preview',exact:true})).toContainText('An idea for the project');
  await expect(page.getByRole('region',{name:'Draft preview',exact:true}).getByRole('link',{name:'https://example.test/context',exact:true})).toHaveAttribute('href','https://example.test/context');
- await page.getByLabel('Email for follow-up',{exact:true}).fill('synthetic@example.test');
+ await page.getByLabel('Email for follow-up (Optional)',{exact:true}).fill('synthetic@example.test');
  await page.getByRole('checkbox',{name:/permission to share/}).check();
  await page.locator('form button[type=submit]').click();
  await expect(page.getByRole('heading',{name:'Contribution received',exact:true})).toBeVisible();

@@ -13,6 +13,7 @@
   import RecordConnections from './RecordConnections.svelte';
   import ContributionFeed from './contributions/ContributionFeed.svelte';
   import { loadInitialConnections, type InitialConnections } from './recordConnectionsData';
+  import { loadInitialFacilityContributions, type InitialFacilityContributions } from './recordContributionsData';
   import ClassificationSummary from '../features/locations/ClassificationSummary.svelte';
   import { affirmativeSourceEntries, recordCategoryIdentity } from '../features/locations/classificationSummary';
   import { recordActivityLabel } from '../features/locations/classificationExplanation';
@@ -121,6 +122,13 @@
   let chosenTab = $state<TabId>();
   let showConnections = $state(false);
   let initialConnections = $state.raw<InitialConnections>();
+  let initialContributions = $state.raw<InitialFacilityContributions>();
+  let contributionCount = $state<{ count: number; exact: boolean }>();
+  function updateContributionCount(count: number, exact: boolean) {
+    contributionCount = { count, exact };
+  }
+  // When general posts are available, open that form with the facility still selected.
+  const contributeToRecordHref = $derived(`#/contribute/evidence?target=${encodeURIComponent(record?.id ?? '')}&map=${encodeURIComponent(returnMapHref)}`);
   const hasReports = $derived(isAphisRelevant(record?.sourceId, record?.sourceFacts));
   const tabs = $derived(tabItems.filter(tab => (tab.id !== 'reports' || hasReports) && (tab.id !== 'connections' || showConnections) && (tab.id !== 'contributions' || (profile === 'official' && !example))));
   const activeTab = $derived(tabs.some(tab => tab.id === chosenTab) ? chosenTab : example ? 'source' : hasReports ? 'reports' : 'location');
@@ -140,7 +148,9 @@
     const wantedRelease = releaseId;
     const wantedContext = cacheContext;
     const cacheForRecord = cacheAllowed;
+    const includeContributions = wantedProfile === 'official' && !example;
     const pinnedConnections = wantedRelease ? loadInitialConnections(wantedId, wantedRelease, wantedProfile, controller.signal) : undefined;
+    const pinnedContributions = wantedRelease && includeContributions ? loadInitialFacilityContributions(wantedId, wantedRelease, controller.signal) : undefined;
     const prior = untrack(() => ({ record, currentRelease }));
     const changingRecord = prior.record && prior.record.id !== wantedId && prior.currentRelease === wantedRelease && wantedProfile === 'official';
     prefetch.useScope(cacheForRecord ? scopeFor(wantedRelease, wantedContext) : undefined);
@@ -162,7 +172,7 @@
         recordTitle?.focus({ preventScroll: true });
       });
     }
-    function show(result: Awaited<ReturnType<LocalLocationRepository['detail']>>, connections: InitialConnections, images?: readonly PreviewTileImage[]) {
+    function show(result: Awaited<ReturnType<LocalLocationRepository['detail']>>, connections: InitialConnections, contributions?: InitialFacilityContributions, images?: readonly PreviewTileImage[]) {
       if (controller.signal.aborted) return;
       preparedTiles = images;
       record = result.location;
@@ -170,6 +180,12 @@
       chosenTab = undefined;
       initialConnections = connections;
       showConnections = 'error' in connections || Boolean(connections.page.rows.length || connections.page.nextCursor);
+      initialContributions = contributions;
+      contributionCount = undefined;
+      if (contributions && 'page' in contributions) {
+        const { contributions: items, total_count: total, next_cursor: next } = contributions.page;
+        updateContributionCount(total ?? items.length, total !== undefined || next === null);
+      }
       if (cacheForRecord && document.visibilityState !== 'hidden') {
         prefetch.useScope(scopeFor(result.releaseId, wantedContext));
         prefetch.remember(wantedId, result);
@@ -184,18 +200,24 @@
     async function display(result: Awaited<ReturnType<LocalLocationRepository['detail']>>) {
       if (controller.signal.aborted) return;
       const connections = pinnedConnections ?? loadInitialConnections(wantedId, result.releaseId, wantedProfile, controller.signal);
+      const contributions = pinnedContributions ?? (includeContributions ? loadInitialFacilityContributions(wantedId, result.releaseId, controller.signal) : undefined);
+      const initialPanels = Promise.all([connections, contributions]);
       const { lat, lon, evidence } = result.location;
-      if (example || lat === null || lon === null) { show(result, await connections); return; }
+      if (example || lat === null || lon === null) {
+        const [initial, community] = await initialPanels;
+        show(result, initial, community);
+        return;
+      }
       const displayPrecision = evidence?.displayPrecision;
       const satellite = !isApproximateLocation(displayPrecision);
       const imagery = locationTileWindow(lat, lon, locationPreviewZoom(displayPrecision, true), satellite ? 'satellite' : 'roads');
       previewTiles.useScope(cacheForRecord ? scopeFor(result.releaseId, wantedContext) : undefined);
       const imagesReady = previewTiles.prepare(imagery.tiles, satellite, controller.signal).then(images => images.every(Boolean) ? images : images.map(() => null));
-      const initial = await connections;
-      if (!changingRecord) show(result, initial);
+      const [initial, community] = await initialPanels;
+      if (!changingRecord) show(result, initial, community);
       void imagesReady.then(images => {
         if (controller.signal.aborted) return;
-        if (changingRecord) show(result, initial, images);
+        if (changingRecord) show(result, initial, community, images);
         else preparedTiles = images;
       });
     }
@@ -481,7 +503,11 @@
 
       <div class="record-tabs" class:many-tabs={tabs.length > 3} class:four-example-tabs={example && tabs.length === 4} role="tablist" aria-label={tr('Record sections', $language)}>
         {#each tabs as tab, index (tab.id)}
-          <button type="button" role="tab" id={tabId(tab.id)} aria-controls={panelId(tab.id)} aria-selected={activeTab === tab.id} tabindex={activeTab === tab.id ? 0 : -1} onclick={() => chosenTab = tab.id} onkeydown={event => handleTabKey(event, index)}>{tr(tab.label, $language)}</button>
+          <button type="button" role="tab" id={tabId(tab.id)} aria-controls={panelId(tab.id)} aria-selected={activeTab === tab.id} tabindex={activeTab === tab.id ? 0 : -1} onclick={() => chosenTab = tab.id} onkeydown={event => handleTabKey(event, index)}>
+            {tr(tab.label, $language)}{#if tab.id === 'contributions' && contributionCount}{' '}
+              <span class="contribution-count" class:has-contributions={contributionCount.count > 0}>({contributionCount.count.toLocaleString($language)}{contributionCount.exact ? '' : '+'})</span>
+            {/if}
+          </button>
         {/each}
       </div>
       <div class="record-tab-panels">
@@ -568,10 +594,15 @@
         </div>
       {#if profile === 'official' && !example}
         <div class="record-tab-content" class:inactive={activeTab !== 'contributions'} role="tabpanel" id={panelId('contributions')} aria-labelledby={tabId('contributions')} tabindex={activeTab === 'contributions' ? 0 : -1} inert={activeTab !== 'contributions'}>
-          {#if activeTab === 'contributions'}
-            <p><a href={`#/contribute/evidence?target=${encodeURIComponent(record.id)}&map=${encodeURIComponent(returnMapHref)}`}>{tr('Add a contribution', $language)}</a> · <a href="#/community">{tr('Browse all contributions', $language)}</a></p>
-            <ContributionFeed facilityId={record.id} releaseId={currentRelease} />
-          {/if}
+          {#if !contributionCount?.exact || contributionCount.count > 0}<p><a href={contributeToRecordHref}>{tr('Add a contribution', $language)}</a></p>{/if}
+          {#key `${currentRelease}:${record.id}`}
+            <ContributionFeed facilityId={record.id} releaseId={currentRelease} initial={initialContributions} oncount={updateContributionCount}>
+              {#snippet empty()}
+                {@const [before, after] = tr('No one has contributed to this record. Be the first one to {contribute_here}.', $language).split('{contribute_here}')}
+                {before}<a href={contributeToRecordHref}>{tr('contribute here', $language)}</a>{after}
+              {/snippet}
+            </ContributionFeed>
+          {/key}
         </div>
       {/if}
       </div>
@@ -752,6 +783,8 @@
   .record-tabs button:hover { color: var(--ink); }
   .record-tabs button[aria-selected="true"] { border-bottom-color: var(--focus); color: var(--ink); font-weight: 650; }
   .record-tabs button:focus-visible { outline-offset: -3px; }
+  .contribution-count { position: relative; white-space: nowrap; font-variant-numeric: lining-nums tabular-nums; }
+  .contribution-count.has-contributions::after { content: ''; position: absolute; top: -.2em; right: -.35em; width: .4rem; height: .4rem; border-radius: 50%; background: #c82138; }
   .record-tab-panels { display: grid; grid-template-columns: minmax(0, 1fr); }
   .record-tab-content { grid-area: 1 / 1; align-self: start; min-width: 0; padding-top: .75rem; }
   .record-tab-content.inactive { visibility: hidden; }

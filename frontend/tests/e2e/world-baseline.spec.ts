@@ -43,7 +43,7 @@ for (const pitch of [0,55]) test(`satellite imagery stays backed by bounded loca
   await page.goto('./#/map?release_id=synthetic-release-2026-09&lat=48&lon=10&z=8');
   await page.waitForFunction(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__?.isStyleLoaded());
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('combobox', { name: 'Map style', exact: true }).selectOption('satellite');
+  await page.getByRole('combobox', { name: 'Map layer behavior', exact: true }).selectOption('satellite');
   await page.getByRole('button', { name: 'Close settings', exact: true }).click();
   const raster = () => page.evaluate(visibleBasemap);
   await expect.poll(raster, { timeout: 30_000 }).toMatchObject({ tiles: [expect.stringContaining('World_Imagery')], pending: false, loaded: true });
@@ -89,10 +89,7 @@ for (const pitch of [0,55]) test(`satellite imagery stays backed by bounded loca
   expect(ranges.length).toBeGreaterThan(0);
   expect(ranges.every(url => /-z[0-5]\./.test(url))).toBe(true);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByText('Advanced', { exact: true }).click();
-  await page.getByLabel('Enable debug menu', { exact: true }).check();
-  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
-  await page.getByRole('button', { name: 'Debug menu', exact: true }).click();
+  await page.locator('#shared-tools-menu .debug-tools > summary').click();
   const debug = page.getByRole('complementary', { name: 'Debug menu', exact: true });
   await debug.locator('details.cache-controls > summary').click();
   if (pitch) {
@@ -139,9 +136,7 @@ test('real local world streets and satellite warm through z5 and survive a full 
   await expect.poll(cacheStats).toEqual({ entries: 12, bytes: 16899100, local: true });
   expect(wholeRequests).toHaveLength(0);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByLabel('Enable debug menu', { exact: true }).check();
-  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
-  await page.getByRole('button', { name: 'Debug menu', exact: true }).click();
+  await page.locator('#shared-tools-menu .debug-tools > summary').click();
   const debug = page.getByRole('complementary', { name: 'Debug menu', exact: true });
   await debug.locator('details.cache-controls > summary').click();
   await debug.locator('#debug-world-zoom').press('Home');
@@ -169,9 +164,7 @@ test('world warm-up does not wait for unrelated raster requests', async ({ page 
       return map?.getLayer('clusters') && map.isSourceLoaded('locations');
     });
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    await page.getByLabel('Enable debug menu', { exact: true }).check();
-    await page.getByRole('button', { name: 'Close settings', exact: true }).click();
-    await page.getByRole('button', { name: 'Debug menu', exact: true }).click();
+    await page.locator('#shared-tools-menu .debug-tools > summary').click();
     const debug = page.getByRole('complementary', { name: 'Debug menu', exact: true });
     await debug.locator('details.cache-controls > summary').click();
     await debug.locator('#debug-world-zoom').press('Home');

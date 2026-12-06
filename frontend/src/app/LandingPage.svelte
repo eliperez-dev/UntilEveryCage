@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { language, tr } from './language';
-  import { CATEGORY_PRESENTATIONS, categoryPresentation } from '../features/locations/categoryPresentation';
+  import { categoryPresentation } from '../features/locations/categoryPresentation';
   import { classificationSummary, recordCategoryKey } from '../features/locations/classificationSummary';
   import { recordActivityLabel } from '../features/locations/classificationExplanation';
   import { externalMapLink } from '../features/locations/externalMapLink';
@@ -9,9 +9,8 @@
   import { isAphisRelevant } from '../api/AphisReportsRepository';
   import { LocalLocationRepository } from '../api/LocalLocationRepository';
   import type { Location } from '../domain/location';
-  import type { TaxonomyPrimaryKey } from '../domain/taxonomy';
   import { mapHrefFromParams, serializeRoute } from './routeState';
-  import { landingCategoryHref, loadLandingReleaseSummary, type LandingReleaseSummary } from './landingReleaseSummary';
+  import MapCoverage from './MapCoverage.svelte';
   import LocationPreview from './LocationPreview.svelte';
   import PreviewMasthead from './PreviewMasthead.svelte';
   import PublicRecord from './PublicRecord.svelte';
@@ -54,15 +53,6 @@
     const map = mapHrefFromParams(params, releaseId, location.id);
     return { map, record: serializeRoute({ kind: 'record', facilityId: location.id, profile: 'official', releaseId, returnMapHref: map }) };
   });
-  let summary = $state<LandingReleaseSummary | null>(null);
-  let summaryState = $state<'loading' | 'ready' | 'unavailable'>('loading');
-  let countriesPending = $state(false);
-  let summaryRetry = $state(0);
-  const categoryLinks: readonly { key: TaxonomyPrimaryKey; label: string }[] = [
-    { key: 'slaughter', label: 'Slaughter' }, { key: 'animal_keeping_and_production', label: 'Animal keeping' },
-    { key: 'processing_and_preparation', label: 'Processing' }, { key: 'research_and_animal_use', label: 'Research' },
-    { key: 'other_regulated_premises', label: 'Other premises' }, { key: 'unclassified', label: 'Unclassified' },
-  ];
   function selectExamples(records: readonly Location[]) {
     const eligible = records.filter(record => record.nameProvided && externalMapLink({
       latitude: record.lat,
@@ -150,17 +140,6 @@
     });
     return () => controller.abort();
   });
-  $effect(() => {
-    void summaryRetry;
-    const controller = new AbortController();
-    summary = null; summaryState = 'loading'; countriesPending = false;
-    void loadLandingReleaseSummary(controller.signal, requestedRelease, globalThis.fetch, value => {
-      if (!controller.signal.aborted) { summary = value; summaryState = 'ready'; countriesPending = true; }
-    }).then(value => {
-      if (!controller.signal.aborted) { summary = value; summaryState = value ? 'ready' : 'unavailable'; countriesPending = false; }
-    }).catch(() => { if (!controller.signal.aborted) { summary = null; summaryState = 'unavailable'; countriesPending = false; } });
-    return () => controller.abort();
-  });
 
 </script>
 
@@ -242,23 +221,7 @@
     </section>
     <section class="discovery" aria-labelledby="discovery-title">
       <h2 id="discovery-title">{tr('What the map covers', $language)}</h2>
-      <div class="release-discovery">
-        {#if summaryState === 'ready' && summary}
-          <dl class="release-totals">
-            <div><dt>{tr('Records in this release', $language)}</dt><dd>{summary.records.toLocaleString($language)}</dd></div>
-            <div><dt>{tr('Records with map locations', $language)}</dt><dd>{summary.mapped.toLocaleString($language)}</dd></div>
-            <div><dt>{tr('Public sources', $language)}</dt><dd>{summary.sources.toLocaleString($language)}</dd></div>
-            <div class="mapped-countries"><dt>{tr('Countries mapped', $language)}</dt><dd aria-busy={countriesPending} class:unavailable={summary.countries === null}>{countriesPending ? tr('Loading…', $language) : summary.countries === null ? tr('Unavailable', $language) : summary.countries.toLocaleString($language)}</dd></div>
-          </dl>
-          <nav class="activity-links" aria-label={tr('Explore by activity', $language)}>
-            {#each categoryLinks as category}<a href={landingCategoryHref(mapHref, summary.releaseId, category.key)}><span class="category-swatch" style:background={CATEGORY_PRESENTATIONS[category.key].color}></span><span>{tr(category.label, $language)}</span>{@render arrow()}</a>{/each}
-          </nav>
-        {:else if summaryState === 'loading'}
-          <p class="release-state" role="status">{tr('Loading release totals…', $language)}</p>
-        {:else}
-          <div class="release-state"><span>{tr('Release totals are unavailable.', $language)}</span><button type="button" onclick={() => summaryRetry += 1}>{tr('Try again', $language)}</button></div>
-        {/if}
-      </div>
+      <MapCoverage {mapHref} {requestedRelease} />
       <div class="preview-frame">
         <a class="preview" href={mapHref} aria-label={tr('Open the map', $language)}>
           <img src={mapPreview} alt={tr('Preview of the Until Every Cage map, showing clusters across Europe and North America', $language)} width="1280" height="720" loading="lazy" />
@@ -354,21 +317,7 @@
   .record-guide dt { font-size: .875rem; font-weight: 650; }
   .record-guide dd { margin: .2rem 0 0; color: var(--landing-muted); }
 
-  .release-discovery { margin-bottom: 1rem; }
-  .release-totals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .85rem 1rem; margin: 0 0 .9rem; }
-  .release-totals > div { display: flex; flex-direction: column-reverse; gap: .2rem; }
-  .release-totals dt { font-size: .75rem; color: var(--landing-muted); }
-  .release-totals dd { margin: 0; font-size: clamp(1.25rem, 2.25vw, 1.7rem); font-weight: 650; line-height: 1.15; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
-  .release-totals dd.unavailable { font-size: .875rem; font-weight: 500; letter-spacing: 0; }
-  .activity-links { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 1rem; }
-  .activity-links a { display: flex; align-items: center; gap: .4rem; min-width: 0; min-height: 44px; border-top: 1px solid var(--line); font-size: .9375rem; font-weight: 600; text-decoration: underline; text-underline-offset: .22em; }
-  .activity-links a > span:nth-child(2) { min-width: 0; overflow-wrap: anywhere; }
-  .activity-links svg { margin-inline-start: auto; }
-  .activity-links a:hover { background: var(--panel-hover); }
-  .category-swatch { width: .5rem; height: .5rem; border-radius: 50%; flex: none; }
-  .release-state { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem; min-height: 44px; margin: 0; color: var(--landing-muted); }
-  .release-state button { min-height: 44px; padding: .25rem .4rem; border: 0; background: none; color: var(--ink); font: inherit; text-decoration: underline; cursor: pointer; }
-  .preview-frame { position: relative; }
+  .preview-frame { position: relative; margin-top: 1rem; }
   .preview { position: relative; display: block; overflow: hidden; height: clamp(10rem, 20vw, 14rem); border: 1px solid var(--line); background: #a8d3df; }
   .preview > img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 45%; }
   .preview-action { position: absolute; right: .65rem; bottom: .75rem; display: flex; align-items: center; gap: .6rem; padding: .45rem .65rem; min-height: 44px; background: var(--landing-paper); color: var(--landing-paper-ink); font-weight: 600; }
@@ -389,8 +338,6 @@
   @media (max-width: 700px) {
     .hero, .record-showcase-grid { grid-template-columns: minmax(0, 1fr); }
     .hero-example { --example-height: clamp(7.9rem, 36vw, 12.5rem); }
-    .release-totals, .activity-links { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .activity-links a { font-size: .875rem; }
     .preview-action { bottom: 1.05rem; }
     .landing-footer { align-items: flex-start; flex-direction: column; }
   }

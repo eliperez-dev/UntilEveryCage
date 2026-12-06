@@ -39,11 +39,102 @@ for (const width of [320, 1440]) test(`Settings controls the basemap at ${width}
   await page.route('**/World_Imagery/**', raster);
   await page.route('https://tile.openstreetmap.org/**', raster);
   await open(page);
+  const searchIsland = page.locator('.search-island');
+  await expect(searchIsland).toHaveCSS('border-top-left-radius', '999px');
+  await page.getByRole('button', { name: 'Search map', exact: true }).click();
+  await expect(searchIsland).toHaveCSS('border-top-left-radius', '999px');
+  await page.getByRole('button', { name: 'Close workspace', exact: true }).click();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const style = page.getByRole('combobox', { name: 'Map style', exact: true });
+  const style = page.getByRole('combobox', { name: 'Map layer behavior', exact: true });
+  const switchZoom = page.getByRole('slider', { name: 'Switch to satellite at zoom level', exact: true });
+  await expect(style).toHaveValue('automatic');
+  await expect(switchZoom).toHaveValue('9');
+  const start = page.getByRole('slider', { name: 'Start clustering at', exact: true });
+  await expect(start).toHaveValue('3000');
+  await expect(start).toHaveAttribute('aria-valuetext', '3,000 visible pins');
+  if (width === 1440) {
+    const isClustering = () => page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getSource('locations').getClusterOptions().cluster);
+    await start.fill('2');
+    await expect.poll(isClustering).toBe(true);
+    await start.fill('3');
+    await expect.poll(isClustering).toBe(false);
+  }
+  await page.evaluate(() => {
+    const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
+    map.on('render', () => {
+      const layers = ['base', 'alternate-base'].map(id => map.style.getLayer(id));
+      if (layers.every(Boolean) && layers.some(layer => {
+        const opacity = layer.paint.get('raster-opacity');
+        return opacity > 0 && opacity < 1;
+      })) document.documentElement.dataset.basemapFade = 'observed';
+    });
+  });
+  await switchZoom.fill('4');
+  await expect(page.locator('html')).toHaveAttribute('data-basemap-fade', 'observed');
+  await expect.poll(async () => (await page.evaluate(visibleBasemap)).tiles[0]).toContain('World_Imagery');
+  await switchZoom.fill('7');
+  await expect.poll(async () => (await page.evaluate(visibleBasemap)).tiles[0]).toContain('tile.openstreetmap.org');
   await style.selectOption('satellite');
+  await expect(switchZoom).toHaveCount(0);
   await expect.poll(async () => (await page.evaluate(visibleBasemap)).tiles[0]).toContain('World_Imagery');
   await style.selectOption('vector');
   await expect.poll(async () => (await page.evaluate(visibleBasemap)).tiles[0]).toContain('tile.openstreetmap.org');
   await expect(page.getByRole('button', { name: 'Search this area', exact: true })).toHaveCount(0);
+  if (width === 1440) {
+    await start.fill('1200');
+    await page.getByRole('slider', { name: 'Expand clusters at zoom', exact: true }).fill('10.5');
+    await page.getByRole('slider', { name: 'Icon size', exact: true }).fill('1.3');
+    await page.getByLabel('Clustering', { exact: true }).selectOption('off');
+    const map = `./#/map?release_id=${release}&lat=39.2&lon=-94.5&z=5&country=US&list=open`;
+    await page.goto(map);
+    await page.reload();
+    await expect(page.locator('.maplibregl-canvas')).toBeVisible();
+    const settings = page.locator('.field-masthead').getByRole('button', { name: 'Settings', exact: true });
+    await settings.click();
+    await expect(style).toHaveValue('vector');
+    await expect(start).toHaveValue('1200');
+    await expect(page.getByRole('slider', { name: 'Expand clusters at zoom', exact: true })).toHaveValue('10.5');
+    await expect(page.getByRole('slider', { name: 'Icon size', exact: true })).toHaveValue('1.3');
+    await expect(page.getByLabel('Clustering', { exact: true })).toHaveValue('off');
+    await expect(page.getByRole('list', { name: 'Pin colors', exact: true })).toHaveCount(0);
+    await page.evaluate(() => {
+      history.replaceState(history.state, '', `${location.pathname}?q=private-search${location.hash}`);
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+        writeText: async (value: string) => { document.documentElement.dataset.copiedMap = value; },
+      } });
+    });
+    await page.getByRole('button', { name: 'Copy link to this map view', exact: true }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-copied-map', /#\/map\?/);
+    const copied = new URL((await page.locator('html').getAttribute('data-copied-map'))!);
+    expect(copied.search).toBe('');
+    const params = new URLSearchParams(copied.hash.split('?')[1]);
+    expect(params.get('country')).toBe('US');
+    expect(params.get('list')).toBe('open');
+    expect(params.get('basemap')).toBe('vector');
+    expect(Number(params.get('z'))).toBeCloseTo(5);
+
+    await page.goto(`${map}&basemap=automatic`);
+    await expect(page.locator('.maplibregl-canvas')).toBeVisible();
+    await settings.click();
+    await expect(style).toHaveValue('automatic');
+    await expect(switchZoom).toHaveValue('7');
+    await page.goto(map);
+    await settings.click();
+    await expect(style).toHaveValue('vector');
+    await page.getByRole('button', { name: 'Reset settings', exact: true }).click();
+    await expect(style).toHaveValue('automatic');
+    await expect(switchZoom).toHaveValue('9');
+    await expect(start).toHaveValue('3000');
+    await expect(page.getByLabel('Clustering', { exact: true })).toHaveValue('auto');
+    expect(new URLSearchParams(new URL(page.url()).hash.split('?')[1]).get('country')).toBe('US');
+  }
+  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Pin legend', exact: true }).click();
+  await expect(page.getByRole('list', { name: 'Pin colors', exact: true })).toContainText('Slaughter');
+  if (width === 320) await page.getByRole('button', { name: 'Search map', exact: true }).click();
+  await page.getByRole('link', { name: 'Open full record: Synthetic Northbank', exact: true }).click();
+  await expect(page.getByRole('list', { name: 'Pin colors' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Close Record', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Pin legend', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Close Record', exact: true })).toHaveCount(0);
 });

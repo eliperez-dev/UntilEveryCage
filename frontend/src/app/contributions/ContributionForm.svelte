@@ -102,7 +102,7 @@
     {#if publicationEnabled && ['evidence', 'facility', 'general'].includes(kind)}<label class="consent"><input type="checkbox" bind:checked={draft.publicationConsent} /><span>{tr('Post my contribution to the community board', $language)}</span></label>{/if}
     <div class="follow-up">
       <label>
-        {tr('Email for follow-up', $language)}
+        <span><strong>{tr('Email for follow-up', $language)}</strong> {tr('(Optional)', $language)}</span>
         <input name="contact_email" bind:value={draft.contactEmail} type="email" maxlength="254" autocomplete="email" aria-invalid={errors.contactEmail ? 'true' : undefined} aria-describedby="contact-help" />
       </label>
       <p id="contact-help" class="field-help">{tr('Your email stays private and is kept for up to 180 days for submission status updates and private moderator follow-ups. No spam or promotions. You can stop these emails at any time using the link in an email.', $language)}</p>

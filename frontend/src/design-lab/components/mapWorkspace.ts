@@ -2,6 +2,7 @@ import type { JsonMapCollection } from './jsonMapFallback';
 
 /** V1 enabled clustering for the filtered population, never viewport density. */
 export const CLUSTERING_POPULATION_THRESHOLD = 3000;
+export const MAX_CLUSTER_START_COUNT = 10_000;
 
 export function representedMappedCount(collection: JsonMapCollection): number {
   return collection.features.reduce((total, feature) => {
@@ -10,8 +11,8 @@ export function representedMappedCount(collection: JsonMapCollection): number {
   }, 0);
 }
 
-export function clusterFilteredPopulation(collection: JsonMapCollection, override: boolean | null = null): boolean {
-  return override ?? representedMappedCount(collection) >= CLUSTERING_POPULATION_THRESHOLD;
+export function clusterFilteredPopulation(count: number, override: boolean | null = null, threshold = CLUSTERING_POPULATION_THRESHOLD): boolean {
+  return override ?? count >= threshold;
 }
 
 /** IDs come from the complete, identity-validated public matches endpoint. */

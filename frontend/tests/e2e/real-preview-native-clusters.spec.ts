@@ -46,7 +46,8 @@ test('a rendered V1 facility pin opens its detail while 3D terrain is active', a
       map.getSource('preview-mvt') && map.getLayer('mvt-v1-source-pins') && map.isSourceLoaded('preview-mvt');
   }, undefined, { timeout: 60_000 });
 
-  await page.getByRole('button', { name: 'Debug menu' }).click();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.locator('#shared-tools-menu .debug-tools > summary').click();
   const cutoff = page.locator('#cluster-max-zoom');
   await cutoff.evaluate((element: HTMLInputElement) => {
     element.value = '4';
@@ -268,7 +269,8 @@ test('MVT cutoff controls preserve coverage and V1 pins render at pin zoom', asy
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
     return map?.isStyleLoaded() && map.getLayer('mvt-source-coordinates');
   }, undefined, { timeout: 60_000 });
-  await page.getByRole('button', { name: 'Debug menu' }).click();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.locator('#shared-tools-menu .debug-tools > summary').click();
   const cutoff = page.locator('#cluster-max-zoom');
   await expect(cutoff).toHaveValue('7.5');
   await cutoff.evaluate((element: HTMLInputElement) => {
@@ -299,7 +301,8 @@ test('debug menu discloses MVT projection and offers honest visual controls', as
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
     return map?.isStyleLoaded() && map.getLayer('mvt-clusters');
   }, undefined, { timeout: 60_000 });
-  await page.getByRole('button', { name: 'Debug menu' }).click();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.locator('#shared-tools-menu .debug-tools > summary').click();
   await expect(page.getByText('Server-generated vector tiles')).toBeVisible();
   await expect(page.getByText(/Cluster membership and expansion levels come from the server-generated cached tile hierarchy/)).toBeVisible();
   await expect(page.getByLabel('Approx radius')).toHaveValue('3');

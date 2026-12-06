@@ -5,10 +5,13 @@ import { CATEGORY_PRESENTATIONS } from '../locations/categoryPresentation';
 import { isTaxonomyPrimaryKey } from '../../domain/taxonomy';
 import { tr, type Language } from '../../app/language';
 import { countryOptions as allCountries } from '../../app/countryOptions';
-import usStates from '../placeSearch/usStates.json';
+import stateRows from '../placeSearch/usStates.json';
 
 // Generalized Natural Earth 1:110m state boundaries, v5.1.2 (public domain).
+type StateBoundary = GeoJSON.Polygon | GeoJSON.MultiPolygon;
+const usStates = stateRows as readonly { code: string; name: string; geometry: StateBoundary }[];
 export const stateSearchName = (code: string) => usStates.find(state => state.code === code)?.name;
+export const stateSearchBoundary = (code: string): StateBoundary | null => usStates.find(state => state.code === code)?.geometry ?? null;
 export const canSearchRecords = (query: string) => /[\p{L}\p{N}]{3}/u.test(query) || /[\u3400-\u4dbf\u4e00-\u9fff]{2}/u.test(query);
 
 type SearchSelection = { query: string; filters: LabFilters; scope?: SearchScope };

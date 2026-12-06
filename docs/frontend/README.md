@@ -42,7 +42,8 @@ API schemas own supported fields. They are not additional roadmaps.
 - Release selection/history and diagnostics belong in Settings, not a separate
   header Release button. Display dataset dates; retain immutable IDs internally.
   Application semver comes from the backend Rust crate, not a frontend constant.
-  Opening Debug menu from another page goes to the map and opens live diagnostics.
+  Debug expands inline in map Settings. Opening Debug from another page goes
+  to the map and expands it in Settings.
 - The default landing page leads with the map and data downloads. A rotating
   compact example shows satellite imagery for a published facility with source-provided
   facility coordinates, its activity and locality, and links to the map and full
@@ -220,9 +221,9 @@ API schemas own supported fields. They are not additional roadmaps.
   recently loaded summaries can render immediately. For a new record, the
   summary waits for the release-pinned detail response. The small in-memory
   display cache clears when the release, restrictions or search context changes.
-- Facility icons default to 96% size. Settings and the existing debug slider
-  share renderer settings for clustering, icon size and optimized dots; changes
-  retain camera, filters and selection and are not persisted.
+- Facility icons default to 96% size. Settings and Debug share clustering,
+  cluster cutoff and icon size controls. Changes retain camera, filters and
+  selection for the current map session.
 - Use MapLibre, the existing V1 PNG pin family and V2 taxonomy mappings.
   Do not substitute the six legacy type names for the V2 classification model.
   Processing uses subdued graphite (`#515B60`), Animal keeping uses ochre yellow
@@ -231,8 +232,8 @@ API schemas own supported fields. They are not additional roadmaps.
   results and facility panels. Preserve all other category colors, category
   meanings and precision cues.
 - Default cluster radius is 50 px and the camera-zoom cutoff is 9.0. Preserve
-  explicit debug overrides. Automatic clustering also stops below 3,000 matching
-  mapped facilities. Panning does not
+  explicit debug overrides. Start clustering at sets the minimum number of
+  matching mapped facilities in Automatic mode and defaults to 3,000. Panning does not
   toggle clustering or rebuild the index. Clusters group geographically, not into a
   visible square grid. Exact and approximate records participate in clustering;
   do not make areas disappear between zoom levels or clear valid markers while
@@ -253,9 +254,22 @@ API schemas own supported fields. They are not additional roadmaps.
   Shared locations retain the same teal count pin and standard shadow at every
   zoom, including inside the native hierarchy. Only different geographic
   locations form cluster bubbles, which expand instead of opening the list.
-- Settings holds the public Map style setting with Automatic, Street, and
-  Satellite options. Local preview retains separate camera controls and lazy
-  terrain. Terrain failures leave a usable flat map. Keep provider attribution
+- The Settings header has Copy link to this map view. Map layer behavior
+  offers Transition Automatically, Street view only and Satellite view only.
+  When transitioning automatically, the satellite switch zoom defaults to 9.
+  An explicit map link style takes precedence over the saved preference for
+  that view. The copy action shares the
+  camera, release, style and filters through the existing public map route.
+  The browser saves map layer behavior, the satellite transition zoom,
+  clustering, pin size, and terrain preferences. Reset settings restores their
+  defaults and retains the current view, release, filters, and Debug-only tuning.
+  The pin legend opens from the question-mark button near the map attribution.
+  Opening the legend closes the floating record viewer, and vice versa.
+  Selecting a U.S. state outlines the same Natural Earth geometry used by
+  the API to filter public map points. Country filters have no outline.
+  Disable locks the map flat and north-up. Always enabled keeps elevation
+  active at any pitch. Automatic loads elevation on tilt and releases it
+  when the map returns to flat. Terrain failures leave a usable flat map. Keep provider attribution
   and preserve the facility data and geographic focus when changing map style.
 - Municipality references join ordinary records in the same native `locations`
   source, geographic clusters and existing teal shared-point pin renderer.
@@ -445,7 +459,9 @@ and Show results; there is no source filter. Sorting offers newest to oldest
 and oldest to newest across paginated results. Put a black Track a submission
 button immediately to the right of Contribute, preserving the return-map context.
 Approved evidence contributions also appear in the full
-facility page's Contributions tab, scoped to that record and dataset. Public
+facility page's Contributions tab, scoped to that record and dataset. The first
+page loads before the record opens so the tab can show the count and an empty
+state can link directly to the facility's evidence form. Public
 usernames are optional display labels, not accounts or verified identities, and
 are editable/removable in moderator publication preview. Public posts and replies omit review/source disclosures; moderation records and
 publication approval remain in the private review workflow.
@@ -565,7 +581,8 @@ a live unpublished thread preview that shares the public forum post layout. Only
 those public text fields appear in the preview; private notes, email and precise
 coordinates are excluded. Opting out or disabling publication hides the preview,
 and problem reports have none. Expose every field without collapsed sections. Mark required
-fields with a star; omit optional labels. New facilities require a primary
+fields with a star; omit optional labels except the contribution form's
+`Email for follow-up (Optional)`, with the field name in bold. New facilities require a primary
 activity, including an explicit Other / Unknown choice; observation dates remain
 optional. Keep the posting checkbox above follow-up email, and place the sharing
 permission checkbox immediately below email, in red. Explain that email stays
@@ -683,13 +700,13 @@ and required public unreviewed-community context.
   Credit `Counter Adapted from ADAPTT.`, linking ADAPTT to
   `https://www.adaptt.org/`. Retain project/support/code links and distinct
   software/data licences; do not restore obsolete country/version claims.
-- About's questions section explains the data path, contributions and support. Its current
-  data-path paragraph is: "Government datasets are collected, cleaned and
-  standardized, with links back to their sources. Address lookups add
-  coordinates, and matching connects related records. Dated releases supply
-  the map, search and downloads through a Rust API."
-- Keep one questions section on About, without a duplicate Common questions
-  block or tutorial video in Help.
+- About has one FAQ with Contributions, Technology, What are releases?, and
+  Help, support and connect, in that order. Contributions explains the Community
+  form, moderation, and private tracking. Technology explains how source data
+  becomes searchable map records. The release section explains dataset editions
+  and shows the newest release. About and the landing page share coverage
+  totals. The landing page also links to activities. Only the figures show
+  Loading while totals are fetched.
 
 ## Boundaries and acceptance
 
@@ -781,10 +798,11 @@ with the current Esri response headers, the browser's HTTP cache remains
 responsible for reuse; do not invent a renewed TTL or prefetch worldwide tiles.
 Private preview/device-camera views bypass this extra persistence, including
 late writes. Native decoded-tile retention defaults to 128 tiles per source.
-Detailed raster tiles use a 180 ms native fade on flat maps. Debug tunes this
-from 0–400 ms and resets to 180 ms. MapLibre disables raster fades with terrain;
-the control shows that limitation. Street and Satellite switch without a fade;
-the native tile fade resumes on subsequent camera moves within either style.
+Detailed raster tiles use a 240 ms native fade on flat maps. Debug tunes this
+from 0–1000 ms. MapLibre disables the native tile fade with terrain, and the
+control shows that limitation. The separate street and satellite transition
+also defaults to 240 ms and has a 0–1000 ms control. World preview opacity
+defaults to 35%.
 
 A bundled Natural Earth v5.1.2 1:110m land outline renders beneath raster tiles.
 This small public-domain reference asset contains no facility or personal data;
@@ -834,8 +852,9 @@ pitch. Manual movement cancels this pending selection adjustment.
 Raster handoffs and terrain activation check their own source after native
 render updates as well as source events. Street and Satellite use separate
 raster sources during the handoff. The current style stays visible until the
-camera settles and the replacement tiles are ready. The raster and bundled
-overview then switch in the same frame. Raster handoffs allow 30 seconds for
+camera settles and the replacement tiles are ready. The replacement fades in
+over 240 ms by default before the previous provider is removed. Debug controls
+set this fade separately from the 2D tile fade. Raster handoffs allow 30 seconds for
 readiness, and terrain activation allows ten. A source error or cancellation
 ends the wait immediately and leaves the current imagery visible.
 

@@ -13,7 +13,7 @@ import { SATELLITE_TILE_TEMPLATE } from './satelliteTiles';
 const worldLand: unknown = JSON.parse(worldLandRaw);
 
 export type BasemapKind = 'vector' | 'muted' | 'satellite';
-export const BASE_RASTER_FADE_MS = 180;
+export const BASE_RASTER_FADE_MS = 240;
 
 /** Desaturate the existing OpenStreetMap raster without changing its provider. */
 export function baseRasterPaint(basemap: BasemapKind): Record<string, number> {
