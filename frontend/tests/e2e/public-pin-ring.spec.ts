@@ -217,6 +217,13 @@ test('new query membership clears the old overlap and count', async ({ page }) =
 test('different shared locations form a geographic bubble that expands instead of opening records', async ({page}) => {
   await page.setViewportSize({width:1440,height:900});
   await install(page, 4, 0, i => [5 + Math.floor(i / 2) * .1, 45]);
+  await page.evaluate(() => {
+    const map=(window as any).__UEC_LOCAL_PREVIEW_MAP__, source=map.getSource('locations');
+    const probe=(window as any).__expansionProbe={requests:0,result:null,clicks:0,hits:0};
+    const original=source.getClusterExpansionZoom.bind(source);
+    source.getClusterExpansionZoom=async (...args:any[])=>{probe.requests++;const zoom=await original(...args);probe.result=zoom;return zoom;};
+    map.on('click',(event:any)=>{probe.clicks++;probe.hits=map.queryRenderedFeatures(event.point,{layers:['clusters']}).length;});
+  });
   const settings = page.getByRole('button', {name:'Settings',exact:true});
   await settings.click();
   await page.locator('#map-clustering-choice').selectOption('on');
@@ -227,6 +234,7 @@ test('different shared locations form a geographic bubble that expands instead o
     return map.queryRenderedFeatures({layers:['clusters']}).map((f:any) => f.properties.sharedPointKey);
   })).toEqual(['']);
   await expect(marker(page)).toHaveCount(0);
+  await page.waitForFunction(() => { const map=(window as any).__UEC_LOCAL_PREVIEW_MAP__; return !map.isMoving() && map.isSourceLoaded('locations') && map.areTilesLoaded(); });
   const zoomBefore = (await camera(page))[1];
   const position = await page.evaluate(() => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
@@ -235,6 +243,12 @@ test('different shared locations form a geographic bubble that expands instead o
     return {x:p.x+rect.left,y:p.y+rect.top};
   });
   await page.mouse.click(position.x,position.y);
-  await expect.poll(async () => (await camera(page))[1]).toBeGreaterThan(zoomBefore);
+  await expect.poll(() => page.evaluate(() => (window as any).__expansionProbe.requests)).toBe(1);
+  await expect.poll(async () => (await camera(page))[1]).toBeGreaterThan(zoomBefore).catch(async error => {
+    console.log('Synthetic expansion diagnostics',await page.evaluate(position=>({probe:(window as any).__expansionProbe,
+      moving:(window as any).__UEC_LOCAL_PREVIEW_MAP__.isMoving(),
+      elements:document.elementsFromPoint(position.x,position.y).slice(0,5).map(e=>e.className)}),position));
+    throw error;
+  });
   await expect(overlap(page)).toHaveCount(0);
 });

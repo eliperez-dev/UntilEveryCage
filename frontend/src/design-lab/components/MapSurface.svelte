@@ -1990,13 +1990,21 @@
         return;
       }
       if (mode === "synthetic") jsonMotionController?.playExpansion(feature, clusterId);
-      const expansionTicket = overlapGeneration;
+      const expansionMap = map;
+      const expansionIndex = nativeIndexUpdates;
       const expansionCollection = visibleNativeCollection;
-      (map?.getSource("locations") as GeoJSONSource | undefined)
+      const expansionSource = map?.getSource('locations') as GeoJSONSource | undefined;
+      const expansionCamera = map && [map.getCenter().lng, map.getCenter().lat, map.getZoom()];
+      expansionSource
         ?.getClusterExpansionZoom(clusterId)
         .then((zoom) => {
-          if (!map) return;
-          if (mode === 'public-release' && (expansionTicket !== overlapGeneration || expansionCollection !== visibleNativeCollection)) return;
+          if (!map || map !== expansionMap) return;
+          // Closing an unrelated popup is not an index change. Preserve a
+          // pending geographic expansion through that click's cleanup.
+          if (mode === 'public-release' && (expansionIndex !== nativeIndexUpdates
+            || expansionCollection !== visibleNativeCollection || expansionSource !== map.getSource('locations')
+            || !expansionCamera || expansionCamera[0] !== map.getCenter().lng
+            || expansionCamera[1] !== map.getCenter().lat || expansionCamera[2] !== map.getZoom())) return;
           if (mode === "synthetic") jsonMotionController?.armExpansion(map);
           map.easeTo({
             center: feature.geometry.coordinates,
