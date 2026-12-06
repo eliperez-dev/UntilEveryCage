@@ -920,9 +920,44 @@ test('flat maps do not request elevation and a DEM failure returns to a flat map
   })).toMatchObject({ pitch: 0, terrain: null, source: undefined });
   expect(demRequests).toBeGreaterThan(0);
 });
+test('automatic basemap switches at zoom 9 and manual choices override it', async ({ page }) => {
+  await installPublicCameraFixture(page);
+  await mockCameraRaster(page);
+  await page.goto('./#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=8.9');
+  const activeTiles = () => page.evaluate(() => {
+    const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
+    return map?.getStyle().sources.base.tiles[0] as string | undefined;
+  });
+  const zoomTo = (zoom: number) => page.evaluate(value => {
+    (window as any).__UEC_LOCAL_PREVIEW_MAP__.jumpTo({ zoom: value });
+  }, zoom);
+  await page.waitForFunction(() => {
+    const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
+    return map?.getLayer('clusters') && map.isSourceLoaded('base');
+  });
+  await expect.poll(activeTiles).toContain('tile.openstreetmap.org');
+  await zoomTo(9);
+  await expect(page).toHaveURL(/[?&]z=9(?:&|$)/);
+  await expect.poll(activeTiles, { timeout: basemapHandoffTimeout }).toContain('World_Imagery');
+  await zoomTo(8.9);
+  await expect.poll(activeTiles, { timeout: basemapHandoffTimeout }).toContain('tile.openstreetmap.org');
+  const tools = page.getByRole('button', { name: 'More tools', exact: true });
+  await tools.click();
+  const style = page.getByRole('combobox', { name: 'Map style', exact: true });
+  await style.selectOption('vector');
+  await zoomTo(10);
+  await expect.poll(activeTiles).toContain('tile.openstreetmap.org');
+  await style.selectOption('satellite');
+  await expect.poll(activeTiles, { timeout: basemapHandoffTimeout }).toContain('World_Imagery');
+  await zoomTo(8.9);
+  await expect.poll(activeTiles).toContain('World_Imagery');
+  await style.selectOption('automatic');
+  await expect.poll(activeTiles, { timeout: basemapHandoffTimeout }).toContain('tile.openstreetmap.org');
+});
+
 test('failed Satellite tiles immediately retain Street and clear the candidate', async ({ page }) => {
   await installPublicCameraFixture(page);
-  await page.goto('./#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=13');
+  await page.goto('./#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=8');
   await page.waitForFunction(() => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
     return map?.getLayer('clusters') && map.isSourceLoaded('base');
@@ -943,7 +978,7 @@ test('failed Satellite tiles immediately retain Street and clear the candidate',
 for (const heldStage of ['candidate','base'] as const) test(`rapid style toggles keep the latest Street choice during the ${heldStage} handoff`, async ({ page }) => {
   const requests=await installPublicCameraFixture(page);
   const tile=await mockCameraRaster(page);
-  await page.goto('./#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=13');
+  await page.goto('./#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=8');
   await page.waitForFunction(()=>{
     const map=(window as any).__UEC_LOCAL_PREVIEW_MAP__;
     return map?.getLayer('clusters') && map.isSourceLoaded('base');

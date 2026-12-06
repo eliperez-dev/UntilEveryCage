@@ -193,7 +193,7 @@
   } = $props();
   let host: HTMLDivElement;
   let map: MapLibreMap | undefined;
-  const targetBasemap = $derived(automaticBasemap ? (mapState.viewport.zoom > 13 ? "satellite" : "vector") : mapState.basemap);
+  const targetBasemap = $derived(automaticBasemap ? (mapState.viewport.zoom >= 9 ? "satellite" : "vector") : mapState.basemap);
   let failedBasemap = $state<Basemap | null>(null);
   function publishPopupAnchor() {
     if (!active || !map) { onPopupAnchor?.(null); return; }

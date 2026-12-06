@@ -162,7 +162,7 @@
 <div class="shell">
   <PreviewMasthead publicReleaseLabel={publicReleaseLabel(verifiedReleaseLabel)} current={route.kind === 'about' ? 'about' : route.kind === 'contribute' || route.kind === 'bug-report' || route.kind === 'community' || route.kind === 'secure-inbox' || route.kind === 'secure-review' ? 'contribute' : route.kind === 'api' || route.kind === 'downloads' ? 'api' : 'map'} mapHref={returnMapHref} {databaseHref} />
 
-  <main id="main-content" class="shell-content" tabindex="-1">
+  <main id="main-content" class="shell-content" class:paper-surface={route.kind === 'record' && (route.profile ?? 'official') === 'official'} tabindex="-1">
     {#if loading}
       <p class="state" role="status">{tr(route.kind === 'map' ? 'Loading map…' : 'Loading page…', $language)}</p>
     {:else if loadError}

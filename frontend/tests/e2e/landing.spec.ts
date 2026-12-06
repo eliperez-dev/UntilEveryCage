@@ -45,16 +45,18 @@ test('landing shows a source-backed satellite example without loading the intera
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Find facilities.Check the evidence.');
   await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link')).toHaveText(['Map', 'Data', 'Contribute', 'About']);
   await expect(page.locator('.masthead nav [aria-current]')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'More tools', exact: true })).toBeVisible();
   await expect(page.locator('.hero-photo')).toHaveCount(0);
   const heroExample = page.locator('.hero-example');
   await expect(heroExample).toBeVisible();
+  await expect(page.locator('.landing-page')).toHaveCSS('color-scheme', 'dark');
+  await expect(heroExample.locator('figcaption')).toHaveCSS('color-scheme', 'light');
   const record = heroExample.getByRole('link', { name: 'View example record', exact: true });
   await expect(record).toBeVisible();
   const firstRecord = await record.getAttribute('href');
   await heroExample.getByRole('button', { name: 'Next facility', exact: true }).click();
   await expect(record).not.toHaveAttribute('href', firstRecord!);
   await expect(heroExample).not.toContainText('Synthetic approximate facility');
+  await expect(heroExample).not.toContainText('Source-provided coordinates');
   await expect(page.locator('.scale-story')).toHaveCount(0);
   await expect(page.locator('.maplibregl-map:not(.hero-example .maplibregl-map)')).toHaveCount(0);
   expect(onlyLandingRequests(apiRequests)).toBe(true);
@@ -86,7 +88,7 @@ test('landing supports narrow screens, keyboard entry and reduced motion', async
   for (const link of ['Map', 'Data', 'Contribute', 'About']) await expect(page.getByRole('navigation').getByRole('link', { name: link, exact: true })).toBeVisible();
 });
 
-test('saved Spanish choice applies to the landing and shared header in both themes', async ({ page }) => {
+test('saved Spanish choice applies to the landing and shared header', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('uec-language', 'es'));
   await page.setViewportSize({ width: 320, height: 760 });
   await page.goto('./#/');
@@ -94,31 +96,19 @@ test('saved Spanish choice applies to the landing and shared header in both them
   await expect(page.getByRole('link', { name: 'Abrir el mapa', exact: true }).first()).toBeVisible();
   const nav = page.getByRole('navigation', { name: 'Navegación principal' });
   await expect(nav.getByRole('link')).toHaveText(['Mapa', 'Datos', 'Contribuir', 'Acerca de']);
-  for (const theme of ['dark', 'light'] as const) {
-    if (theme === 'light') {
-      await page.getByRole('button', { name: 'Más herramientas', exact: true }).click();
-      await page.getByRole('combobox', { name: 'Tema', exact: true }).selectOption('light');
-      await page.keyboard.press('Escape');
-    }
-    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    for (const link of await nav.getByRole('link').all()) {
-      await expect(link).toBeVisible();
-      const box = await link.boundingBox();
-      expect(box).not.toBeNull();
-      expect(box!.height).toBeGreaterThanOrEqual(44);
-      expect(box!.x).toBeGreaterThanOrEqual(0);
-      expect(box!.x + box!.width).toBeLessThanOrEqual(320);
-    }
-    await page.getByRole('button', { name: 'Idioma', exact: true }).click();
-    await expect(page.getByRole('dialog', { name: 'Idioma', exact: true })).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(page.getByRole('button', { name: 'Idioma', exact: true })).toBeFocused();
-    await page.getByRole('button', { name: 'Más herramientas', exact: true }).click();
-    await expect(page.getByRole('combobox', { name: 'Tema', exact: true })).toHaveValue(theme);
-    await page.keyboard.press('Escape');
-    await expect(page.getByRole('button', { name: 'Más herramientas', exact: true })).toBeFocused();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  for (const link of await nav.getByRole('link').all()) {
+    await expect(link).toBeVisible();
+    const box = await link.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(320);
   }
+  await page.getByRole('button', { name: 'Idioma', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Idioma', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Idioma', exact: true })).toBeFocused();
 });
 
 test('landing shared navigation preserves map context without loading map data', async ({ page }) => {

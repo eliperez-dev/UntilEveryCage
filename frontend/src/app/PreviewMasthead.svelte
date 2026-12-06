@@ -2,7 +2,6 @@
   import { tick, type Snippet } from "svelte";
   import type { MapDisplaySettings } from '../design-lab/contract';
   import { language, tr, LANGUAGE_OPTIONS, languageLoadState, selectLanguage, type Language } from './language';
-  import ThemeControl from './ThemeControl.svelte';
   let {
     current,
     mapHref,
@@ -41,6 +40,8 @@
   const aboutHref = $derived(`#/about${context ? `?${context}` : ''}`);
   const contributeHref = $derived(`#/contribute${context ? `?${context}` : ''}`);
   const menuHref = (path: string) => `#/${path}${context ? `?${context}` : ''}`;
+  const mapSettingsAvailable = $derived(current === 'map' && Boolean(mapDisplaySettings || onreleasechange));
+  const hasTools = $derived(Boolean(mapTools) || mapSettingsAvailable);
   let toolsOpen = $state(false);
   let languageOpen = $state(false);
   let languageButton = $state<HTMLButtonElement>();
@@ -98,19 +99,18 @@
     <button bind:this={languageButton} type="button" class="header-action language-action" aria-label={tr('Language', $language)} aria-expanded={languageOpen} aria-controls="shared-language-menu" onclick={toggleLanguages}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 8 6 6M4 5h12M10 3v2M13 5c-1 6-5 10-9 12m11 4 4-10 4 10m-7-3h6" /></svg>
     </button>
-    <button bind:this={toolsButton} type="button" class="header-action tools-action" aria-label={tr('More tools', $language)} title={tr('More tools', $language)} aria-expanded={toolsOpen} aria-controls="shared-tools-menu" onclick={toggleTools}>
+    {#if hasTools}<button bind:this={toolsButton} type="button" class="header-action tools-action" aria-label={tr('More tools', $language)} title={tr('More tools', $language)} aria-expanded={toolsOpen} aria-controls="shared-tools-menu" onclick={toggleTools}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg><span>{tr('More tools', $language)}</span>
-    </button>
+    </button>{/if}
     {#if languageOpen}<div bind:this={languageMenu} id="shared-language-menu" class="header-menu language-menu" role="dialog" tabindex="-1" aria-label={tr('Language', $language)} aria-busy={$languageLoadState.state === 'loading'}>
       <header><strong>{tr('Language', $language)}</strong><button type="button" aria-label={tr('Close', $language)} onclick={() => closeLanguages(true)}>×</button></header>
       <div class="language-options">{#each LANGUAGE_OPTIONS as option}<button type="button" lang={option.code} aria-pressed={$language === option.code} onclick={() => void chooseLanguage(option.code)}><span>{option.name}</span><span aria-hidden="true">{$language === option.code ? '✓' : ''}</span></button>{/each}</div>
       {#if $languageLoadState.state === 'loading'}<p role="status">{tr('Loading…', $language)}</p>{:else if $languageLoadState.state === 'failed'}<div class="language-error"><p role="alert">{tr('Language could not be loaded.', $language)}</p><button type="button" onclick={() => void chooseLanguage($languageLoadState.requested)}>{tr('Retry', $language)}</button></div>{/if}
     </div>{/if}
-    {#if toolsOpen}<aside id="shared-tools-menu" class="header-menu tools-menu" aria-label={tr('More tools', $language)}>
+    {#if toolsOpen && hasTools}<aside id="shared-tools-menu" class="header-menu tools-menu" aria-label={tr('More tools', $language)}>
       <header><strong><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg> {tr('More tools', $language)}</strong><button type="button" aria-label={tr('Close more tools', $language)} onclick={() => closeTools(true)}>×</button></header>
-      <section><ThemeControl /></section>
       {@render mapTools?.()}
-      {#if current === 'map' && (mapDisplaySettings || onreleasechange)}<details class="advanced-tools"><summary>{tr('Advanced', $language)}</summary>
+      {#if mapSettingsAvailable}<details class="advanced-tools"><summary>{tr('Advanced', $language)}</summary>
       {#if mapDisplaySettings && onmapdisplaychange}<section class="map-display-tools" role="group" aria-label={tr('Map display', $language)}>
         <h2>{tr('Map display', $language)}</h2>
         <label for="map-clustering-choice">{tr('Clustering', $language)}</label>

@@ -5,8 +5,6 @@
   import { classificationSummary, recordCategoryKey } from '../features/locations/classificationSummary';
   import { externalMapLink } from '../features/locations/externalMapLink';
   import { locationPreviewZoom } from '../features/locations/locationPreview';
-  import { precisionPresentation } from '../features/locations/precisionPresentation';
-  import { sourceDisplayName } from '../features/locations/sourcePresentation';
   import { LocalLocationRepository } from '../api/LocalLocationRepository';
   import type { Location } from '../domain/location';
   import type { TaxonomyPrimaryKey } from '../domain/taxonomy';
@@ -203,9 +201,12 @@
               <span class="example-reticle" aria-hidden="true"></span>
             </div>
           {/if}
-          <figcaption>
-            <div class="example-metadata">
-              <span>{tr(precisionPresentation(precision), $language)}{examples.length > 1 ? ` · ${String(exampleIndex + 1).padStart(2, '0')} / ${String(examples.length).padStart(2, '0')}` : ''}</span>
+          <figcaption class="paper-surface">
+            <h2>{location.name}</h2>
+            <p>{tr(categoryPresentation(category).label, $language)}{location.region ? ` · ${location.region}` : ''}</p>
+            {#if activitySummary}<p class="example-summary">{activitySummary}</p>{/if}
+            <div class="example-actions">
+              <a href={exampleLinks.record}>{tr('View example record', $language)} {@render arrow()}</a>
               {#if examples.length > 1}
                 <div class="example-controls">
                   {#if !reducedMotion}<button type="button" onclick={() => paused = !paused}>{tr(paused ? 'Resume' : 'Pause', $language)}</button>{/if}
@@ -213,20 +214,16 @@
                 </div>
               {/if}
             </div>
-            <div>
-              <h2>{location.name}</h2>
-              <p>{tr(categoryPresentation(category).label, $language)}{location.region ? ` · ${location.region}` : ''}</p>
-              {#if activitySummary}<p>{activitySummary}</p>{/if}
-              {#if location.source}<p>{tr(sourceDisplayName(location.sourceId ?? '', location.source), $language)}</p>{/if}
-            </div>
-            <a href={exampleLinks.record}>{tr('View example record', $language)} {@render arrow()}</a>
           </figcaption>
         {:else}
           <div class="example-placeholder" role="status">{tr(exampleLoading ? 'Loading example record…' : 'Example record unavailable.', $language)}</div>
-          <figcaption>
-            <div><h2>{tr('See what’s behind a pin', $language)}</h2><p>{tr('Open a facility to check its source and location.', $language)}</p></div>
-            {#if exampleFailed}<button class="example-retry" type="button" onclick={() => exampleRetry += 1}>{tr('Retry example', $language)}</button>{/if}
-            <a href={mapHref}>{tr('Browse the map', $language)} {@render arrow()}</a>
+          <figcaption class="paper-surface">
+            <h2>{tr('See what’s behind a pin', $language)}</h2>
+            <p>{tr('Open a facility to check its source and location.', $language)}</p>
+            <div class="example-actions">
+              <a href={mapHref}>{tr('Browse the map', $language)} {@render arrow()}</a>
+              {#if exampleFailed}<button type="button" onclick={() => exampleRetry += 1}>{tr('Retry example', $language)}</button>{/if}
+            </div>
           </figcaption>
         {/if}
       </figure>
@@ -288,10 +285,10 @@
 </div>
 
 <style>
-  .landing-page{--landing-bg:#f2f0e8;--landing-ink:#19221a;--landing-muted:#596359;--landing-line:#d0d4c8;position:relative;font:14px/1.5 var(--ui-font);color:var(--landing-ink);background:var(--landing-bg)}
-  main{min-height:0;padding:0;outline:none;color-scheme:light}
+  .landing-page{--landing-bg:var(--page);--landing-ink:var(--ink);--landing-muted:var(--ink-muted);--landing-line:var(--line);--landing-paper:#f2f0e8;--landing-paper-ink:#19221a;position:relative;font:14px/1.5 var(--ui-font);color:var(--landing-ink);background:var(--landing-bg)}
+  main{min-height:0;padding:0;outline:none}
   a{color:inherit;text-decoration:none}a:hover{text-decoration:underline;text-underline-offset:5px}
-  a:focus-visible,button:focus-visible{outline:3px solid #c78e50;outline-offset:5px}
+  a:focus-visible,button:focus-visible{outline:3px solid var(--focus);outline-offset:5px}
   .skip-link{position:absolute;top:12px;left:16px;z-index:25;padding:12px 16px;background:var(--landing-bg);color:var(--landing-ink);transform:translateY(-160%)}.skip-link:focus{transform:translateY(0)}
   svg{width:17px;height:17px;flex-shrink:0}
   .hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(26px,5vw,82px);align-items:center;padding:clamp(30px,5vw,68px) 48px;border-bottom:1px solid var(--landing-line)}
@@ -300,24 +297,23 @@
   .hero-copy p{max-width:45ch;font-size:clamp(15px,1.35vw,18px);line-height:1.55;margin:0 0 22px;color:var(--landing-muted)}
   .hero-actions{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center}
   .action,.data-action,.nearby-action{display:inline-flex;gap:9px;align-items:center;min-height:44px;font-weight:600}
-  .action{padding:10px 16px;background:var(--landing-ink);color:var(--landing-bg)}.action:hover{background:#313e33;text-decoration:none}
+  .action{padding:10px 16px;background:var(--landing-paper);color:var(--landing-paper-ink)}.action:hover{background:#fffbed;text-decoration:none}
   .data-action{text-decoration:underline;text-underline-offset:4px}
   .nearby-action{padding:0;background:none;border:0;color:var(--landing-muted);font:500 14px/1.4 var(--ui-font);cursor:pointer}.nearby-action:hover{text-decoration:underline;text-underline-offset:4px;color:var(--landing-ink)}.nearby-action:disabled{opacity:.7;cursor:wait}.hero-copy .nearby-error{margin:6px 0 0;font-size:13px}
-  .hero-example{--ink:var(--landing-ink);--line:var(--landing-line);--panel:var(--landing-bg);--panel-hover:#fffbed;--example-height:clamp(220px,25vw,370px);min-width:0;margin:0}
+  .hero-example{--ink:var(--landing-paper-ink);--line:#d0d4c8;--panel:var(--landing-paper);--panel-hover:#fffbed;--example-height:clamp(220px,25vw,370px);min-width:0;margin:0}
   .hero-example :global(.location-preview),.example-placeholder{height:var(--example-height);margin:0}
   .example-imagery{position:relative}
   .example-reticle{position:absolute;pointer-events:none;inset:10px;border-block:1px solid #b7d5d425}
   .example-reticle::before,.example-reticle::after{content:'';position:absolute;bottom:0;width:12px;height:12px;border-bottom:1px solid #b7d5d4aa}
   .example-reticle::before{left:0;border-left:1px solid #b7d5d4aa}.example-reticle::after{right:0;border-right:1px solid #b7d5d4aa}
-  .example-retry{width:fit-content;min-height:44px;padding:0;border:0;background:none;color:inherit;font:inherit;text-decoration:underline;cursor:pointer}
-  .example-placeholder{display:grid;place-items:center;padding:16px;text-align:center;background:#e4e7de;color:var(--landing-muted)}
-  .hero-example figcaption{display:flex;flex-wrap:wrap;gap:4px 18px;justify-content:space-between;align-items:center;padding:14px 0 0}
-  .example-metadata{display:flex;align-items:center;justify-content:space-between;flex:1 0 100%;gap:0 10px;flex-wrap:wrap;color:#315c5a;font:11px/1.4 ui-monospace,monospace}
-  .example-controls{display:flex;gap:10px;align-items:center}
-  .example-controls button{padding:0;color:var(--landing-ink);background:none;border:0;min-height:44px;font:500 12px/1.4 var(--ui-font);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
-  .hero-example figcaption>div{min-width:0}
+  .example-placeholder{display:grid;place-items:center;padding:16px;text-align:center;background:#202421;color:var(--landing-muted)}
+  .hero-example figcaption{padding:16px 18px 6px}
+  .example-actions{display:flex;align-items:center;justify-content:space-between;gap:0 12px;flex-wrap:wrap;margin-top:4px}
+  .example-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .example-actions button{padding:0;color:var(--ink-secondary);background:none;border:0;min-width:44px;min-height:44px;font:500 12px/1.4 var(--ui-font);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
   .hero-example h2{font-size:clamp(17px,2vw,24px);margin:0 0 3px;overflow-wrap:anywhere}
-  .hero-example p{margin:0;color:var(--landing-muted);overflow-wrap:anywhere}
+  .hero-example p{margin:0;color:var(--ink-secondary);overflow-wrap:anywhere}
+  .hero-example .example-summary{margin-top:6px}
   .hero-example figcaption a{display:inline-flex;align-items:center;gap:8px;min-height:44px;text-decoration:underline;text-underline-offset:4px;font-size:13px;font-weight:600}
   .discovery{padding:36px 48px 32px}.discovery-heading{display:grid;grid-template-columns:1fr 1fr;gap:32px;align-items:end;margin-bottom:22px}
   h2{font-size:clamp(34px,4.5vw,52px);font-weight:600;line-height:1.02;letter-spacing:-.035em;margin:0}.discovery-heading p{max-width:38ch;margin:0;font-size:16px;line-height:1.55;color:var(--landing-muted)}
@@ -328,26 +324,26 @@
   .data-links svg{width:14px;height:14px}
   .release-discovery{margin-bottom:18px}.release-totals{display:grid;grid-template-columns:1.2fr 1.2fr 1fr 1fr;margin:0;padding:16px 0;gap:24px}.release-totals>div{display:flex;flex-direction:column-reverse;gap:5px}.release-totals dt{font-size:13px;color:var(--landing-muted)}.release-totals dd{margin:0;font-size:clamp(32px,3.8vw,48px);font-weight:700;line-height:1.05;font-variant-numeric:tabular-nums;letter-spacing:-.035em}.release-totals dd.unavailable{font:400 16px/1.4 var(--ui-font);letter-spacing:0}.activity-links{display:flex;flex-wrap:wrap;gap:0 22px;padding-top:4px}.activity-links a{display:inline-flex;min-width:0;align-items:center;gap:8px;min-height:44px;font-size:13px}.activity-links a>span:nth-child(2){min-width:0;overflow-wrap:anywhere}.activity-links svg{width:13px;height:13px}.category-swatch{width:7px;height:7px;border-radius:50%;flex-shrink:0}.release-state{display:flex;align-items:center;flex-wrap:wrap;gap:10px;min-height:60px;margin:0;color:var(--landing-muted);font-size:13px}.release-state button{min-height:44px;padding:4px 8px;border:0;background:none;color:var(--landing-ink);font:inherit;text-decoration:underline;cursor:pointer}
   .preview-frame{position:relative}.preview{position:relative;display:block;overflow:hidden;height:270px;border:1px solid var(--landing-line);background:#a8d3df}.preview>img{display:block;width:100%;height:112%;margin-top:-4%;object-fit:cover;object-position:center}
-  .preview-action{position:absolute;right:18px;bottom:18px;display:flex;align-items:center;gap:28px;padding:12px 16px;min-height:44px;background:var(--landing-bg);color:var(--landing-ink);font-weight:500}.preview:hover .preview-action,.preview:focus-visible .preview-action{text-decoration:underline;text-underline-offset:4px}
+  .preview-action{position:absolute;right:18px;bottom:18px;display:flex;align-items:center;gap:28px;padding:12px 16px;min-height:44px;background:var(--landing-paper);color:var(--landing-paper-ink);font-weight:500}.preview:hover .preview-action,.preview:focus-visible .preview-action{text-decoration:underline;text-underline-offset:4px}
   .map-attribution{position:absolute;bottom:1px;left:1px;max-width:calc(100% - 2px);padding:1px 4px;background:#f2f0e8ed;color:#263529;font-size:10px;line-height:1.3}
   .community-evidence{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 28px;padding:22px 48px;border-top:1px solid var(--landing-line)}
   .community-evidence h2{font-size:24px;margin:0 0 6px}
   .community-evidence p{max-width:55ch;margin:0;color:var(--landing-muted)}
   .scale-section{border-top:1px solid var(--landing-line)}
   .scale-section>summary{box-sizing:border-box;cursor:pointer;min-height:56px;padding:16px 48px;font-size:16px;font-weight:600}
-  .scale-section>summary:focus-visible{outline:3px solid #c78e50;outline-offset:-4px}
-  .landing-footer{color-scheme:light;padding:16px 48px;border-top:1px solid var(--landing-line);display:flex;gap:24px;align-items:center;justify-content:space-between}.landing-footer>span{font-size:23px;font-weight:600}.landing-footer>div{display:flex;gap:24px;font-size:12px;color:var(--landing-muted)}.landing-footer a{display:flex;align-items:center;min-height:44px}
+  .scale-section>summary:focus-visible{outline:3px solid var(--focus);outline-offset:-4px}
+  .landing-footer{padding:16px 48px;border-top:1px solid var(--landing-line);display:flex;gap:24px;align-items:center;justify-content:space-between}.landing-footer>span{font-size:23px;font-weight:600}.landing-footer>div{display:flex;gap:24px;font-size:12px;color:var(--landing-muted)}.landing-footer a{display:flex;align-items:center;min-height:44px}
   @media(max-width:700px){
     .hero{grid-template-columns:minmax(0,1fr);gap:16px;padding:26px 20px 20px}
     h1{font-size:clamp(33px,9.7vw,51px);margin-bottom:14px}
     .hero-copy p{font-size:15px;margin-bottom:15px}
     .hero-example{--example-height:clamp(180px,51vw,285px)}
-    .hero-example figcaption{padding-top:10px}
+    .hero-example figcaption{padding:12px 13px 4px}
     .discovery{padding:28px 20px}.discovery-heading{grid-template-columns:minmax(0,1fr);gap:10px;margin-bottom:16px}h2{font-size:34px}.discovery-heading p{font-size:14px}
     .preview{height:230px}.preview>img{width:185%;max-width:none;height:100%;margin-top:0;margin-left:-40%;object-position:center}.preview-action{right:10px;bottom:20px;font-size:12px;gap:18px}
     .scale-section>summary{padding-inline:20px}
     .community-evidence{padding:20px}
-    .landing-footer{color-scheme:light;padding:16px 20px;align-items:flex-start;flex-direction:column;gap:8px}.landing-footer>span{font-size:22px}
+    .landing-footer{padding:16px 20px;align-items:flex-start;flex-direction:column;gap:8px}.landing-footer>span{font-size:22px}
     .hero-actions{gap:6px 14px}.hero-actions .action{padding:10px 12px;font-size:13px}.nearby-action{font-size:13px}
     .release-totals{grid-template-columns:1fr 1fr;gap:14px 16px}.release-totals dt{font-size:12px}.release-totals dd{font-size:37px}.activity-links{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.activity-links a{font-size:12px;gap:6px}.activity-links a svg{margin-left:auto}
   }

@@ -221,10 +221,9 @@ test('status handles all real states and invalid/expired receipts without fabric
   await expect(page.locator('.status-result').getByRole('heading', { name: 'Received', exact: true })).toBeVisible();
 });
 
-test('task, status and receipt layouts fit desktop/mobile in both themes',async({page})=>{
-  for(const width of [1024,390,320])for(const theme of ['dark','light']){
+test('task, status and receipt layouts fit desktop and mobile',async({page})=>{
+  for(const width of [1024,390,320]){
     await page.setViewportSize({width,height:844});await page.goto('#/contribute');
-    await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);
     for(const name of ['Add a facility','Update a record','Report a problem','Privacy / removal']){await task(page,name).click();await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);}
     await page.goto(`#/contribution-status?submission_id=${id}&receipt_secret=${secret}`);await expect(page.locator('.status-result')).toBeVisible();await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   }

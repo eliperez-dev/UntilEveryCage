@@ -32,30 +32,25 @@ API schemas own supported fields. They are not additional roadmaps.
 
 - Compact, serious, data-driven interface. No unsolicited redesign, oversized
   cards, decorative labels, glow, filler or large empty spaces.
-- The shared header and map use the approved landing-inspired typography and
-  restrained surfaces: neutral near-black (`#141414`) in Dark and warm cream
-  (`#f2f0e8`) in Light. Keep category pins, clusters and map imagery independent
-  of interface theme. Preserve all existing controls and workflow behavior.
+- The interface uses a fixed palette. The header, map controls, menus, filters,
+  and landing shell use neutral near-black. The landing record caption and full
+  curated records use warm paper. Map imagery, pins and clusters keep their own colors.
 - One centered navigation group: `Map Data | Contribute About`.
-  Brand/logo left, More tools right; all four destinations remain usable on mobile.
+  Brand/logo left, language and available map tools right. All four destinations
+  remain usable on mobile.
   No old hover-subpage navigation, disabled account placeholder or extra header strip.
 - Release selection/history and diagnostics belong in More tools, not a separate
   header Release button. Display dataset dates; retain immutable IDs internally.
   Application semver comes from the backend Rust crate, not a frontend constant.
-- The default `/` and `#/` route is the separate outreach landing page. Preserve
-  the approved `HIDDEN IN / PLAIN SIGHT.` layout, short copy, documentary pig/cow
-  imagery, cream map-preview section and direct `Open the map` links to `#/map`.
-  Use the same shared four-link header, theme control and More tools as the other pages;
-  landing does not mark a navigation destination active.
-  Its still-image motion keeps a static reduced-motion fallback; landing pause
-  buttons are removed from the hero and story graphics.
-  Keep the photo hero compact and content-sized, with shorter copy padding and
-  section gaps throughout the landing. All actions remain visible with 44px
-  targets; long translations grow naturally without clipping.
-  The hero keeps only the map and nearby actions; there is no `See the scale`
-  button. Story and release statistics use spacing rather than repeated horizontal
-  separators. Use the shared system sans-serif across the public site. The comparison
-  opens with the U.S. slaughter-line claim and two bold running totals.
+- The default landing page leads with the map and data downloads. A rotating
+  example shows satellite imagery for a published facility with source-provided
+  facility coordinates, its activity and locality, and links to the map and full
+  record. The carousel provides Pause and Next, suspends rotation while offscreen
+  or in use, and starts static with reduced motion. Location precision stays in
+  the full record. The landing page leaves the four shared destinations inactive.
+  The scale visualizations are available at the bottom in a collapsed section.
+  Use the shared system sans-serif across the public site. The comparison opens
+  with the U.S. slaughter-line claim and two bold running totals.
   Every counter shows its total, a label saying what was counted since opening
   the page, and a smaller per-second estimate written with “about.” The dots
   illustrate worldwide all-cause human mortality
@@ -153,8 +148,8 @@ API schemas own supported fields. They are not additional roadmaps.
   available from Data; map search has no CSV shortcut.
   Existing informational/download routes remain compatible aliases.
 - On the public map, the toolbar has independent Search map and Filters controls
-  on desktop and mobile. The theme, basemap, and area search live in More tools.
-  Automatic basemap shows Street through zoom 13 and Satellite above it. Visitors
+  on desktop and mobile. Basemap and area search live in More tools.
+  Automatic basemap shows Street below zoom 9 and Satellite at zoom 9 and above. Visitors
   can choose Street or Satellite from the same menu. Advanced holds clustering,
   pin appearance, release selection, and diagnostics.
   Area searches use the visible bounds or a 5–250-mile radius. They apply from
@@ -536,7 +531,7 @@ replace, real-data acceptance.
 
 English, Spanish, French, German, Dutch, Danish and Simplified Chinese (简体中文)
 are available from the
-language button between the theme control and Tools. The popover shows native
+language button in the shared header. The popover shows native
 language names, closes with Escape or an outside click, and returns keyboard
 focus to its button. Opening it closes Tools and vice versa. English is the
 default; missing translations fall back to English. Additional catalogs load on
@@ -554,18 +549,12 @@ that metadata and translate only when rendered. Generated Swagger references and
 strings may remain English. Extend the existing dictionary rather than
 creating another localization path or rewriting approved English copy.
 
-The map search entry opens the results workspace and uses theme ink to mark
+The map search entry opens the results workspace and uses the interface focus color to mark
 keyboard focus. Public geometry
 provider metadata accepts source-reference attributions up to 500 characters;
 all other provenance bounds and the closed field allowlist remain in force.
 
-The square theme button immediately left of the language button shows a moon in Dark and a
-sun in Light, indicating the current mode; clicking switches modes. Theme
-selection does not also appear in Tools. Dark is the default; explicit language
-and theme choices persist as nonsensitive browser preferences. Initialize the theme
-before rendering, tolerate unavailable storage, and keep maps, category pins
-and cluster colors independent of interface theme. Verify translated controls
-at narrow widths in both themes. The persistent map-projection cache retains
+Check translated controls at narrow widths. The persistent map-projection cache retains
 one release/profile/manifest/restriction identity, replacing older copies after
 successful validation. A separate IndexedDB slot retains the built public
 cluster hierarchy across browser reloads, up to 64 MiB by default. Its hash

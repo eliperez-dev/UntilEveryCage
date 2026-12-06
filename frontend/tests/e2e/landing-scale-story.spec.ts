@@ -132,7 +132,7 @@ test('direct dot comparison leads into both funnels while preserving the route, 
   await expect(page.locator('.release-totals')).toContainText('4'); await expect(page.locator('.maplibregl-map:not(.hero-example .maplibregl-map)')).toHaveCount(0);
 });
 
-test('all chapters have static reduced-motion equivalents and mobile controls in both themes', async ({ page }) => {
+test('all chapters have static reduced-motion equivalents and mobile controls', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' }); await page.setViewportSize({ width: 320, height: 760 }); await page.goto('./');
   await openScaleStory(page);
   const story = page.locator('.scale-story'); await story.scrollIntoViewIfNeeded();
@@ -155,18 +155,11 @@ test('all chapters have static reduced-motion equivalents and mobile controls in
       return white > 20 && red > 20;
     })).toBe(true);
   }
-  for (const theme of ['dark', 'light']) {
-    if (theme === 'light') {
-      await page.getByRole('button', { name: 'More tools', exact: true }).click();
-      await page.getByRole('combobox', { name: 'Theme', exact: true }).selectOption('light');
-      await page.getByRole('button', { name: 'Close more tools', exact: true }).click();
-    }
-    for (const chapter of await story.locator('.throughput').all()) {
-      await expect(chapter.locator('.canvas-wrap')).toHaveAttribute('data-mode', 'funnel');
-      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    }
-    const targets = await story.locator('button,.map-link').evaluateAll(elements => elements.map(e => e.getBoundingClientRect().height)); expect(targets.every(height => height >= 44)).toBe(true);
+  for (const chapter of await story.locator('.throughput').all()) {
+    await expect(chapter.locator('.canvas-wrap')).toHaveAttribute('data-mode', 'funnel');
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
+  const targets = await story.locator('button,.map-link').evaluateAll(elements => elements.map(e => e.getBoundingClientRect().height)); expect(targets.every(height => height >= 44)).toBe(true);
   const canvas = story.locator('.fish-chapter canvas'), before = await canvas.evaluate(node => node.toDataURL()); await page.waitForTimeout(100); expect(await canvas.evaluate(node => node.toDataURL())).toBe(before);
 });
 
