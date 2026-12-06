@@ -2,13 +2,14 @@ import { test, expect, type Page } from '@playwright/test';
 
 const syntheticRelease = 'synthetic-landing-release';
 const exampleId = '550e8400-e29b-41d4-a716-446655440012';
+const anotherId = '550e8400-e29b-41d4-a716-446655440013';
 const observed = '2026-01-01T00:00:00Z';
 const detailMeta = { profile: 'official', release_id: syntheticRelease, ruleset_version: 'synthetic-rules', release_created_at: observed };
 const example = { facility_id: exampleId, canonical_name: 'Synthetic facility', city: 'Example city', country_code: 'US',
   category: 'slaughter', source_type: 'official', publication_profile: 'official', factual_review_status: 'reviewed',
   privacy_screening_status: 'passed', project_approval: 'approved', reviewer_role: null, publication_warning: null,
   display_precision: 'source_reported', latitude: 45, longitude: 5, first_observed_at: null, last_observed_at: observed,
-  observation_count: 1, lifecycle_status: 'active_observed', provenance_source_id: 'synthetic-source', provenance_source: null,
+  observation_count: 1, lifecycle_status: 'active_observed', provenance_source_id: 'us.aphis', provenance_source: null,
   provenance_source_name: 'Synthetic source', provenance_source_url: 'https://example.test/source', provenance_retrieved_at: observed,
   source_rights_status: 'cleared', release_id: syntheticRelease, release_ruleset_version: 'synthetic-rules' };
 async function installLandingSummary(page: Page) {
@@ -16,12 +17,41 @@ async function installLandingSummary(page: Page) {
     const params = new URL(route.request().url()).searchParams;
     if (params.get('display_precision') !== 'source_reported') return route.fallback();
     const release = params.get('release_id') ?? syntheticRelease;
-    const anotherId = '550e8400-e29b-41d4-a716-446655440013';
     return route.fulfill({ json: { api_version: 'v2', data: [
       { ...example, release_id: release },
-      { ...example, release_id: release, facility_id: anotherId, canonical_name: 'Another synthetic facility', latitude: 46 },
+      { ...example, release_id: release, facility_id: anotherId, canonical_name: 'Another synthetic facility', latitude: 46, provenance_source_id: 'synthetic-source' },
       { ...example, release_id: release, facility_id: '550e8400-e29b-41d4-a716-446655440014', canonical_name: 'Synthetic approximate facility', display_precision: 'approximate' },
     ], meta: { ...detailMeta, release_id: release, total_count: 3, next_cursor: null, coverage_note: 'Synthetic examples.' } } });
+  });
+  await page.route(`**/api/v2/locations/${exampleId}?**`, route => {
+    const release_id = new URL(route.request().url()).searchParams.get('release_id') ?? syntheticRelease;
+    return route.fulfill({ json: { api_version: 'v2', data: { ...example, release_id }, meta: { ...detailMeta, release_id } } });
+  });
+  await page.route(`**/api/v2/locations/${exampleId}/aphis-report-links?**`, route => {
+    const params = new URL(route.request().url()).searchParams;
+    const release_id = params.get('release_id') ?? syntheticRelease;
+    const kind = params.get('kind');
+    const annual = kind === 'annual_reports';
+    return route.fulfill({ json: { api_version: 'v2', data: [{
+      reference_id: '550e8400-e29b-41d4-a716-446655440090',
+      source_id: annual ? 'us.aphis.annual-reports' : 'us.inspections', evidence_type: kind,
+      event_date: annual ? null : '2025-02-03', event_period: annual ? '2025' : null,
+      source_url: annual ? 'https://direct.aphis.usda.gov/awa/research-facility-report/annual-summary' : 'https://direct.aphis.usda.gov/awa/search/inspection-reports',
+      report_url: null, column_e_url: null, reference_origin: 'release_approved_evidence', match_method: 'exact_source_identifier',
+    }], meta: { profile: detailMeta.profile, ruleset_version: detailMeta.ruleset_version, release_id, kind, limit: Number(params.get('limit')), next_cursor: null, public_projection: true } } });
+  });
+  await page.route('**/api/v2/graph/connections?**', route => {
+    const release_id = new URL(route.request().url()).searchParams.get('release_id') ?? syntheticRelease;
+    const endpoint = (entity_type: string, entity_id: string, display_name: string) => ({ entity_type, entity_id, display_name, source_id: 'us.aphis', identifier_type: 'synthetic', source_identifier: entity_id });
+    return route.fulfill({ json: { api_version: 'v2-graph-v1', data: [{
+      connection_edge_id: '550e8400-e29b-41d4-a716-446655440050',
+      from: endpoint('facility', exampleId, 'Synthetic facility'),
+      to: endpoint('organization', '550e8400-e29b-41d4-a716-446655440051', 'Synthetic organization'),
+      relationship_type: 'source_assertion', connection_type: 'exact', confidence: 1, confidence_band: 'exact', match_method: 'exact_source_identifier',
+      signals: {}, contradictions: [], provenance: { source_ids: ['us.aphis'], observed_at: observed, release_id },
+      source_references: [{ source_id: 'us.aphis' }], observed_at: observed, computed_at: observed, ruleset: 'synthetic-rules',
+      conflicting: false, publication_warning: 'Synthetic connection fixture', disclaimer: 'Synthetic evidence only',
+    }], meta: { ...detailMeta, release_id, limit: 20, page_max: 100, next_cursor: null, public_projection: true } } });
   });
   await page.route('https://server.arcgisonline.com/**', route => route.abort());
   await page.route('**/api/v2/releases/manifest?**', route => route.fulfill({ json: { api_version: 'v2', data: { profile: 'official', release_id: new URL(route.request().url()).searchParams.get('release_id') ?? syntheticRelease, manifest: {}, manifest_sha256: 'a'.repeat(64), suppression_generation: 1 } } }));
@@ -35,7 +65,8 @@ test.beforeEach(async ({ page }) => installLandingSummary(page));
 const onlyLandingRequests = (requests: readonly string[]) => requests.every(url => {
   const { pathname, searchParams } = new URL(url);
   return ['/api/v2/releases/manifest', '/api/v2/discovery/facets'].includes(pathname)
-    || (pathname === '/api/v2/locations' && searchParams.get('display_precision') === 'source_reported' && Number(searchParams.get('limit')) <= 32);
+    || (pathname === '/api/v2/locations' && searchParams.get('display_precision') === 'source_reported' && Number(searchParams.get('limit')) <= 32)
+    || [`/api/v2/locations/${exampleId}`, `/api/v2/locations/${exampleId}/aphis-report-links`, '/api/v2/graph/connections'].includes(pathname);
 });
 
 test('landing shows a source-backed satellite example without loading the interactive map', async ({ page }) => {
@@ -86,6 +117,38 @@ test('landing supports narrow screens, keyboard entry and reduced motion', async
   await expect(page.getByRole('main')).toBeFocused();
   expect(new URL(page.url()).hash).toBe('');
   for (const link of ['Map', 'Data', 'Contribute', 'About']) await expect(page.getByRole('navigation').getByRole('link', { name: link, exact: true })).toBeVisible();
+});
+
+test('landing showcases a stable public record with working evidence tabs and no record navigation', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 760 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const details: string[] = [];
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (url.pathname === `/api/v2/locations/${exampleId}`) details.push(url.searchParams.get('release_id') ?? '');
+  });
+  await page.goto('./');
+  const showcase = page.getByRole('region', { name: 'What a record shows' });
+  await showcase.scrollIntoViewIfNeeded();
+  await expect(showcase.getByRole('heading', { level: 3, name: 'Synthetic facility', exact: true })).toBeVisible();
+  await expect(page).toHaveTitle('Until Every Cage');
+  await expect(showcase.getByRole('navigation', { name: 'Record navigation' })).toHaveCount(0);
+  await expect(showcase.getByRole('tab', { name: 'Source', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(showcase.getByRole('link', { name: 'Open source', exact: true })).toHaveAttribute('href', 'https://example.test/source');
+  await showcase.getByRole('tab', { name: 'Location', exact: true }).click();
+  await expect(showcase.getByRole('tabpanel', { name: 'Location', exact: true })).toContainText('Example city');
+  await showcase.getByRole('tab', { name: 'Classification', exact: true }).click();
+  await expect(showcase.getByRole('tabpanel', { name: 'Classification', exact: true })).toBeVisible();
+  await showcase.getByRole('tab', { name: 'Reports', exact: true }).click();
+  await expect(showcase.getByText('Annual report · FY2025', { exact: true })).toBeVisible();
+  await expect(showcase.getByText('Inspection · 2025-02-03', { exact: true })).toBeVisible();
+  await showcase.getByRole('tab', { name: 'Connections', exact: true }).click();
+  await expect(showcase.getByText('Synthetic organization', { exact: true })).toBeVisible();
+  await page.locator('.hero-example').getByRole('button', { name: 'Next facility', exact: true }).click();
+  await expect(showcase.getByRole('heading', { level: 3, name: 'Synthetic facility', exact: true })).toBeVisible();
+  expect(details).toEqual([syntheticRelease]);
+  expect(await page.evaluate(key => localStorage.getItem(key), `uec-detached-record-history:${syntheticRelease}`)).toBeNull();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
 test('saved Spanish choice applies to the landing and shared header', async ({ page }) => {

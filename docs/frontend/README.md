@@ -43,11 +43,16 @@ API schemas own supported fields. They are not additional roadmaps.
   header Release button. Display dataset dates; retain immutable IDs internally.
   Application semver comes from the backend Rust crate, not a frontend constant.
 - The default landing page leads with the map and data downloads. A rotating
-  example shows satellite imagery for a published facility with source-provided
+  compact example shows satellite imagery for a published facility with source-provided
   facility coordinates, its activity and locality, and links to the map and full
   record. The carousel provides Pause and Next, suspends rotation while offscreen
   or in use, and starts static with reduced motion. Location precision stays in
   the full record. The landing page leaves the four shared destinations inactive.
+  Below the hero, one release-pinned public record stays fixed as the hero rotates.
+  Its tabs work inline without the record navigation, with Source selected first.
+  The adjacent guide explains Location, Classification, and when APHIS reports
+  and Connections appear. Compact coverage totals sit above links to the map's
+  activity filters.
   The scale visualizations are visible below the Scale of Animal Use heading.
   Use the shared system sans-serif across the public site. The comparison opens
   with the U.S. slaughter-line claim and two bold running totals.
@@ -145,7 +150,7 @@ API schemas own supported fields. They are not additional roadmaps.
   old FAQ links retain their section and map context. API and downloads remain
   available from Data; map search has no CSV shortcut.
   Existing informational/download routes remain compatible aliases.
-- The collapsed public map toolbar shows a compact search field with a magnifier
+- The collapsed public map toolbar shows a compact, pill-shaped search field with a magnifier
   and “Search names, cities, or categories.” Opening search places
   Filters beside the matching-record count and the close action beside the
   input. Filters replace the result list in the same panel. Back to results

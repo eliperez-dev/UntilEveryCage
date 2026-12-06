@@ -68,9 +68,11 @@ test('filters replace desktop search results while the facility panel stays open
   await expect(close).toHaveCount(0);
   const collapsedWidth = (await toolbar.boundingBox())!.width;
   expect(collapsedWidth).toBeLessThanOrEqual(368);
+  await expect(toolbar).toHaveCSS('border-top-left-radius', '999px');
   await expect(toolbar.getByRole('combobox')).toHaveAttribute('placeholder', 'Search names, cities, or categories');
   await toolbar.getByRole('button', { name: 'Search map', exact: true }).click();
   expect((await toolbar.boundingBox())!.width).toBeGreaterThan(collapsedWidth);
+  await expect(toolbar).toHaveCSS('border-top-left-radius', '0px');
   await expect(close).toBeVisible();
   await expect(toolbar.getByRole('button', { name: 'Filters', exact: true })).toHaveCount(0);
   await expect(results).toContainText(/Search Results:?\s*132 matching records/);

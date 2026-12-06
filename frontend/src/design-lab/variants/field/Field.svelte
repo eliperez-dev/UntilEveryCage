@@ -1606,9 +1606,11 @@
 </section>
 
 <style>
-  .public-map .map-toolbar { z-index: 7; gap: 0; }
+  .public-map .map-toolbar { z-index: 7; gap: 0; transition: border-radius 160ms ease-out; }
   .public-map { --map-search-height: 44px; }
-  .public-map .map-toolbar.collapsed-search { width: min(100%, 23rem); right: auto; }
+  .public-map .map-toolbar.collapsed-search { width: min(100%, 23rem); right: auto; border-radius: 999px; overflow: hidden; }
+  .collapsed-search .search-toggle:focus-visible { outline-offset: -3px; }
+  @media (prefers-reduced-motion: reduce) { .public-map .map-toolbar { transition: none; } }
   .public-map .desktop-search { position: relative; }
   .public-map .desktop-search .search { margin: 0; padding: 0; outline: none; }
   .public-map .desktop-search .search:has(input:focus-visible) { background: var(--panel-selected); }

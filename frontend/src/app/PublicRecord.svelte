@@ -25,7 +25,7 @@
     id, profile = 'official', releaseId, returnMapHref = '#/map',
     previousResultHref, nextResultHref, returnResultsHref, onresultstep, onreturnresults,
     onnextpage, nextPageBusy = false, nextPageError = false,
-    embedded = false, standaloneHref, onopenstandalone, onopenmap, onrecord, cacheContext, onrelease, neighborIds = [],
+    embedded = false, example = false, standaloneHref, onopenstandalone, onopenmap, onrecord, cacheContext, onrelease, neighborIds = [],
   }: {
     id: string;
     profile?: LocalProfile;
@@ -40,6 +40,7 @@
     nextPageBusy?: boolean;
     nextPageError?: boolean;
     embedded?: boolean;
+    example?: boolean;
     standaloneHref?: string | undefined;
     onopenstandalone?: ((event: MouseEvent) => void) | undefined;
     onopenmap?: ((location: Location) => void) | undefined;
@@ -74,11 +75,11 @@
   let visitedIds = $state.raw<readonly string[]>([]);
   let randomPool = $state.raw<{ release: string; ids: readonly string[] }>();
   let requestRandom: (() => Promise<string | null>) | undefined;
-  const detached = $derived(!embedded && profile === 'official' && !returnResultsHref && !previousResultHref && !nextResultHref);
+  const detached = $derived(!embedded && !example && profile === 'official' && !returnResultsHref && !previousResultHref && !nextResultHref);
   const historyIndex = $derived(record ? visitedIds.indexOf(record.id) : -1);
   const previousVisitHref = $derived(historyIndex > 0 ? resultRecordHref(visitedIds[historyIndex - 1]!, currentRelease, returnMapHref) : undefined);
   const recordImageReady = $derived(record !== null && (record.lat === null || record.lon === null || preparedTiles !== undefined));
-  const cacheAllowed = $derived(profile === 'official' && (!embedded || Boolean(cacheContext)));
+  const cacheAllowed = $derived(!example && profile === 'official' && (!embedded || Boolean(cacheContext)));
   const scopeFor = (release: string | undefined, context: string | null | undefined) => release ? JSON.stringify([release, context]) : undefined;
   const tabItems = [
     { id: 'reports', label: 'Reports' },
@@ -95,7 +96,7 @@
   let showConnections = $state(false);
   const hasReports = $derived(isAphisRelevant(record?.sourceId, record?.sourceFacts));
   const tabs = $derived(tabItems.filter(tab => (tab.id !== 'reports' || hasReports) && (tab.id !== 'connections' || showConnections)));
-  const activeTab = $derived(tabs.some(tab => tab.id === chosenTab) ? chosenTab : hasReports ? 'reports' : 'location');
+  const activeTab = $derived(tabs.some(tab => tab.id === chosenTab) ? chosenTab : example ? 'source' : hasReports ? 'reports' : 'location');
   const countryNames = $derived(new Intl.DisplayNames($language, { type: 'region' }));
   const locality = $derived.by(() => {
     const region = record?.region?.trim();
@@ -154,7 +155,7 @@
     function display(result: Awaited<ReturnType<LocalLocationRepository['detail']>>) {
       if (controller.signal.aborted) return;
       const { lat, lon, evidence } = result.location;
-      if (lat === null || lon === null) { show(result); return; }
+      if (example || lat === null || lon === null) { show(result); return; }
       const displayPrecision = evidence?.displayPrecision;
       const satellite = !isApproximateLocation(displayPrecision);
       const imagery = locationTileWindow(lat, lon, locationPreviewZoom(displayPrecision, true), satellite ? 'satellite' : 'roads');
@@ -354,8 +355,9 @@
     return mapHrefFromParams(params, currentRelease || releaseId, record?.id);
   });
 </script>
-<svelte:head>{#if !embedded}<title>{record ? recordNamePresentation(record, label => tr(label, $language)) : tr('Record', $language)} · Until Every Cage</title>{/if}</svelte:head>
-<div class="record-layout" class:embedded>
+<svelte:head>{#if !embedded && !example}<title>{record ? recordNamePresentation(record, label => tr(label, $language)) : tr('Record', $language)} · Until Every Cage</title>{/if}</svelte:head>
+<div class="record-layout" class:embedded class:example>
+  {#if !example}
   <nav class="record-navigation" aria-label={tr('Record navigation', $language)}>
     <a class="record-action" href={returnResultsHref ?? backMapHref} onclick={handleReturnResults}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7" /></svg>
@@ -383,28 +385,29 @@
     {#if nextPageError}<span class="next-page-error" role="alert">{tr('Search unavailable', $language)}</span>{/if}
     {#if randomError}<span class="next-page-error" role="alert">{tr('Another record could not be opened. Try again.', $language)}</span>{/if}
   </nav>
+  {/if}
   <section class="public-record" class:paper-surface={profile === 'official'} aria-label={tr('Public record', $language)} aria-busy={busy}>
     {#if profile === 'community'}<p class="warning"><strong>{tr("Unreviewed community claim: not verified by Until Every Cage.", $language)}</strong> {tr("Privacy screening is not factual review or project approval. Community counts are separate.", $language)}</p>{/if}
-    {#if busy && !record}<p role="status">{tr('Loading record…', $language)}</p>{:else if error}<h1 tabindex="-1" bind:this={recordTitle}>{tr("Record unavailable", $language)}</h1><p role="alert">{tr(error, $language)}</p><button class="record-action" type="button" onclick={() => retry += 1}>{tr("Retry", $language)}</button><p><a href="#/database">{tr("Browse records", $language)}</a></p>{:else if record}
+    {#if busy && !record}<p role="status">{tr('Loading record…', $language)}</p>{:else if error}<svelte:element this={example ? 'h3' : 'h1'} class="record-title" tabindex="-1" bind:this={recordTitle}>{tr("Record unavailable", $language)}</svelte:element><p role="alert">{tr(error, $language)}</p><button class="record-action" type="button" onclick={() => retry += 1}>{tr("Retry", $language)}</button><p><a href="#/database">{tr("Browse records", $language)}</a></p>{:else if record}
       {@const method = locationMethod(record)}
       {@const confidence = geocodingConfidence(record)}
       {@const geometry = record.evidence?.geometryProvenance}
       <p class="record-id"><span>{`${tr('Record ID', $language)} · `}</span>{record.id}</p>
-      <h1 tabindex="-1" bind:this={recordTitle}>{recordNamePresentation(record, label => tr(label, $language))}</h1>
+      <svelte:element this={example ? 'h3' : 'h1'} class="record-title" tabindex="-1" bind:this={recordTitle}>{recordNamePresentation(record, label => tr(label, $language))}</svelte:element>
       <p class="record-locality">{locality || tr('Location unavailable', $language)}</p>
       <section class="classification-overview" aria-labelledby={activitiesHeadingId}>
-        <h2 id={activitiesHeadingId} class="sr-only">{tr('Classification', $language)}</h2>
+        <svelte:element this={example ? 'h4' : 'h2'} id={activitiesHeadingId} class="sr-only">{tr('Classification', $language)}</svelte:element>
         <p class="record-category">{tr(recordActivityLabel(record) ?? recordCategoryIdentity(record).label, $language)}</p>
         <ClassificationSummary {record} presentation="summary" />
         {#if slaughterRangeText}<p class="slaughter-estimate">{tr('Estimated animals slaughtered (last 360 days)', $language)} · {slaughterRangeText}</p>{/if}
         {#if processingRangeText}<p class="processing-estimate">{tr('Estimated product volume (pounds/month)', $language)} · {processingRangeText}</p>{/if}
       </section>
       {#if openMapHref && record.lat !== null && record.lon !== null}
-        {#if preparedTiles}<LocationPreview latitude={record.lat} longitude={record.lon} precision={record.evidence?.displayPrecision ?? 'unmapped'} category={record.taxonomy?.primaryCategories[0] ?? record.category} href={openMapHref} onclick={handleOpenMap} satellite compactPin {preparedTiles} />
+        {#if example || preparedTiles}<LocationPreview latitude={record.lat} longitude={record.lon} precision={record.evidence?.displayPrecision ?? 'unmapped'} category={record.taxonomy?.primaryCategories[0] ?? record.category} href={openMapHref} onclick={handleOpenMap} satellite compactPin {preparedTiles} />
         {:else}<div class="waiting-preview" aria-hidden="true"></div>{/if}
       {/if}
 
-      <div class="record-tabs" class:many-tabs={tabs.length > 3} role="tablist" aria-label={tr('Record sections', $language)}>
+      <div class="record-tabs" class:many-tabs={tabs.length > 3} class:four-example-tabs={example && tabs.length === 4} role="tablist" aria-label={tr('Record sections', $language)}>
         {#each tabs as tab, index (tab.id)}
           <button type="button" role="tab" id={tabId(tab.id)} aria-controls={panelId(tab.id)} aria-selected={activeTab === tab.id} tabindex={activeTab === tab.id ? 0 : -1} onclick={() => chosenTab = tab.id} onkeydown={event => handleTabKey(event, index)}>{tr(tab.label, $language)}</button>
         {/each}
@@ -458,7 +461,7 @@
         <div class="record-tab-content" class:inactive={activeTab !== 'source'} role="tabpanel" id={panelId('source')} aria-labelledby={tabId('source')} tabindex={activeTab === 'source' ? 0 : -1} inert={activeTab !== 'source'}>
           {#if hasSourceFactRows || volumeCodebooks.length}
             <section class="record-section source-facts">
-              <h2>{tr('Source facts', $language)}</h2>
+              <svelte:element this={example ? 'h4' : 'h2'}>{tr('Source facts', $language)}</svelte:element>
               {#if hasSourceFactRows}
                 <dl>
                   {#if sourceFacts?.alternateNames?.length}<div><dt>{tr('Also known as', $language)}</dt><dd>{sourceFacts.alternateNames.join(' · ')}</dd></div>{/if}
@@ -474,7 +477,7 @@
             </section>
           {/if}
           <section class="record-section source-review">
-            <h2>{tr('Source and review', $language)}</h2>
+            <svelte:element this={example ? 'h4' : 'h2'}>{tr('Source and review', $language)}</svelte:element>
             <dl>
               {#if record.source}<div><dt>{tr('Source', $language)}</dt><dd>{record.source}</dd></div>{/if}
               <div><dt>{tr('Source origin', $language)}</dt><dd>{record.evidence?.sourceType === 'user_submitted' ? tr('Community-submitted', $language) : record.evidence?.sourceType === 'secondary' ? tr('Secondary source', $language) : tr('Government-sourced', $language)}</dd></div>
@@ -508,7 +511,7 @@
     font: .9375rem/1.5 var(--ui-font);
   }
   .record-layout:not(.embedded) .public-record { display: flex; flex-direction: column; }
-  .record-layout:not(.embedded) .public-record.paper-surface { min-block-size: calc(100cqi * 297 / 210); }
+  .record-layout:not(.embedded, .example) .public-record.paper-surface { min-block-size: calc(100cqi * 297 / 210); }
   .record-navigation {
     --record-action: #0a0a0a;
     --record-action-hover: #242424;
@@ -539,7 +542,7 @@
     background: var(--panel);
   }
   .embedded .public-record { --record-padding: clamp(.9rem, 3.6vw, 2.25rem); margin: var(--record-inset); font-size: .84375rem; }
-  .embedded h1 { font-size: clamp(1.35rem, 3.6vw, 1.6875rem); }
+  .embedded .record-title { font-size: clamp(1.35rem, 3.6vw, 1.6875rem); }
   .embedded .record-tabs button { font-size: .9em; }
   .result-steps {
     display: grid;
@@ -591,7 +594,7 @@
   .public-record :global(:is(.aphis-reports, .connections) button:disabled) { opacity: .65; cursor: default; }
   .tab-action { margin-top: .55rem; }
   .record-action svg { width: 1rem; height: 1rem; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  h1 { margin: 0 0 .25rem; font-size: clamp(1.5rem, 4vw, 1.875rem); font-weight: 650; line-height: 1.2; overflow-wrap: anywhere; }
+  .record-title { margin: 0 0 .25rem; font-size: clamp(1.5rem, 4vw, 1.875rem); font-weight: 650; line-height: 1.2; overflow-wrap: anywhere; }
   .record-id {
     margin: calc(.45rem - var(--record-padding)) calc(.65rem - var(--record-padding)) .75rem;
     color: var(--ink-muted);
@@ -626,7 +629,7 @@
   p { color: var(--ink-secondary); }
   .record-section { padding: .45rem 0 .75rem; }
   .record-section + .record-section, .report-facts { border-top: 1px solid var(--line); margin-top: .35rem; padding-top: .8rem; }
-  .record-section :is(h2, h3) { margin: 0 0 .35rem; font-size: .9375rem; font-weight: 650; }
+  .record-section :is(h2, h3, h4) { margin: 0 0 .35rem; font-size: .9375rem; font-weight: 650; }
   .codebook-links { display:flex;flex-wrap:wrap;gap:0 1rem;margin:0; }
   .codebook-links a { display:inline-flex;align-items:center;min-height:2.75rem; }
   .record-category { margin: .25rem 0; font-size: .875rem; font-weight: 700; }
@@ -639,7 +642,7 @@
   a { color: var(--link); text-underline-offset: .2em; }
   .sr-only { position: absolute; width: 1px; height: 1px; clip: rect(0, 0, 0, 0); overflow: hidden; white-space: nowrap; }
   .warning { padding: .75rem; border-left: 3px solid var(--focus); background: var(--panel); color: var(--ink); }
-  a:focus-visible, button:focus-visible, h1:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+  a:focus-visible, button:focus-visible, .record-title:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
   @media (max-width: 40rem) {
     .record-layout { width: calc(100% - 1rem); margin-block: .5rem 1rem; }
   }
@@ -650,8 +653,22 @@
   @container (max-width: 32rem) {
     .record-tabs.many-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .record-tabs.many-tabs button:nth-child(3n)::after { content: none; }
+    .record-tabs.four-example-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .record-tabs.four-example-tabs button:nth-child(3)::after { content: ''; }
+    .record-tabs.four-example-tabs button:nth-child(2n)::after { content: none; }
   }
   @container (max-width: 23rem) {
     .record-id span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
   }
+  .record-layout.example { width: 100%; margin: 0; }
+  .example .public-record { --record-padding: clamp(.85rem, 4cqi, 1.25rem); font-size: .875rem; }
+  .example .record-id { margin: 0 0 .45rem; }
+  .example .record-title { font-size: clamp(1.125rem, 4.3cqi, 1.375rem); }
+  .example .record-locality { margin: .15rem 0 .55rem; font-size: .875rem; }
+  .example .classification-overview { margin-bottom: .7rem; }
+  .example :global(.location-preview) { height: 6.5rem; margin: .65rem 0 .25rem; }
+  .example .record-tabs button { flex: 1 1 0; min-width: 0; min-height: 2.75rem; padding: .35rem .2rem; font-size: .8125rem; }
+  .example .record-tab-content.inactive { display: none; }
+  .example .record-tab-content { padding-top: .45rem; }
+  .example .record-section { padding-bottom: .25rem; }
 </style>
