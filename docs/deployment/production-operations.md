@@ -256,9 +256,10 @@ retention and private-review process.
 
 For a Render Python cron job, the repository provides a standard-library-only
 caller: `python pipeline/scripts/maintenance/run-community-maintenance.py`.
-Use branch `eli/v2`, an empty build command, and the same region as the web
-service. A daily schedule such as `15 3 * * *` runs at 03:15 UTC; record the
-actual approved schedule after creating the job. Set only
+Use branch `eli/v2`, build command `python --version` (Render requires a nonempty
+command; no dependencies are installed), and the same region as the web
+service. The production job `uec-community-retention` is configured in Oregon
+with schedule `15 3 * * *` (03:15 UTC daily) and Python `3.14.10`. Set
 `UEC_COMMUNITY_MAINTENANCE_ORIGIN` to the web service's bare HTTPS origin and
 `UEC_COMMUNITY_MAINTENANCE_TOKEN` to an independent configured operator token
 in the job's secret environment. No database connection belongs in this job.
