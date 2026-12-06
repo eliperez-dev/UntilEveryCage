@@ -647,7 +647,8 @@
     },
     "list_response": {
       "contributions": "approved current versions",
-      "next_cursor": "string or null"
+      "next_cursor": "string or null",
+      "total_count": "eligible root-topic count on a facility-filtered first page when consistent with the returned page"
     },
     "publication_requirements": [
       "operator bearer credential",

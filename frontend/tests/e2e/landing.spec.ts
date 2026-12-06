@@ -216,6 +216,41 @@ test('landing aggregate failure offers retry without removing map entry', async 
   await expect(page.locator('.release-totals dd')).toHaveText(['12,345', '10,005', '3', '2']);
 });
 
+test('coverage keeps labels visible while loading and About uses the newest release', async ({ page }) => {
+  let finishRequest!: () => void;
+  let pending: Promise<void>;
+  const newest = 'release-2031-01-12';
+  const older = 'release-2030-12-08';
+  await page.route('**/api/v2/discovery/facets?**', async route => {
+    await pending;
+    const release = new URL(route.request().url()).searchParams.get('release_id') ?? newest;
+    await route.fulfill({ json: {
+      api_version: 'v2',
+      meta: { ...detailMeta, release_id: release, manifest_sha256: 'a'.repeat(64), suppression_generation: 1,
+        coverage_scope: 'Synthetic coverage', count_semantics: 'Synthetic records', filters: {} },
+      dimensions: { display_precision: [{ value: 'source_reported', count: 3 }],
+        source_id: [{ value: 'synthetic-source', count: 3 }], mapped_country_code: [{ value: 'US', count: 3 }] },
+    } });
+  });
+  for (const route of [`./#/?release_id=${older}`, `./#/about?map=${encodeURIComponent(`#/map?release_id=${older}`)}`]) {
+    pending = new Promise(resolve => { finishRequest = resolve; });
+    try {
+      await page.goto(route);
+      await expect(page.locator('.release-totals dt')).toHaveText(['Records in this release', 'Facilities mapped', 'Public sources', 'Countries mapped']);
+      await expect(page.locator('.release-totals dd')).toHaveText(Array(4).fill('Loading…'));
+      const isAbout = route.includes('#/about');
+      await expect(page.getByRole('heading', { name: 'What the map covers' })).toHaveCount(isAbout ? 0 : 1);
+      await expect(page.getByRole('navigation', { name: 'Explore by activity' }).getByRole('link')).toHaveCount(isAbout ? 0 : 6);
+    } finally {
+      finishRequest();
+    }
+    await expect(page.locator('.release-totals dd')).toHaveText(['3', '3', '1', '1']);
+  }
+  const release = page.locator('[aria-labelledby="releases-title"] time');
+  await expect(release).toHaveAttribute('datetime', '2031-01-12');
+  await expect(release).toHaveText('1/12/31');
+});
+
 test('capped or unavailable mapped-country facets preserve other totals and never show a false country count',async({page})=>{
   let fail=true;
   await page.route('**/api/v2/discovery/facets?**',async route=>{

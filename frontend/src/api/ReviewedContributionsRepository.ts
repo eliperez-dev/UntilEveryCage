@@ -29,7 +29,7 @@ export type PublishedContribution = Omit<PublicationDraft, 'facility_name' | 'co
   origin: 'community-submitted'; publication_status: 'moderator-approved';
   factual_review_status: 'project-reviewed' | 'not-applicable'; dataset_approval: 'separate';
 };
-export type ContributionPage = { contributions: PublishedContribution[]; next_cursor: string | null };
+export type ContributionPage = { contributions: PublishedContribution[]; next_cursor: string | null; total_count?: number };
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const outcomes = new Set(['corroborated', 'inconclusive', 'disputed', 'not_applicable']);
 const invalid = () => new CommunityError('invalid', 'The contribution service returned an invalid response.');
@@ -106,7 +106,10 @@ export function createReviewedContributionsRepository(fetcher: FetchLike = fetch
         ...(options.before ? { before: options.before } : {}) });
       const body = object(await request(`/api/community/contributions?${query}`, { signal: options.signal ?? null }));
       if (!Array.isArray(body.contributions) || body.contributions.length > 20 || (body.next_cursor !== null && typeof body.next_cursor !== 'string')) throw invalid();
-      return { contributions: body.contributions.map(parseContribution), next_cursor: body.next_cursor as string | null };
+      const total = body.total_count;
+      if (total !== undefined && (typeof total !== 'number' || !Number.isSafeInteger(total) || total < body.contributions.length)) throw invalid();
+      return { contributions: body.contributions.map(parseContribution), next_cursor: body.next_cursor as string | null,
+        ...(total === undefined ? {} : { total_count: total }) };
     },
     async replies(rootId: string, options: { after?: string; signal?: AbortSignal } = {}): Promise<ContributionPage> {
       const query = new URLSearchParams({ limit: '20', ...(options.after ? { after: options.after } : {}) });

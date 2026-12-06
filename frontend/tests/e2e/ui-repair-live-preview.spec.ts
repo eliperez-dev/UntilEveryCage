@@ -10,7 +10,7 @@ test('live candidate map keeps the repaired controls and default V1 pins operabl
   await expect(page.locator('.lab')).toHaveAttribute('data-data-mode', 'candidate-preview');
 
   await page.getByRole('button', { name: 'Settings' }).click();
-  const mapStyle = page.getByLabel('Map style');
+  const mapStyle = page.getByLabel('Map layer behavior');
   await expect(mapStyle).toHaveValue('vector');
   await expect(mapStyle.locator('option')).toHaveText(['Street', 'Satellite']);
   await expect(page.getByRole('button', { name: 'Account unavailable' })).toHaveCount(0);

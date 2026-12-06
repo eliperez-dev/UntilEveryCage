@@ -32,7 +32,7 @@ test('the About masthead exposes four direct destinations', async ({ page }) => 
   await expect(page.getByRole('heading', { name: 'Data' })).toBeVisible();
   await nav.getByRole('link', { name: 'About', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'About Until Every Cage is Empty' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Frequently asked questions' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'FAQ' })).toBeVisible();
 });
 
 test('direct links retain native keyboard and browser navigation', async ({ page, context, browserName, channel }, testInfo) => {
@@ -43,7 +43,7 @@ test('direct links retain native keyboard and browser navigation', async ({ page
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Data', exact: true })).toBeVisible();
   await page.goBack();
-  await expect(page.getByRole('heading', { name: 'Frequently asked questions', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'FAQ', exact: true })).toBeVisible();
   await page.goForward();
   await expect(page.getByRole('heading', { name: 'Data', exact: true })).toBeVisible();
   const about = page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'About', exact: true });

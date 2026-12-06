@@ -782,9 +782,7 @@ for (const width of [1280, 390]) for (const population of [250, 500, 1000]) {
 test('camera idle delay controls expansion timing and dense scenes remain bounded', async ({ page }) => {
   await fixture(page, 500);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('checkbox', { name: 'Enable debug menu', exact: true }).check();
-  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
-  await page.getByRole('button', { name: 'Debug menu', exact: true }).click();
+  await page.locator('#shared-tools-menu .debug-tools > summary').click();
   const interaction = page.locator('#map-diagnostics details').filter({ has: page.locator('#cluster-motion-idle-delay') });
   await interaction.locator('summary').click();
   await expect(page.locator('#cluster-motion-idle-delay')).toHaveValue('0');
@@ -803,7 +801,7 @@ test('camera idle delay controls expansion timing and dense scenes remain bounde
   await expect.poll(() => page.evaluate(() => (window as any).__motionDelay.expanded)).toBeGreaterThan(0);
   expect(await page.evaluate(() => { const times = (window as any).__motionDelay; return times.expanded - times.ended; })).toBeGreaterThanOrEqual(490);
   await page.waitForFunction(() => !document.querySelector('.native-cluster-motion')?.hasAttribute('data-phase'));
-  await page.getByRole('button', { name: 'Debug menu', exact: true }).click();
+  await page.locator('#shared-tools-menu .debug-tools > summary').click();
   await interaction.locator('summary').click();
   await page.locator('#cluster-motion-limit').press('Home');
   await page.locator('#cluster-motion-idle-delay').press('Home');
@@ -926,9 +924,7 @@ test('reduced motion and zero-duration debug controls skip the overlay and reset
   expect(await page.evaluate(() => (window as any).__motionFrames.length)).toBe(0);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('checkbox', { name: 'Enable debug menu', exact: true }).check();
-  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
-  await page.getByRole('button', { name: 'Debug menu', exact: true }).click();
+  await page.locator('#shared-tools-menu .debug-tools > summary').click();
   const interaction = page.locator('#map-diagnostics details').filter({ has: page.locator('#cluster-motion-duration') });
   await interaction.locator('summary').click();
   await page.locator('#cluster-motion-duration').press('Home');
@@ -1055,14 +1051,12 @@ test('animation on and off keep the same 3D camera path and mobile wheel zoom re
     return canvas.toDataURL('image/png').split(',')[1]!;
   }), 'base64');
   await page.route('https://tiles.mapterhorn.com/**', route => route.fulfill({ contentType: 'image/png', body: elevation }));
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('checkbox', { name: 'Enable debug menu', exact: true }).check();
-  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
   await page.locator('.map-navigation .dimension-button').click();
   await page.waitForFunction(() => { const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__; return map.getPitch() === 60 && map.isSourceLoaded('mapterhorn-terrain'); });
   const coarse = await page.evaluate(() => [...new Set((window as any).__UEC_LOCAL_PREVIEW_MAP__.queryRenderedFeatures({ layers: ['clusters'] }).map((feature: any) => feature.properties.cluster_id))].sort());
   const setDuration = async (duration: number) => {
-    await page.getByRole('button', { name: 'Debug menu', exact: true }).click();
+    if (!await page.locator('#shared-tools-menu').isVisible()) await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.locator('#shared-tools-menu .debug-tools > summary').click();
     const details = page.locator('#map-diagnostics details').filter({ has: page.locator('#cluster-motion-duration') });
     if (!await details.evaluate(node => (node as HTMLDetailsElement).open)) await details.locator('summary').click();
     await page.locator('#cluster-motion-duration').press('Home');

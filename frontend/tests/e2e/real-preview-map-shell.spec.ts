@@ -82,7 +82,8 @@ test('320px shell keeps the locator clear of counts and hides it behind Debug', 
   const countsBox = await counts.boundingBox();
   expect(locatorBox && countsBox && locatorBox.y + locatorBox.height < countsBox.y).toBe(true);
 
-  await page.getByRole('button', { name: 'Debug menu' }).click();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.locator('#shared-tools-menu .debug-tools > summary').click();
   await expect(page.getByRole('complementary', { name: 'Debug menu' })).toBeVisible();
   await expect(locator).toBeHidden();
 });

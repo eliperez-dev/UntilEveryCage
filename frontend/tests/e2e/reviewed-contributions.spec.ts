@@ -12,7 +12,7 @@ const facility = {facility_id:id,canonical_name:'Synthetic facility',city:'Synth
   first_observed_at:null,last_observed_at:time,observation_count:1,lifecycle_status:'active_observed',provenance_source_id:'synthetic-source',provenance_source:null,provenance_source_name:'Synthetic source',
   provenance_source_url:'https://example.test/source',provenance_retrieved_at:time,source_rights_status:'cleared',release_id:release,release_ruleset_version:'synthetic-rules'};
 
-async function mock(page: Page, kind: 'evidence' | 'facility' = 'evidence') {
+async function mock(page: Page, kind: 'evidence' | 'facility' = 'evidence', awaitingApproval = false) {
   let status = 'screened';
   let post = {...publication,kind,...(kind === 'facility' ? {facility_id:null,release_id:null} : {})};
   await page.route('**/api/**', async route => {
@@ -20,10 +20,19 @@ async function mock(page: Page, kind: 'evidence' | 'facility' = 'evidence') {
     if (!path.startsWith('/api/')) return route.fallback();
     let body: unknown;
     if (path === '/api/community/capabilities') body = {enabled:true,replies_enabled:true,types:['facility','evidence','correction','duplicate','privacy_removal']};
-    else if (path === '/api/community/contributions') body = {contributions:[post],next_cursor:null};
+    else if (path === '/api/community/contributions') {
+      const contributions = awaitingApproval && status !== 'published' ? [] : [post];
+      body = {contributions,next_cursor:null,...(url.searchParams.has('facility_id') ? {total_count:contributions.length} : {})};
+    }
     else if (path === `/api/community/contributions/${contributionId}/replies`) body = {contributions:[],next_cursor:null};
     else if (path === `/api/community/contributions/${contributionId}`) body = post;
-    else if (path === '/api/community/submissions' && route.request().method() === 'POST') { expect(route.request().postDataJSON()).toMatchObject({kind:'facility',publication_consent:true,claimed_activity:'unclassified'}); body={submission_id:id,receipt_secret:'synthetic-receipt',status:'received'}; }
+    else if (path === '/api/community/submissions' && route.request().method() === 'POST') {
+      expect(route.request().postDataJSON()).toMatchObject({
+        kind, publication_consent:true,
+        ...(kind === 'facility' ? {claimed_activity:'unclassified'} : {target_record_id:id}),
+      });
+      body={submission_id:id,receipt_secret:'synthetic-receipt',status:'received'};
+    }
     else if (path === '/api/private/community/submissions') body = {submissions:[{review_token:'a'.repeat(64),publication_version:null,submission_id:id,kind,status,created_at:time,...(kind === 'evidence' ? {target_record_id:id,title:publication.title} : {label:'Synthetic proposed facility',country_code:'DK',locality:'Synthetic locality'}),description:publication.body,source_url:publication.source_urls[0],publication_consent:true,private_note:'SYNTHETIC PRIVATE NOTE'}],pending_count:1};
     else if(path.endsWith('/publication'))body={submission_id:id,status,review_token:'a'.repeat(64),publication:null};
     else if (path.endsWith('/publish')) { const draft = route.request().postDataJSON(); expect(draft).not.toHaveProperty('private_note'); expect(draft.review_summary).toBe('Synthetic scoped review.'); if(kind === 'facility') {expect(draft.facility_name).toBe('Synthetic reviewed facility');expect(draft).not.toHaveProperty('target_release_id');} post={...post,...draft}; status = 'published'; body={contribution_id:contributionId,version:1,review_token:'a'.repeat(64)}; }
@@ -119,18 +128,69 @@ test('new facilities can be submitted and approved as standalone community posts
   await expect(page.locator('.forum-post a[href*="/records/"]')).toHaveCount(0);
 });
 
-test('facility contribution tab fetches the selected record and dataset', async ({page}) => {
+test('facility contribution count is ready before opening the record', async ({page}) => {
   await mock(page);
-  const request = page.waitForRequest(request => new URL(request.url()).pathname === '/api/community/contributions');
+  let finishRequest!: () => void;
+  const responseReady = new Promise<void>(resolve => { finishRequest = resolve; });
+  const requests: URL[] = [];
+  await page.route('**/api/community/contributions?*', async route => {
+    requests.push(new URL(route.request().url()));
+    await responseReady;
+    await route.fulfill({json:{contributions:[{...publication,kind:'evidence'}],next_cursor:'synthetic-cursor',total_count:12}});
+  });
   await page.goto(`./#/records/${id}?profile=official&release_id=${release}`);
-  await page.getByRole('tab',{name:'Contributions',exact:true}).click();
-  const url = new URL((await request).url());
-  expect(url.searchParams.get('facility_id')).toBe(id); expect(url.searchParams.get('release_id')).toBe(release);
-  await expect(page.getByRole('tabpanel',{name:'Contributions',exact:true}).getByRole('link',{name:publication.title})).toBeVisible();
-  await page.getByRole('link',{name:'Add a contribution',exact:true}).click();
+  try {
+    await expect.poll(() => requests.length).toBe(1);
+    expect(requests[0].searchParams.get('facility_id')).toBe(id);
+    expect(requests[0].searchParams.get('release_id')).toBe(release);
+    await expect(page.locator('.record-title')).toHaveCount(0);
+  } finally {
+    finishRequest();
+  }
+  const tab = page.getByRole('tab',{name:'Contributions (12)',exact:true});
+  await tab.click();
+  await expect(page.getByRole('tabpanel',{name:'Contributions (12)',exact:true}).getByRole('link',{name:publication.title})).toBeVisible();
+  await expect(page.getByText('Loading contributions…',{exact:true})).toHaveCount(0);
+  await page.getByRole('tab',{name:'Location',exact:true}).click();
+  await tab.click();
+  await expect(tab.locator('.has-contributions')).toBeVisible();
+  expect(requests).toHaveLength(1);
+});
+
+test('facility evidence link submits for review and approved evidence appears in both feeds', async ({page}) => {
+  await mock(page, 'evidence', true);
+  const recordUrl = `./#/records/${id}?profile=official&release_id=${release}`;
+  await page.goto(recordUrl);
+  const emptyTab = page.getByRole('tab',{name:'Contributions (0)',exact:true});
+  await emptyTab.click();
+  await expect(emptyTab.locator('.has-contributions')).toHaveCount(0);
+  await page.getByRole('link',{name:'contribute here',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Add evidence',exact:true})).toBeVisible();
-  await expect(page.getByRole('textbox',{name:/^Contribution title/})).toBeVisible();
   await expect(page.getByText('Synthetic facility',{exact:true})).toBeVisible();
+  await page.getByLabel(/^Contribution title/).fill(publication.title);
+  await page.getByLabel(/^What did you find/).fill(publication.body);
+  await page.getByLabel(/^Source link/).fill(publication.source_urls[0]);
+  await page.getByLabel(/I have permission/).check();
+  await page.getByRole('button',{name:'Send for review',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Contribution received',exact:true})).toBeVisible();
+
+  await page.goto('./#/community');
+  await expect(page.getByText('No approved contributions yet.',{exact:true})).toBeVisible();
+  await page.goto('./#/contribution-review');
+  await page.getByLabel('Operator token',{exact:true}).fill('synthetic-operator-token-not-a-real-credential');
+  await page.getByRole('button',{name:'Open review queue'}).click();
+  await page.getByLabel(/^Review note/).fill('Synthetic scoped review.');
+  await page.getByRole('checkbox',{name:/I checked this submission for privacy/}).check();
+  await page.getByRole('checkbox',{name:/I approve this submission for public posting/}).check();
+  await page.getByRole('button',{name:'Preview post'}).click();
+  await page.getByRole('button',{name:'Approve and publish contribution'}).click();
+  await expect(page.getByText('Published to Community. The approved post is now public.',{exact:true})).toBeVisible();
+
+  await page.goto(recordUrl);
+  await page.getByRole('tab',{name:'Contributions (1)',exact:true}).click();
+  await expect(page.getByRole('link',{name:publication.title,exact:true})).toBeVisible();
+  await page.getByRole('navigation',{name:'Primary'}).getByRole('link',{name:'Community',exact:true}).click();
+  await expect(page.getByRole('link',{name:publication.title,exact:true})).toBeVisible();
 });
 
 test('moderator must preview and approve a scoped public version', async ({page}) => {

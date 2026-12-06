@@ -1,6 +1,7 @@
 import { DEFAULT_LAB_STATE, DIRECTIONS, SCENARIOS, type LabAction, type LabFilters, type LabState } from './contract';
 import { TAXONOMY_PRIMARY_KEYS } from '../domain/taxonomy';
 import { isSearchScope } from '../features/search/powerSearch';
+import { parseMapStyle, type MapStyle } from '../map/mapStyle';
 
 const safeNumber = (value: string | null, fallback: number, min: number, max: number) => {
   if (value === null || value.trim() === '') return fallback;
@@ -13,7 +14,7 @@ const categoryOptions = new Set<string>([
   // Synthetic fixtures still use the original presentation labels.
   'Poultry', 'Pig', 'Dairy', 'Processing', 'Laboratory', 'Aquaculture',
 ]);
-export function decodeLabHash(hash: string): LabState {
+export function decodeLabHash(hash: string, preferredStyle?: MapStyle): LabState {
   const queryString = hash.includes('?') ? hash.slice(hash.indexOf('?') + 1) : '';
   const q = new URLSearchParams(queryString);
   const direction = 'field';
@@ -28,10 +29,12 @@ export function decodeLabHash(hash: string): LabState {
   };
   const source = q.get('source');
   const sourceId = source && /^[A-Za-z0-9.-]{1,80}$/.test(source) ? source : null;
+  const mapStyle = parseMapStyle(q.get('basemap')) ?? preferredStyle;
   return { ...DEFAULT_LAB_STATE, direction, scenario, query: q.get('q') ?? '', selectedId: q.get('selected'), sourceId, filters,
     expandedCluster: q.get('cluster') === 'aarhus' ? 'aarhus' : null,
     // Preserve old shared links without preserving a retired map style.
-    basemap: q.get('basemap') === 'satellite' ? 'satellite' : 'vector', listOpen: q.get('list') === 'open',
+    ...(mapStyle ? { mapStyle } : {}),
+    basemap: mapStyle === 'satellite' ? 'satellite' : 'vector', listOpen: q.get('list') === 'open',
     viewport: { centerLat: safeNumber(q.get('lat'), 45, -90, 90), centerLon: safeNumber(q.get('lon'), 5, -180, 180), zoom: safeNumber(q.get('z'), 2, 1, 18), pitch: safeNumber(q.get('pitch'), 0, 0, 85), bearing: safeNumber(q.get('bearing'), 0, -180, 180) } };
 }
 export function encodeLabHash(state: LabState, privatePreview = true, publicRelease = false): string {
@@ -42,7 +45,9 @@ export function encodeLabHash(state: LabState, privatePreview = true, publicRele
   if (state.selectedId) q.set('selected', state.selectedId);
   if (state.sourceId) q.set('source', state.sourceId);
   if (state.expandedCluster) q.set('cluster', state.expandedCluster);
-  if (state.basemap === 'satellite') q.set('basemap', 'satellite'); if (state.listOpen) q.set('list', 'open');
+  if (publicRelease && state.mapStyle) q.set('basemap', state.mapStyle);
+  else if (state.basemap === 'satellite') q.set('basemap', 'satellite');
+  if (state.listOpen) q.set('list', 'open');
   if (viewport.centerLat !== 45) q.set('lat', String(viewport.centerLat));
   if (viewport.centerLon !== 5) q.set('lon', String(viewport.centerLon));
   if (viewport.zoom !== 2) q.set('z', String(viewport.zoom));
@@ -89,6 +94,7 @@ export function reduceLabState(state: LabState, action: LabAction): LabState {
     case 'cluster': return { ...state, expandedCluster: action.value };
     case 'aggregate': return { ...state, aggregateMemberIds: action.value, listOpen: action.value !== null, selectedId: null };
     case 'basemap': return { ...state, basemap: action.value };
+    case 'map-style': return { ...state, mapStyle: action.value, basemap: action.value === 'satellite' ? 'satellite' : 'vector' };
     case 'list': return { ...state, listOpen: action.value };
     case 'viewport': return { ...state, viewport: action.value };
     case 'filters': return { ...state, filters: { categories: unique(action.value.categories), precisions: unique(action.value.precisions), countries: unique(action.value.countries), sources: unique(action.value.sources), activities: unique(action.value.activities) } };

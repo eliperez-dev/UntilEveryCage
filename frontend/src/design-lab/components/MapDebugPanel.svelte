@@ -13,7 +13,7 @@
     referenceRadius: number; referenceOpacity: number; referenceLabels: boolean;
     layout: LayoutTuning; publicMap?: boolean; snapshot: unknown; onclose(): void;
     oncluster(key: 'mode' | 'radius' | 'cutoff', value: string | number): void;
-    onvisual(key: 'pinScale' | 'pins' | 'coordinateRadius' | 'referenceRadius' | 'referenceOpacity' | 'referenceLabels', value: number | boolean): void;
+    onvisual(key: 'pinScale' | 'coordinateRadius' | 'referenceRadius' | 'referenceOpacity' | 'referenceLabels', value: number | boolean): void;
     oninteraction(key: 'duration' | 'debounce' | 'motionDuration' | 'motionLimit' | 'motionIdleDelay', value: number): void;
     onlayout(value: LayoutTuning): void; onreset(): void; onclearcache(): void;
     cacheTuning: CacheTuning;
@@ -41,8 +41,7 @@
 </script>
 
 <aside id="map-diagnostics" class="map-diagnostics" aria-label={tr('Debug menu', $language)}>
-  <header><strong>{tr('Debug menu', $language)}</strong><button type="button" aria-label={tr('Close debug menu', $language)} onclick={onclose}>×</button></header>
-  <div class="debug-actions"><button type="button" onclick={copy}>{tr('Copy diagnostics', $language)}</button><button type="button" onclick={onreset}>{tr('Reset temporary settings', $language)}</button></div>
+  <div class="debug-actions"><button type="button" onclick={copy}>{tr('Copy diagnostics', $language)}</button><button type="button" onclick={onreset}>{tr('Reset temporary settings', $language)}</button><button type="button" aria-label={tr('Close debug menu', $language)} onclick={onclose}>×</button></div>
   {#if copyStatus}<small role="status">{copyStatus}</small>{/if}
   {#if errors.length}<ul class="errors" aria-label="Map errors">{#each errors as error}<li>{error}</li>{/each}</ul>{/if}
   <details open><summary>{tr('Session & search', $language)}</summary><dl>{#each session as metric}<div><dt>{metric.label}</dt><dd>{metric.value}</dd></div>{/each}</dl></details>
@@ -82,7 +81,9 @@
       <label for="debug-ram-tiles">{tr('RAM tiles', $language)}<output>{cacheTuning.ramTiles}</output></label>
       <input id="debug-ram-tiles" type="range" min="32" max="256" step="8" value={cacheTuning.ramTiles} oninput={e => oncache({ ...cacheTuning, ramTiles: Number(e.currentTarget.value) })} />
       <label for="debug-tile-fade">{tr('2D tile fade', $language)}<output>{tileFadeUnavailable ? tr('Unavailable with terrain', $language) : `${cacheTuning.tileFadeMs} ms`}</output></label>
-      <input id="debug-tile-fade" type="range" min="0" max="400" step="20" disabled={tileFadeUnavailable} value={cacheTuning.tileFadeMs} oninput={e => oncache({ ...cacheTuning, tileFadeMs: Number(e.currentTarget.value) })} />
+      <input id="debug-tile-fade" type="range" min="0" max="1000" step="20" disabled={tileFadeUnavailable} value={cacheTuning.tileFadeMs} oninput={e => oncache({ ...cacheTuning, tileFadeMs: Number(e.currentTarget.value) })} />
+      <label for="debug-basemap-fade">{tr('Street to satellite fade', $language)}<output>{cacheTuning.basemapFadeMs} ms</output></label>
+      <input id="debug-basemap-fade" type="range" min="0" max="1000" step="20" value={cacheTuning.basemapFadeMs} oninput={e => oncache({ ...cacheTuning, basemapFadeMs: Number(e.currentTarget.value) })} />
       <label for="debug-baseline-opacity">{tr('World preview opacity', $language)}<output>{Math.round(cacheTuning.baselineOpacity * 100)}%</output></label>
       <input id="debug-baseline-opacity" type="range" min="0" max="1" step="0.05" value={cacheTuning.baselineOpacity} oninput={e => oncache({ ...cacheTuning, baselineOpacity: Number(e.currentTarget.value) })} />
     </fieldset>
@@ -95,7 +96,6 @@
       <label for="cluster-max-zoom">Cutoff<output>{clusterMaxZoom.toFixed(1)} zoom</output></label><input id="cluster-max-zoom" type="range" min="4" max="14" step="0.5" value={clusterMaxZoom} oninput={e => oncluster('cutoff', Number(e.currentTarget.value))} />
     </fieldset>
     <fieldset><legend>Marks</legend>
-      <label class="checkbox" for="v1-pin-mode"><input id="v1-pin-mode" type="checkbox" checked={usePins} onchange={e => onvisual('pins', e.currentTarget.checked)} />Facility pins</label>
       {#if usePins}<label for="pin-scale">{tr('Facility pin size', $language)}<output>{Math.round(pinScale * 100)}%</output></label><input id="pin-scale" type="range" min="0.6" max="1.6" step="0.01" value={pinScale} oninput={e => onvisual('pinScale', Number(e.currentTarget.value))} />
       {:else}<label for="coordinate-radius">Point size<output>{coordinateRadius} px</output></label><input id="coordinate-radius" type="range" min="3" max="12" step="0.5" value={coordinateRadius} oninput={e => onvisual('coordinateRadius', Number(e.currentTarget.value))} />{/if}
       {#if privateReferences}<label for="reference-radius">Display radius<output>{referenceRadius.toFixed(2)} km</output></label><input id="reference-radius" type="range" min="0.25" max="5" step="0.25" value={referenceRadius} oninput={e => onvisual('referenceRadius', Number(e.currentTarget.value))} />
@@ -121,14 +121,12 @@
 </aside>
 
 <style>
-  .map-diagnostics { position:absolute;z-index:20;bottom:3.7rem;left:.65rem;width:min(25rem,calc(100% - 1.3rem));max-height:calc(100% - 5rem);overflow:auto;padding:.85rem;border:1px solid var(--line,#565656);background:var(--panel,#181818);color:var(--ink,#f0eee8);font: .75rem/1.45 var(--ui-font);box-shadow:0 8px 30px #0003;color-scheme:var(--uec-color-scheme,dark); }
-  header {display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:.55rem;}header strong{font-size:.9rem;}button{border:1px solid var(--line,#565656);background:transparent;color:inherit;cursor:pointer;min-height:44px;padding:.35rem .6rem;font:inherit;}header button{font-size:1.3rem;width:44px;}.debug-actions{display:flex;flex-wrap:wrap;gap:.4rem;}.debug-actions button{flex:1;font-size:.7rem;}details{border-top:1px solid var(--line,#444);margin-top:.75rem;}summary{cursor:pointer;min-height:44px;align-content:center;font-weight:600;}dl{display:grid;gap:.25rem;margin:0 0 .5rem;}dl div{display:flex;justify-content:space-between;gap:1rem;padding:.2rem 0;}dt{opacity:.72;}dd{margin:0;text-align:right;max-width:65%;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;}fieldset{border:0;margin:.3rem 0 .8rem;padding:0;display:grid;gap:.1rem;}legend{font-weight:600;padding:0;margin-bottom:.4rem;}label{display:flex;justify-content:space-between;align-items:center;gap:.5rem;min-height:32px;}input[type=range]{width:100%;min-height:32px;accent-color:var(--ink,#eee);}select{background:var(--panel,#181818);color:inherit;border:1px solid var(--line,#565656);min-height:44px;padding:.35rem;}.checkbox{justify-content:flex-start;min-height:44px;}.checkbox input{width:18px;height:18px;accent-color:var(--ink,#eee);}small,output{opacity:.75;}.cache{width:100%;}button:hover{background:#8882;}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid currentColor;outline-offset:3px;}.errors{padding-left:1rem;color:#efb1a9;}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
-  @media(max-width:40rem){.map-diagnostics{bottom:8.7rem;max-height:calc(100% - 9.5rem);font-size:.75rem;}}
+  .map-diagnostics { padding: 0 1rem 1rem; color: var(--ink, #f0eee8); font: .75rem/1.45 var(--ui-font); }
+  button{border:1px solid var(--line,#565656);background:transparent;color:inherit;cursor:pointer;min-height:44px;padding:.35rem .6rem;font:inherit;}.debug-actions{display:flex;flex-wrap:wrap;gap:.4rem;}.debug-actions button{flex:1;font-size:.7rem;}.debug-actions button:last-child{flex:0 0 44px;font-size:1.15rem;}details{border-top:1px solid var(--line,#444);margin-top:.75rem;}summary{cursor:pointer;min-height:44px;align-content:center;font-weight:600;}dl{display:grid;gap:.25rem;margin:0 0 .5rem;}dl div{display:flex;justify-content:space-between;gap:1rem;padding:.2rem 0;}dt{opacity:.72;}dd{margin:0;text-align:right;max-width:65%;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;}fieldset{min-inline-size:0;border:0;margin:.3rem 0 .8rem;padding:0;display:grid;gap:.1rem;}legend{font-weight:600;padding:0;margin-bottom:.4rem;}label{display:flex;justify-content:space-between;align-items:center;gap:.5rem;min-height:32px;}input[type=range]{width:100%;min-height:32px;accent-color:var(--ink,#eee);}select{background:var(--panel,#181818);color:inherit;border:1px solid var(--line,#565656);min-height:44px;padding:.35rem;}.checkbox{justify-content:flex-start;min-height:44px;}.checkbox input{width:18px;height:18px;accent-color:var(--ink,#eee);}small,output{opacity:.75;}.cache{width:100%;}button:hover{background:#8882;}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid currentColor;outline-offset:3px;}.errors{padding-left:1rem;color:#efb1a9;}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
   .cache-controls input[type="range"] { min-height:44px; }
   .cache-controls label { min-height:36px; }
   .cache-controls .checkbox { min-height:44px; }
   .cache-controls fieldset { margin-bottom:1rem; }
   .cache-controls input:disabled { opacity:.4; }
-  .map-diagnostics { border-radius: .85rem; overscroll-behavior: contain; }
   .map-diagnostics button, .map-diagnostics select { border-radius: .45rem; }
 </style>

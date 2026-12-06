@@ -686,6 +686,10 @@ class ReviewedContributionAcceptance(unittest.TestCase):
         code, feed = self.request('/api/community/contributions?facility_id=' + str(self.target) + '&release_id=' + self.release)
         self.assertEqual(code, 200)
         self.assertTrue(any(item['contribution_id'] == identity for item in feed['contributions']))
+        self.assertEqual(feed['total_count'], len(feed['contributions']))
+        code, community = self.request('/api/community/contributions')
+        self.assertEqual(code, 200)
+        self.assertTrue(any(item['contribution_id'] == identity for item in community['contributions']))
         code, status = self.request('/api/community/status', dict(submission_id=receipt['submission_id'], receipt_secret=receipt['receipt_secret']))
         self.assertEqual(code, 200); self.assertTrue(status['public_contribution_url'].endswith(identity))
         # Re-review hides the old public version until the new exact version is approved.
@@ -728,12 +732,16 @@ class ReviewedContributionAcceptance(unittest.TestCase):
                 db.execute("INSERT INTO uec.record_access_events(source_record_id,action,reason_category,policy_version,maintainer) VALUES(%s,'public_access_restored','privacy','ethics-v1','synthetic-community-acceptance')", (self.source,))
 
     def test_pagination_and_private_intake_retention_do_not_erase_approved_versions(self):
+        facility_feed = '/api/community/contributions?facility_id=' + str(self.target)
+        code, before = self.request(facility_feed)
+        self.assertEqual(code, 200)
         identities = []
         for _ in range(3):
             receipt = self.submit(); self.screen(receipt)
             code, post = self.publish(receipt); self.assertEqual(code, 200); identities.append(post['contribution_id'])
-        code, first = self.request('/api/community/contributions?limit=2&facility_id=' + str(self.target))
+        code, first = self.request(facility_feed + '&limit=2')
         self.assertEqual(code, 200); self.assertEqual(len(first['contributions']), 2)
+        self.assertEqual(first['total_count'], before['total_count'] + len(identities))
         from urllib.parse import urlencode
         code, second = self.request('/api/community/contributions?' + urlencode(dict(limit=2, facility_id=str(self.target), before=first['next_cursor'])))
         self.assertEqual(code, 200)

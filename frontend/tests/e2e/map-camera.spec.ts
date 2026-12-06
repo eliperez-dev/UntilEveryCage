@@ -79,10 +79,7 @@ test('a reloaded public map reports its cached projection and uses one loading m
   await expect(page.locator('.map-startup')).toHaveCount(0);
   await expect(page.locator('.wordmark')).toHaveCSS('font-family', 'system-ui, sans-serif');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByText('Advanced', { exact: true }).click();
-  await page.getByRole('checkbox', { name: 'Enable debug menu', exact: true }).check();
-  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
-  await page.getByRole('button', { name: 'Debug menu', exact: true }).click();
+  await page.locator('#shared-tools-menu .debug-tools > summary').click();
   const renderer = page.locator('#map-diagnostics summary').filter({ hasText: 'Renderer & timing' });
   await renderer.click();
   const metric = (name: string) => page.locator('#map-diagnostics dt').filter({ hasText: new RegExp(`^${name}$`) }).locator('..').locator('dd');
@@ -93,10 +90,7 @@ test('a reloaded public map reports its cached projection and uses one loading m
   await page.reload();
   await page.waitForFunction(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__?.isSourceLoaded('locations'));
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByText('Advanced', { exact: true }).click();
-  await page.getByRole('checkbox', { name: 'Enable debug menu', exact: true }).check();
-  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
-  await page.getByRole('button', { name: 'Debug menu', exact: true }).click(); await renderer.click();
+  await page.locator('#shared-tools-menu .debug-tools > summary').click(); await renderer.click();
   await expect(metric('Cache')).toHaveText(/^hit · 1 entries$/);
   await expect(metric('Decoded projection')).toHaveText(decoded!);
   expect(requests.feeds).toBe(feedRequests);
@@ -113,9 +107,7 @@ test('world preload controls change actual cached zoom coverage, budget, layers 
     return map?.getSource('locations') && map.isSourceLoaded('locations') && map.isStyleLoaded();
   });
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('checkbox', { name: 'Enable debug menu', exact: true }).check();
-  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
-  await page.getByRole('button', { name: 'Debug menu', exact: true }).click();
+  await page.locator('#shared-tools-menu .debug-tools > summary').click();
   const debug = page.getByRole('complementary', { name: 'Debug menu', exact: true });
   await debug.locator('details.cache-controls > summary').click();
   const preload = debug.getByLabel('Preload world map', { exact: true });
@@ -167,15 +159,11 @@ for (const viewport of [{ width: 1280, height: 720 }, { width: 390, height: 844 
     await page.goto('./#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=13');
     await expect(page.getByRole('button', { name: /Search map/ })).toBeVisible();
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    await page.getByRole('checkbox', { name: 'Enable debug menu', exact: true }).check();
-    await page.getByRole('button', { name: 'Close settings', exact: true }).click();
-    await page.getByRole('button', { name: 'Debug menu', exact: true }).click();
-    // Desktop keeps the joined toolbar beside Debug; the mobile sheet yields
-    // its controls while Debug owns the narrow viewport.
-    const search = page.getByRole('button', { name: /Search map/ });
-    if (viewport.width < 768) await expect(search).toBeHidden();
-    else await expect(search).toBeVisible();
-    for (const target of [page.locator('#map-diagnostics > header strong'), page.getByRole('button', { name: 'Close debug menu', exact: true })]) {
+    await page.locator('#shared-tools-menu .debug-tools > summary').click();
+    const menu = page.locator('#shared-tools-menu');
+    await expect(menu.locator('#map-diagnostics')).toBeVisible();
+    for (const target of [menu.locator('.debug-tools > summary'), menu.getByRole('button', { name: 'Close debug menu', exact: true })]) {
+      await target.scrollIntoViewIfNeeded();
       await expect(target).toBeVisible();
       expect(await target.evaluate(node => {
         const box = node.getBoundingClientRect();
@@ -256,9 +244,7 @@ test('bearing rotation keeps common-area cluster memberships at one level withou
   await page.goto('./#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=8.3&pitch=45');
   await page.waitForFunction(() => { const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__; return map?.getLayer('clusters') && map.isSourceLoaded('locations'); });
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('checkbox', { name: 'Enable debug menu', exact: true }).check();
-  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
-  await page.getByRole('button', { name: 'Debug menu', exact: true }).click();
+  await page.locator('#shared-tools-menu .debug-tools > summary').click();
   await page.locator('#map-diagnostics summary').filter({ hasText: 'Renderer & timing' }).click();
   const counter = page.locator('#map-diagnostics dt').filter({ hasText: /^Index updates$/ }).locator('..').locator('dd');
   const updates = await counter.textContent();
@@ -490,9 +476,7 @@ test('returning from About revalidates the release and reuses the live canvas an
   await page.locator('.record-list button').filter({ hasText: 'Synthetic camera fixture' }).click();
   await expect.poll(() => new URL(page.url()).hash).toContain(`selected=${cameraFixtureId}`);
   const tools = page.getByRole('button', { name: 'Settings', exact: true }); await tools.click();
-  await page.getByRole('checkbox', { name: 'Enable debug menu', exact: true }).check();
-  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
-  await page.getByRole('button', { name: 'Debug menu', exact: true }).click();
+  await page.locator('#shared-tools-menu .debug-tools > summary').click();
   await page.locator('#map-diagnostics summary').filter({ hasText: 'Renderer & timing' }).click();
   const counter = page.locator('#map-diagnostics dt').filter({ hasText: /^Index updates$/ }).locator('..').locator('dd');
   await expect(counter).toHaveText(/^\d+$/);
@@ -890,6 +874,72 @@ test('cold shared 3D URLs restore terrain after a style reload and browser Back'
   await expect(map).toBeVisible();
 });
 
+test('terrain modes control elevation requests, camera locking, and reset', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 800, height: 600 });
+  await installPublicCameraFixture(page);
+  await installTerrainFixture(page);
+  let demRequests = 0;
+  page.on('request', request => {
+    if (new URL(request.url()).hostname === 'tiles.mapterhorn.com') demRequests++;
+  });
+  const path = './#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=8';
+  await page.goto(path + '&bearing=20');
+  await page.waitForFunction(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__?.isSourceLoaded('locations'));
+  const camera = () => page.evaluate(() => {
+    const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
+    return { pitch: map.getPitch(), bearing: map.getBearing(), terrain: Boolean(map.getTerrain()),
+      source: Boolean(map.getSource('mapterhorn-terrain')), rotate: map.dragRotate.isEnabled() };
+  });
+  const tilt = (pitch: number, bearing = 20) => page.evaluate(({ pitch, bearing }) => {
+    (window as any).__UEC_LOCAL_PREVIEW_MAP__.jumpTo({ pitch, bearing });
+  }, { pitch, bearing });
+  await expect.poll(camera).toMatchObject({ pitch: 0, bearing: 20, terrain: false, source: false, rotate: true });
+  expect(demRequests).toBe(0);
+  await tilt(30);
+  await expect.poll(camera).toMatchObject({ pitch: 30, terrain: true, source: true });
+  await expect.poll(() => demRequests).toBeGreaterThan(0);
+  await tilt(0);
+  await expect.poll(camera).toMatchObject({ pitch: 0, terrain: false, source: false });
+
+  const settings = page.getByRole('button', { name: 'Settings', exact: true });
+  const mode = page.getByRole('combobox', { name: '3D & Terrain', exact: true });
+  await settings.click();
+  await expect(mode).toHaveValue('automatic');
+  await mode.selectOption('always');
+  await expect.poll(camera).toMatchObject({ pitch: 0, terrain: true, source: true, rotate: true });
+  await tilt(30);
+  await tilt(0);
+  await expect.poll(camera).toMatchObject({ pitch: 0, terrain: true, source: true });
+
+  await mode.selectOption('disabled');
+  const locked = { pitch: 0, bearing: 0, terrain: false, source: false, rotate: false };
+  await expect.poll(camera).toEqual(locked);
+  await tilt(35, 40);
+  await expect.poll(camera).toEqual(locked);
+  await mode.selectOption('always');
+  await expect.poll(camera).toMatchObject({ rotate: true, terrain: true });
+  await tilt(30);
+  await expect.poll(camera).toMatchObject({ pitch: 30, terrain: true, rotate: true });
+  await mode.selectOption('disabled');
+  await expect.poll(camera).toEqual(locked);
+  const requestsBefore = demRequests;
+  await page.goto(path + '&pitch=35&bearing=40');
+  await page.reload();
+  await page.waitForFunction(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__?.isSourceLoaded('locations'));
+  await expect.poll(camera).toEqual(locked);
+  expect(demRequests).toBe(requestsBefore);
+  await settings.click();
+  await expect(mode).toHaveValue('disabled');
+  await page.getByRole('button', { name: 'Reset settings', exact: true }).click();
+  await expect(mode).toHaveValue('automatic');
+  await expect.poll(camera).toMatchObject({ rotate: true, terrain: false });
+  await tilt(30);
+  await expect.poll(camera).toMatchObject({ pitch: 30, terrain: true, rotate: true });
+  await tilt(45);
+  await expect.poll(camera).toMatchObject({ pitch: 45, terrain: true });
+});
+
 test('flat maps do not request elevation and a DEM failure returns to a flat map', async ({ page }) => {
   let demRequests = 0;
   await page.route('https://tiles.mapterhorn.com/**', async route => {
@@ -933,7 +983,7 @@ test('automatic basemap switches at zoom 9 and manual choices override it', asyn
   await expect.poll(activeTiles, { timeout: basemapHandoffTimeout }).toContain('tile.openstreetmap.org');
   const tools = page.getByRole('button', { name: 'Settings', exact: true });
   await tools.click();
-  const style = page.getByRole('combobox', { name: 'Map style', exact: true });
+  const style = page.getByRole('combobox', { name: 'Map layer behavior', exact: true });
   await style.selectOption('vector');
   await zoomTo(10);
   await expect.poll(activeTiles).toContain('tile.openstreetmap.org');
@@ -954,7 +1004,7 @@ test('failed Satellite tiles immediately retain Street and clear the candidate',
   });
   await page.route('**/World_Imagery/**', route => route.abort());
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const style = page.getByRole('combobox', { name: 'Map style', exact: true });
+  const style = page.getByRole('combobox', { name: 'Map layer behavior', exact: true });
   await style.selectOption('satellite');
   // An actual source error must reject promptly, rather than consume the
   // longer preparation budget reserved for valid but queued imagery.

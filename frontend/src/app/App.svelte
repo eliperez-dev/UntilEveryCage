@@ -219,7 +219,7 @@
       {/if}
     {/if}
   </main>
-  {#if route.kind !== 'map'}<ProjectFooter {returnMapHref} />{/if}
+  {#if route.kind !== 'map'}<ProjectFooter {returnMapHref} showContactAndResources={route.kind !== 'about'} />{/if}
 </div>
 {/if}
 

@@ -142,10 +142,11 @@ export async function loadLegacyLandingReleaseSummary(
   } catch (error) { clearLandingSummaryCache(storage); throw error; }
 }
 
-export function landingCategoryHref(mapHref: string, releaseId: string, category: TaxonomyPrimaryKey): string {
+export function landingCategoryHref(mapHref: string, releaseId: string | undefined, category: TaxonomyPrimaryKey): string {
   const params = new URLSearchParams(mapHref.split('?')[1] ?? '');
   params.delete('selected'); params.delete('cluster'); params.delete('q');
   params.delete('category'); params.set('category', category);
-  params.set('release_id', releaseId); params.set('list', 'open');
+  if (releaseId) params.set('release_id', releaseId);
+  params.set('list', 'open');
   return `#/map?${params}`;
 }
