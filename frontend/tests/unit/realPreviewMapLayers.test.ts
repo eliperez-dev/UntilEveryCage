@@ -24,7 +24,9 @@ describe('real-preview native clustering layers', () => {
     expect(sources.locations).toMatchObject({ cluster: true, clusterRadius: 50, clusterMaxZoom: 8, roundZoom: false, clusterProperties: { representedCount: ['+', ['get', 'weight']], approximateCount: ['+', ['case', ['any', ['==', ['get', 'precision'], 'approximate'], ['==', ['get', 'precision'], 'city'], ['==', ['get', 'precision'], 'locality_reference_coarse']], ['get', 'weight'], 0]] } });
     expect(layers.find(layer => layer.id === 'clusters')?.filter).toEqual(['has', 'cluster']);
     expect(layers.find(layer => layer.id === 'clusters')?.layout['icon-image'])
-      .toEqual(['step', ['get', 'representedCount'], 'cluster-low', 10, 'cluster-mid', 100, 'cluster-high', 1001, 'cluster-very-high']);
+      .toEqual(['case', ['!=', ['coalesce', ['get', 'sharedPointKey'], ''], ''],
+        ['concat', 'v1-pin-shared-point-', ['to-string', ['get', 'representedCount']]],
+        ['step', ['get', 'representedCount'], 'cluster-low', 10, 'cluster-mid', 100, 'cluster-high', 1001, 'cluster-very-high']]);
     expect(layers.find(layer => layer.id === 'approx-reference-points')?.maxzoom).toBeUndefined();
     expect(JSON.stringify(layers.find(layer => layer.id === 'approx-reference-points')?.layout['icon-image'])).toContain('v1-pin-graphite');
     expect(JSON.stringify(layers.find(layer => layer.id === 'source-coordinate-points')?.paint['circle-color'])).toContain('#515B60');

@@ -4,6 +4,7 @@ import { CATEGORY_PRIMARY_BY_SOURCE_KEY, CATEGORY_PIN_IMAGES } from '../../featu
 import { readNativeClusterLineage } from '../../map/nativeClusterLineage';
 import { prepareMotionFeatureState } from '../../map/prepareMotionFeatureState';
 import { nativeClusterParents } from '../../map/nativeClusterMetadata';
+import { SHARED_POINT_PIN_IMAGE_PREFIX, SHARED_POINT_PIN_SCALE } from './publicPinOverlap';
 import { resizeMotionCanvas } from './mapSurfaceMotion';
 
 export const DEFAULT_CLUSTER_MOTION_MS = 210;
@@ -15,7 +16,7 @@ const SOURCE_READY_DEADLINE_MS = 2000;
 export const CLUSTER_MOTION_HIDDEN_STATE = '__uecClusterMotionHidden';
 export type ClusterMotionState = 'idle' | 'holding' | 'settling' | 'pairing' | 'playing' | 'complete' | 'unchanged' | 'density-limit' | 'missing-artwork' | 'source-timeout' | 'pairing-timeout' | 'no-lineage' | 'interrupted' | 'data-change' | 'disabled';
 const LAYERS = ['clusters', 'v1-source-pins', 'approx-reference-pins', 'approx-reference-points'] as const;
-const MASK_LAYERS = [...LAYERS, 'v1-source-shadows', 'approx-reference-shadows', 'aggregate-count'];
+const MASK_LAYERS = [...LAYERS, 'v1-source-shadows', 'approx-reference-shadows', 'shared-cluster-shadows', 'aggregate-count'];
 const MASK_PREPARE_LAYER = 'uec-cluster-motion-state';
 type Properties = Record<string, unknown>;
 type Node = { key: string; id?: string | number; coordinates: [number, number]; properties: Properties; layer: string; ancestors?: string[] | undefined };
@@ -42,6 +43,7 @@ export function clusterMotionKey(properties: Properties): string | null {
 
 export function clusterMotionImage(properties: Properties): string {
   if (typeof properties.cluster_id === 'number') {
+    if (properties.sharedPointKey) return SHARED_POINT_PIN_IMAGE_PREFIX + Number(properties.representedCount ?? properties.point_count);
     const count = Number(properties.representedCount ?? properties.point_count);
     return `cluster-${count >= 1001 ? 'very-high' : count >= 100 ? 'high' : count >= 10 ? 'mid' : 'low'}`;
   }
@@ -585,11 +587,11 @@ export class NativeClusterMotionController {
 
   private drawNode(context: CanvasRenderingContext2D, node: Node, from: Node, to: Node, progress: number, opacity: number, clusterCells?: Set<string>): void {
     const map = this.options.getMap(); if (!map || opacity <= 0) return;
-    const cluster = node.key.startsWith('c:'), imageKey = clusterMotionImage(node.properties), image = this.image(imageKey);
+    const cluster = node.key.startsWith('c:') && !node.properties.sharedPointKey, imageKey = clusterMotionImage(node.properties), image = this.image(imageKey);
     if (!image) return;
-    const scale = this.markScale(map, node);
+    const scale = node.properties.sharedPointKey ? SHARED_POINT_PIN_SCALE : this.markScale(map, node);
     const width = image.canvas.width / image.pixelRatio * scale, height = image.canvas.height / image.pixelRatio * scale;
-    const pin = !cluster && node.layer !== 'approx-reference-points' ? this.pinSprite(imageKey, image) : undefined;
+    const pin = !cluster ? this.pinSprite(imageKey, image) : undefined;
     for (const path of clusterMotionPaths(from.coordinates, to.coordinates, this.frameCenter, this.frameWorldBounds)) {
       const start = this.projectNode(map, from, path.from), end = from.key === to.key ? start : this.projectNode(map, to, path.to);
       const x = start.x + (end.x - start.x) * progress, y = start.y + (end.y - start.y) * progress;
@@ -599,7 +601,7 @@ export class NativeClusterMotionController {
       if (pin) context.drawImage(pin.canvas, x + pin.left * scale, y + pin.top * scale, pin.width * scale, pin.height * scale);
       else context.drawImage(image.canvas, x - width / 2, y - (cluster ? height / 2 : height), width, height);
       const count = Number(node.properties.representedCount ?? node.properties.point_count ?? node.properties.weight ?? 1);
-      if (cluster || count > 1) {
+      if (cluster || count > 1 && !node.properties.sharedPointKey) {
         context.fillStyle = '#172019'; context.font = `700 ${cluster ? 12 : 11}px "Open Sans", sans-serif`; context.textAlign = 'center'; context.textBaseline = 'middle';
         context.fillText(String(count), x, cluster ? y - 1.5 : y);
       }
@@ -656,7 +658,9 @@ export class NativeClusterMotionController {
     context.drawImage(shadow.canvas, -sw / 2 + 17, -sh, sw, sh);
     context.drawImage(image.canvas, -width / 2, -height, width, height);
     const sprite = { canvas, left, top, width: canvas.width / ratio, height: canvas.height / ratio };
-    this.pinSprites.set(key, sprite); return sprite;
+    // Count artwork belongs to the current filtered overlap index, not the long-lived sprite cache.
+    if (!key.startsWith(SHARED_POINT_PIN_IMAGE_PREFIX)) this.pinSprites.set(key, sprite);
+    return sprite;
   }
 
   private clear(): void { this.canvas?.getContext('2d')?.clearRect(0, 0, this.canvas.width, this.canvas.height); this.heldDrawn = false; this.canvas?.removeAttribute('data-direction'); this.canvas?.removeAttribute('data-phase'); }

@@ -4,6 +4,7 @@ import type { JsonMapCollection } from './jsonMapFallback';
 import { CATEGORY_PRESENTATIONS, CATEGORY_PRIMARY_BY_SOURCE_KEY, CATEGORY_PIN_IMAGES } from '../../features/locations/categoryPresentation';
 import { applyFacilityPinScale, DEFAULT_FACILITY_PIN_SCALE } from './facilityPinScale';
 import { APPROXIMATE_LOCATION_FILL, APPROXIMATE_LOCATION_OUTLINE, APPROXIMATE_LOCATION_RADIUS_KM } from '../../map/approximateLocation';
+import { SHARED_POINT_KEY, SHARED_POINT_PIN_IMAGE_PREFIX, SHARED_POINT_PIN_SCALE } from './publicPinOverlap';
 
 export const DEFAULT_CLUSTER_RADIUS = 50;
 /** Requested camera zoom. Native GeoJSON tile zooms are whole numbers. */
@@ -74,7 +75,7 @@ const v1CategoryPin = ['case',
   v1PinBySourceKey,
 ];
 export const REAL_PREVIEW_LAYER_IDS = [
-  'clusters', 'approximate-reference-area-fill', 'approximate-reference-area-outline',
+  'clusters', 'shared-cluster-shadows', 'approximate-reference-area-fill', 'approximate-reference-area-outline',
   'aggregate-outer', 'approx-reference-pins', 'approx-reference-shadows', 'approx-reference-circles', 'approx-reference-points', 'aggregate-count',
   'aggregate-kind', 'source-coordinate-points', 'v1-source-shadows', 'v1-source-pins',
 ] as const;
@@ -111,6 +112,10 @@ export function addRealPreviewMapLayers(
     // remain weighted aggregates rather than turning into facility pins.
     clusterMaxZoom: nativeClusterMaxZoom(settings.maxZoom),
     clusterProperties: {
+      sharedPointKey: [
+        ['case', ['==', ['accumulated'], ['get', 'sharedPointKey']], ['accumulated'], ''],
+        ['coalesce', ['get', SHARED_POINT_KEY], ''],
+      ],
       representedCount: ['+', ['get', 'weight']],
       approximateCount: ['+', ['case', ['any', ['==', ['get', 'precision'], 'approximate'], ['==', ['get', 'precision'], 'city'], ['==', ['get', 'precision'], 'locality_reference_coarse']], ['get', 'weight'], 0]],
     },
@@ -124,14 +129,22 @@ export function addRealPreviewMapLayers(
   const representedCount = ['get', 'representedCount'];
   const approximateCount = ['get', 'approximateCount'];
   const countPalette = (prefix: string) => ['step', representedCount, `${prefix}-low`, 10, `${prefix}-mid`, 100, `${prefix}-high`, 1001, `${prefix}-very-high`];
+  const sharedPoint = ['!=', ['coalesce', ['get', 'sharedPointKey'], ''], ''];
+  map.addLayer({
+    id: 'shared-cluster-shadows', type: 'symbol', source: 'locations', filter: ['all', ['has', 'cluster'], sharedPoint],
+    layout: { 'icon-image': 'v1-pin-shadow', 'icon-anchor': 'bottom', 'icon-size': 2 * SHARED_POINT_PIN_SCALE,
+      'icon-offset': [8.5, 0], 'icon-allow-overlap': true, 'icon-ignore-placement': true },
+  } as any);
   map.addLayer({
     id: 'clusters', type: 'symbol', source: 'locations', filter: ['has', 'cluster'],
     layout: {
       // Cluster colour expresses record count only. Precision remains visible
       // through the red reference ring, not a competing cluster palette.
-      'icon-image': countPalette('cluster'),
-      'icon-size': 1, 'icon-allow-overlap': true, 'icon-ignore-placement': true,
-      'text-field': ['to-string', representedCount], 'text-font': ['Open Sans Bold'], 'text-size': 12, 'text-offset': [0, -.125],
+      'icon-image': ['case', sharedPoint, ['concat', SHARED_POINT_PIN_IMAGE_PREFIX, ['to-string', representedCount]], countPalette('cluster')],
+      'icon-size': ['case', sharedPoint, SHARED_POINT_PIN_SCALE, 1],
+      'icon-anchor': ['case', sharedPoint, 'bottom', 'center'],
+      'icon-allow-overlap': true, 'icon-ignore-placement': true,
+      'text-field': ['case', sharedPoint, '', ['to-string', representedCount]], 'text-font': ['Open Sans Bold'], 'text-size': 12, 'text-offset': [0, -.125],
       'text-allow-overlap': true, 'text-ignore-placement': true,
     },
     paint: { 'text-color': '#172019' },
@@ -182,7 +195,8 @@ export function addRealPreviewMapLayers(
     },
   } as any);
   map.addLayer({
-    id: 'approx-reference-shadows', type: 'symbol', source: 'locations', filter: approximateReference,
+    id: 'approx-reference-shadows', type: 'symbol', source: 'locations',
+    filter: ['all', ...aggregateReference.slice(1), ['any', ['==', ['get', 'precision'], 'approximate'], cityReference]],
     layout: { visibility: 'none', 'icon-image': 'v1-pin-shadow', 'icon-anchor': 'bottom',
       'icon-size': DEFAULT_FACILITY_PIN_SCALE, 'icon-offset': [8.5, 0], 'icon-allow-overlap': true, 'icon-ignore-placement': true },
   } as any);

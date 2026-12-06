@@ -250,8 +250,9 @@ API schemas own supported fields. They are not additional roadmaps.
   Visible rows load names from the verified public detail projection using
   bounded requests. Escape, background clicks, camera movement and context
   changes dismiss the list. Membership uses the current filtered public feed.
-  Geographically coincident native clusters open the same list. Ordinary
-  geographic clusters keep their expansion.
+  Shared locations retain the same teal count pin and standard shadow at every
+  zoom, including inside the native hierarchy. Only different geographic
+  locations form cluster bubbles, which expand instead of opening the list.
 - Settings holds the public Map style setting with Automatic, Street, and
   Satellite options. Local preview retains separate camera controls and lazy
   terrain. Terrain failures leave a usable flat map. Keep provider attribution
