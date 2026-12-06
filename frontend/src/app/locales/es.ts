@@ -832,6 +832,12 @@ export const es = {
   "Your post text will appear here as you write.": "El texto de tu publicación aparecerá aquí mientras escribes.",
   "Draft": "Borrador",
   "Facility details": "Datos de la instalación",
+  "Search this area": "Buscar en esta zona",
+  "Search nearby": "Buscar cerca",
+  "Until Every Cage home": "Inicio de Until Every Cage",
+  "More tools": "Más herramientas",
+  "Close more tools": "Cerrar herramientas adicionales",
+  "Open in Google Maps": "Abrir en Google Maps",
 } satisfies Record<string, string>;
 export type TranslationKey = keyof typeof es;
 export type LocaleMessages = Record<TranslationKey, string>;

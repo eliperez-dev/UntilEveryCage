@@ -1147,6 +1147,21 @@
         "privacy": "passed",
         "publication_eligible": true,
         "rights": "cleared"
+      },
+      "live_activation": {
+        "state": "activated_in_live_serving_database",
+        "release_id": "release-2026-10-31",
+        "artifact_sha256": "b7c5ca3c3e4e39ca8ccb603e81b2d7f89061c894694f01ed0ca7f9cadb34ad15",
+        "represented_records": 3133,
+        "municipalities": 1482,
+        "unresolved_records": 10,
+        "activated_at_utc": "2026-12-06T20:35:11.751Z",
+        "base_manifest_changed": false,
+        "facility_coordinates_assigned": 0,
+        "graph_edges_unchanged": 83067,
+        "decision_reference": "chat:01a24a6c-6250-7c10-a20f-429acde552d8:2026-12-06:brazil-october-approval",
+        "evidence": "data/staging/brazil-october-release-approved-20261206/live-apply.json",
+        "website_delivery": "Managed eli/v2 Render deployment; website verification is separate from the database activation receipt."
       }
     }
   },
