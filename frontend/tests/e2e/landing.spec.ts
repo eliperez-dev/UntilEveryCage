@@ -1,7 +1,29 @@
 import { test, expect, type Page } from '@playwright/test';
 
 const syntheticRelease = 'synthetic-landing-release';
+const exampleId = '550e8400-e29b-41d4-a716-446655440012';
+const observed = '2026-01-01T00:00:00Z';
+const detailMeta = { profile: 'official', release_id: syntheticRelease, ruleset_version: 'synthetic-rules', release_created_at: observed };
+const example = { facility_id: exampleId, canonical_name: 'Synthetic facility', city: 'Example city', country_code: 'US',
+  category: 'slaughter', source_type: 'official', publication_profile: 'official', factual_review_status: 'reviewed',
+  privacy_screening_status: 'passed', project_approval: 'approved', reviewer_role: null, publication_warning: null,
+  display_precision: 'source_reported', latitude: 45, longitude: 5, first_observed_at: null, last_observed_at: observed,
+  observation_count: 1, lifecycle_status: 'active_observed', provenance_source_id: 'synthetic-source', provenance_source: null,
+  provenance_source_name: 'Synthetic source', provenance_source_url: 'https://example.test/source', provenance_retrieved_at: observed,
+  source_rights_status: 'cleared', release_id: syntheticRelease, release_ruleset_version: 'synthetic-rules' };
 async function installLandingSummary(page: Page) {
+  await page.route('**/api/v2/locations?**', route => {
+    const params = new URL(route.request().url()).searchParams;
+    if (params.get('display_precision') !== 'source_reported') return route.fallback();
+    const release = params.get('release_id') ?? syntheticRelease;
+    const anotherId = '550e8400-e29b-41d4-a716-446655440013';
+    return route.fulfill({ json: { api_version: 'v2', data: [
+      { ...example, release_id: release },
+      { ...example, release_id: release, facility_id: anotherId, canonical_name: 'Another synthetic facility', latitude: 46 },
+      { ...example, release_id: release, facility_id: '550e8400-e29b-41d4-a716-446655440014', canonical_name: 'Synthetic approximate facility', display_precision: 'approximate' },
+    ], meta: { ...detailMeta, release_id: release, total_count: 3, next_cursor: null, coverage_note: 'Synthetic examples.' } } });
+  });
+  await page.route('https://server.arcgisonline.com/**', route => route.abort());
   await page.route('**/api/v2/releases/manifest?**', route => route.fulfill({ json: { api_version: 'v2', data: { profile: 'official', release_id: new URL(route.request().url()).searchParams.get('release_id') ?? syntheticRelease, manifest: {}, manifest_sha256: 'a'.repeat(64), suppression_generation: 1 } } }));
   await page.route('**/api/v2/discovery/facets?**', route => {
     const params=new URL(route.request().url()).searchParams,precision=params.get('display_precision');
@@ -10,27 +32,38 @@ async function installLandingSummary(page: Page) {
   });
 }
 test.beforeEach(async ({ page }) => installLandingSummary(page));
-const onlySummaryRequests = (requests: readonly string[]) => requests.every(url => ['/api/v2/releases/manifest', '/api/v2/discovery/facets'].includes(new URL(url).pathname));
+const onlyLandingRequests = (requests: readonly string[]) => requests.every(url => {
+  const { pathname, searchParams } = new URL(url);
+  return ['/api/v2/releases/manifest', '/api/v2/discovery/facets'].includes(pathname)
+    || (pathname === '/api/v2/locations' && searchParams.get('display_precision') === 'source_reported' && Number(searchParams.get('limit')) <= 32);
+});
 
-test('landing stays separate from the map with unobstructed background media', async ({ page }) => {
+test('landing shows a source-backed satellite example without loading the interactive map', async ({ page }) => {
   const apiRequests: string[] = [];
   page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) apiRequests.push(request.url()); });
   await page.goto('./');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('HIDDEN INPLAIN SIGHT.');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Find facilities.Check the evidence.');
   await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link')).toHaveText(['Map', 'Data', 'Contribute', 'About']);
   await expect(page.locator('.masthead nav [aria-current]')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'More tools', exact: true })).toBeVisible();
-  await expect(page.locator('.hero-photo')).toHaveCount(2);
-  await expect.poll(() => page.locator('.hero-photo').evaluateAll(images => images.every(image => (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth > 0))).toBe(true);
-  await expect(page.locator('.maplibregl-map')).toHaveCount(0);
-  expect(onlySummaryRequests(apiRequests)).toBe(true);
+  await expect(page.locator('.hero-photo')).toHaveCount(0);
+  const heroExample = page.locator('.hero-example');
+  await expect(heroExample).toBeVisible();
+  const record = heroExample.getByRole('link', { name: 'View example record', exact: true });
+  await expect(record).toBeVisible();
+  const firstRecord = await record.getAttribute('href');
+  await heroExample.getByRole('button', { name: 'Next facility', exact: true }).click();
+  await expect(record).not.toHaveAttribute('href', firstRecord!);
+  await expect(heroExample).not.toContainText('Synthetic approximate facility');
+  await expect(page.locator('.scale-story')).toHaveCount(0);
+  await expect(page.locator('.maplibregl-map:not(.hero-example .maplibregl-map)')).toHaveCount(0);
+  expect(onlyLandingRequests(apiRequests)).toBe(true);
   await expect(page.locator('.motion-toggle')).toHaveCount(0);
-  await expect.poll(() => page.locator('.cow').evaluate(image => image.getAnimations().map(animation => animation.playState))).toEqual(['running', 'running']);
   await page.getByRole('link', { name: 'Open the map', exact: true }).first().click();
   await expect.poll(() => new URL(page.url()).hash.split('?')[0]).toBe('#/map');
   await expect(page.locator('.landing-page')).toHaveCount(0);
   await page.goBack();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('HIDDEN INPLAIN SIGHT.');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Find facilities.Check the evidence.');
 });
 
 test('landing supports narrow screens, keyboard entry and reduced motion', async ({ page, browserName }) => {
@@ -39,8 +72,8 @@ test('landing supports narrow screens, keyboard entry and reduced motion', async
   await page.goto('./');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await expect(page.locator('.pig')).toHaveCSS('animation-name', 'none');
-  await expect(page.locator('.cow')).toBeHidden();
+  await expect(page.locator('.hero-photo')).toHaveCount(0);
+  await expect(page.locator('.hero-example')).toBeVisible();
   await expect(page.locator('.motion-toggle')).toHaveCount(0);
   // WebKit's default Tab policy omits links, even in plain HTML. Exercise the
   // skip action explicitly there, and retain the Tab-order check in Chromium.
@@ -57,7 +90,7 @@ test('saved Spanish choice applies to the landing and shared header in both them
   await page.addInitScript(() => localStorage.setItem('uec-language', 'es'));
   await page.setViewportSize({ width: 320, height: 760 });
   await page.goto('./#/');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('OCULTO APLENA VISTA.');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Find facilities.Check the evidence.');
   await expect(page.getByRole('link', { name: 'Abrir el mapa', exact: true }).first()).toBeVisible();
   const nav = page.getByRole('navigation', { name: 'Navegación principal' });
   await expect(nav.getByRole('link')).toHaveText(['Mapa', 'Datos', 'Contribuir', 'Acerca de']);
@@ -98,11 +131,11 @@ test('landing shared navigation preserves map context without loading map data',
   await expect(nav.getByRole('link', { name: 'Data', exact: true })).toHaveAttribute('href', `#/database/api?map=${encodeURIComponent(mapHref)}`);
   await expect(nav.getByRole('link', { name: 'Contribute', exact: true })).toHaveAttribute('href', `#/contribute?map=${encodeURIComponent(mapHref)}`);
   await expect(page.getByRole('link', { name: 'Open the map', exact: true }).first()).toHaveAttribute('href', mapHref);
-  await expect(page.locator('.maplibregl-map')).toHaveCount(0);
-  expect(onlySummaryRequests(apiRequests)).toBe(true);
+  await expect(page.locator('.maplibregl-map:not(.hero-example .maplibregl-map)')).toHaveCount(0);
+  expect(onlyLandingRequests(apiRequests)).toBe(true);
 });
 
-test('landing shows release-scoped totals and category shortcuts without loading facilities or requesting device location', async ({ page }) => {
+test('landing shows release-scoped totals and category shortcuts without fetching the full facility list or requesting device location', async ({ page }) => {
   await page.addInitScript(() => { (window as any).__locationRequests = 0; Object.defineProperty(navigator, 'geolocation', { value: { getCurrentPosition() { (window as any).__locationRequests += 1; } }, configurable: true }); });
   const requests: string[] = []; page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) requests.push(request.url()); });
   await page.goto('./#/?lat=12&lon=3&z=5&release_id=synthetic-selected-release');
@@ -113,7 +146,7 @@ test('landing shows release-scoped totals and category shortcuts without loading
   const params = new URLSearchParams(href!.split('?')[1]);
   expect(params.get('release_id')).toBe('synthetic-selected-release'); expect(params.get('category')).toBe('processing_and_preparation'); expect(params.get('list')).toBe('open'); expect(params.get('lat')).toBe('12');
   expect(await page.evaluate(() => (window as any).__locationRequests)).toBe(0);
-  expect(onlySummaryRequests(requests)).toBe(true);
+  expect(onlyLandingRequests(requests)).toBe(true);
   if(process.env.UEC_AREA_CAPTURE_DIR){await page.locator('.discovery').screenshot({path:`${process.env.UEC_AREA_CAPTURE_DIR}/landing-totals-desktop.png`});await page.setViewportSize({width:320,height:760});await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.locator('.release-totals').screenshot({path:`${process.env.UEC_AREA_CAPTURE_DIR}/landing-totals-mobile.png`});}
 });
 

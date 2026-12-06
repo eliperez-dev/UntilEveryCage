@@ -1,55 +1,101 @@
 <script lang="ts">
   import FaqPage from './FaqPage.svelte';
-  import type { AboutSection } from './routeState';
-  let { section = 'overview', returnMapHref = '#/map' }: { section?: AboutSection; returnMapHref?: string } = $props();
-  import AnimalKillCounter from './AnimalKillCounter.svelte';
   import { language, tr } from './language';
-  const logo = `${import.meta.env.BASE_URL}assets/icon.png`;
+  import type { AboutSection } from './routeState';
+
+  let { section = 'overview', returnMapHref = '#/map' }: { section?: AboutSection; returnMapHref?: string } = $props();
+  const dataHref = $derived(`#/database/api${returnMapHref === '#/map' ? '' : `?map=${encodeURIComponent(returnMapHref)}`}`);
+  const faqSection = $derived(section === 'overview' || section === 'sources' ? undefined : section);
 </script>
-<svelte:head><title>{tr('About', $language)} · Until Every Cage</title><meta name="description" content={tr('About the project Until Every Cage and its mission.', $language)} /></svelte:head>
+
+<svelte:head>
+  <title>{tr('About', $language)} · Until Every Cage</title>
+  <meta name="description" content={tr('What Until Every Cage maps, how to read a record, and how to help improve the dataset.', $language)} />
+</svelte:head>
+
 <article class="about-page" aria-label={tr('About Until Every Cage', $language)}>
-  <div class="identity-layout">
-    <section id="overview" class="manifesto" aria-labelledby="about-title">
-      <h1 id="about-title">{tr('About Until Every Cage is Empty', $language)}</h1>
-      <h2>{tr('The Project', $language)}</h2>
-      <p><strong>Until Every Cage is Empty</strong> {tr("is an instrument of exposure. We aggregate public government data to map the global infrastructure of animal exploitation. From slaughterhouses and vivisection labs to commercial breeders, we bring the industry's hidden network into a single, searchable interface.", $language)}</p>
+  <header id="overview" class="about-intro">
+    <h1>{tr('About Until Every Cage is Empty', $language)}</h1>
+    <p>{tr('We use public records to show where animals are bred, confined, used in research, and slaughtered. The map brings those records together so you can find a facility, check its sources, and share what you find.', $language)}</p>
+    <div class="about-actions">
+      <a class="primary-action" href={returnMapHref}>{tr('Open the map', $language)} <span aria-hidden="true">↗</span></a>
+      <a class="text-action" href={dataHref}>{tr('Data and downloads', $language)}</a>
+    </div>
+  </header>
 
-      <h2>{tr('The Reality', $language)}</h2>
-      <p>{tr('The violence inflicted on these animals is not accidental; it is', $language)} <strong>{tr('standard industry practice', $language)}</strong>{tr('. In the facilities mapped here, sentient beings endure systematic torture legalized by the state:', $language)}</p>
-      <ul>
-        <li><strong>{tr("Routine Mutilation:", $language)}</strong> {tr("Piglets are castrated and tails are docked without anesthesia. Cows are dehorned with burning irons. Chickens are debeaked with hot blades.", $language)}</li>
-        <li><strong>{tr("Total Confinement:", $language)}</strong> {tr("Sows are bolted into gestation crates so small they cannot turn around. Hens are stacked in battery cages, denied the space to spread their wings for their entire lives.", $language)}</li>
-        <li><strong>{tr("Psychological Torture:", $language)}</strong> {tr("Newborns are ripped from their mothers hours after birth. Male chicks, useless to the egg industry, are ground up alive or suffocated in trash bags.", $language)}</li>
-      </ul>
-
-      <h2>{tr('The Architecture of Silence', $language)}</h2>
-      <p>{tr("The industry knows the public would never accept this reality if they saw it. Therefore, the system is engineered to ensure you never do.", $language)}</p>
-      <ul>
-        <li><strong>{tr("Physical Erasure:", $language)}</strong> {tr("Facilities are built in remote locations, housed in windowless bunkers, and surrounded by security perimeters to physically separate the consumer from the victim.", $language)}</li>
-        <li><strong>{tr("Legal Intimidation:", $language)}</strong> {tr("\"Ag-Gag\" laws criminalize whistleblowing, making it a felony to photograph or record the abuse taking place inside these walls.", $language)}</li>
-        <li><strong>{tr("Humane-Washing:", $language)}</strong> {tr("Labels like \"Free Range\" and \"Locally Sourced\" are marketing fabrications designed to soothe consumer guilt while hiding the industrialized slaughterhouse floor.", $language)}</li>
-      </ul>
-
-      <h2>{tr('The Mission', $language)}</h2>
-      <p><strong>{tr("Transparency is resistance.", $language)}</strong> {tr("By mapping this concealed infrastructure, we aim to:", $language)}</p>
-      <ul>
-        <li><strong>{tr("Shatter Ignorance:", $language)}</strong> {tr("Confront the public with the staggering scale of industrialized violence.", $language)}</li>
-        <li><strong>{tr("Arm the Movement:", $language)}</strong> {tr("Provide investigators and activists with the location data needed to target campaigns and document violations.", $language)}</li>
-        <li><strong>{tr("Force Accountability:", $language)}</strong> {tr("Ensure that no facility can hide its operations in the dark.", $language)}</li>
-      </ul>
-
-      <h2>{tr('Get Involved', $language)}</h2>
-      <p class="involvement-links"><a href="mailto:untileverycageproject@protonmail.com">{tr('Contact', $language)}</a> · <a href="https://github.com/eliperez-dev/UntilEveryCage" target="_blank" rel="noreferrer">GitHub</a> · <a href="https://discord.gg/wbdTHzAZ4b" target="_blank" rel="noreferrer">Discord</a> · <a href="https://ko-fi.com/untileverycageisempty" target="_blank" rel="noreferrer">{tr('Donate', $language)}</a> · <a href="https://linktr.ee/veganresource" target="_blank" rel="noreferrer">{tr('Vegan resources', $language)}</a></p>
-      <h2>{tr('Until Every Cage is Empty', $language)}</h2>
-      <img class="about-logo" src={logo} alt={tr('Until Every Cage logo showing a world map marked with location pins', $language)} />
+  <div class="about-guide">
+    <section aria-labelledby="about-start">
+      <h2 id="about-start">{tr('How to use the map', $language)}</h2>
+      <ol>
+        <li>{tr('Search for a town, facility, or activity. Try “slaughterhouses in Ohio.”', $language)}</li>
+        <li>{tr('Narrow your results by activity, country, or source.', $language)}</li>
+        <li>{tr('Open a record to see why it’s listed, find its source, and check for reports and connections where available.', $language)}</li>
+      </ol>
     </section>
-    <aside class="about-counter-slot" aria-label={tr('Animal counter', $language)}><AnimalKillCounter /></aside>
+
+    <section aria-labelledby="about-evidence">
+      <h2 id="about-evidence">{tr('What a record tells you', $language)}</h2>
+      <dl>
+        <div>
+          <dt>{tr('Why it’s listed', $language)}</dt>
+          <dd>{tr('The Source tab identifies where the record came from. Use it to check what activity or registration the source documents. Current operations and specific practices need their own evidence.', $language)}</dd>
+        </div>
+        <div>
+          <dt>{tr('Where it’s mapped', $language)}</dt>
+          <dd>{tr('Some pins show an approximate area, such as a town or mailing locality. The Location tab explains the precision of the point.', $language)}</dd>
+        </div>
+        <div>
+          <dt>{tr('What’s covered', $language)}</dt>
+          <dd>{tr('Coverage varies by place and activity. A blank area can reflect gaps in the data or records we couldn’t map. Totals count records, and several records may refer to the same site.', $language)}</dd>
+        </div>
+      </dl>
+    </section>
   </div>
-  <FaqPage embedded {returnMapHref} section={section === 'overview' || section === 'sources' ? undefined : section} />
+
+  <section class="about-direction" aria-labelledby="about-cite">
+    <h2 id="about-cite">{tr('Cite the data', $language)}</h2>
+    <p>{tr('Each download is a dated snapshot of the full published dataset. When sharing a finding, include the record link, original source, and release date so others can check it.', $language)}</p>
+  </section>
+
+  <section class="about-direction" aria-labelledby="about-next">
+    <h2 id="about-next">{tr('Where we’re heading', $language)}</h2>
+    <p>{tr('We aim to add sources, improve location accuracy, and make it easier to follow what changes between releases.', $language)}</p>
+  </section>
+
+  <FaqPage embedded {returnMapHref} section={faqSection} />
+
+  <div class="about-support">
+    <a href="mailto:untileverycageproject@protonmail.com">{tr('Contact', $language)}</a>
+    <a href="https://linktr.ee/veganresource" target="_blank" rel="noreferrer">{tr('Vegan resources', $language)}</a>
+  </div>
 </article>
+
 <style>
-  .about-page{width:min(100% - 3rem,72rem);margin:auto;padding:1.5rem 0 2.5rem}
-  .identity-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(18rem,24rem);gap:2rem;align-items:start}
-  section{scroll-margin-top:1rem;margin:0 0 1.6rem}h1{margin:0 0 1.2rem}h2{margin:1.3rem 0 .45rem}.manifesto h2:first-of-type{margin-top:0}p,li{color:var(--ink-secondary)}p{margin:0 0 .7rem}ul{margin:.45rem 0 1rem;padding-left:1.2rem}li{margin:.35rem 0;padding-left:.2rem}.about-logo{display:block;width:4rem;height:4rem;object-fit:contain;margin:.4rem 0 0}.about-counter-slot{min-height:15rem}.about-page a{color:var(--link);text-underline-offset:.2em;overflow-wrap:anywhere}
-  @media(max-width:48rem){.about-page{width:calc(100% - 2rem);padding-top:1.2rem}.identity-layout{grid-template-columns:1fr;gap:1rem}.about-counter-slot{min-height:0;grid-row:1}.manifesto{grid-row:2}}
+  .about-page { width: min(100% - 3rem, 64rem); margin: 0 auto; padding: clamp(2rem, 5vw, 4rem) 0 3rem; }
+  .about-intro { max-width: 43rem; margin: 0 0 clamp(1.75rem, 4vw, 2.75rem); }
+  h1 { max-width: 15ch; margin: 0 0 .85rem; font: 650 clamp(1.85rem, 4.5vw, 3.25rem)/1.06 var(--ui-font); letter-spacing: -.04em; }
+  h2 { margin: 0 0 .65rem; font: 600 clamp(1.15rem, 2.2vw, 1.45rem)/1.25 var(--ui-font); letter-spacing: -.02em; }
+  p, li, dd { color: var(--ink-secondary); }
+  p { margin: 0; }
+  .about-intro p { max-width: 57ch; font-size: clamp(1rem, 2vw, 1.125rem); line-height: 1.55; }
+  .about-actions, .about-support { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem 1.25rem; }
+  .about-actions { margin-top: 1.1rem; }
+  a { color: var(--link); text-underline-offset: .2em; overflow-wrap: anywhere; }
+  .primary-action, .text-action { display: inline-flex; align-items: center; min-height: 2.75rem; }
+  .primary-action { gap: .85rem; border: 1px solid var(--ink); padding: .55rem .8rem; background: var(--ink); color: var(--panel); text-decoration: none; font-weight: 600; }
+  .primary-action:hover { background: var(--ink-secondary); border-color: var(--ink-secondary); }
+  .about-guide { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: 2rem 3rem; padding: clamp(1.25rem, 3vw, 1.75rem) 0; border-block: 1px solid var(--line); }
+  ol { margin: 0; padding-inline-start: 1.25rem; }
+  li + li { margin-top: .65rem; }
+  li::marker { color: var(--ink); }
+  dl { display: grid; gap: .75rem; margin: 0; }
+  dt { font-weight: 600; }
+  dd { margin: .15rem 0 0; }
+  .about-direction { max-width: 54ch; margin: 1.75rem 0 0; }
+  .about-support { margin: 0 0 1.25rem; }
+  .about-support a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+  @media (max-width: 43rem) {
+    .about-page { width: calc(100% - 2rem); padding-top: 1.5rem; }
+    .about-guide { grid-template-columns: minmax(0, 1fr); gap: 1.35rem; }
+  }
 </style>
