@@ -4,10 +4,10 @@
   import { CATEGORY_PRESENTATIONS } from '../locations/categoryPresentation';
   import { sourceDisplayName } from '../locations/sourcePresentation';
   import { language, tr } from '../../app/language';
-  let { filters, sourceId, facets, facetsStatus, onchange, onclose }: {
+  let { filters, sourceId, facets, facetsStatus, onchange, onclose, titleId = 'mobile-filter-title' }: {
     filters:LabFilters; sourceId:string|null; facets:CandidateFacets|null;
     facetsStatus:'loading'|'ready'|'error'|'unauthorized';
-    onchange(value:{filters:LabFilters;sourceId:string|null}):void; onclose():void;
+    onchange(value:{filters:LabFilters;sourceId:string|null}):void; onclose():void; titleId?: string;
   } = $props();
   const names:Record<string,string>={slaughter:'Slaughter',animal_keeping_and_production:'Animal keeping',processing_and_preparation:'Processing',research_and_animal_use:'Research',other_regulated_premises:'Other premises',unclassified:'Unclassified'};
   function toggle(field:'categories'|'countries'|'sources', value:string, checked:boolean) {
@@ -27,8 +27,8 @@
   function sourceName(value: string) { return sourceDisplayName(value, facets?.sources.find(facet => facet.value === value)?.label); }
   function clear() { onchange({filters: {categories:[],countries:[],sources:[],activities:[],precisions:[]}, sourceId: null}); }
 </script>
-<section class="mobile-filter-view" aria-labelledby="mobile-filter-title">
-  <header><h2 id="mobile-filter-title">{tr('Filters',$language)}</h2><button type="button" aria-label={tr('Close',$language)} onclick={onclose}>×</button></header>
+<section class="mobile-filter-view" aria-labelledby={titleId}>
+  <header><h2 id={titleId}>{tr('Filters',$language)}</h2><button type="button" aria-label={tr('Close',$language)} onclick={onclose}>×</button></header>
   <div class="mobile-filter-scroll">
     {#if facetsStatus==='loading'}<p role="status">{tr('Loading filters…',$language)}</p>{:else if facetsStatus==='error'||facetsStatus==='unauthorized'}<p role="status">{tr('Filters are unavailable. Search remains available.',$language)}</p>{/if}
     <fieldset><legend>{tr('Activity category',$language)}</legend>{#each Object.entries(CATEGORY_PRESENTATIONS) as [key,presentation]}<label><input type="checkbox" checked={filters.categories.includes(key)} onchange={event=>toggle('categories',key,event.currentTarget.checked)} /><span class="swatch" style:background={presentation.color}></span><span>{tr(names[key]??presentation.label,$language)}</span></label>{/each}</fieldset>

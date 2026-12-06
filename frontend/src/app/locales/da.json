@@ -1,6 +1,12 @@
 {
+  "Search Results": "Søgeresultater",
+  "{count} matching record": "{count} matchende post",
+  "{count} matching records": "{count} matchende poster",
+  "Clear": "Ryd",
   "Scale of Animal Use": "Omfanget af brugen af dyr",
   "Open full record": "Åbn hele posten",
+  "Open full page": "Åbn hele siden",
+  "Copy link": "Kopiér link",
   "Record navigation": "Navigation mellem poster",
   "Previous": "Forrige",
   "Next": "Næste",

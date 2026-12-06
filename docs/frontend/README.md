@@ -147,6 +147,9 @@ API schemas own supported fields. They are not additional roadmaps.
   Existing informational/download routes remain compatible aliases.
 - On the public map, the toolbar has independent Search map and Filters controls
   on desktop and mobile. Basemap and area search live in More tools.
+  Opening search places Filters beside the matching-record count and the close
+  action beside the input. On desktop, filters open in an adjoining panel at
+  the right edge of the results; on phones, they fit inside the search view.
   Automatic basemap shows Street below zoom 9 and Satellite at zoom 9 and above. Visitors
   can choose Street or Satellite from the same menu. Advanced holds clustering,
   pin appearance, release selection, and diagnostics.
@@ -178,9 +181,10 @@ API schemas own supported fields. They are not additional roadmaps.
   location methods and coordinates, source evidence, and connections.
   Search results keep their existing scope and pagination. Rows with eligible
   published points show satellite imagery as they scroll into view. An arrow
-  action opens the full record. Records opened from results offer Back to
-  results and Previous or Next among the
-  loaded records. Search text, result order and list position stay in memory.
+  action opens the full record in a right-hand map panel, or across the
+  workspace on phones. Open full page takes that record to its own URL.
+  Both offer Back to results and Previous or Next among the loaded records.
+  Search text, result order and list position stay in memory.
   Show a specific activity for Other premises summaries where one is available.
   The broad category still governs pin colors and filtering. Filters include
   Activity category, Country, and Source. Each checkbox applies immediately.
@@ -309,8 +313,12 @@ API schemas own supported fields. They are not additional roadmaps.
   appears below the summary. Link the HTTPS codebooks in Source facts.
 
 - Full pages start with the facility name, location, text category, generated
-  summary, available volume estimates and satellite preview. Back to map restores the originating map view. The
-  preview centers the map on the selected facility in the same release.
+  summary, available volume estimates and satellite preview. The paper fits
+  the tallest available tab. The standalone sheet has A4 portrait proportions
+  at minimum, a copyable page link at the top, and the full record ID at the
+  bottom. The dark navigation actions sit above it. Back to map restores the
+  originating map view, and the preview centers it on the facility in the same
+  release.
   Location, Classification, and Source have separate tabs. Each section's
   contents are visible under regular headings within the selected tab.
   Reports appears for applicable APHIS facilities, and Connections appears

@@ -52,6 +52,33 @@ async function open(page:Page) {
   await expect(page.locator('.map-navigation .dimension-button')).toBeEnabled();
 }
 
+test('expanded desktop search moves Filters inside and docks its pane to the right', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await install(page);
+  await page.goto(`./#/map?release_id=${release}&lat=39.25&lon=-94.45&z=8`);
+  const toolbar = page.locator('.map-toolbar');
+  const results = page.locator('aside.results');
+  const close = toolbar.getByRole('button', { name: /Close search|Close workspace/ });
+  await expect(toolbar.getByRole('button', { name: 'Filters', exact: true })).toBeVisible();
+  await expect(close).toHaveCount(0);
+  await toolbar.getByRole('combobox').click();
+  await expect(close).toBeVisible();
+  await expect(toolbar.getByRole('button', { name: 'Filters', exact: true })).toHaveCount(0);
+  await expect(results).toContainText(/Search Results:?\s*132 matching records/);
+  await results.getByRole('button', { name: 'Filters', exact: true }).click();
+  const filters = page.locator('#public-map-filters');
+  await expect(filters).toBeVisible();
+  const searchBox = (await results.boundingBox())!;
+  const filterBox = (await filters.boundingBox())!;
+  expect(Math.abs(searchBox.x + searchBox.width - filterBox.x)).toBeLessThanOrEqual(2);
+  expect(filterBox.x + filterBox.width).toBeLessThanOrEqual(1440);
+  await page.keyboard.press('Escape');
+  await expect(filters).toHaveCount(0);
+  await close.click();
+  await expect(close).toHaveCount(0);
+  await expect(toolbar.getByRole('button', { name: 'Filters', exact: true })).toBeVisible();
+});
+
 for (const width of [390, 1440]) test(`satellite preview and record browsing preserve the filtered results at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 844 });
   await install(page);
@@ -65,6 +92,12 @@ for (const width of [390, 1440]) test(`satellite preview and record browsing pre
   }), 'base64');
   await page.route('**/World_Imagery/MapServer/tile/15/**', route => route.fulfill({ body: tile, contentType: 'image/png' }));
   await page.goto(`./#/map?release_id=${release}&list=open&country=US&lat=39.25&lon=-94.45&z=8`);
+  const input = page.getByRole('combobox', { name: 'Search across public release records' });
+  if (width === 1440) {
+    await input.fill('Synthetic facility 0');
+    await input.press('Enter');
+    await expect(page.locator('aside.results')).toContainText('99 matching records');
+  }
   const results = page.locator('.list-content');
   const row = (name: string) => results.getByRole('listitem').filter({ has: page.getByRole('link', { name: `Open full record: ${name}`, exact: true }) });
   const eligible = row('Synthetic facility 009');
@@ -90,15 +123,53 @@ for (const width of [390, 1440]) test(`satellite preview and record browsing pre
     return [map.getCenter().toArray(), map.getZoom()];
   })).toEqual(camera);
   await open.click();
+  const panel = page.locator('.map-record-panel');
+  await expect(panel.getByRole('heading', { name: 'Synthetic facility 009', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/#\/map\?/);
+  if (width === 1440) {
+    await expect(results).toBeVisible();
+    const panelBox = (await panel.boundingBox())!;
+    const searchBox = (await page.locator('aside.results').boundingBox())!;
+    expect(panelBox.x).toBeGreaterThanOrEqual(searchBox.x + searchBox.width - 2);
+    expect(panelBox.x + panelBox.width).toBeCloseTo(width - searchBox.x, 0);
+  }
+  expect(await page.evaluate(() => {
+    const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
+    return [map.getCenter().toArray(), map.getZoom()];
+  })).toEqual(camera);
+  await panel.getByRole('link', { name: 'Next', exact: true }).click();
+  await expect(panel.getByRole('heading', { name: 'Synthetic facility 010', exact: true })).toBeVisible();
+  await panel.getByRole('link', { name: 'Previous', exact: true }).click();
+  await expect(panel.getByRole('heading', { name: 'Synthetic facility 009', exact: true })).toBeVisible();
+  await panel.getByRole('link', { name: 'Back to results', exact: true }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(open).toBeFocused();
+  await expect.poll(() => results.evaluate((node, start) => Math.abs(node.scrollTop - start), scrollTop)).toBeLessThanOrEqual(2);
+
+  await open.click();
+  await panel.getByRole('link', { name: 'Open full page', exact: true }).click();
+  await expect(page).toHaveURL(/#\/records\//);
   await expect(page.getByRole('heading', { name: 'Synthetic facility 009', exact: true })).toBeVisible();
+  await expect(input).toHaveCount(0);
+  expect(decodeURIComponent(page.url())).not.toContain('Synthetic facility 0');
   await page.getByRole('link', { name: 'Next', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Synthetic facility 010', exact: true })).toBeVisible();
-  await page.getByRole('link', { name: 'Previous', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Synthetic facility 009', exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Back to results', exact: true }).click();
   await expect(results).toBeVisible();
   await expect(page).toHaveURL(/country=US/);
+  if (width === 1440) await expect(input).toHaveValue('Synthetic facility 0');
   await expect.poll(() => results.evaluate((node, start) => Math.abs(node.scrollTop - start), scrollTop)).toBeLessThanOrEqual(2);
+
+  if (width === 390) {
+    await input.click();
+    const phoneSearch = page.locator('.phone-search');
+    const phoneOpener = phoneSearch.getByRole('link', { name: 'Open full record: Synthetic facility 009', exact: true });
+    await phoneOpener.click();
+    await expect(panel.getByRole('heading', { name: 'Synthetic facility 009', exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+    await expect(phoneOpener).toBeFocused();
+  }
 });
 
 for(const width of [390,1280])test(`a failed first search retains the map and retries without resetting it at ${width}px`,async({page})=>{

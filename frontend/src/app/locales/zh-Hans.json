@@ -1,6 +1,12 @@
 {
+  "Search Results": "搜索结果",
+  "{count} matching record": "{count} 条匹配记录",
+  "{count} matching records": "{count} 条匹配记录",
+  "Clear": "清除",
   "Scale of Animal Use": "动物利用的规模",
   "Open full record": "打开完整记录",
+  "Open full page": "打开完整页面",
+  "Copy link": "复制链接",
   "Record navigation": "记录导航",
   "Previous": "上一条",
   "Next": "下一条",

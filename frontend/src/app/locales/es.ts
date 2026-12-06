@@ -1,7 +1,13 @@
 // English source labels are the stable interface keys.
 export const es = {
+  "Search Results": "Resultados de búsqueda",
+  "{count} matching record": "{count} registro coincidente",
+  "{count} matching records": "{count} registros coincidentes",
+  "Clear": "Borrar",
   "Scale of Animal Use": "Escala del uso de animales",
   "Open full record": "Abrir ficha completa",
+  "Open full page": "Abrir página completa",
+  "Copy link": "Copiar enlace",
   "Record navigation": "Navegación entre fichas",
   "Previous": "Anterior",
   "Next": "Siguiente",

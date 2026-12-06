@@ -84,7 +84,7 @@ for (const width of [320, 390, 1440]) {
     await expect(page.getByRole('option', { name: 'California State' })).toBeVisible();
     if (width !== 1440) {
       const phoneSearch = page.locator('.phone-search');
-      await expect(phoneSearch.getByRole('button', { name: 'Cancel' })).toBeVisible();
+      await expect(phoneSearch.getByRole('button', { name: 'Close workspace' })).toBeVisible();
       await expect(page.locator('.map-stage')).toHaveAttribute('inert', '');
       await expect(page.locator('.field-masthead')).toHaveAttribute('inert', '');
       await expect(filters).toBeVisible();
@@ -102,7 +102,7 @@ for (const width of [320, 390, 1440]) {
       await expect(query).toHaveValue('California');
       await expect.poll(() => phoneSearch.boundingBox()).toMatchObject({ y: 96, height: 230 });
       await expect(results).toBeHidden();
-      await phoneSearch.getByRole('button', { name: 'Cancel' }).click();
+      await phoneSearch.getByRole('button', { name: 'Close workspace' }).click();
       await expect(filters).toBeVisible();
       await expect(query).toHaveValue('');
       await expect(page.locator('.map-stage')).not.toHaveAttribute('inert', '');
@@ -174,7 +174,7 @@ test.describe('touch search', () => {
     const input = page.getByRole('combobox', { name: 'Search across public release records' });
     await input.tap();
     const overlay = page.locator('.phone-search');
-    const results = overlay.getByRole('region', { name: 'Search records', exact: true });
+    const results = overlay.locator('.phone-search-results');
     await expect(results.getByRole('button', { name: 'Remove filter: Research' })).toBeVisible();
 
     await page.evaluate(() => {
@@ -198,7 +198,7 @@ test.describe('touch search', () => {
       const backdrop = getComputedStyle(node, '::before');
       return { position: backdrop.position, top: backdrop.top, bottom: backdrop.bottom, matchesPanel: backdrop.backgroundColor === getComputedStyle(node).backgroundColor };
     })).toEqual({ position: 'fixed', top: '0px', bottom: '0px', matchesPanel: true });
-    await overlay.getByRole('button', { name: 'Cancel' }).tap();
+    await overlay.getByRole('button', { name: 'Close workspace' }).tap();
     await expect(overlay).toHaveCount(0);
     await expect(filters).toHaveAccessibleName(/Filters\s*1/);
   });

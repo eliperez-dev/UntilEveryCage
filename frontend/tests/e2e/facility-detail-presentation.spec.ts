@@ -55,6 +55,12 @@ for (const canonicalName of [null, 'Name not provided'] as const) test(`unmapped
 
 for (const width of [1440, 375]) test(`direct evidence access and optional location mechanics work at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 900 });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async (value: string) => { document.documentElement.dataset.copiedRecord = value; } },
+      configurable: true,
+    });
+  });
   await mockPublicRecord(page, { city: width === 375 ? null : row.city, display_precision: 'approximate', geometry_provenance: {
     origin: 'provider_derived', method: 'geoapify_rooftop', provider: 'Geoapify', confidence: '0.8', confidence_band: 'medium',
     source_precision: 'provider_locality_approximate', coordinate_review_status: 'approximate_provider_locality_private_display',
@@ -89,7 +95,19 @@ for (const width of [1440, 375]) test(`direct evidence access and optional locat
   await expect(full.getByRole('link', { name: 'Open in Map', exact: true })).toHaveCSS('text-decoration-line', 'none');
   const back = page.getByRole('navigation', { name: 'Record navigation', exact: true }).getByRole('link', { name: 'Back to map', exact: true });
   await expect(back).toHaveCSS('text-decoration-line', 'none');
-  await expect(back).toHaveCSS('background-color', 'rgb(250, 248, 241)');
+  await expect(back).toHaveCSS('background-color', 'rgb(10, 10, 10)');
+  await expect(back).toHaveCSS('color', 'rgb(255, 255, 255)');
+  const sheet = await full.evaluate(element => {
+    const { width, height } = element.getBoundingClientRect();
+    return { width, height };
+  });
+  expect(sheet.height).toBeGreaterThanOrEqual(sheet.width * 297 / 210 - 1);
+  await expect(full.locator('footer')).toHaveText('Record ID · ' + id);
+  const copy = full.getByRole('button', { name: 'Copy link', exact: true });
+  await expect(copy).toHaveCSS('background-color', 'rgb(250, 248, 241)');
+  await copy.click();
+  await expect(full.getByRole('button', { name: 'Copied', exact: true })).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-copied-record', page.url());
   await expect(full.getByRole('link', { name: 'Back to map', exact: true })).toHaveCount(0);
   await full.getByRole('tab', { name: 'Classification', exact: true }).click();
   const classification = full.getByRole('tabpanel', { name: 'Classification', exact: true });
@@ -124,7 +142,16 @@ test('long reference-provider attributions remain readable in mobile facility de
   await mockPublicRecord(page,{display_precision:'approximate',geometry_provenance:{origin:'verified_coarse_reference',provider,reference_source_id:'synthetic-reference'}});
   await page.goto(`./#/records/${id}?profile=official&release_id=${release}`);
   const full=page.locator('.public-record');
-  await expect(full.getByText(provider,{exact:true})).toBeVisible();
+  const providerText = full.getByText(provider, { exact: true });
+  await expect(providerText).toBeVisible();
+  const height = await full.evaluate(sheet => sheet.getBoundingClientRect().height);
+  const locationTab = full.getByRole('tab', { name: 'Location', exact: true });
+  const locationPanelId = await locationTab.getAttribute('aria-controls');
+  await full.getByRole('tab', { name: 'Source', exact: true }).click();
+  await expect(full.getByRole('tabpanel', { name: 'Source', exact: true })).toBeVisible();
+  await expect(full.locator('[id="' + locationPanelId + '"]')).toHaveAttribute('inert', '');
+  await expect(providerText).toBeHidden();
+  expect(await full.evaluate(sheet => sheet.getBoundingClientRect().height)).toBeCloseTo(height);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
 
@@ -230,10 +257,12 @@ for (const width of [320,1440]) test(`APHIS carrier explanation is readable at $
   await expect(explanation).toHaveText('APHIS Class T carriers transport regulated animals for hire, including by road, air, rail or sea.');
   await expect(explanation).not.toContainText(/laborator|Recorded activities/);
   await expect(page.getByText('Local V2 list response was rejected.',{exact:true})).toHaveCount(0);
-  const classificationDetails=detail.locator('#record-panel-classification');
+  const classificationTab = detail.getByRole('tab', { name: 'Classification', exact: true });
+  const classificationPanelId = await classificationTab.getAttribute('aria-controls');
+  const classificationDetails = detail.locator('[id="' + classificationPanelId + '"]');
   await expect(classificationDetails).toBeHidden();
   if(process.env.UEC_CLASSIFICATION_CAPTURE_DIR) await page.screenshot({path:`${process.env.UEC_CLASSIFICATION_CAPTURE_DIR}/classification-carrier-${width}.png`});
-  await detail.getByRole('tab', { name: 'Classification', exact: true }).click();
+  await classificationTab.click();
   await expect(classificationDetails).toBeVisible();
   await expect(classificationDetails).toContainText('Class T - Carrier');
   await expect(detail.getByRole('link',{name:'APHIS classification guide',exact:true})).toHaveCount(0);
@@ -275,7 +304,7 @@ test('city-level geocoding keeps its approximation and actual provider score in 
   const pageOrder = await full.evaluate(root => {
     const tabs = root.querySelector('.record-tabs');
     const preview = root.querySelector('.location-preview');
-    const activities = root.querySelector('#activities-heading');
+    const activities = root.querySelector('.classification-overview h2');
     return Boolean(tabs && preview && activities &&
       (activities.compareDocumentPosition(preview) & Node.DOCUMENT_POSITION_FOLLOWING) &&
       (preview.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING));

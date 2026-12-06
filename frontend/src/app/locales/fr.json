@@ -1,6 +1,12 @@
 {
+  "Search Results": "Résultats de recherche",
+  "{count} matching record": "{count} fiche correspondante",
+  "{count} matching records": "{count} fiches correspondantes",
+  "Clear": "Effacer",
   "Scale of Animal Use": "Ampleur de l’utilisation des animaux",
   "Open full record": "Ouvrir la fiche complète",
+  "Open full page": "Ouvrir la page complète",
+  "Copy link": "Copier le lien",
   "Record navigation": "Navigation entre les fiches",
   "Previous": "Précédent",
   "Next": "Suivant",

@@ -1,6 +1,12 @@
 {
+  "Search Results": "Suchergebnisse",
+  "{count} matching record": "{count} passender Eintrag",
+  "{count} matching records": "{count} passende Einträge",
+  "Clear": "Leeren",
   "Scale of Animal Use": "Ausmaß der Tiernutzung",
   "Open full record": "Vollständigen Eintrag öffnen",
+  "Open full page": "Ganze Seite öffnen",
+  "Copy link": "Link kopieren",
   "Record navigation": "Eintragsnavigation",
   "Previous": "Zurück",
   "Next": "Weiter",

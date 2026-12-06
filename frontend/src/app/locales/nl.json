@@ -1,6 +1,12 @@
 {
+  "Search Results": "Zoekresultaten",
+  "{count} matching record": "{count} overeenkomend dossier",
+  "{count} matching records": "{count} overeenkomende dossiers",
+  "Clear": "Wissen",
   "Scale of Animal Use": "Omvang van het gebruik van dieren",
   "Open full record": "Volledig dossier openen",
+  "Open full page": "Volledige pagina openen",
+  "Copy link": "Link kopiëren",
   "Record navigation": "Navigatie tussen dossiers",
   "Previous": "Vorige",
   "Next": "Volgende",
