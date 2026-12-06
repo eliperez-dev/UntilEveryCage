@@ -92,7 +92,7 @@ for (const width of [1440, 375]) test(`direct evidence access and optional locat
   await expect(locationDetails).toContainText('provider score');
   await expect(locationDetails.getByText('Source precision', { exact: true })).toHaveCount(0);
   await expect(locationDetails.getByText('Coordinate review', { exact: true })).toHaveCount(0);
-  await expect(location.getByRole('link', { name: 'Open in Google Maps', exact: true })).toHaveCount(0);
+  await expect(location.getByRole('link', { name: 'Get directions', exact: true })).toHaveCount(0);
   await expect(full.getByRole('link', { name: 'Open in Map', exact: true })).toHaveAttribute('href', new RegExp(`release_id=${release}`));
   await expect(full.getByRole('link', { name: 'Open in Map', exact: true })).toHaveCSS('text-decoration-line', 'none');
   const back = page.getByRole('navigation', { name: 'Record navigation', exact: true }).getByRole('link', { name: 'Back to map', exact: true });
@@ -172,7 +172,7 @@ for(const [bounds,lower,upper,text] of [['exclusive_upper',null,1000,'Less than 
     await expect(full.locator('.slaughter-estimate')).toHaveText(`Estimated animals slaughtered (last 360 days) · ${text}`);
     await expect(full.locator('.slaughter-estimate a')).toHaveCount(0);
     await expect(full.locator('.classification-overview .processing-estimate')).toHaveText('Estimated product volume (pounds/month) · 10,000 to less than 100,000');
-    const maps = full.getByRole('tabpanel', { name: 'Location', exact: true }).getByRole('link', { name: 'Open in Google Maps', exact: true });
+    const maps = full.getByRole('tabpanel', { name: 'Location', exact: true }).getByRole('link', { name: 'Get directions', exact: true });
     await expect(maps).toHaveAttribute('href', 'https://www.google.com/maps/search/?api=1&query=55%2C10');
     await expect(maps).toHaveCSS('text-decoration-line', 'none');
     await full.getByRole('tab', { name: 'Source', exact: true }).click();

@@ -658,7 +658,7 @@ test('public exact destinations offer external maps while approximate records do
   await open(page);
   await page.getByRole('button', { name: 'Search map', exact: true }).click();
   const panel = page.locator('.map-record-panel');
-  const maps = panel.getByRole('link', { name: 'Open in Google Maps', exact: true });
+  const maps = panel.getByRole('link', { name: 'Get directions', exact: true });
   await page.getByRole('link', { name: 'Open full record: Synthetic facility 001', exact: true }).click();
   await panel.getByRole('tab', { name: 'Location', exact: true }).click();
   await expect(maps).toHaveAttribute('href', 'https://www.google.com/maps/search/?api=1&query=39.2%2C-94.5');

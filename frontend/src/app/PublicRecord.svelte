@@ -495,7 +495,7 @@
           </dl>
           {#if externalMapHref}
             <a class="record-action tab-action" href={externalMapHref} target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">
-              {tr('Open in Google Maps', $language)}
+              {tr('Get directions', $language)}
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10" /></svg>
             </a>
           {/if}

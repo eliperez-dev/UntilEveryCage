@@ -322,7 +322,7 @@ API schemas own supported fields. They are not additional roadmaps.
   Source and review shows the source and its origin. The source name links to
   the validated HTTPS source URL when available. Missing links stay plain text.
   The facility heading shows the name.
-- Public source-reported and exact facility points also offer `Open in Google Maps`
+- Public source-reported and exact facility points also offer `Get directions`
   in the full record's Location tab. It sends only the public destination to the external map, never
   the visitor's origin. Approximate, city, coarse, mailing-locality and unmapped
   records have no external-map action. Existing Show on map remains available
