@@ -333,6 +333,10 @@ the `uec-v2-launchpad` Compose project and its volume, then requires a fresh
 Migration identity is the full filename stem, not just its numeric prefix, so
 same-prefix files remain distinct. Applied filenames/content/order must not be
 rewritten: append a new migration. SHA-256 mismatches stop replay.
+The runner accepts equivalent LF/CRLF encodings, including a differently
+terminated first line found in the original Windows-authored migration 066.
+It reconstructs and hashes those byte forms without changing the stored ledger
+digest; SQL/content changes still fail before replay.
 Each migration and ledger insert is transactional; failed SQL rolls back while
 completed earlier migrations remain. Connection retry is bounded (ten attempts,
 one second apart) and does not change ordering. Inspect the exact target and

@@ -26,6 +26,13 @@ def checksum_matches(recorded: str, content: bytes) -> bool:
         hashlib.sha256(lf_content).hexdigest(),
         hashlib.sha256(crlf_content).hexdigest(),
     }
+    # Some Windows-authored files have a differently terminated first line.
+    # Reconstruct those exact byte forms; do not accept any SQL/content edit or
+    # replace the originally recorded digest in the ledger.
+    header, separator, body = lf_content.partition(b"\n")
+    if separator:
+        accepted.add(hashlib.sha256(header + b"\n" + body.replace(b"\n", b"\r\n")).hexdigest())
+        accepted.add(hashlib.sha256(header + b"\r\n" + body).hexdigest())
     return recorded.strip() in accepted
 
 

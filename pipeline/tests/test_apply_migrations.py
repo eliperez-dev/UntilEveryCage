@@ -150,6 +150,40 @@ class MigrationRunnerTests(unittest.TestCase):
                     MODULE.apply("postgresql://test", root)
             self.assertEqual(sum(query.strip() == "SELECT 1;" for query, _, _ in connection.executed), 1)
 
+    def test_mixed_header_newlines_preserve_ledger_and_skip_reexecution(self):
+        for original in [b"-- Header\nSELECT 1;\r\nSELECT 2;\r\n", b"-- Header\r\nSELECT 1;\nSELECT 2;\n"]:
+            with self.subTest(original=original), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                migration = root / "001_first.sql"
+                migration.write_bytes(original)
+                connection = Connection()
+                with patch.object(MODULE.psycopg, "connect", return_value=connection):
+                    MODULE.apply("postgresql://test", root)
+                recorded = connection.ledger["001_first"]
+                for checkout in [original.replace(b"\r\n", b"\n"), original.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")]:
+                    migration.write_bytes(checkout)
+                    with patch.object(MODULE.psycopg, "connect", return_value=connection):
+                        self.assertEqual(MODULE.apply("postgresql://test", root), [])
+                self.assertEqual(connection.ledger["001_first"], recorded)
+                self.assertEqual(sum("SELECT 1;" in query for query, _, _ in connection.executed), 1)
+                migration.write_bytes(b"-- Header\nSELECT 99;\nSELECT 2;\n")
+                with patch.object(MODULE.psycopg, "connect", return_value=connection):
+                    with self.assertRaisesRegex(ValueError, "checksum changed"):
+                        MODULE.apply("postgresql://test", root)
+                self.assertEqual(connection.ledger["001_first"], recorded)
+
+    def test_deployed_066_mixed_newline_digest_binds_exact_canonical_sql(self):
+        migration = Path(__file__).parents[1] / "migrations/066_community_contributions.sql"
+        canonical = migration.read_bytes().replace(b"\r\n", b"\n")
+        header, _, body = canonical.partition(b"\n")
+        original = header + b"\n" + body.replace(b"\n", b"\r\n")
+        recorded = "1a515ec784e07364bfa251f6243b23db0337c1c62889eb925bb4c40130d42e96"
+        self.assertEqual(MODULE.hashlib.sha256(original).hexdigest(), recorded)
+        self.assertTrue(MODULE.checksum_matches(recorded, canonical))
+        self.assertTrue(MODULE.checksum_matches(recorded, canonical.replace(b"\n", b"\r\n")))
+        edited = canonical.replace(b"CREATE TABLE uec.community_submissions", b"CREATE UNLOGGED TABLE uec.community_submissions")
+        self.assertFalse(MODULE.checksum_matches(recorded, edited))
+
 
 if __name__ == "__main__":
     unittest.main()
