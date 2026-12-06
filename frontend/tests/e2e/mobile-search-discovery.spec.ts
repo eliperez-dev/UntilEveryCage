@@ -24,9 +24,19 @@ async function install(page:Page, busyOnceFor?: string) {
   const identity = {profile:'official',release_id:release,manifest_sha256:'a'.repeat(64),suppression_generation:1};
   const meta = {profile:'official',release_id:release,ruleset_version:'synthetic-rules',release_created_at:stamp};
   const calls:{path:string;method:string;params:Record<string,string>}[] = [];
+  const municipalityCalls:typeof calls = [];
   await page.route('**/api/v2/**', route => {
     const request = route.request(), url = new URL(request.url()), path = url.pathname;
     const params = Object.fromEntries(url.searchParams);
+    // Administrative display geometry is independent of list/match scheduling.
+    // Keep the search debounce/retry assertions scoped to those authoritative
+    // requests, and exercise the reference request separately below.
+    if (path === '/api/v2/map/municipality-references') {
+      municipalityCalls.push({path,method:request.method(),params});
+      return route.fulfill({json:{api_version:'v2',data:{schemaVersion:'uec-municipality-references-v1',
+        releaseId:release,manifestSha256:identity.manifest_sha256,suppressionGeneration:identity.suppression_generation,
+        artifactSha256:null,candidate:false,attribution:'',municipalities:[]}}});
+    }
     calls.push({path,method:request.method(),params});
     if (busyOnceFor && params.q === busyOnceFor &&
       (path === '/api/v2/locations' || path === '/api/v2/map/matches') &&
@@ -52,7 +62,7 @@ async function install(page:Page, busyOnceFor?: string) {
     else return route.fulfill({status:404,json:{}});
     return route.fulfill({json:body});
   });
-  return calls;
+  return { calls, municipalityCalls };
 }
 async function open(page: Page) {
   await page.goto(`./#/map?release_id=${release}&list=closed&lat=38.8&lon=-94.45&z=8`);
@@ -62,7 +72,7 @@ async function open(page: Page) {
 for (const width of [320, 390, 1440]) {
   test(`search is stable at ${width}px and accepts immediate submission`, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 1440 ? 900 : 812 });
-    const calls = await install(page);
+    const { calls } = await install(page);
     await open(page);
     const query = page.getByRole('combobox', { name: 'Search across public release records' });
     const search = page.getByRole('search');
@@ -143,13 +153,14 @@ for (const width of [320, 390, 1440]) {
 
 test('a pause runs the search once and keeps the phone search field focused', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 812 });
-  const calls = await install(page);
+  const { calls, municipalityCalls } = await install(page);
   await open(page);
   const query = page.getByRole('combobox', { name: 'Search across public release records' });
   await query.fill('Synthetic facility');
   await query.fill('Synthetic facility 00');
   expect(calls.filter(call => call.params.q)).toHaveLength(0);
   await expect.poll(() => calls.filter(call => call.params.q).map(call => call.params.q)).toEqual(['Synthetic facility 00', 'Synthetic facility 00']);
+  await expect.poll(() => municipalityCalls.filter(call => call.params.q === 'Synthetic facility 00').length).toBe(1);
   await expect(query).toBeFocused();
   await expect(page.locator('.phone-search .phone-search-results')).toContainText('Synthetic facility 001');
 });
@@ -159,7 +170,7 @@ test.describe('touch search', () => {
   test.skip(({ browserName }) => browserName === 'firefox', 'Firefox does not support Playwright mobile emulation.');
 
   test('a phone city suggestion searches the city by name and returns to the map', async ({ page }) => {
-    const calls = await install(page);
+    const { calls } = await install(page);
     await open(page);
     const query = page.getByRole('combobox', { name: 'Search across public release records' });
     await query.tap();
@@ -222,7 +233,7 @@ test.describe('touch search', () => {
 
 test('filters apply immediately and use readable activity and source labels', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 812 });
-  const calls = await install(page);
+  const { calls } = await install(page);
   await open(page);
   const count = () => calls.filter(call => call.path === '/api/v2/locations').length;
   await expect.poll(count).toBeGreaterThan(0);
@@ -279,7 +290,7 @@ test('filters apply immediately and use readable activity and source labels', as
 
 test('a busy search retries the list before asking for map matches', async ({ page }) => {
   const term = 'Synthetic facility 00';
-  const calls = await install(page, term);
+  const { calls, municipalityCalls } = await install(page, term);
   await open(page);
   const query = page.getByRole('combobox', { name: 'Search across public release records' });
   await query.fill(term);
@@ -291,5 +302,6 @@ test('a busy search retries the list before asking for map matches', async ({ pa
     '/api/v2/map/matches',
   ]);
   await expect(page.locator('#field-record-list [data-record-id]')).toHaveCount(9);
+  await expect.poll(() => municipalityCalls.filter(call => call.params.q === term).length).toBe(1);
   await expect(page.getByText(/Search unavailable|Matching map locations could not be loaded/)).toHaveCount(0);
 });
