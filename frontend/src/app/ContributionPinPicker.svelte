@@ -7,16 +7,20 @@
   import workerUrl from '../map/persistentMapWorker.ts?worker&url';
   import { createBaseStyle } from '../map/baseMapStyle';
   import { normalizeClaimedPoint } from '../map/claimedPoint';
+  import { locationPreviewPinFile } from '../features/locations/locationPreview';
+  import { CATEGORY_PRIMARY_BY_SOURCE_KEY } from '../features/locations/categoryPresentation';
 
-  let { latitude, longitude, onpoint, onclear }: {
+  let { latitude, longitude, activity = '', onpoint, onclear }: {
     latitude: number | undefined;
     longitude: number | undefined;
+    activity?: string;
     onpoint(latitude: number | undefined, longitude: number | undefined, method: 'manual_pin' | 'text' | undefined): void;
     onclear(): void;
   } = $props();
   let host: HTMLDivElement;
   let map: MapLibreMap | undefined;
   let marker: MapLibreMarker | undefined;
+  let markerElement = $state<HTMLImageElement>();
   let selectedPoint: { latitude: number; longitude: number } | undefined;
   let basemapMessage = $state('');
 
@@ -66,20 +70,25 @@
         attributionControl: { compact: true }, cooperativeGestures: true,
       });
       map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
-      const el = document.createElement('img'); el.className = 'contribution-pin'; el.src = `${import.meta.env.BASE_URL}v1-pins/marker-icon-2x-red.png`; el.alt = '';
-      marker = new maplibregl.Marker({ element: el, anchor: 'bottom' });
+      markerElement = document.createElement('img'); markerElement.className = 'contribution-pin'; markerElement.alt = '';
+      markerElement.src = `${import.meta.env.BASE_URL}v1-pins/${locationPreviewPinFile(activity, CATEGORY_PRIMARY_BY_SOURCE_KEY)}`;
+      marker = new maplibregl.Marker({ element: markerElement, anchor: 'bottom' });
       map.on('load', () => {
         map?.setMinZoom(1);
         attachMarker();
       });
       map.on('click', event => pin(event.lngLat.lat, event.lngLat.lng, 'manual_pin'));
-      map.on('error', () => { basemapMessage = 'Some map tiles are unavailable. You can still enter coordinates below.'; });
       return () => { map?.remove(); map = undefined; marker = undefined; };
     } catch {
       map = undefined;
       marker = undefined;
       basemapMessage = 'The map could not be opened. You can enter coordinates below instead.';
     }
+  });
+
+  $effect(() => {
+    const pinFile = locationPreviewPinFile(activity, CATEGORY_PRIMARY_BY_SOURCE_KEY);
+    if (markerElement) markerElement.src = `${import.meta.env.BASE_URL}v1-pins/${pinFile}`;
   });
 
   $effect(() => {
@@ -104,5 +113,5 @@
 <button class="clear-point" type="button" onclick={clearPoint} disabled={latitude === undefined && longitude === undefined}>{tr("Clear selected point", $language)}</button>
 
 <style>
-  .picker-shell{position:relative;height:16rem;border:1px solid #67706a;background:#202726}.pin-map{position:absolute;inset:0}.map-error{position:absolute;top:.65rem;left:.65rem;z-index:2;max-width:20rem;margin:0;padding:.35rem .5rem;background:#171a18eb;color:#f0d6c4;font:.75rem var(--ui-font)}.pin-map :global(.maplibregl-ctrl-attrib){background:#171a18eb;color:#eee9df;font:.58rem var(--ui-font)}.pin-map :global(.maplibregl-ctrl-attrib a){color:#ded1a9}.pin-map :global(.maplibregl-ctrl-group){border:1px solid #69716a;border-radius:2px;background:#171a18}.pin-map :global(.maplibregl-ctrl-group button){width:2rem;height:2rem;background-color:transparent}.pin-map :global(.maplibregl-ctrl-group button+button){border-top:1px solid #4c554f}.pin-map :global(.maplibregl-ctrl-icon){filter:invert(.9)}:global(.contribution-pin){display:block;width:25px;height:41px;filter:drop-shadow(0 1px 3px #000)}.coordinate-inputs{display:grid;grid-template-columns:1fr 1fr;gap:.75rem;max-width:34rem}.coordinate-inputs label{display:grid;gap:.35rem;color:#e6e2d8;font-size:.9rem}.coordinate-inputs input{width:100%;min-height:2.5rem;padding:.45rem .6rem;border:1px solid #59615c;border-radius:2px;background:#202523;color:#f4f1e9;font:inherit}.clear-point{justify-self:start;min-height:2.4rem;padding:.4rem .65rem;border:1px solid #59615c;background:#202523;color:#e5ddcf;font:inherit;cursor:pointer}.clear-point:disabled{opacity:.45;cursor:default}@media(max-width:38rem){.picker-shell{height:13rem}.coordinate-inputs{grid-template-columns:1fr}}
+  .picker-shell{position:relative;height:11rem;border:1px solid #67706a;background:#202726}.pin-map{position:absolute;inset:0}.map-error{position:absolute;top:.65rem;left:.65rem;z-index:2;max-width:20rem;margin:0;padding:.35rem .5rem;background:#171a18eb;color:#f0d6c4;font:.75rem var(--ui-font)}.pin-map :global(.maplibregl-ctrl-attrib){background:#171a18eb;color:#eee9df;font:.58rem var(--ui-font)}.pin-map :global(.maplibregl-ctrl-attrib a){color:#ded1a9}.pin-map :global(.maplibregl-ctrl-group){border:1px solid #69716a;border-radius:2px;background:#171a18}.pin-map :global(.maplibregl-ctrl-group button){width:2rem;height:2rem;background-color:transparent}.pin-map :global(.maplibregl-ctrl-group button+button){border-top:1px solid #4c554f}.pin-map :global(.maplibregl-ctrl-icon){filter:invert(.9)}:global(.contribution-pin){display:block;width:25px;height:41px;filter:drop-shadow(0 1px 3px #000)}.coordinate-inputs{display:grid;grid-template-columns:1fr 1fr;gap:.75rem;max-width:34rem}.coordinate-inputs label{display:grid;gap:.35rem;color:#e6e2d8;font-size:.9rem}.coordinate-inputs input{width:100%;min-height:2.5rem;padding:.45rem .6rem;border:1px solid #59615c;border-radius:2px;background:#202523;color:#f4f1e9;font:inherit}.clear-point{justify-self:start;min-height:2.4rem;padding:.4rem .65rem;border:1px solid #59615c;background:#202523;color:#e5ddcf;font:inherit;cursor:pointer}.clear-point:disabled{opacity:.45;cursor:default}@media(max-width:38rem){.picker-shell{height:10rem}.coordinate-inputs{grid-template-columns:1fr}}
 </style>

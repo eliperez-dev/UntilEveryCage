@@ -1001,7 +1001,7 @@ async fn main() {
     let build_pool = |url: String| {
         let config = api_database_config(url, &mode);
         let pool = if mode == "production" {
-            let _ = rustls::crypto::ring::default_provider().install_default();
+            let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
             config
                 .builder(MakeRustlsConnect::with_webpki_roots())
                 .map_err(|error| error.to_string())

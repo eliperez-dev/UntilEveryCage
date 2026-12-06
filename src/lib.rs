@@ -5132,11 +5132,16 @@ async fn get_v2_locations_response(
             None => return v2_error(StatusCode::BAD_REQUEST, "invalid_us_state", "us_state is unsupported"),
         },
     };
-    // Preserve the documented literal substring semantics. Escape LIKE
-    // metacharacters before binding, including for the legacy-model fallback.
-    let search_text = params.q.as_deref().map(|value| {
-        value.trim().replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_")
-    });
+    let record_id_search = params.q.as_deref().and_then(|value| uuid::Uuid::parse_str(value.trim()).ok());
+    // UUID searches use the release/facility index. Preserve literal substring
+    // semantics and escape LIKE metacharacters for ordinary searches.
+    let search_text = if let Some(record_id) = record_id_search {
+        Some(record_id.to_string())
+    } else {
+        params.q.as_deref().map(|value| {
+            value.trim().replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_")
+        })
+    };
     let parse_coordinate = |value: &Option<String>, name: &'static str, min: f64, max: f64| {
         value
             .as_deref()
@@ -5377,7 +5382,13 @@ async fn get_v2_locations_response(
     let query_limit = limit + 1;
     let taxonomy_filters_requested = category_keys.is_some();
     let state_boundary_sql = "SELECT ST_MakeValid(ST_SetSRID(ST_GeomFromGeoJSON($21::text), 4326))";
-    let (candidate_cte, matches_relation) = if search_text.is_some() {
+    let (candidate_cte, matches_relation) = if record_id_search.is_some() {
+        (r#"record_matches AS MATERIALIZED (
+          SELECT stored.facility_id, stored.observation_id
+          FROM uec.public_discovery_read_model_rows stored
+          WHERE stored.release_id = $1 AND stored.facility_id = $8::text::uuid
+        )"#.to_owned(), "record_matches")
+    } else if search_text.is_some() {
         (v2_public_search_matches_cte("$8"), "search_matches")
     } else if state_geometry.is_some() {
         (format!(r#"state_matches AS MATERIALIZED (
@@ -7120,6 +7131,8 @@ mod v2_api_tests {
             .expect("public search candidate CTE builder");
 
         assert!(handler.contains("if search_text.is_some()"));
+        assert!(handler.contains("if record_id_search.is_some()"));
+        assert!(handler.contains("stored.facility_id = $8::text::uuid"));
         assert!(handler.contains("v2_public_search_matches_cte(\"$8\")"));
         assert!(handler.contains("\"search_matches\""));
         assert!(handler.contains("FROM {matches_relation} matches"));

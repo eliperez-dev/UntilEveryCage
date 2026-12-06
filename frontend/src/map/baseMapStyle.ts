@@ -1,7 +1,9 @@
+import type { RasterSourceSpecification } from 'maplibre-gl';
 import worldLandRaw from './assets/ne_110m_land.geojson?raw';
 import { tileCacheUrl } from './tileCache';
 import { registerTileCacheProtocol } from './tileCacheProtocol';
 import { registerWorldBaselineProtocol } from './worldBaseline';
+import { SATELLITE_TILE_TEMPLATE } from './satelliteTiles';
 
 // Natural Earth v5.1.2, 1:110m land, public domain. Bundled locally so the
 // world outline remains visible beneath provider tiles without prefetching.
@@ -20,20 +22,23 @@ export function baseRasterPaint(basemap: BasemapKind): Record<string, number> {
     : { 'raster-saturation': 0, 'raster-contrast': 0, 'raster-brightness-min': 0, 'raster-brightness-max': 1, 'raster-fade-duration': BASE_RASTER_FADE_MS };
 }
 
+export function baseRasterSource(basemap: BasemapKind): RasterSourceSpecification {
+  return basemap === 'satellite'
+    ? { type: 'raster', tiles: [tileCacheUrl(SATELLITE_TILE_TEMPLATE)], tileSize: 256, attribution: 'Tiles © Esri' }
+    : { type: 'raster', tiles: [tileCacheUrl('https://tile.openstreetmap.org/{z}/{x}/{y}.png')], tileSize: 256, attribution: '© OpenStreetMap contributors' };
+}
+
 /** Existing local-preview basemap style, shared without importing design-lab code into production. */
 export function createBaseStyle(basemap: BasemapKind, options: { includeTransport?: boolean } = {}): Record<string, unknown> {
   registerTileCacheProtocol();
   registerWorldBaselineProtocol();
   const satellite = basemap === 'satellite';
   const includeTransport = options.includeTransport ?? true;
-  const base = basemap === 'satellite'
-    ? { type: 'raster', tiles: [tileCacheUrl('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}')], tileSize: 256, attribution: 'Tiles © Esri' }
-    : { type: 'raster', tiles: [tileCacheUrl('https://tile.openstreetmap.org/{z}/{x}/{y}.png')], tileSize: 256, attribution: '© OpenStreetMap contributors' };
   const sources = {
     'world-land': { type: 'geojson', data: worldLand, maxzoom: 4, attribution: 'Natural Earth' },
     'world-streets': { type: 'vector', tiles: ['uec-world://streets/{z}/{x}/{y}'], maxzoom: 5, attribution: '<a href="https://openstreetmap.org/copyright">© OpenStreetMap</a> · Protomaps' },
     'world-satellite': { type: 'raster', tiles: ['uec-world://satellite/{z}/{x}/{y}'], tileSize: 256, maxzoom: 5, attribution: 'NASA Blue Marble (2004)' },
-    base,
+    base: baseRasterSource(basemap),
     ...(includeTransport ? { transport: { type: 'raster', tiles: [tileCacheUrl('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}')], tileSize: 256, attribution: 'Transportation © Esri' } } : {}),
   };
   return {
@@ -52,7 +57,7 @@ export function createBaseStyle(basemap: BasemapKind, options: { includeTranspor
       // detailed provider tiles when zooming, including terrain's unfaded swaps.
       { id: 'world-satellite', type: 'raster', source: 'world-satellite', layout: { visibility: satellite ? 'visible' : 'none' }, paint: { 'raster-fade-duration': 0 } },
       { id: 'base', type: 'raster', source: 'base', paint: baseRasterPaint(basemap) },
-      ...(includeTransport ? [{ id: 'transport', type: 'raster', source: 'transport', paint: { 'raster-opacity': satellite ? 0.72 : 0, 'raster-fade-duration': 0 } }] : []),
+      ...(includeTransport ? [{ id: 'transport', type: 'raster', source: 'transport', paint: { 'raster-opacity': satellite ? 0.72 : 0, 'raster-opacity-transition': { duration: 0, delay: 0 }, 'raster-fade-duration': 0 } }] : []),
     ],
   };
 }

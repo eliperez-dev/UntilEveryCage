@@ -1,5 +1,152 @@
 # V2 API contract
 
+Reviewed contributions use `GET /api/community/contributions` and
+`GET /api/community/contributions/{contribution_id}`. Lists accept optional
+`facility_id`, `release_id`, comma-separated ISO `countries` and `types`
+(`facility`, `evidence`), `sort` (`newest`, the default, or `oldest`), `limit`
+(1–50; default 20), and opaque `before`. Omitted type/country selections mean all.
+The singular `country` alias remains supported, but cannot accompany `countries`.
+They return `contributions` and nullable `next_cursor`; the cursor follows the
+selected sort direction. Root-topic lists exclude replies. Detail returns one approved version.
+Both use no-store and current source suppression; unavailable direct links
+return 404. Public access requires enabled intake and public-community access.
+
+Versions contain `contribution_id`, `version`, `title`, `body`, `source_urls`,
+nullable `observed_on`, `published_at`, `reviewed_at`, `review_outcome`,
+`review_summary`, `reviewer_role`, facility ID/name/country/locality, and an
+eligible `release_id` for evidence. `kind` distinguishes evidence from new-facility
+posts; the latter have null facility/release IDs and separately approved name,
+country and locality. Independent labels are `origin=community-submitted`,
+`publication_status=moderator-approved`, `factual_review_status=project-reviewed`
+and `dataset_approval=separate`. Raw intake, submission IDs, private supporting
+notes, contact and receipt credentials are never returned.
+
+Public versions also return nullable `public_username` (at most 40 Unicode
+characters), nullable `parent_contribution_id` and integer `reply_count`. Usernames
+are moderator-approved display text, without an account or verified-identity claim.
+Root topics have a null parent; `kind=reply` identifies a text response. Reply
+facility/release metadata follows the parent, and the count includes only approved
+currently visible replies.
+
+`GET /api/community/contributions/{root_id}/replies` accepts `limit` (1–50,
+default 20) and opaque `after`, returning `contributions` and nullable `next_cursor`
+in oldest-first order. An unavailable parent returns 404; pending, held, withdrawn
+or source-restricted content is excluded, including direct reply links.
+
+`POST /api/private/community/submissions/{submission_id}/publish` requires the
+operator bearer token, a retained public contribution and recorded publication permission.
+Any token in the server's configured operator set authorizes the same operator
+routes. Configuration supports the existing singular token or a JSON token list
+as described in the [operations runbook](../deployment/production-operations.md).
+The credential set is never returned by an API endpoint.
+Its allowlisted body includes `title` (160 bytes), `body` (8000), up to eight
+`source_urls`, optional `observed_on`/`target_release_id`, `review_outcome`
+(`corroborated`, `inconclusive`, `disputed`) and `review_summary` (2000).
+New-facility posts also require `facility_name` (160) and accept `country_code`
+(ISO alpha-2) and `locality` (160), all included in the moderator preview. They
+cannot specify a dataset release and do not create a facility or map pin.
+It also requires `request_id` (UUID), `expected_review_token` (lowercase hex64),
+`privacy_checked=true` and `public_posting_approved=true`. Received, held,
+screened, declined and published submissions may be approved. Privacy screening,
+the new version, both audit events and any status email commit atomically; failure
+leaves the previous public version and visibility unchanged. The response contains
+the stable `contribution_id`, `version`, public fragment URL and new `review_token`.
+Clients must not perform a separate screen mutation as part of this approval.
+The publication body optionally includes `public_username`; omitting it leaves
+the approved author anonymous rather than copying the proposed intake name.
+Replies use this endpoint with `title=Reply`, approved `body` (up to 2,000 bytes),
+empty `source_urls`, no observation/date/location fields, and a scoped review
+outcome/summary. Their parent cannot be changed during approval. Their public
+tracking URL opens the root thread.
+Existing disposition endpoints handle screening, re-review and withdrawal.
+Intake optionally accepts `title`, `source_urls`, `publication_consent`, and
+`private_note`; omitted publication permission means private-only. Tracking
+may return `public_contribution_url` after current public eligibility checks.
+Replies enter the existing intake endpoint with `kind=reply`, an eligible root
+`parent_contribution_id`, `description`, `consent=true`, `publication_consent=true`,
+optional `public_username`, and optional private follow-up email fields. Other
+facility/source/title fields are rejected. The capabilities response adds
+`replies_enabled`, independent of the existing record-intake `types` list.
+No direct public submission-to-publication endpoint is provided.
+
+### Private review snapshots and exact approval retries
+
+Queue rows include mandatory `review_token` and nullable `publication_version`,
+including held/declined/re-screened submissions with a retained approved version.
+Currently visible report targets also have `reported_review_token`. Snapshot
+tokens bind submission ID, state, update timestamp and current retained version.
+Ordinary dispositions (`hold`, `screen`, `reject`, `link_community`, `resolve`,
+`reopen`) and thread controls require `expected_review_token`; their responses
+include the resulting `review_token`. Protective `restrict`/`remove` remains
+available without a token so stale review state cannot prevent urgent erasure.
+
+`GET /api/private/community/submissions/{id}/publication` is authenticated,
+no-store and returns `{submission_id,status,review_token,publication}`. The
+publication is null when no approved version exists, otherwise an explicit
+projection: `contribution_id`, `version`, `title`, `body`, `source_urls`,
+`observed_on`, `public_username`, `facility_name`, `country_code`, `locality`.
+It is available privately while held, declined, re-screened or source-hidden;
+ordinary public reads still enforce current visibility. Removed/restricted
+submissions are unavailable. Non-public submission kinds have a null publication.
+Contact, intake/private notes, request metadata and prior payload history are
+excluded. A client must use this context for revisions and fail closed if a
+known approved version cannot load, rather than reverting to original intake.
+
+409 `community_review_conflict` means the snapshot or approved result changed;
+the client retains its draft and requires an explicit latest-review reload.
+428 `community_review_required` means the expected token was omitted.
+An exact approval retry uses the same request ID, parsed payload and operator
+identity. While its result remains current and eligible, it returns the original
+ID/version without another version, screen/publish event or email. A request ID
+reused for different details or operator returns 409 `community_request_conflict`.
+A superseded, held or suppressed result cannot be replayed into publication.
+Named operator identity survives credential rotation; unattributed legacy tokens
+share the legacy identity. Request fingerprints and operator aliases are private
+version metadata, erased with the approved version on exceptional removal; no
+raw request or credential is retained. Apply local migration 128 before using
+these routes; it adds columns covered by existing version-table grants.
+
+Public contribution DTOs also include `replies_closed` (a reply inherits its root's
+value). Closing a thread leaves approved content and reply counts visible.
+`POST /api/private/community/contributions/{contribution_id}/thread` accepts only
+`{replies_closed:boolean}` with an operator bearer. It applies only to an eligible
+public root and returns its ID and state. Repeated identical calls are no-ops;
+state changes append private `close_thread`/`reopen_thread` events. Reply intake
+serializes with closure and returns 409 `community_thread_closed` for a closed
+root. Replies received before closure can still be reviewed and approved.
+
+Private reports reuse `POST /api/community/submissions` with `kind=report`,
+`target_contribution_id` (an eligible public root or reply), `report_reason`
+(`privacy`, `abuse`, `incorrect`, `other`), `description` (1–2000 UTF-8 bytes),
+`consent=true`, and optional private follow-up fields. Posting permission must be
+false or omitted; public author, source, facility, location and bug fields are
+rejected. `reports_enabled` in capabilities follows public Community availability.
+Reports use the same private receipt, caps and expiry; they never create public
+contributions or affect visibility automatically. Operators use `resolve` and
+`reopen` dispositions; `resolved` is report-only. Resolving a report leaves its
+target visible. Queue report rows may include private `reported_submission_id`
+for existing moderation actions; no reported body is copied into the report.
+Queue filters accept `kind=report` and `status=resolved`. `sort=privacy_first`
+puts active privacy reports and privacy/removal requests first, then oldest-first
+with query-bound rank/timestamp/ID cursors. Existing chronological sorts retain
+their meaning and cursor format.
+
+`GET /api/private/community/health` requires the operator bearer and is no-store.
+It returns `as_of`, `queue` (`pending_count`, `oldest_pending_at`,
+`unresolved_reports`, `privacy_reports`), `email` (`enabled`, `pending`, `retrying`,
+`failed`, `oldest_pending_at`, `unknown_finished`), and `maintenance`
+(`last_completed_at`, `last_intake_cleanup_at`, `contacts_expired`,
+`receipts_expired`, `submissions_expired`). Timestamps are nullable UTC; counts
+are nonnegative integers (zero before any explicit cleanup). Queue pending means
+received/held, matching the review queue. Email counters cover retained outbox
+jobs only; retrying is a subset of pending. Failed includes terminal failures
+and expired unfinished jobs until purge; historical finished jobs without a
+recorded result are unknown. Provider acceptance is not inbox delivery.
+Explicit maintenance records its timestamp/counts in its successful transaction;
+opportunistic intake cleanup records a separate timestamp. Neither proves a
+periodic caller exists. No payload, address, submission ID or credential appears
+in health responses. Apply migration 127 and restricted runtime grants first.
+
 The machine-readable contract is [v2-contract.json](v2-contract.json). The
 [public OpenAPI document](public-openapi.json) describes the implemented public
 data GET routes for the dedicated API page. It
@@ -145,14 +292,15 @@ role separation, retention and deployment settings.
 | --- | --- |
 | `POST /api/community/submissions` | Bounded JSON, five record-contribution kinds plus separate bug-report intake; returns ID, one-time receipt secret and `received`. Contact and optional boolean email_updates opt-in stored separately. No source-URL fetching or automatic publication. |
 | `POST /api/community/status` | ID and secret in JSON body only; returns processing status and, when currently eligible, a community record link. Invalid/expired/revoked credentials use generic 404. |
-| `GET /api/private/community/submissions` | Distinct bearer operator credential; pending by default, optional status filter, limit 1–50. Restricted claim fields with email_reply_available when an opted-in contact can receive mail. Omits address, receipt hash and receipt secret. |
+| `GET /api/private/community/submissions` | Operator bearer; pending by default, optional `status`, `kind`, title/author `q`, `sort=oldest\|newest`, `after` and limit 1–50. Returns submissions, global pending_count, filtered matching_count, next_cursor and current operator `{id,label}`. Omits contact address and receipt credentials. |
+| `GET /api/private/community/submissions/{id}/history` | Operator bearer; newest-first payload-free decision events with limit 1–50 (default 20), `before`, and next_cursor. Unknown submission or unauthorized request returns 404. |
 | `POST /api/private/community/submissions/{id}/disposition` | Operator actions `hold`, `screen`, `reject`, `restrict`, `remove`, `link_community`; fixed reason categories. Screen is privacy screening, never factual endorsement. |
 | `POST /api/private/community/submissions/{id}/reply` | Operator bearer, valid opted-in contact and enabled email delivery. Bounded JSON with request_id UUID and message up to 2,000 UTF-8 bytes. Returns 202 if queued, with deduplication by request ID for the delivery window. |
 | `POST /api/private/community/maintenance` | Operator-only aggregate expiry counts. Clears expired contact/claims and hashes; preserves decision tombstones/events. Requires an external maintenance schedule. |
 | `GET /api/community/claims` and `GET /api/community/claims/{id}` | Separately enabled, explicit `profile=community` and release ID. Live eligible release links only; persistent warning, unreviewed/not-approved metadata, separate linked-claim count. List fails closed above 500 linked candidates. |
 
 Intake bodies are limited to 12 KiB and deny unknown fields. Facility tips
-require a label; country and source URL are optional. Evidence requires a target
+require a label and primary activity; country, source URL and observation date are optional. Evidence requires a target
 UUID and either a source URL or description;
 correction and privacy/removal require target UUID/description; duplicates
 require two distinct UUIDs. All require `consent=true`. Optional fields have

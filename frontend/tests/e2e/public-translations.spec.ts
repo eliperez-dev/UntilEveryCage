@@ -20,19 +20,17 @@ async function setup(page:Page){
   await page.addInitScript(()=>{(window as unknown as {SwaggerUIBundle:unknown}).SwaggerUIBundle=Object.assign((options:{onComplete?:()=>void})=>{queueMicrotask(()=>options.onComplete?.());return{unmount(){}};},{presets:{apis:{}}});});
 }
 
-test('all six languages translate About paragraphs, FAQ and outreach copy',async({page})=>{
+test('all six languages render localized About, FAQ and landing pages',async({page})=>{
   test.setTimeout(90_000);await setup(page);await page.goto('./#/about');
-  const project="is an instrument of exposure. We aggregate public government data to map the global infrastructure of animal exploitation. From slaughterhouses and vivisection labs to commercial breeders, we bring the industry's hidden network into a single, searchable interface.";
   const faq='Government datasets are collected, cleaned and standardized, with links back to their sources. Address lookups add coordinates, and matching connects related records. Dated releases supply the map, search and downloads through a Rust API.';
   for(const locale of locales){
     await page.goto('./#/about');await select(page,locale.name);await expect(page.locator('html')).toHaveAttribute('lang',locale.code);
-    await expect(page.locator('.manifesto>p').first()).toContainText(text(locale,project));
-    await expect(page.locator('.manifesto>ul').first().locator('li').first()).toContainText(text(locale,'Piglets are castrated and tails are docked without anesthesia. Cows are dehorned with burning irons. Chickens are debeaked with hot blades.'));
-    await expect(page.locator('.manifesto')).toContainText(text(locale,'By mapping this concealed infrastructure, we aim to:'));
+    await expect(page.getByRole('heading', { level: 1, name: text(locale,'About Until Every Cage is Empty') })).toBeVisible();
     await expect(page.locator('#technology>p')).toHaveText(text(locale,faq));
     await expect(page.locator('#contributions>p').first()).toHaveText(text(locale,'You can suggest a facility, add evidence, suggest a correction, report a possible duplicate, or request a privacy review. Submissions are reviewed separately from the project dataset and do not automatically change a release.'));
-    await page.goto('./#/');await expect(page.locator('.hero-copy>p')).toHaveText(text(locale,'Behind closed doors, animals are bred, confined, experimented on and killed. Until Every Cage maps the industries responsible.'));
-    await expect(page.locator('.discovery-heading>p')).toHaveText(text(locale,'Explore farms, slaughterhouses, laboratories and the businesses around them.'));
+    await page.goto('./#/');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(text(locale,'Find facilities.'));
+    await expect(page.getByRole('heading', { name: text(locale,'What the map covers') })).toBeVisible();
   }
 });
 
@@ -56,13 +54,11 @@ test('public contribution countries, validation and location fallback translate 
   await page.addInitScript(()=>{const original=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type:string,...args:unknown[]){if(['webgl','webgl2','experimental-webgl'].includes(type))return null;return original.call(this,type,...(args as []));} as typeof HTMLCanvasElement.prototype.getContext;});
   await page.goto('./#/contribute');
   for(const locale of locales){
-    await select(page,locale.name);await page.locator('input[name=label]').fill('Synthetic unchanged facility');
+    await select(page,locale.name);await page.locator('input[name=label]').fill('Synthetic unchanged facility'); await page.locator('select[name=claimed_activity]').selectOption('unclassified');
     const country=page.locator('select[name=country_code]');await country.selectOption('DE');await expect(country.locator('option:checked')).toHaveText(new Intl.DisplayNames([locale.code],{type:'region'}).of('DE')!);await expect(country).toHaveValue('DE');
-    const contact=page.locator('.intake details').filter({has:page.locator('input[name=contact_email]')});if(await contact.getAttribute('open')===null)await contact.locator('summary').click();
     await page.locator('input[name=contact_email]').fill('invalid-email');await page.locator('.consent input').check();await page.locator('.intake button[type=submit]').click();
     await expect(page.locator('.field-error').filter({hasText:text(locale,'Enter a valid email address or leave it blank.')})).toBeVisible();
     await expect(page.locator('input[name=label]')).toHaveValue('Synthetic unchanged facility');
-    const location=page.locator('.intake details').filter({has:page.locator('input[name=location_text]')});if(await location.getAttribute('open')===null)await location.locator('summary').click();
     await expect(page.locator('.coordinate-inputs label').first()).toContainText(text(locale,'Latitude'));
     await expect(page.locator('.clear-point')).toHaveText(text(locale,'Clear selected point'));
     await expect(page.locator('.picker-shell [role=status]')).toHaveText(text(locale,'The map could not be opened. You can enter coordinates below instead.'));

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { language, tr } from '../../app/language';
+  import { mapDiagnosticsRequested } from '../../app/mapDiagnostics';
   import MapDebugPanel from './MapDebugPanel.svelte';
   import { MunicipalityReferenceRepository } from '../../api/MunicipalityReferenceRepository';
   import { PublicReleaseRepository } from '../../api/PublicReleaseRepository';
@@ -9,7 +10,7 @@
   import { clearClusterIndexCache, trimClusterIndexCache, INDEX_CACHE_CHANNEL, INDEX_CACHE_FIELD, type IndexCacheDiagnostic } from '../../map/clusterIndexCache';
   import { clearTileCache, getTileCacheDiagnostics, getTileCacheSettings, resetTileCacheSettings, setTileCachePersistenceAllowed, subscribeTileCacheDiagnostics, updateTileCacheSettings } from '../../map/tileCache';
   import { updateMapTileMemoryCache } from '../../map/mapTileMemoryCache';
-  import { BASE_RASTER_FADE_MS } from '../../map/baseMapStyle';
+  import { BASE_RASTER_FADE_MS, baseRasterSource } from '../../map/baseMapStyle';
   import { applyWorldBaselineBasemap, applyWorldBaselineOpacity, getWorldBaselineSettings, updateWorldBaselineSettings, resetWorldBaselineSettings, getWorldBaselineDiagnostics, subscribeWorldBaselineDiagnostics, warmWorldBaseline, cancelWorldBaselineWarmup, clearWorldBaselineCache } from '../../map/worldBaseline';
   import { syncSelectionOverlayWhenReady } from './selectionOverlay';
   import { RASTER_READY_TIMEOUT_MS, waitForSourceReady, waitForTerrainSource } from './terrainReady';
@@ -41,7 +42,7 @@
   } from "../contract";
   import { MvtMotionController } from "./mvtMotionController";
   import { JsonClusterMotionController } from "./jsonClusterMotionController";
-  import { NativeClusterMotionController, DEFAULT_CLUSTER_MOTION_MS, DEFAULT_CLUSTER_MOTION_LIMIT, DEFAULT_CLUSTER_IDLE_MS, type ClusterMotionState } from './nativeClusterMotion';
+  import { NativeClusterMotionController, DEFAULT_CLUSTER_MOTION_MS, DEFAULT_CLUSTER_MOTION_LIMIT, DEFAULT_CLUSTER_IDLE_MS, CLUSTER_MOTION_HIDDEN_STATE, type ClusterMotionState } from './nativeClusterMotion';
   import {
     addJsonLocationLayers,
     createJsonMapCollection,
@@ -53,8 +54,6 @@
     addMvtLocationLayers,
     baseRasterPaint,
     createSelectedApproximateReferenceArea,
-    createSearchRadiusArea,
-    createSearchBoundsArea,
     createMvtReferenceAreas,
     createBaseStyle,
     removeLocationLayers,
@@ -84,7 +83,6 @@
   import { mergeMapDisplaySettings } from './mapDisplaySettings';
   import { emptyAreaSummary, summarizeMappedArea } from '../../features/search/areaSummary';
   import { canSearchRecords, publicSearchFilters } from '../../features/search/powerSearch';
-  import { nearbyCameraBounds } from '../../features/search/nearbySearch';
   import PublicOverlapList from './PublicOverlapList.svelte';
   import { createPublicOverlapIndex, OVERLAP_BADGE_LAYER, OVERLAP_BADGE_SOURCE, publicOverlapMember, sharedPointPinImage, SHARED_POINT_PIN_IMAGE_PREFIX, SHARED_POINT_PIN_SCALE, type OverlapMember, type PublicOverlapIndex, type OverlapBounds, type ScreenPoint } from './publicPinOverlap';
 
@@ -108,7 +106,7 @@
     searchScope = null,
     mapDiagnostics,
     referenceLoading = false,
-    flightTarget = null,
+    jumpTarget = null,
     suppressDiagnostics = false,
     debugEnabled = false,
     searchDiagnostics,
@@ -133,13 +131,14 @@
     onOverlapRestored,
     displaySettingsRequest = null,
     onDisplaySettingsChange,
-    onAreaSummary,
     fitResultsRequest = 0,
     automaticBasemap = false,
     popupLocation = null,
     onPopupAnchor,
+    onStartupSettled,
   }: {
     active?: boolean;
+    onStartupSettled?: ((settled: boolean) => void) | undefined;
     records: readonly LabRecord[];
     state: LabState;
     mode?: "synthetic" | "real-preview" | "candidate-preview" | "public-release";
@@ -164,7 +163,7 @@
     searchScope?: SearchScope;
     mapDiagnostics?: MapDiagnostics | undefined;
     referenceLoading?: boolean;
-    flightTarget?: Readonly<{ id: number; longitude: number; latitude: number; zoom: number }> | null;
+    jumpTarget?: Readonly<{ id: number; longitude: number; latitude: number; zoom?: number | undefined; offset?: [number, number] | undefined }> | null;
     suppressDiagnostics?: boolean;
     debugEnabled?: boolean;
     searchDiagnostics?: SearchDiagnostics;
@@ -189,7 +188,6 @@
     onOverlapRestored?(): void;
     displaySettingsRequest?: MapDisplaySettingsRequest | null;
     onDisplaySettingsChange?(settings: MapDisplaySettings): void;
-    onAreaSummary?(summary: AreaSummary): void;
     fitResultsRequest?: number;
     automaticBasemap?: boolean;
     popupLocation?: { longitude: number; latitude: number } | null;
@@ -218,7 +216,7 @@
     }).catch(() => { if (!controller.signal.aborted) municipalityError = 'Municipality references unavailable.'; });
     return () => controller.abort();
   });
-  const targetBasemap = $derived(automaticBasemap ? (mapState.viewport.zoom > 13 ? "satellite" : "vector") : mapState.basemap);
+  const targetBasemap = $derived(automaticBasemap ? (mapState.viewport.zoom >= 9 ? "satellite" : "vector") : mapState.basemap);
   let failedBasemap = $state<Basemap | null>(null);
   function publishPopupAnchor() {
     if (!active || !map) { onPopupAnchor?.(null); return; }
@@ -226,17 +224,20 @@
       ? [popupLocation.longitude, popupLocation.latitude] as [number, number]
       : mapState.selectedId ? currentOverlapIndex()?.byId.get(mapState.selectedId)?.coordinates : undefined;
     if (!coordinates) { onPopupAnchor?.(null); return; }
-    const { x, y } = projectOverlap(coordinates);
-    const { clientWidth, clientHeight } = host;
-    onPopupAnchor?.(x >= 0 && x <= clientWidth && y >= 0 && y <= clientHeight ? { x, y } : null);
+    const location = new maplibregl.LngLat(wrappedMapLongitude(coordinates[0]), coordinates[1]);
+    const point = map.project(location);
+    const { clientWidth, clientHeight } = map.getCanvas();
+    const inViewport = point.x >= 0 && point.x < clientWidth && point.y >= 0 && point.y < clientHeight;
+    const visible = inViewport && !map._camera.transform.isLocationOccluded(location);
+    onPopupAnchor?.(visible ? { x: point.x, y: point.y } : null);
   }
   $effect(() => { if (onPopupAnchor) publishPopupAnchor(); });
   let nativeStyleReady = $state(false);
   let resumePending = false;
   let lifecyclePaused = false;
-  let privateCameraWasActive = false;
   let nativeStyleGeneration = 0;
   let appliedBasemap = $state<Basemap | undefined>();
+  let activeRaster = 'base';
   let cameraPitch = $state(0);
   let handledCameraViewRequestId = 0;
   let terrainEnabled = $state(false);
@@ -252,7 +253,7 @@
   let basemapAbort: AbortController | undefined;
   let syncing = false;
   let activeFlight = false;
-  let handledFlightId = 0;
+  let handledJumpId = 0;
   let selectionFocus: { id: string; center: [number, number] } | null = null;
   let pendingSelectionFocus: [number, number] | null = null;
   let settlingSelectionFocus = false;
@@ -356,9 +357,13 @@
     }
     return overlapIndex;
   }
+  function wrappedMapLongitude(longitude: number): number {
+    return map?.getRenderWorldCopies() && map.getProjection()?.type !== 'globe'
+      ? longitude + Math.round((map.getCenter().lng - longitude) / 360) * 360
+      : longitude;
+  }
   function projectOverlap(coordinates: [number, number]): ScreenPoint {
-    const longitude = coordinates[0] + Math.round((map!.getCenter().lng - coordinates[0]) / 360) * 360;
-    return map!.project([longitude, coordinates[1]]);
+    return map!.project([wrappedMapLongitude(coordinates[0]), coordinates[1]]);
   }
   function overlapBounds(): OverlapBounds {
     const rect = host.getBoundingClientRect();
@@ -445,14 +450,22 @@
       instance.addSource(OVERLAP_BADGE_SOURCE, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
       overlapBadgeIndex = undefined;
     }
-    if (!instance.getLayer(OVERLAP_BADGE_LAYER)) instance.addLayer({
-      id: OVERLAP_BADGE_LAYER, type: 'symbol', source: OVERLAP_BADGE_SOURCE,
-      layout: {
-        'icon-image': ['concat', SHARED_POINT_PIN_IMAGE_PREFIX, ['to-string', ['get', 'count']]],
-        'icon-size': SHARED_POINT_PIN_SCALE, 'icon-anchor': 'bottom', 'symbol-z-order': 'viewport-y',
-        'icon-allow-overlap': true, 'icon-ignore-placement': true,
-      },
-    });
+    if (!instance.getLayer(OVERLAP_BADGE_LAYER)) {
+      // Shared-location counts sit beneath nearby individual markers. Their
+      // own member pins are still replaced by the single count marker.
+      const firstFacilityLayer = instance.getStyle().layers.find(layer => [
+        'approx-reference-circles', 'approx-reference-shadows', 'approx-reference-pins',
+        'approx-reference-points', 'source-coordinate-points', 'v1-source-shadows', 'v1-source-pins',
+      ].includes(layer.id));
+      instance.addLayer({
+        id: OVERLAP_BADGE_LAYER, type: 'symbol', source: OVERLAP_BADGE_SOURCE,
+        layout: {
+          'icon-image': ['concat', SHARED_POINT_PIN_IMAGE_PREFIX, ['to-string', ['get', 'count']]],
+          'icon-size': SHARED_POINT_PIN_SCALE, 'icon-anchor': 'bottom', 'symbol-z-order': 'viewport-y',
+          'icon-allow-overlap': true, 'icon-ignore-placement': true,
+        },
+      }, firstFacilityLayer?.id);
+    }
     if (signature !== overlapBadgeSignature) {
       overlapBadgeSignature = signature;
       instance.setLayerZoomRange(OVERLAP_BADGE_LAYER, minzoom, 24);
@@ -506,11 +519,11 @@
   });
   const matchingIdSet = $derived(mapMatchingIds === null ? null : new Set(mapMatchingIds));
   let handledFitResultsRequest = 0;
-  let handledDeviceScope: SearchScope = null;
   let appliedMvtTileSignature: string | undefined;
   let feedStatus = $state<"loading" | "ready" | "error">("loading");
   // These are milestones, not a guessed byte or worker percentage.
   let startupStage = $state<"initializing" | "fetching" | "indexing" | "rendering" | "ready">("initializing");
+  $effect(() => { onStartupSettled?.(startupStage === 'ready' || feedStatus === 'error' || rendererUnavailable); });
   let pendingReference = $state<
     | Readonly<{ key: string; count: number; observedLoading: boolean }>
     | undefined
@@ -753,23 +766,19 @@
     try { if (settleTerrainSelection(instance, center)) pendingSelectionFocus = null; }
     finally { settlingSelectionFocus = false; }
   }
-  function rasterTiles(basemap: Basemap): string[] {
-    return ((createBaseStyle(basemap) as any).sources.base.tiles as string[]);
-  }
   function basemapLabel(basemap: Basemap): string {
     return basemap === "satellite" ? "Satellite" : basemap === "muted" ? "Muted Street" : "Street";
   }
-  function applyBaseAppearance(instance: MapLibreMap, basemap: Basemap): void {
+  function applyBaseAppearance(instance: MapLibreMap, basemap: Basemap, raster = activeRaster): void {
     applyWorldBaselineBasemap(instance, basemap);
     const paint = baseRasterPaint(basemap);
     for (const property of ["raster-saturation", "raster-contrast", "raster-brightness-min", "raster-brightness-max"] as const)
-      instance.setPaintProperty("base", property, paint[property]);
+      instance.setPaintProperty(raster, property, paint[property]);
     instance.setPaintProperty("transport", "raster-opacity", basemap === "satellite" ? 0.72 : 0);
   }
-  /** A source can report loaded after an error, so tile failures reject the handoff. */
-  async function waitForRaster(instance: MapLibreMap, sourceId: string, signal?: AbortSignal): Promise<void> {
-    const ready = await waitForSourceReady(instance, sourceId, signal ?? new AbortController().signal, RASTER_READY_TIMEOUT_MS, { requireFreshContent: sourceId === 'base' });
-    if (!ready) throw new Error("Basemap tiles unavailable");
+  function removeRaster(instance: MapLibreMap, id: string) {
+    if (instance.getLayer(id)) instance.removeLayer(id);
+    if (instance.getSource(id)) instance.removeSource(id);
   }
   async function applyBasemapTiles(basemap: Basemap) {
     const instance = map;
@@ -790,53 +799,35 @@
     pendingBasemap = basemap;
     basemapError = "";
     const previous = appliedBasemap ?? "vector";
-    let baseChanged = false;
+    const previousRaster = activeRaster;
+    const stagedRaster = previousRaster === 'base' ? 'alternate-base' : 'base';
     try {
-      // The candidate loads beneath transport and every location layer while
-      // the current base stays visible. Selection and MVT sources are untouched.
-      instance.addSource("candidate-base", {
-        type: "raster",
-        tiles: rasterTiles(basemap),
-        tileSize: 256,
-      });
-      useCameraZoomLod(instance.getSource("candidate-base") as CameraLodSource);
+      // A fresh source has no inherited provider tiles. Only reveal it once
+      // the current camera's coverage is ready, then remove the previous one
+      // in the same frame so missing tiles cannot expose the previous provider.
+      instance.addSource(stagedRaster, baseRasterSource(basemap));
+      useCameraZoomLod(instance.getSource(stagedRaster) as CameraLodSource);
+      updateMapTileMemoryCache(instance, cacheTuning.ramTiles);
       instance.addLayer(
-        { id: "candidate-base", type: "raster", source: "candidate-base", paint: {
-          'raster-fade-duration': 0, 'raster-opacity': 0,
+        { id: stagedRaster, type: "raster", source: stagedRaster, paint: {
+          ...baseRasterPaint(basemap), 'raster-fade-duration': 0, 'raster-opacity': 0,
           'raster-opacity-transition': { duration: 0, delay: 0 },
         } },
         "transport",
       );
-      await waitForRaster(instance, "candidate-base", controller.signal);
+      const ready = await waitForSourceReady(instance, stagedRaster, controller.signal, RASTER_READY_TIMEOUT_MS, () => !instance.isMoving());
       if (request !== basemapRequest || map !== instance) return;
       if (targetBasemap !== basemap) controller.abort();
       controller.signal.throwIfAborted();
-      instance.setPaintProperty("candidate-base", "raster-opacity", 1);
-      const base = instance.getSource("base") as any;
-      if (typeof base?.setTiles !== "function") throw new Error("Basemap source cannot switch");
-      base.setTiles(rasterTiles(basemap));
-      baseChanged = true;
-      await waitForRaster(instance, "base", controller.signal);
-      if (request !== basemapRequest || map !== instance) return;
-      if (targetBasemap !== basemap) controller.abort();
-      controller.signal.throwIfAborted();
-      applyBaseAppearance(instance, basemap);
-      // Source-loaded precedes the raster's first fade completing. Keep the
-      // opaque candidate covering the base until that bounded transition ends.
-      if (!terrainEnabled && cacheTuning.tileFadeMs > 0)
-        await new Promise<void>(resolve => setTimeout(resolve, cacheTuning.tileFadeMs));
-      if (request !== basemapRequest || map !== instance) return;
-      if (targetBasemap !== basemap) controller.abort();
-      controller.signal.throwIfAborted();
+      if (!ready) throw new Error('Basemap tiles unavailable');
+      applyBaseAppearance(instance, basemap, stagedRaster);
+      instance.setPaintProperty(stagedRaster, 'raster-opacity', 1);
+      removeRaster(instance, previousRaster);
+      activeRaster = stagedRaster;
       appliedBasemap = basemap;
       if (!automaticBasemap) onbasemap(basemap);
     } catch {
       if (map === instance && request === basemapRequest) {
-        if (baseChanged) {
-          (instance.getSource("base") as any)?.setTiles?.(rasterTiles(previous));
-          try { await waitForRaster(instance, "base"); } catch { /* keep the last selected mode */ }
-          if (map === instance) applyBaseAppearance(instance, previous);
-        }
         // A superseded request must never overwrite the latest toolbar/URL
         // intent. Its candidate is removed before the next handoff starts.
         if (!controller.signal.aborted && targetBasemap === basemap) {
@@ -846,10 +837,7 @@
         }
       }
     } finally {
-      if (map === instance && request === basemapRequest) {
-        if (instance.getLayer("candidate-base")) instance.removeLayer("candidate-base");
-        if (instance.getSource("candidate-base")) instance.removeSource("candidate-base");
-      }
+      if (map === instance && request === basemapRequest && activeRaster !== stagedRaster) removeRaster(instance, stagedRaster);
       if (request === basemapRequest) {
         if (basemapAbort === controller) basemapAbort = undefined;
         basemapSwitching = false;
@@ -981,28 +969,7 @@
       showReferenceLabels,
       selectedKey: activeApproximateAreaKey(),
     });
-    syncSearchScope(map);
     refreshOverlapBadges(map);
-  }
-  function syncSearchScope(instance: MapLibreMap): void {
-    const data = createSearchRadiusArea(searchScope?.kind === 'radius' ? searchScope : null);
-    let source = instance.getSource('search-radius') as GeoJSONSource | undefined;
-    if (!source) {
-      if (data.features.length) {
-        instance.addSource('search-radius', { type: 'geojson', data });
-        instance.addLayer({ id: 'search-radius-fill', type: 'fill', source: 'search-radius', paint: { 'fill-color': '#d8d6cc', 'fill-opacity': 0.08 } });
-        instance.addLayer({ id: 'search-radius-outline', type: 'line', source: 'search-radius', paint: { 'line-color': '#eeeae0', 'line-opacity': 0.85, 'line-width': 1.5 } });
-      }
-    } else source.setData(data);
-    const area = createSearchBoundsArea(searchScope?.kind === 'area' ? searchScope.bounds : null);
-    const areaSource = instance.getSource('search-area') as GeoJSONSource | undefined;
-    if (areaSource) areaSource.setData(area);
-    else if (area.features.length) {
-      instance.addSource('search-area', { type: 'geojson', data: area });
-      instance.addLayer({ id: 'search-area-fill', type: 'fill', source: 'search-area', paint: { 'fill-color': '#81c9be', 'fill-opacity': 0.055 } });
-      instance.addLayer({ id: 'search-area-halo', type: 'line', source: 'search-area', paint: { 'line-color': '#172a29', 'line-opacity': 0.85, 'line-width': 5 } });
-      instance.addLayer({ id: 'search-area-outline', type: 'line', source: 'search-area', paint: { 'line-color': '#a3e5d6', 'line-opacity': 1, 'line-width': 2.5, 'line-dasharray': [3, 2] } });
-    }
   }
   function activeApproximateAreaKey(): string | null {
     // MVT aggregate references have opaque 32-hex feature keys and are
@@ -1101,7 +1068,7 @@
     { label: 'Clustering', value: `${debugClusterMode} · ${(clusterEnabledOverride ?? filteredMappedCount >= CLUSTERING_POPULATION_THRESHOLD) ? 'on' : 'off'} · threshold ${CLUSTERING_POPULATION_THRESHOLD.toLocaleString()}` },
     { label: 'Map container / canvas', value: `${debugDimensions.width} × ${debugDimensions.height} / ${debugDimensions.canvasWidth} × ${debugDimensions.canvasHeight}` },
     { label: 'Zoom / bearing / pitch', value: `${mapState.viewport.zoom.toFixed(2)} / ${(mapState.viewport.bearing ?? 0).toFixed(1)}° / ${cameraPitch.toFixed(1)}°` },
-    { label: 'Basemap / terrain', value: `${mapState.basemap} / ${terrainEnabled ? 'on' : 'off'}` },
+    { label: 'Basemap / terrain', value: `${appliedBasemap ?? 'Not loaded'} / ${terrainEnabled ? 'on' : 'off'}` },
   ]);
   const debugRenderer = $derived(usingMvt ? [
     { label: 'Renderer', value: 'Vector tiles' },
@@ -1191,7 +1158,11 @@
     }
   });
   $effect(() => {
-    if (suppressDiagnostics && diagnosticsOpen) setDiagnosticsOpen(false, false);
+    if ((!active || !diagnosticsEnabled || suppressDiagnostics) && diagnosticsOpen) setDiagnosticsOpen(false, false);
+    if (active && diagnosticsEnabled && !suppressDiagnostics && $mapDiagnosticsRequested) {
+      mapDiagnosticsRequested.set(false);
+      setDiagnosticsOpen(true);
+    }
   });
   let pinModeGeneration = 0;
   async function updatePinMode() {
@@ -1237,7 +1208,7 @@
     void updatePinMode();
   }
   function withPersistentIndexIdentity(data: JsonMapCollection): JsonMapCollection {
-    if (mode !== 'public-release' || !publicReleaseManifestIdentity || mapState.navigationViewport) return data;
+    if (mode !== 'public-release' || !publicReleaseManifestIdentity) return data;
     return { ...data, [INDEX_CACHE_FIELD]: { ...publicReleaseManifestIdentity, profile: 'official',
       session: indexCacheSession, maxMiB: cacheTuning.indexMaxMiB, enabled: cacheTuning.indexEnabled && !municipalityData?.candidate } } as JsonMapCollection;
   }
@@ -1256,7 +1227,7 @@
     }
     if (map) {
       updateMapTileMemoryCache(map, cacheTuning.ramTiles);
-      if (map.getLayer('base')) map.setPaintProperty('base', 'raster-fade-duration', cacheTuning.tileFadeMs);
+      if (map.getLayer(activeRaster)) map.setPaintProperty(activeRaster, 'raster-fade-duration', cacheTuning.tileFadeMs);
       if (map.getLayer('world-land')) map.setPaintProperty('world-land', 'fill-opacity', cacheTuning.baselineOpacity);
       applyWorldBaselineOpacity(map, cacheTuning.baselineOpacity);
     }
@@ -1454,10 +1425,6 @@
     if (areaSummaryNeedsMatches && result.total !== mapMatchingIds?.length) return emptyAreaSummary('error');
     return result;
   });
-  $effect(() => {
-    const value = areaSummary;
-    untrack(() => onAreaSummary?.(value));
-  });
   function resultCameraPadding() {
     const frame = host.getBoundingClientRect();
     const workspace = host.closest('.workspace');
@@ -1467,7 +1434,7 @@
     if (toolbar?.getClientRects().length) padding.top = Math.max(32, toolbar.getBoundingClientRect().bottom - frame.top + 24);
     if (rail?.getClientRects().length) {
       const rect = rail.getBoundingClientRect();
-      if (matchMedia('(max-width:40rem)').matches) padding.bottom = Math.max(32, frame.bottom - rect.top + 24);
+      if (matchMedia('(max-width:40rem)').matches) padding.top = Math.min(Math.max(padding.top, rect.bottom - frame.top + 24), Math.max(32, frame.height - 160));
       else padding.left = Math.max(32, rect.right - frame.left + 24);
     }
     // Keep a usable projection viewport even in unusually narrow/zoomed layouts.
@@ -1486,18 +1453,6 @@
     activeFlight = true;
     map.fitBounds([[bounds.west, bounds.south], [bounds.east, bounds.north]], {
       padding: resultCameraPadding(), maxZoom: 14, bearing: map.getBearing(),
-      duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 450,
-    });
-  });
-  $effect(() => {
-    const scope = searchScope;
-    if (!active || !map || !nativeStyleReady || scope?.kind !== 'radius' || !scope.deviceDerived || scope === handledDeviceScope) return;
-    handledDeviceScope = scope;
-    // Location is already private in the atomic state before this camera move.
-    setTileCachePersistenceAllowed(false); cancelWorldBaselineWarmup();
-    map.stop(); pendingSelectionFocus = null; selectionFocus = null; activeFlight = true;
-    map.fitBounds(nearbyCameraBounds(scope, scope.radiusKm), {
-      padding: resultCameraPadding(), bearing: map.getBearing(),
       duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 450,
     });
   });
@@ -1795,11 +1750,34 @@
   });
   function bindInteractions() {
     if (!map) return;
+    // Layer-delegated clicks are separate callbacks for the same pointer event.
+    // Route that pointer to its top rendered mark before expanding a lower cluster.
+    const nativeMarks = ["clusters", "source-coordinate-points", "v1-source-pins", "approx-reference-pins", "approx-reference-circles", "approx-reference-points", OVERLAP_BADGE_LAYER];
+    const fixtureMarks = ["clusters", "exact-pins", "approximate-points", "source-coordinate-points"];
+    const tileMarks = ["mvt-clusters", "mvt-source-coordinates", "mvt-v1-source-pins", "mvt-reference-center"];
+    const markLayers = usingMvt ? tileMarks : isNativeMap() ? nativeMarks : fixtureMarks;
+    const clickedLayers = new WeakMap<Event, string | null>();
+    function topMark(event: any): string | null {
+      const instance = map;
+      if (!instance || !event.point) return null;
+      const original = event.originalEvent as Event | undefined;
+      let top = original ? clickedLayers.get(original) : undefined;
+      if (top === undefined) {
+        const layers = markLayers.filter(id => instance.getLayer(id));
+        top = instance.queryRenderedFeatures(event.point, { layers }).find(feature => feature.source !== 'locations' || feature.id === undefined
+          || !instance.getFeatureState({ source: 'locations', id: feature.id })[CLUSTER_MOTION_HIDDEN_STATE])?.layer.id ?? null;
+        if (original) clickedLayers.set(original, top);
+      }
+      return top;
+    }
+    function isTopMark(event: any, layer: string): boolean {
+      return !event.point || topMark(event) === layer;
+    }
     const focusRecord = (id: string, center: [number, number]) => {
       if (!map || !center.every(Number.isFinite)) return;
       selectionFocus = { id, center };
       pendingSelectionFocus = center;
-      map.easeTo({ center, duration: 380, easing: (t) => 1 - Math.pow(1 - t, 3), essential: false });
+      map.easeTo({ center, duration: 380, essential: false });
     };
     const inspectReference = (key: unknown, count: unknown, sourceId?: unknown) => {
       if (typeof key !== "string" || !/^[a-f0-9]{32}$/i.test(key)) return false;
@@ -1829,7 +1807,7 @@
         onselect(key);
       };
       map.on("click", "mvt-clusters", (event: any) => {
-        if (activeFlight) return;
+        if (activeFlight || !isTopMark(event, 'mvt-clusters')) return;
         const feature = event.features?.[0],
           nextZoom = Number(feature?.properties?.next_zoom),
           parentKey = feature?.properties?.feature_key,
@@ -1864,21 +1842,21 @@
         });
       });
       map.on("click", "mvt-source-coordinates", (event: any) => {
-        if (activeFlight) return;
+        if (activeFlight || !isTopMark(event, 'mvt-source-coordinates')) return;
         selectMvtRecord(event.features?.[0]);
       });
       map.on("click", "mvt-v1-source-pins", (event: any) => {
-        if (activeFlight) return;
+        if (activeFlight || !isTopMark(event, 'mvt-v1-source-pins')) return;
         selectMvtRecord(event.features?.[0]);
       });
       map.on("click", "mvt-approx-reference-area", (event: any) => {
-        if (activeFlight) return;
+        if (activeFlight || topMark(event)) return;
         const key = event.features?.[0]?.properties?.feature_key;
         if (typeof key !== "string" || !/^[a-f0-9]{32}$/i.test(key)) return;
         inspectMvtReference(key, 0);
       });
       map.on("click", "mvt-reference-center", (event: any) => {
-        if (activeFlight) return;
+        if (activeFlight || !isTopMark(event, 'mvt-reference-center')) return;
         const feature = event.features?.[0],
           key = feature?.properties?.feature_key,
           count = Number(feature?.properties?.count);
@@ -1903,11 +1881,12 @@
       return;
     }
     map.on('click', OVERLAP_BADGE_LAYER, (event: any) => {
+      if (!isTopMark(event, OVERLAP_BADGE_LAYER)) return;
       const key = event.features?.[0]?.properties?.key;
       if (typeof key === 'string' && openOverlapBadge(key) && event.originalEvent) overlapHandledEvents.add(event.originalEvent);
     });
     map.on("click", "clusters", async (event: any) => {
-      if (activeFlight) return;
+      if (activeFlight || !isTopMark(event, 'clusters')) return;
       const feature = event.features?.[0],
         clusterId = feature?.properties?.cluster_id;
       if (typeof clusterId !== "number") return;
@@ -1947,7 +1926,7 @@
       ? ["source-coordinate-points", "v1-source-pins"]
       : ["exact-pins", "approximate-points", "source-coordinate-points"])
       map.on("click", layer, (event: any) => {
-        if (activeFlight) return;
+        if (activeFlight || !isTopMark(event, layer)) return;
         if (interceptPublicOverlap(event)) return;
         const properties = event.features?.[0]?.properties;
         const id = isRealPreview() ? properties?.key : properties?.id;
@@ -1972,6 +1951,7 @@
       });
     const handleReferenceClick = (event: any, layer: "aggregate-outer" | "approx-reference-points" | "approx-reference-pins" | "approx-reference-circles") => {
       if (activeFlight) return;
+      if (layer === 'aggregate-outer' ? topMark(event) : !isTopMark(event, layer)) return;
       // The visible point owns center clicks for approximate records; keep
       // the reference circle available for inspecting its selected area.
       if (layer === "aggregate-outer" && event.features?.[0]?.properties?.precision === "approximate" && map && event.point && event.features?.[0]?.geometry?.coordinates) {
@@ -2120,6 +2100,7 @@
       }
     });
     instance.on("resize", publishPopupAnchor);
+    instance.on("idle", publishPopupAnchor);
     publishPopupAnchor();
     instance.on('click', () => { if (!coarseOverlapOpen()) closeOverlapList(); });
     const dismissOverlap = (event: KeyboardEvent) => {
@@ -2169,12 +2150,13 @@
     for (const event of ['rotatestart', 'pitchstart', 'dragstart'] as const) instance.on(event, () => nativeMotionController?.cancel());
     instance.on("style.load", () => {
       nativeMotionController?.cancel(true);
-      for (const sourceId of ["base", "transport", "world-streets", "world-satellite"]) {
+      if (!instance.getSource(activeRaster)) activeRaster = 'base';
+      for (const sourceId of [activeRaster, "transport", "world-streets", "world-satellite"]) {
         const source = instance.getSource(sourceId);
         if (source) useCameraZoomLod(source as CameraLodSource);
       }
       updateMapTileMemoryCache(instance, cacheTuning.ramTiles);
-      if (instance.getLayer('base')) instance.setPaintProperty('base', 'raster-fade-duration', cacheTuning.tileFadeMs);
+      if (instance.getLayer(activeRaster)) instance.setPaintProperty(activeRaster, 'raster-fade-duration', cacheTuning.tileFadeMs);
       if (instance.getLayer('world-land')) instance.setPaintProperty('world-land', 'fill-opacity', cacheTuning.baselineOpacity);
       applyWorldBaselineBasemap(instance, appliedBasemap ?? targetBasemap);
       applyWorldBaselineOpacity(instance, cacheTuning.baselineOpacity);
@@ -2201,7 +2183,6 @@
           }
           publishBounds();
           instance.resize();
-          syncSearchScope(instance);
         } catch (error) {
           if (map === instance) {
             feedStatus = "error";
@@ -2223,6 +2204,9 @@
       }
     });
     instance.on("movestart", (event: any) => {
+      // Resume same-provider tile fades on the next move after an instant swap.
+      if (instance.getLayer(activeRaster) && instance.getPaintProperty(activeRaster, 'raster-fade-duration') !== cacheTuning.tileFadeMs)
+        instance.setPaintProperty(activeRaster, 'raster-fade-duration', cacheTuning.tileFadeMs);
       // A retained map emits a synthetic move when its canvas is resized on
       // return. Keep the restored list through that layout work.
       if (!coarseOverlapOpen() && (!overlapList?.restored || event?.originalEvent)) closeOverlapList();
@@ -2297,7 +2281,7 @@
       settlePendingSelectionFocus();
       if (isNativeMap() && nativeCameraStartedAt !== null) {
         nativeCameraMoveendMs = Math.round(performance.now() - nativeCameraStartedAt);
-        nativeBasemapPendingAtMoveend = !instance.isSourceLoaded("base");
+        nativeBasemapPendingAtMoveend = !instance.isSourceLoaded(activeRaster);
         nativeOverlayPendingAtMoveend = !instance.isSourceLoaded("locations");
       }
       if (active && !syncing) {
@@ -2345,28 +2329,10 @@
     };
   });
   $effect(() => {
-    nativeStyleReady;
-    if (mapState.navigationViewport) {
-      privateCameraWasActive = true;
-      setTileCachePersistenceAllowed(false);
-      return;
-    }
-    if (privateCameraWasActive) {
-      // Explore full map restores its prior public camera atomically in state.
-      // Restore the live camera before reopening persistent tile writes, even
-      // when it interrupts a still-running nearby or selected-record flight.
-      setTileCachePersistenceAllowed(false);
-      if (!active || !map) return;
-      syncing = true; map.stop(); activeFlight = false;
-      pendingSelectionFocus = null; selectionFocus = null;
-      const view = mapState.viewport;
-      map.jumpTo({ center: [view.centerLon, view.centerLat], zoom: view.zoom, pitch: view.pitch ?? 0, bearing: view.bearing ?? 0 });
-      syncing = false; privateCameraWasActive = false;
-    }
     setTileCachePersistenceAllowed(!active || mode === 'public-release');
   });
   $effect(() => {
-    const enabled = active && mode === 'public-release' && !mapState.navigationViewport && worldTuning.enabled;
+    const enabled = active && mode === 'public-release' && worldTuning.enabled;
     worldTuning.maxZoom; worldTuning.maxMiB;
     const instance = map;
     if (!enabled || !instance || !nativeStyleReady || startupStage !== 'ready') return;
@@ -2449,10 +2415,6 @@
     }
   });
   $effect(() => {
-    searchScope;
-    if (active && map?.isStyleLoaded()) syncSearchScope(map);
-  });
-  $effect(() => {
     const viewport = mapState.viewport;
     if (!active || !map) return;
     // A search selection deliberately animates away from the previous URL
@@ -2479,18 +2441,15 @@
     syncing = false;
   });
   $effect(() => {
-    const target = flightTarget;
-    if (!active || !map || !target || target.id === handledFlightId) return;
-    handledFlightId = target.id;
+    const target = jumpTarget;
+    if (!active || !map || !target || target.id === handledJumpId) return;
+    handledJumpId = target.id;
     selectionFocus = mapState.selectedId ? { id: mapState.selectedId, center: [target.longitude, target.latitude] } : null;
-    pendingSelectionFocus = [target.longitude, target.latitude];
+    pendingSelectionFocus = target.offset ? null : [target.longitude, target.latitude];
     activeFlight = true;
-    const camera = { center: [target.longitude, target.latitude] as [number, number], zoom: target.zoom };
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      map.jumpTo(camera);
-    } else {
-      map.flyTo({ ...camera, essential: false, speed: 2.8, curve: 1.2 });
-    }
+    const camera = { center: [target.longitude, target.latitude] as [number, number], ...(target.zoom === undefined ? {} : { zoom: target.zoom }) };
+    if (target.offset) map.easeTo({ ...camera, offset: target.offset, duration: 0 });
+    else map.jumpTo(camera);
   });
   $effect(() => {
     const loading = referenceLoading,
@@ -2553,10 +2512,10 @@
       class="map-status reference-status"
       role="status"
       >Loading {pendingReference.count || "represented"} reference records…</small
-    >{:else if isNativeMap() && startupStage !== "ready" && feedStatus !== "error"}<div
+    >{:else if mode !== 'public-release' && isNativeMap() && startupStage !== "ready" && feedStatus !== "error"}<div
       class="map-status startup-status"
       role="status" aria-live="polite">
-        <span>{mode === 'public-release' ? tr('Loading map…', $language) : startupStage === "initializing" ? "Preparing map · step 1 of 4" : startupStage === "fetching" ? "Fetching map projection · step 2 of 4" : startupStage === "indexing" ? "Preparing map marks · step 3 of 4" : "Drawing map marks · step 4 of 4"}</span>
+        <span>{startupStage === "initializing" ? "Preparing map · step 1 of 4" : startupStage === "fetching" ? "Fetching map projection · step 2 of 4" : startupStage === "indexing" ? "Preparing map marks · step 3 of 4" : "Drawing map marks · step 4 of 4"}</span>
         <div class="startup-track" role="progressbar" aria-label="Map preparation in progress"><i class:fetching={startupStage === "fetching"} class:indexing={startupStage === "indexing"} class:rendering={startupStage === "rendering"}></i></div>
       </div
     >{:else if mode === "real-preview" && mapTruncated && !usingMvt}<small
@@ -2577,7 +2536,7 @@
       clusterMode={debugClusterMode} {clusterRadius} {clusterMaxZoom} clusterDuration={clusterZoomDuration} {clusterMotionDuration} {clusterMotionLimit} {clusterMotionIdleDelay} rebuildDelay={clusterRebuildDebounce}
       {pinScale} usePins={useV1Pins} {coordinateRadius} privateReferences={isRealPreview() && !usingMvt}
       referenceRadius={referenceRadiusKm} {referenceOpacity} referenceLabels={showReferenceLabels}
-      layout={layoutTuning} snapshot={diagnosticSnapshot} onclose={() => setDiagnosticsOpen(false)}
+      layout={layoutTuning} publicMap={mode === "public-release"} snapshot={diagnosticSnapshot} onclose={() => setDiagnosticsOpen(false)}
       {cacheTuning} tileFadeUnavailable={terrainEnabled} oncache={updateCacheTuning} onresetcaches={resetCacheTuning} onclearindex={clearBuiltIndex} oncleartiles={clearViewedTiles}
       {worldTuning} onworld={updateWorldTuning} onclearworld={clearWorldCache}
       oncluster={(key, value) => { if (key === 'mode') clusterEnabledOverride = value === 'auto' ? null : value === 'on'; else if (key === 'radius') clusterRadius = Number(value); else clusterMaxZoom = Number(value); scheduleClusterSettings(); }}

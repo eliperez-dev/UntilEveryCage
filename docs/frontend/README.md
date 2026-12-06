@@ -32,30 +32,31 @@ API schemas own supported fields. They are not additional roadmaps.
 
 - Compact, serious, data-driven interface. No unsolicited redesign, oversized
   cards, decorative labels, glow, filler or large empty spaces.
-- The shared header and map use the approved landing-inspired typography and
-  restrained surfaces: neutral near-black (`#141414`) in Dark and warm cream
-  (`#f2f0e8`) in Light. Keep category pins, clusters and map imagery independent
-  of interface theme. Preserve all existing controls and workflow behavior.
-- One centered navigation group: `Map Data | Contribute About`.
-  Brand/logo left, More tools right; all four destinations remain usable on mobile.
+- The interface uses a fixed palette. The header, map controls, menus, filters,
+  and landing shell use neutral near-black. The landing record caption and full
+  curated records use warm paper. Map imagery, pins and clusters keep their own colors.
+- One centered navigation group: `Map Data | Community About`.
+  Brand and logo are on the left. The Language and Settings icons are on every
+  page. All four destinations remain usable on mobile.
   No old hover-subpage navigation, disabled account placeholder or extra header strip.
-- Release selection/history and diagnostics belong in More tools, not a separate
+- Release selection/history and diagnostics belong in Settings, not a separate
   header Release button. Display dataset dates; retain immutable IDs internally.
   Application semver comes from the backend Rust crate, not a frontend constant.
-- The default `/` and `#/` route is the separate outreach landing page. Preserve
-  the approved `HIDDEN IN / PLAIN SIGHT.` layout, short copy, documentary pig/cow
-  imagery, cream map-preview section and direct `Open the map` links to `#/map`.
-  Use the same shared four-link header, theme control and More tools as the other pages;
-  landing does not mark a navigation destination active.
-  Its still-image motion keeps a static reduced-motion fallback; landing pause
-  buttons are removed from the hero and story graphics.
-  Keep the photo hero compact and content-sized, with shorter copy padding and
-  section gaps throughout the landing. All actions remain visible with 44px
-  targets; long translations grow naturally without clipping.
-  The hero keeps only the map and nearby actions; there is no `See the scale`
-  button. Story and release statistics use spacing rather than repeated horizontal
-  separators. Use the shared system sans-serif across the public site. The comparison
-  opens with the U.S. slaughter-line claim and two bold running totals.
+  Opening Debug menu from another page goes to the map and opens live diagnostics.
+- The default landing page leads with the map and data downloads. A rotating
+  compact example shows satellite imagery for a published facility with source-provided
+  facility coordinates, its activity and locality, and links to the map and full
+  record. The carousel provides Pause and Next, suspends rotation while offscreen
+  or in use, and starts static with reduced motion. Location precision stays in
+  the full record. The landing page leaves the four shared destinations inactive.
+  Below the hero, one release-pinned public record stays fixed as the hero rotates.
+  Its tabs work inline without the record navigation, with Source selected first.
+  The adjacent guide explains Location, Classification, and when APHIS reports
+  and Connections appear. Compact coverage totals sit above links to the map's
+  activity filters.
+  The scale visualizations are visible below the Scale of Animal Use heading.
+  Use the shared system sans-serif across the public site. The comparison opens
+  with the U.S. slaughter-line claim and two bold running totals.
   Every counter shows its total, a label saying what was counted since opening
   the page, and a smaller per-second estimate written with “about.” The dots
   illustrate worldwide all-cause human mortality
@@ -109,9 +110,7 @@ API schemas own supported fields. They are not additional roadmaps.
   This locally implemented story uses a private-validated statistics edition;
   publication approval remains governed by the
   [aggregate statistics specification](../statistics/aggregate-statistics-spec.md).
-  Keep `Open the map` primary and `Find locations near me` secondary. Only that
-  explicit nearby click requests device permission. A one-time in-memory command
-  opens the map and searches within 50 miles; reloads and links never replay it.
+  Keep the Open the map action primary.
   The discovery section shows current release totals, mapped records and public
   source counts from validated public aggregates, with activity links into map
   results. Discovery copy names documented source-country coverage; initial
@@ -152,20 +151,22 @@ API schemas own supported fields. They are not additional roadmaps.
   old FAQ links retain their section and map context. API and downloads remain
   available from Data; map search has no CSV shortcut.
   Existing informational/download routes remain compatible aliases.
-- On the public map, the toolbar has independent Search map and Filters controls
-  on desktop and mobile. The theme, basemap, and area search live in More tools.
-  Automatic basemap shows Street through zoom 13 and Satellite above it. Visitors
-  can choose Street or Satellite from the same menu. Advanced holds clustering,
-  pin appearance, release selection, and diagnostics.
-  Area searches use the visible bounds or a 5–250-mile radius. They apply from
-  More tools. Panning alone does not apply an area search.
-- Resize applicable panels by dragging edges, not plus/minus width buttons.
-  Do not change panel layout without the maintainer's specific approval.
-- The map stage fills the space below the header, including when navigation
-  wraps. On desktop Search opens its anchored resizable workspace at one-third
-  width, with a 448px minimum for the joined toolbar and a viewport-safe maximum;
-  the map remains full-size underneath it. Opening, closing or resizing the
-  overlay preserves the map canvas, camera and marker positions. Search results and filters use that overlay independently.
+- The public map has a floating search field and a separate rounded results
+  panel below it. The search panels have a fixed width that fits narrow screens.
+  The lower panel shows the matching record count with a Results prefix.
+  Filters replace the list and show Clear filters beside Back to results.
+  The focused phone search sits above the header and disables browser autofill.
+  Opening or closing search and filters leaves the facility viewer in place.
+  Browser Back and Forward restore committed queries and filters while the app
+  is open. The browser history entry contains a key to an in-memory query.
+  Basemap controls live in Settings. Automatic basemap shows Street below
+  zoom 9 and Satellite at zoom 9 and above. Advanced holds clustering, pin
+  appearance, release selection, and diagnostics.
+- The map fills the space below the header, including when navigation wraps.
+  The floating facility viewer opens at the available height and can be moved
+  from its non-interactive surfaces or resized from any edge. It stays clear of the search field and retains its
+  size and position when reopened in the same map session. The map canvas
+  retains its size underneath.
   Temporary record-search failures never unmount the map or replace its basemap with an
   error screen. Show a translated inline Search unavailable / Retry action,
   including above the collapsed sheet. Retry keeps camera, filters and sheet
@@ -176,18 +177,42 @@ API schemas own supported fields. They are not additional roadmaps.
   pending scope matches do not show stale pins as current results.
   Back to results restores the list and its scroll position. On phones the
   results sheet opens at middle height and expands through its Expand action.
-  Closing it returns to the always-visible Search and Filters controls. The
+  Closing it returns to Search map. The
   existing result scroller owns records and pagination.
-  Selecting a public pin or result opens a compact summary over the map.
-  Mapped summaries follow the selected point within the viewport. Unmapped
-  results use the same summary without a pin. Show the name, activity and
-  locality on separate lines. View full record opens the release-pinned page for
+  Selecting a public pin or using a result's pin button opens a compact summary over the map.
+  Mapped summaries sit above the selected point and disappear when it leaves
+  the camera view. Unmapped
+  results use the same summary without a pin. Show the name, locality,
+  activity and generated description using the public record data. Map pin
+  clicks animate at the current zoom. Facility jumps use zoom 16 for precise
+  points and zoom 13 for approximate points.
+  Open full record opens the release-pinned page for
   location methods and coordinates, source evidence, and connections.
-  Search results keep their existing scope and pagination. Filters include
-  Activity category, Country, and Source. Each checkbox applies immediately.
+  Each search result shows its name, locality, activity and actions. Hover
+  highlights the row. The pin button closes the record panel, keeps the results
+  open and shows the pin summary. The magnifying glass
+  opens the floating record viewer and jumps the map to the record. The viewer
+  puts the drag grip, Close Record, Open full page, Copy link and any available
+  Previous and Next actions in one toolbar. The paper fills the viewer. The
+  full page uses the same record layout with square edges and Back to map.
+  Previous and Next align the search list and jump the map after the record
+  and its imagery have been shown together. Next can load a further results
+  page from the map panel. After the current record loads, the view warms up
+  to three records in either direction, nearest first. The view retains decoded
+  tiles for imagery it opens so returning to a record can reuse them directly.
+  A standalone curated record offers Previous and Next (Random Record). Next
+  follows the existing forward history before picking a new record from the same
+  release. The browser stores visited record IDs by release without an expiry.
+  It keeps record details and viewed imagery in memory.
+  Search text, result order and list position stay in memory.
+  Show a specific activity for Other premises summaries where one is available.
+  The broad category still governs pin colors and filtering. Filters include
+  Activity category, Country, and Source. Each section starts expanded and can
+  be collapsed. Each checkbox applies immediately.
   Clear filters resets the selections, and closing keeps the applied filters.
   Opening search shows the current filters and a paginated first set of records,
-  even without search text.
+  even without search text. Eligible search text runs after a 1.5-second pause.
+  Enter still runs it immediately.
 
 ## Map
 
@@ -195,27 +220,7 @@ API schemas own supported fields. They are not additional roadmaps.
   recently loaded summaries can render immediately. For a new record, the
   summary waits for the release-pinned detail response. The small in-memory
   display cache clears when the release, restrictions or search context changes.
-- Search this area captures fixed bounds and draws a native geographic perimeter.
-  Panning, rotation and style changes retain those bounds. There is no separate
-  Searching this area indicator. When a spatial scope is active, More tools
-  offers Clear map area. Clearing removes the spatial scope and boundary, preserving
-  query, other filters, selection, workspace position and private-camera marker.
-  A removable This map area chip shares the Filters/count row, and the same
-  checked applied filter appears inside Filters for every spatial mode.
-  Radius scopes remain distinct. Queries and spatial scopes are not persisted.
-  Scoped results start with `In this area` (or `Near you` for the device radius),
-  the complete matching mapped total and explicit radius where applicable.
-  Six clickable primary-category bars, source count and location precision live
-  in an Activity breakdown disclosure, collapsed initially so records are visible.
-  Each record counts once by its display category. Clicking a category narrows
-  both map and list; clicking the sole selected category again clears it.
-  The summary has no Explore full map action. Removing the spatial filter does
-  not restore or expose the device camera. Loading or failed matching
-  never retains a previous ready summary.
-  Your location searches a 50-mile radius by default and opens results after permission.
-  It preserves the current query and filters. Device coordinates, radius and
-  camera remain in memory and do not enter browser URLs, history, diagnostics or storage.
-- Facility icons default to 80% size. More tools and the existing debug slider
+- Facility icons default to 96% size. Settings and the existing debug slider
   share renderer settings for clustering, icon size and optimized dots; changes
   retain camera, filters and selection and are not persisted.
 - Use MapLibre, the existing V1 PNG pin family and V2 taxonomy mappings.
@@ -234,19 +239,20 @@ API schemas own supported fields. They are not additional roadmaps.
   replacement data/index work settles.
 - A single approximate record uses the regular category pin, an accessible
   approximation cue and no cluster-style `1`. Do not flash fallback dots.
-  On selection/inspection, show a red geographic area 500 metres across
-  (250-metre radius), not a fixed-pixel circle or invented confidence interval.
+  On selection/inspection and in street-map previews, show a red geographic
+  area 1.5 kilometres across (750-metre radius) for the approximate point.
   Use supported source extent where available. No permanent approximation legend.
 - Shared public points use the standard pin shape in teal with a count in its head.
-  The pin replaces the individual pins at that exact point and opens an anchored
-  member list on desktop and a bottom list on mobile without moving the camera.
+  This pin sits behind nearby individual pins and replaces the individual pins
+  at its own point. It opens an anchored member list on desktop and a bottom
+  list on mobile without moving the camera.
   Each row opens the full record. Back to map restores the view and member list.
   Visible rows load names from the verified public detail projection using
   bounded requests. Escape, background clicks, camera movement and context
   changes dismiss the list. Membership uses the current filtered public feed.
   Geographically coincident native clusters open the same list. Ordinary
   geographic clusters keep their expansion.
-- More tools holds the public Map style setting with Automatic, Street, and
+- Settings holds the public Map style setting with Automatic, Street, and
   Satellite options. Local preview retains separate camera controls and lazy
   terrain. Terrain failures leave a usable flat map. Keep provider attribution
   and preserve the facility data and geographic focus when changing map style.
@@ -288,6 +294,8 @@ API schemas own supported fields. They are not additional roadmaps.
 - Clicking a real pin, PNG, cluster or search result must work on cold load.
   Pin selection, detail opening and camera focus must work with Search map
   collapsed as well as expanded, using the same existing selection behavior.
+  Show on map keeps the results visible and places the summary below the pin
+  when there is more room there.
   Closing detail with X, Escape or Back leaves the focused camera in place.
   Preserve allowlisted camera, style, selection and release context on navigation.
   Public URLs omit fixture parameters such as `scenario=default`.
@@ -309,24 +317,13 @@ API schemas own supported fields. They are not additional roadmaps.
   list predicates and returns mapped facility IDs with manifest/restriction
   identity. Pending or failed matching requests never show unfiltered pins;
   failed requests offer Retry. Unmapped matches remain in the results.
-- Search supports removable filter chips, keyboard facet suggestions, country
-  phrases such as `slaughterhouses in Spain`, a fixed Search this area snapshot,
-  and city navigation with an explicit nearby-radius search. City navigation stays
-  separate from the nearby action, whose verb stays visible on phones. The place
-  radius picker, action and applied summary consistently display rounded miles;
-  the existing kilometre search extents and API values remain unchanged.
-  A city centre is
-  never presented as a facility location. Panning does not silently change an
-  area search. Free text and spatial scopes stay out of public URLs/history.
-  Saved searches are removed. Do not load or write old saved-search storage,
-  and do not create automatic search history. Filters wrap into multiple
-  columns when space allows, with full readable source labels.
-  Filters extend to the available viewport bottom and scroll within that space.
-  Focused phone search fills the visible viewport above the keyboard with a
-  fixed search row and one scrollable results, suggestions or filters panel.
-  Applying Search this area, nearby searches, query changes and settings reruns all open
-  results while retaining an expanded mobile sheet. Scope and category changes
-  preserve unrelated query and filter dimensions.
+- Search supports removable filter chips, keyboard facet suggestions, phrases
+  such as `slaughterhouses in Spain`, U.S. state suggestions and named city
+  searches. A full record ID searches for that exact record in the selected
+  release. A city centre is never presented as a facility location.
+  Free text and state scope stay in memory. Filters show readable source names
+  and scroll inside the available panel height. On phones, focused search keeps
+  the same two panels within the visible area above the keyboard.
 - Browse-record links open the full facility page directly. Do not restore
   the intermediate database preview panel.
 - API offers full-release CSV, explicitly bounded exports, paginated JSON and
@@ -345,8 +342,12 @@ API schemas own supported fields. They are not additional roadmaps.
   appears below the summary. Link the HTTPS codebooks in Source facts.
 
 - Full pages start with the facility name, location, text category, generated
-  summary, available volume estimates and satellite preview. Back to map restores the originating map view. The
-  preview centers the map on the selected facility in the same release.
+  summary, available volume estimates and satellite preview. The paper fits
+  the tallest available tab. Both views show the full record ID at the bottom
+  right. The standalone sheet has A4 portrait proportions at minimum and a
+  copyable page link. Copy link also appears in the embedded record toolbar.
+  Back to map restores the originating map view. Open in Map closes the record
+  panel and shows the facility's map popup in the same release.
   Location, Classification, and Source have separate tabs. Each section's
   contents are visible under regular headings within the selected tab.
   Reports appears for applicable APHIS facilities, and Connections appears
@@ -356,12 +357,12 @@ API schemas own supported fields. They are not additional roadmaps.
   Source and review shows the source and its origin. The source name links to
   the validated HTTPS source URL when available. Missing links stay plain text.
   The facility heading shows the name.
-- Public source-reported and exact facility points also offer `Open in Google Maps`
+- Public source-reported and exact facility points also offer `Get directions`
   in the full record's Location tab. It sends only the public destination to the external map, never
   the visitor's origin. Approximate, city, coarse, mailing-locality and unmapped
   records have no external-map action. Existing Show on map remains available
   according to its normal mapped-location behavior.
-- Map summaries have a `View full record` link with the selected release and a
+- Map summaries have an `Open full record` link with the selected release and a
   close control.
 - Full mapped records have `Open in Map`, centering/selecting that facility
   in the same release. Unmapped records have no location map/action.
@@ -402,21 +403,21 @@ API schemas own supported fields. They are not additional roadmaps.
   `Source-provided coordinates`; do not invent confidence or validation.
 - Hide unknown lifecycle and internal taxonomy/crosswalk versions from UI.
   Do not hide useful original classifications or source evidence.
-- Exact and inferred connections remain public and filterable at all available
-  confidence bands. Use `Exact source`, `Inferred`, and `Source` for the
+- Exact and inferred connections appear together in the record at every
+  available confidence band. Use `Exact source`, `Inferred`, and `Source` for the
   source-assertion method. Keep real evidence/signals accessible, not repeated
   general disclaimer paragraphs. No human-confirmed connection state.
 - A successful, unfiltered empty connection lookup omits the Connections section
   on the full page. The existing rail disclosure retains `None` without filters.
-  Keep controls when filters caused an otherwise nonempty list to have no matches.
-  Loading, errors and empty results remain distinct.
+  The public facility view waits for the first connection page, including
+  linked facility names, before showing the record. A failed lookup offers Retry.
 - Use only public graph routes and supported entity mappings. An organization
   summary does not gain a fabricated facility page. A canvas limit or API page
   bound is not a graph storage cap.
 - APHIS reports appear for relevant APHIS records. Opening a record loads
-  inspection reports automatically. For research and unrecognized certificate
-  classes, it also loads annual reports and their first available history page.
-  Each list has its own retry
+  up to five inspection reports automatically. For research and unrecognized
+  certificate classes, it fills the first five annual report slots when history
+  is available, following short pages with a bounded number of requests. Each list has its own retry
   and pagination controls. The release-scoped lookup combines released
   evidence references with additional official historical document links for
   that same source identifier. Keep those origins structured and distinct.
@@ -426,18 +427,151 @@ API schemas own supported fields. They are not additional roadmaps.
 
 ## Contribution behavior
 
-Contribute opens Add a facility. Three main tasks are Add a facility, Update a
-record and Report a problem; Update groups correction, evidence and duplicate.
-Keep Privacy/removal directly accessible and Track submission near the page
-heading. On mobile and narrow tablets, use a compact labeled task chooser in place
-of the desktop task bar, with Privacy/removal included. Put the current form
-directly below it, retain the update subtype links, and keep inputs at 16px.
+Community opens `#/community` as a traditional forum: topic rows show the public
+author (or Anonymous), title, brief excerpt, type/country, reply count and date.
+The index omits the How contributions work/helper-note row. Name icons use the
+first grapheme of each of the first three whitespace-delimited words, with a
+maximum of three initials. Blank names retain the question-mark icon. The same
+rule applies to posts, draft previews and moderator previews.
+Threads show the original post and approved replies in chronological order, with
+text-only reply intake and private tracking after submission.
+Reply sits directly below the conversation; the Join the conversation composer
+is hidden until Reply is clicked. Root feeds contain
+only facility/evidence topics, with
+all types and countries shown by default and newest-first publication order.
+An explicit Filters control opens type/country checkboxes, with Clear filters
+and Show results; there is no source filter. Sorting offers newest to oldest
+and oldest to newest across paginated results. Put a black Track a submission
+button immediately to the right of Contribute, preserving the return-map context.
+Approved evidence contributions also appear in the full
+facility page's Contributions tab, scoped to that record and dataset. Public
+usernames are optional display labels, not accounts or verified identities, and
+are editable/removable in moderator publication preview. Public posts and replies omit review/source disclosures; moderation records and
+publication approval remain in the private review workflow.
+Every reply must pass privacy screening and publication approval; pending replies
+never appear optimistically in the public thread. Publication approval and facility-database approval remain
+separate. Empty, loading and retry states must be explicit.
+
+The operator panel at `#/contribution-review` is a read-first workspace.
+Submitted version is always visible with immutable author/text, source links,
+observation date, facility/context fields and clearly marked moderator-only
+supporting notes. Replies show one parent context card followed by the full
+submitted reply. Original material is never hidden in a disclosure.
+Public version opens only through the Edit public version button; Done editing
+retains edits. Complete submissions can proceed unchanged without opening it.
+Incomplete public text explains the missing field and offers explicit editing,
+without opening the editor automatically. Every entry loads authenticated private
+publication context before approval. Retained approved versions are used even
+when held, declined or screened, preserving redacted title, text, author, links,
+date and location. Unavailable, malformed or missing expected projections block
+approval with Retry publication context; raw intake is never the fallback.
+Never-published submissions use intake fields only after the context confirms
+there is no retained approved version.
+
+Evidence review groups the outcome, required review note, privacy check and
+required I approve this submission for public posting checkbox. Replies use
+Content review and an inconclusive backend outcome without a factual-assessment
+selector. Edits invalidate preview and approval of earlier wording. Preview post
+or Preview reply shows the exact allowlisted draft; Approve and publish is a
+separate final action. Back to review leaves preview predictably. Original
+content remains visible throughout. Final approval atomically records privacy
+checks and publication, with no separate screening request or temporary hiding
+of a currently public version. An ambiguous failure preserves the exact approval
+payload and request ID in page memory; retry sends the same request without
+adding another version. Editing content, review details or either checkbox clears
+that attempt and invalidates preview. Busy controls prevent in-flight edits.
+
+Every queue row carries a mandatory review token and approved-version number.
+Publication, ordinary decisions, report resolve/hide and thread controls send the
+reviewed token. A changed context, refreshed queue or server conflict preserves
+the draft but blocks approval. Reload latest review explicitly discards that
+draft and its checks before loading fresh context; refresh never stamps a newer
+token onto an old review. Report/thread failures require a queue refresh before
+another decision. Protective permanent deletion remains separately confirmed.
+
+Queue tools are compact, use ordinary document scrolling and retain search,
+filters, sort and cursor pagination. Desktop choices stack at full width;
+phones use a native Review submission chooser before the selected content.
+No sticky or nested-scroll panes. Unsaved editor/review state stays in page
+memory across selection and pagination, never browser storage. Private reports
+and submissions without posting permission cannot publish. Keep for later and
+Decline are secondary; irreversible deletion is under a More actions button
+and requires explicit confirmation of content/reply/tracking consequences.
+Private email stays distinct from public replies. History and Advanced tools
+remain optional, while source/date material is always visible (date optional).
+
+Private queue tools show the signed-in moderator label, status/type filters,
+explicit title/public-username search, oldest/newest sorting and cursor-based
+Previous/Next pages. Search runs only when submitted; filter or sort changes
+start again at the first page. Matching results and the global pending count
+are distinct. Applied query context stays visible, and failed requests retain
+the previous page with a clear retry message. Tokens, search terms and drafts
+stay out of URLs and browser storage; named moderator identity is private.
+Each submission has a private Decision history disclosure with actions, actor,
+reason and UTC time, newest first, plus Load more and retry. Historical events
+without recorded identity say Unknown operator (legacy); system actions say
+System. History refreshes after decisions, publication and private email, and
+remains available after submitted content is deleted.
+
+Each public post/reply has a Report control when reporting is enabled. It opens
+a private reason/explanation form with optional follow-up email and a private
+tracking receipt. Reports never become public posts or copy the target body
+into the explanation. The moderator queue shows report reason/context, highlights
+unresolved privacy reports and offers Privacy reports first sorting. Mark resolved
+and Reopen report change the report only. Hide reported post for review is a
+separate explicit, reversible action; it does not resolve the report.
+
+Published root topics have Close thread/Reopen thread controls. Closing pauses
+new reply intake while preserving approved replies and their count; pending
+replies can still be reviewed. Public closed state replaces the reply prompt.
+A stale composer handles a closure conflict without claiming the reply was sent.
+
+Operations health is an explicit operator button showing aggregate queue,
+retained email-outbox and cleanup information. Its loading/error/retry states
+preserve the selected review. Missing cleanup timestamps say no run is recorded;
+intake cleanup is not proof of a scheduled caller. Email-disabled and unknown
+historical outcomes are explicit; outbox counts are neither lifetime totals nor
+confirmed delivery. This view installs no cleanup schedule and performs no writes.
+Missing oldest-pending timestamps with nonzero pending counts say Not recorded,
+not None queued. Expiration counts describe the last explicit cleanup run and
+display Not recorded until that run has a recorded completion timestamp.
+
+Evidence intake adds a title and additional source links. Both evidence and
+new-facility intake show `Post my contribution to the community board`, checked
+by default and allowing opt-out. Store the submitted choice; never infer
+permission for older submissions. Optional private supporting notes stay outside
+the public payload. Moderators prepare a public version after privacy screening
+and must preview it before approval. Preserve old private-only submissions;
+permission cannot be inferred from the original sharing checkbox. New-facility
+posts use moderator-previewed name, country and locality, with no record link
+until a separate curated record workflow exists. Publishing a post never creates
+a facility, source row, map pin or release membership.
+
+Contribute has two top-level categories: Contribute and Report a problem.
+Contribute offers New facility and Evidence. Report a problem offers Correction,
+Duplicate, Privacy/removal and Website bug. Preserve direct old task URLs and
+independent drafts, target/return-map context, tracking and privacy fallback.
+Use the same two category tabs on phones with a compact grouped subtype chooser.
 Mobile forms use the normal page scroll; submit and receipt actions remain fully
 readable without nested frames or fixed overlays. Preserve older task URLs and
 target/return-map context. Bug reports
 save into the system and return confirmation/tracking, never an email draft.
-Use short task-specific forms, with optional location/classification details
-behind a disclosure. Preserve the existing structured fields, category pins,
+Facility and evidence forms put public username, title/name and body first, with
+a live unpublished thread preview that shares the public forum post layout. Only
+those public text fields appear in the preview; private notes, email and precise
+coordinates are excluded. Opting out or disabling publication hides the preview,
+and problem reports have none. Expose every field without collapsed sections. Mark required
+fields with a star; omit optional labels. New facilities require a primary
+activity, including an explicit Other / Unknown choice; observation dates remain
+optional. Keep the posting checkbox above follow-up email, and place the sharing
+permission checkbox immediately below email, in red. Explain that email stays
+private and is used for contribution follow-ups and status updates. Use compact
+headings, text, spacing and text areas, keeping mobile inputs at 16px and touch
+targets usable. Missing required fields use red borders and the red message
+`This is a required field.`; format errors retain their specific explanation.
+The suggested location pin follows the selected primary activity's shared map
+artwork and updates without moving the point. Omit the partial tile-failure banner;
+retain coordinate entry and the map-initialization fallback. Preserve the existing structured fields, category pins,
 precision choices and location picker. Existing-record actions preselect their
 target; allow bounded public facility search or a pasted record link/ID.
 An unavailable public record must not prevent a valid privacy request.
@@ -460,8 +594,9 @@ not implemented. The follow-up email field is visible at the bottom of every
 intake form. With email delivery enabled, entering an address opts the
 contributor into a confirmation with their private tracking link, status
 updates and reviewer replies. The private review queue offers Reply only for a
-currently opted-in contact. Public community browsing is offered only for an
-eligible published community release; intake never automatically changes the
+currently opted-in contact. The legacy unreviewed community browser requires an
+eligible published community release; reviewed evidence browsing uses separately
+approved public versions. Intake never automatically changes the
 curated map, graph or counts. The [contribution contract](../governance/user-submitted-data.md)
 and [production runbook](../deployment/production-operations.md) own operational details.
 Maintainers access `#/contribution-review` with the contribution service's
@@ -551,10 +686,7 @@ and required public unreviewed-community context.
 Release/profile eligibility and current restrictions apply to UI, APIs, caches,
 history and exports. Never expose private routes/tokens/raw evidence in the
 public bundle. Keep community submissions separate from curated records.
-Device location is optional and is not persisted by default.
-Request it only after Your location or Find locations near me is clicked. Keep its live camera in memory;
-links and browser history retain the prior public camera, including subsequent
-zoom/pan and navigation actions.
+The map does not request device location. Visitors can search by city or U.S. state.
 
 Debug controls operate in memory with Reset defaults. Show current renderer,
 release identity, aggregate list/map matching state, meaningful timings and
@@ -571,7 +703,7 @@ replace, real-data acceptance.
 
 English, Spanish, French, German, Dutch, Danish and Simplified Chinese (简体中文)
 are available from the
-language button between the theme control and Tools. The popover shows native
+language button in the shared header. The popover shows native
 language names, closes with Escape or an outside click, and returns keyboard
 focus to its button. Opening it closes Tools and vice versa. English is the
 default; missing translations fall back to English. Additional catalogs load on
@@ -589,18 +721,12 @@ that metadata and translate only when rendered. Generated Swagger references and
 strings may remain English. Extend the existing dictionary rather than
 creating another localization path or rewriting approved English copy.
 
-The map search entry opens the results workspace and uses theme ink to mark
+The map search entry opens the results workspace and uses the interface focus color to mark
 keyboard focus. Public geometry
 provider metadata accepts source-reference attributions up to 500 characters;
 all other provenance bounds and the closed field allowlist remain in force.
 
-The square theme button immediately left of the language button shows a moon in Dark and a
-sun in Light, indicating the current mode; clicking switches modes. Theme
-selection does not also appear in Tools. Dark is the default; explicit language
-and theme choices persist as nonsensitive browser preferences. Initialize the theme
-before rendering, tolerate unavailable storage, and keep maps, category pins
-and cluster colors independent of interface theme. Verify translated controls
-at narrow widths in both themes. The persistent map-projection cache retains
+Check translated controls at narrow widths. The persistent map-projection cache retains
 one release/profile/manifest/restriction identity, replacing older copies after
 successful validation. A separate IndexedDB slot retains the built public
 cluster hierarchy across browser reloads, up to 64 MiB by default. Its hash
@@ -647,8 +773,8 @@ Private preview/device-camera views bypass this extra persistence, including
 late writes. Native decoded-tile retention defaults to 128 tiles per source.
 Detailed raster tiles use a 180 ms native fade on flat maps. Debug tunes this
 from 0–400 ms and resets to 180 ms. MapLibre disables raster fades with terrain;
-the control shows that limitation. Basemap candidates and local overview imagery
-remain opaque, and candidate coverage stays until the new base fade completes.
+the control shows that limitation. Street and Satellite switch without a fade;
+the native tile fade resumes on subsequent camera moves within either style.
 
 A bundled Natural Earth v5.1.2 1:110m land outline renders beneath raster tiles.
 This small public-domain reference asset contains no facility or personal data;
@@ -696,13 +822,12 @@ load. Terrain retains adaptive LOD. Selection flights settle the camera at the
 target's terrain elevation once its DEM is ready, preserving zoom, bearing and
 pitch. Manual movement cancels this pending selection adjustment.
 Raster handoffs and terrain activation check their own source after native
-render updates as well as source events. Each raster handoff stage has a
-30-second readiness bound, allowing imagery queued behind elevation work on
-slower devices; terrain activation retains its ten-second bound. The existing
-map stays visible while replacement imagery loads invisibly; the bundled
-baseline changes when the handoff commits. Source metadata alone does not
-establish tile readiness. Source errors and cancellation still end the wait
-immediately and follow the existing fallback.
+render updates as well as source events. Street and Satellite use separate
+raster sources during the handoff. The current style stays visible until the
+camera settles and the replacement tiles are ready. The raster and bundled
+overview then switch in the same frame. Raster handoffs allow 30 seconds for
+readiness, and terrain activation allows ten. A source error or cancellation
+ends the wait immediately and leaves the current imagery visible.
 
 Native cluster animation keeps unchanged identities visible in the native
 renderer and holds only vanished originals on a bounded, geographically anchored

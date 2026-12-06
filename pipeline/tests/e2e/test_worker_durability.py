@@ -117,7 +117,9 @@ class WorkerDurabilityE2ETests(unittest.TestCase):
         return False
 
     def _container_database_url(self):
-        return self.env.database_url.replace("localhost", "host.docker.internal")
+        # Host-side tests use the published loopback port. The worker reaches
+        # Postgres by its service name on the same disposable Compose network.
+        return self.env.database_url.replace(f"localhost:{self.env.db_port}", "postgres:5432")
 
     def _result_count(self, record_id, provider):
         with psycopg.connect(self.env.database_url) as db:
@@ -146,7 +148,8 @@ class WorkerDurabilityE2ETests(unittest.TestCase):
         harness = (ROOT / "tests" / "e2e" / "docker_worker_sitecustomize.py").resolve()
         volume = f"{str(harness).replace(chr(92), '/') }:/app/sitecustomize.py:ro"
         return [
-            "docker", "run", "--rm", "--add-host", "host.docker.internal:host-gateway",
+            "docker", "run", "--rm", "--network", f"{self.env.project}_default",
+            "--add-host", "host.docker.internal:host-gateway",
             "--volume", volume,
             "--env", f"UEC_DATABASE_URL={database_url}",
             "--env", f"UEC_SYNTHETIC_PROVIDER_URL={provider_url}",

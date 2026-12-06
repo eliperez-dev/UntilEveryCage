@@ -118,15 +118,15 @@ class SourceRightsPostgresTests(unittest.TestCase):
             command,
             cwd=REPOSITORY_ROOT,
             env=cls.compose_env,
-            # Windows text-mode stdin rewrites LF to CRLF and changes reviewed
-            # PostgreSQL function hashes. Preserve the SQL bytes exactly.
-            input=input_text.encode('utf-8') if input_text is not None else None,
+            # Preserve SQL function bodies across platforms. Text-mode stdin
+            # rewrites LF to CRLF on Windows and breaks migration body guards.
+            input=None if input_text is None else input_text.encode("utf-8"),
             capture_output=True,
             timeout=180,
             check=False,
         )
-        result.stdout = result.stdout.decode('utf-8', errors='replace')
-        result.stderr = result.stderr.decode('utf-8', errors='replace')
+        result.stdout = result.stdout.decode("utf-8", errors="replace")
+        result.stderr = result.stderr.decode("utf-8", errors="replace")
         if check and result.returncode:
             raise RuntimeError(f"Docker Compose failed: {' '.join(command)}\n{result.stdout}\n{result.stderr}")
         return result

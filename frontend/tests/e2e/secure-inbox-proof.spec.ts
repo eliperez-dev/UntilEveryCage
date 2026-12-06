@@ -51,7 +51,7 @@ test('independent browser endpoints exchange authenticated ciphertext and recove
     await stranger.evaluate(pin => window.syntheticInboxProof.peerForNegative = pin.armoredPublicKey, reviewerPin);
 
     const initial = await sender.evaluate(() => window.syntheticInboxProof.send('submission', {
-      kind: 'facility', label: 'SYNTHETIC_PRIVATE_FACILITY', consent: true,
+      kind: 'facility', claimed_activity: 'unclassified', label: 'SYNTHETIC_PRIVATE_FACILITY', consent: true,
     }));
     expect(await receive(reviewer, initial, 'contributor', 'submission')).toEqual({ accepted: true });
     expect(await receive(sender, initial, 'contributor', 'submission')).toEqual({ accepted: true });

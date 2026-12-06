@@ -19,7 +19,7 @@ const expectRoute = async (page: import('@playwright/test').Page, pathname: stri
 test('the shared shell exposes map search through its four primary destinations', async ({ page }) => {
   await page.goto('./#/map');
   await expect(page.getByRole('banner')).toBeVisible();
-  await expect(page.getByRole('navigation', { name:'Primary' }).getByRole('link')).toHaveText(['Map','Data','Contribute','About']);
+  await expect(page.getByRole('navigation', { name:'Primary' }).getByRole('link')).toHaveText(['Map','Data','Community','About']);
   await page.getByRole('button', { name:'Search map' }).click();
   await expect(page.getByRole('complementary', { name:'Search, filters, and results' })).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Search across public release records' })).toBeVisible();
@@ -120,15 +120,17 @@ test('a cold header link remains usable when the map module finishes during its 
 test('the Contribute hub, bug report, and About pages share the primary navigation', async ({ page }) => {
   await page.goto('./#/contribute');
   const nav = page.getByRole('navigation', { name: 'Primary' });
-  for (const label of ['Map', 'Contribute']) await expect(nav.getByRole('link', { name: label })).toBeVisible();
+  for (const label of ['Map', 'Community']) await expect(nav.getByRole('link', { name: label })).toBeVisible();
   await expect(nav.getByRole('link', { name: 'About', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Contribute', level: 1 })).toBeVisible();
   await page.getByRole('link', { name: 'Report a problem', exact: false }).click();
+  await page.getByRole('navigation', { name: 'Problem type', exact: true }).getByRole('link', { name: 'Website bug', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Report a bug' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Report a public issue on GitHub' })).toHaveAttribute('href', 'https://github.com/eliperez-dev/UntilEveryCage/issues/new');
   await page.goto('./#/about/manifesto');
   await expect(page.getByRole('heading', { name: 'About Until Every Cage is Empty' })).toBeVisible();
-  for (const label of ['Map', 'Contribute']) await expect(nav.getByRole('link', { name: label })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible();
+  for (const label of ['Map', 'Community']) await expect(nav.getByRole('link', { name: label })).toBeVisible();
   await expect(nav.getByRole('link', { name: 'About', exact: true })).toBeVisible();
 });
 
@@ -203,7 +205,7 @@ test('public map navigation links keep release and viewport context without fixt
   expect(mapHref).toContain(`release_id=${releaseId}`);
   expect(mapHref).not.toContain('scenario=');
   expect(mapHref).not.toContain('f1a=');
-  for (const taskLink of ['Contribute', 'About']) {
+  for (const taskLink of ['Community', 'About']) {
     const href = await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: taskLink, exact: true }).getAttribute('href') ?? '';
     const nestedMap = new URLSearchParams(href.split('?')[1] ?? '').get('map') ?? '';
     expect(nestedMap).toContain(`release_id=${releaseId}`);
@@ -233,28 +235,17 @@ test('route controls are focusable links with explicit destinations', async ({ p
   expect(context.get('lon')).toBe('8.1');
 });
 
-test('public contribution contacts, merged About content, and code help are easy to find', async ({ page }) => {
+test('public contribution contacts and code help are easy to find', async ({ page }) => {
   await page.goto('./#/contribute');
   await expect(page.getByRole('heading', { level: 1, name: 'Contribute' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Contribute menu' })).toHaveCount(0);
-  await expect(page.getByLabel('Contribution type')).toHaveCount(0);
-  const tasks = page.getByRole('navigation', { name: 'Contribution tasks' });
-  await expect(tasks.getByRole('link')).toHaveCount(4);
+  await expect(page.getByRole('navigation', { name: 'Contribution type', exact: true }).getByRole('link')).toHaveCount(2);
+  const tasks = page.getByRole('navigation', { name: 'Contribution categories' });
+  await expect(tasks.getByRole('link')).toHaveCount(2);
   await expect(page.getByRole('link', { name: 'Check status', exact: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Community submissions', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: /Report a problem/ })).toHaveAttribute('href', /#\/contribute\?type=bug/);
+  await expect(page.getByRole('link', { name: /Report a problem/ })).toHaveAttribute('href', /#\/contribute\?type=correction/);
   await expect(page.getByRole('link', { name: 'Contact', exact: true })).toHaveAttribute('href', 'mailto:untileverycageproject@protonmail.com');
   await expect(page.getByRole('link', { name: 'Contribute code on GitHub' })).toHaveAttribute('href', 'https://github.com/eliperez-dev/UntilEveryCage');
-  const about = page.getByRole('link', { name: 'About', exact: true });
-  await expect(about).toHaveText('About');
-  await about.click();
-  await expect(page.getByRole('heading', { name: 'About Until Every Cage is Empty' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Until Every Cage is Empty', level: 2 })).toBeVisible();
-  await expect(page.locator('.manifesto').getByRole('link', { name: 'GitHub', exact: true })).toHaveAttribute('href', 'https://github.com/eliperez-dev/UntilEveryCage');
-  const overview = await page.locator('.manifesto').innerText();
-  await page.goto('./#/about/manifesto');
-  const manifesto = await page.locator('.manifesto').innerText();
-  expect(manifesto).toBe(overview);
-  await expect(page.locator('.about-counter-slot')).toBeVisible();
   await expect(page.getByRole('main')).toHaveCount(1);
 });

@@ -55,7 +55,7 @@ async function mock(page:Page,key:Fixture,state:Relay){
     return json({},404);
   });
 }
-async function fillFacility(page:Page){await page.getByLabel('Facility name').fill(syntheticName);await page.getByLabel(/I have permission/).check();}
+async function fillFacility(page:Page){await page.getByLabel('Facility name').fill(syntheticName); await page.locator('select[name=claimed_activity]').selectOption('unclassified');await page.getByLabel(/I have permission/).check();}
 async function recovered(page:Page,armor:string,key:string){await page.getByLabel('Recovery file',{exact:true}).setInputFiles({name:'synthetic-recovery.asc',mimeType:'text/plain',buffer:Buffer.from(armor)});await expect(page.getByText('Recovery file ready.',{exact:true})).toBeVisible();await page.getByLabel('Recovery key',{exact:true}).fill(key);await page.getByRole('button',{name:'Open inbox',exact:true}).click();}
 
 test('disabled or mismatched capability never falls back to plaintext intake',async({page})=>{
@@ -100,7 +100,7 @@ test('real encrypted submit, exact retries, inbox refresh and cross-context reco
 test('reviewer unlock, exact reply retry, persistent history checks and real status controls work',async({page})=>{
   test.setTimeout(90_000);
   const key=JSON.parse(await readFile(fixturePath,'utf8')) as Fixture,state=relay();state.reviewFailures=1;
-  const prepared=await prepareSecureSubmission({kind:'facility',label:syntheticName,consent:true},capabilities(key),key.fingerprint);state.request=prepared.request;state.inbox={...serverInbox(prepared.request),reviewer_public_key:key.publicKey};await mock(page,key,state);
+  const prepared=await prepareSecureSubmission({kind: 'facility', claimed_activity: 'unclassified', label:syntheticName,consent:true},capabilities(key),key.fingerprint);state.request=prepared.request;state.inbox={...serverInbox(prepared.request),reviewer_public_key:key.publicKey};await mock(page,key,state);
   await page.goto('#/secure-review');await page.getByLabel('Reviewer access token',{exact:true}).fill('synthetic-reviewer-token');await page.getByRole('button',{name:'Open review queue',exact:true}).click();await page.locator('.queue-case').click();await expect(page.getByText('Unlock your reviewer key to read this inbox.',{exact:true})).toBeVisible();await expect(page.locator('.messages')).toHaveCount(0);
   await page.getByLabel('Encrypted reviewer key file',{exact:true}).setInputFiles({name:'synthetic-reviewer.asc',mimeType:'text/plain',buffer:Buffer.from(key.encryptedExport)});await expect(page.getByText('Reviewer key file ready.',{exact:true})).toBeVisible();await page.getByLabel('Recovery key',{exact:true}).fill('a'.repeat(64));await page.getByRole('button',{name:'Unlock key locally',exact:true}).click();await expect(page.getByRole('alert')).toBeVisible();await expect(page.locator('.messages')).toHaveCount(0);
   await page.getByLabel('Recovery key',{exact:true}).fill(key.recoverySecret);await page.getByRole('button',{name:'Unlock key locally',exact:true}).click();await expect(page.locator('.messages').getByText(syntheticName,{exact:true})).toBeVisible();
@@ -118,13 +118,13 @@ test('key setup works with disabled intake and all local screens fit desktop/mob
   await page.goto('#/secure-review');await page.getByText('Set up a local reviewer key',{exact:true}).click();await page.getByRole('button',{name:'Generate reviewer key locally',exact:true}).click();await expect(page.getByLabel('Public reviewer fingerprint',{exact:true})).toBeVisible();const fingerprint=await page.getByLabel('Public reviewer fingerprint',{exact:true}).inputValue();expect(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(fingerprint)).toBe(true);expect((await page.getByLabel('Public reviewer key',{exact:true}).inputValue()).startsWith('-----BEGIN PGP PUBLIC KEY BLOCK-----')).toBe(true);expect((await page.locator('body').innerText()).includes('BEGIN PGP PRIVATE KEY BLOCK')).toBe(false);expect(state.secureWrites).toBe(0);
   const downloadEvent=page.waitForEvent('download');await page.getByRole('button',{name:'Download encrypted reviewer key',exact:true}).click();expect((await downloadEvent).suggestedFilename()).toBe('uec-reviewer-key.asc');
   state.capability='ready';
-  for(const width of [1024,390,320])for(const theme of ['dark','light'])for(const route of ['#/contribute','#/secure-inbox','#/secure-review']){await page.setViewportSize({width,height:844});await page.goto(route);await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);}
+  for(const width of [1024,390,320])for(const route of ['#/contribute','#/secure-inbox','#/secure-review']){await page.setViewportSize({width,height:844});await page.goto(route);await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);}
   expect(state.plaintextWrites).toBe(0);
 });
 
 test('reply access failures clear contributor plaintext and lock reviewer credentials',async({page})=>{
   test.setTimeout(90_000);const key=JSON.parse(await readFile(fixturePath,'utf8')) as Fixture,state=relay();
-  const prepared=await prepareSecureSubmission({kind:'facility',label:syntheticName,consent:true},capabilities(key),key.fingerprint);state.request=prepared.request;state.inbox={...serverInbox(prepared.request),reviewer_public_key:key.publicKey};await mock(page,key,state);
+  const prepared=await prepareSecureSubmission({kind: 'facility', claimed_activity: 'unclassified', label:syntheticName,consent:true},capabilities(key),key.fingerprint);state.request=prepared.request;state.inbox={...serverInbox(prepared.request),reviewer_public_key:key.publicKey};await mock(page,key,state);
   await page.goto('#/secure-inbox');await recovered(page,prepared.recovery.encryptedExport,prepared.recovery.recoverySecret);await expect(page.locator('.messages>li')).toHaveCount(1);
   state.denyContributor=true;await page.getByLabel('Reply to reviewer',{exact:true}).fill('Synthetic access-denied reply');await page.getByRole('button',{name:'Send encrypted reply',exact:true}).click();await expect(page.locator('.messages')).toHaveCount(0);await expect(page.getByLabel('Recovery file',{exact:true})).toBeVisible();await expect(page.getByRole('alert')).toBeVisible();
   await page.goto('#/secure-review');await page.getByLabel('Reviewer access token',{exact:true}).fill('synthetic-reviewer-token');await page.getByRole('button',{name:'Open review queue',exact:true}).click();await page.locator('.queue-case').click();
@@ -134,7 +134,7 @@ test('reply access failures clear contributor plaintext and lock reviewer creden
 
 test('an acknowledged reply omitted by the relay fails closed before old plaintext is shown',async({page})=>{
   test.setTimeout(90_000);const key=JSON.parse(await readFile(fixturePath,'utf8')) as Fixture,state=relay();state.dropAcknowledgedReply=true;
-  const prepared=await prepareSecureSubmission({kind:'facility',label:syntheticName,consent:true},capabilities(key),key.fingerprint);state.request=prepared.request;state.inbox={...serverInbox(prepared.request),reviewer_public_key:key.publicKey};await mock(page,key,state);
+  const prepared=await prepareSecureSubmission({kind: 'facility', claimed_activity: 'unclassified', label:syntheticName,consent:true},capabilities(key),key.fingerprint);state.request=prepared.request;state.inbox={...serverInbox(prepared.request),reviewer_public_key:key.publicKey};await mock(page,key,state);
   await page.goto('#/secure-inbox');await recovered(page,prepared.recovery.encryptedExport,prepared.recovery.recoverySecret);await expect(page.locator('.messages>li')).toHaveCount(1);
   await page.getByLabel('Reply to reviewer',{exact:true}).fill('Synthetic acknowledged reply');await page.getByRole('button',{name:'Send encrypted reply',exact:true}).click();await expect(page.locator('.messages')).toHaveCount(0);await expect(page.getByText('The inbox could not be verified. Reopen it with your recovery file.',{exact:true})).toBeVisible();expect(state.inbox!.messages.length===1&&state.replyBodies.length===1).toBe(true);expect(state.plaintextWrites).toBe(0);
 });

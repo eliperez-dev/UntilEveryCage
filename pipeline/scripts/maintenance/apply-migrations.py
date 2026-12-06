@@ -26,11 +26,21 @@ def checksum_matches(recorded: str, content: bytes) -> bool:
         hashlib.sha256(lf_content).hexdigest(),
         hashlib.sha256(crlf_content).hexdigest(),
     }
+    # Some Windows-authored files have a differently terminated first line.
+    # Reconstruct those exact byte forms; do not accept any SQL/content edit or
+    # replace the originally recorded digest in the ledger.
+    header, separator, body = lf_content.partition(b"\n")
+    if separator:
+        accepted.add(hashlib.sha256(header + b"\n" + body.replace(b"\n", b"\r\n")).hexdigest())
+        accepted.add(hashlib.sha256(header + b"\r\n" + body).hexdigest())
     return recorded.strip() in accepted
 
 
-def apply(database_url: str, directory: Path) -> list[str]:
+def apply(database_url: str, directory: Path, only: list[str] | None = None) -> list[str]:
     files = migration_files(directory)
+    selected = set(only) if only is not None else None
+    if selected is not None and (not selected or not selected.issubset({path.stem for path in files})):
+        raise ValueError("selected migrations must use existing full filename stems")
     applied: list[str] = []
     connection = None
     for attempt in range(10):
@@ -58,8 +68,18 @@ def apply(database_url: str, directory: Path) -> list[str]:
                 )
                 """
             )
+        # A dedicated runtime database may intentionally omit unrelated pipeline
+        # migrations. Selection never bypasses checks on its recorded history.
+        with connection.transaction():
+            ledger = dict(connection.execute("SELECT version, sha256 FROM uec.schema_migrations").fetchall())
+            known = {path.stem: path for path in files}
+            for version, recorded in ledger.items():
+                if version not in known or not checksum_matches(recorded, known[version].read_bytes()):
+                    raise ValueError(f"migration checksum changed after application: {version}")
         for path in files:
             version = path.stem
+            if selected is not None and version not in selected:
+                continue
             content = path.read_bytes()
             # Preserve the exact on-disk digest for new ledger rows. For rows
             # already recorded, also accept only the equivalent LF/CRLF byte
@@ -88,6 +108,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--database-url", default=os.environ.get("UEC_DATABASE_URL", "postgresql://uec:uec-local-development-only@localhost:5433/uec?sslmode=disable"))
     parser.add_argument("--directory", type=Path, default=Path(__file__).parents[2] / "migrations")
+    parser.add_argument("--only", nargs="+", help="Apply only these full migration stems after validating every recorded checksum")
     args = parser.parse_args()
-    for version in apply(args.database_url, args.directory):
+    for version in apply(args.database_url, args.directory, args.only):
         print(f"applied {version}")

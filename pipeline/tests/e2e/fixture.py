@@ -195,9 +195,9 @@ class E2EEnvironment:
             print(f"[e2e] applying {migration.name}", flush=True)
             result = subprocess.run(
                 self.command("exec", "-T", "postgres", "psql", "-1", "-v", "ON_ERROR_STOP=1", "-U", "uec", "-d", "uec"),
-                # Text-mode stdin rewrites LF to CRLF on Windows, changing
-                # stored function bodies and breaking guarded migrations.
-                input=migration.read_bytes(),
+                # Normalize a Windows checkout to LF and keep subprocess stdin
+                # binary so guarded PostgreSQL function bodies stay identical.
+                input=migration.read_text(encoding="utf-8").encode("utf-8"),
                 cwd=ROOT,
                 capture_output=True,
                 check=False,

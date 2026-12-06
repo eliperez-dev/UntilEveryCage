@@ -12,7 +12,7 @@ import { SECURE_CIPHER_BYTES, SECURE_PROTOCOL, type SecureCapabilities, type Sec
 let reviewer: Awaited<ReturnType<typeof generateSecureReviewerKey>>;
 let capabilities: SecureCapabilities;
 const now = '2026-10-26T00:00:00Z';
-const input = { kind: 'facility', label: 'Synthetic private intake', description: 'Synthetic integration content', consent: true } as const;
+const input = { kind: 'facility', claimed_activity: 'unclassified', label: 'Synthetic private intake', description: 'Synthetic integration content', consent: true } as const;
 function inbox(prepared: PreparedSecureSubmission): SecureInbox {
   const row = prepared.request;
   return { case_id: row.case_id, kind: row.kind, status: 'received', contributor_fingerprint: row.contributor_fingerprint,

@@ -89,25 +89,7 @@ export function isSearchScope(value: unknown): value is SearchScope {
   if (value === null) return true;
   if (!value || typeof value !== 'object') return false;
   const scope = value as Record<string, unknown>;
-  const within = (number: unknown, low: number, high: number) => typeof number === 'number' && Number.isFinite(number) && number >= low && number <= high;
-  if (scope.kind === 'radius') return typeof scope.label === 'string' && scope.label.length <= 240 && within(scope.latitude, -90, 90) && within(scope.longitude, -180, 180) && within(scope.radiusKm, .001, 5000);
-  if (scope.kind === 'state') return typeof scope.code === 'string' && Boolean(stateSearchName(scope.code));
-  if (scope.kind !== 'area' || !scope.bounds || typeof scope.bounds !== 'object') return false;
-  const bounds = scope.bounds as Record<string, unknown>;
-  return within(bounds.west, -180, 180) && within(bounds.east, -180, 180) && within(bounds.south, -90, 90) && within(bounds.north, -90, 90) && Number(bounds.south) < Number(bounds.north) && Number(bounds.west) < Number(bounds.east);
-}
-
-/** Wrapped views cannot be represented by the API's single bounding box. */
-export function areaScopeFromBounds(bounds: import('../../design-lab/contract').ViewportBounds): SearchScope {
-  if (![bounds.west, bounds.east, bounds.south, bounds.north].every(Number.isFinite)) return null;
-  const span = bounds.east - bounds.west;
-  const south = Math.max(-90, bounds.south), north = Math.min(90, bounds.north);
-  const shift = Math.floor((bounds.west + 180) / 360) * 360;
-  const normalized = span >= 360
-    ? { west: -180, east: 180, south, north }
-    : { west: bounds.west - shift, east: bounds.east - shift, south, north };
-  const scope = { kind: 'area' as const, bounds: normalized };
-  return isSearchScope(scope) ? scope : null;
+  return scope.kind === 'state' && typeof scope.code === 'string' && Boolean(stateSearchName(scope.code));
 }
 
 /** One projection is shared by the list and the all-matching map request. */
@@ -122,7 +104,5 @@ export function publicSearchFilters(state: Pick<LabState, 'query' | 'filters' | 
     ...(sourceIds.length ? { source_id: sourceIds.join(',') } : {}),
     ...(state.filters.precisions.length ? { display_precision: state.filters.precisions.join(',') } : {}),
     ...(scope?.kind === 'state' ? { us_state: scope.code } : {}),
-    ...(scope?.kind === 'area' ? { min_lon: scope.bounds.west, min_lat: scope.bounds.south, max_lon: scope.bounds.east, max_lat: scope.bounds.north } : {}),
-    ...(scope?.kind === 'radius' ? { latitude: scope.latitude, longitude: scope.longitude, radius_km: scope.radiusKm } : {}),
   };
 }

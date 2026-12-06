@@ -3,13 +3,12 @@ import '../../map/installPublicMapSourceTransport';
 import type { JsonMapCollection } from './jsonMapFallback';
 import { CATEGORY_PRESENTATIONS, CATEGORY_PRIMARY_BY_SOURCE_KEY, CATEGORY_PIN_IMAGES } from '../../features/locations/categoryPresentation';
 import { applyFacilityPinScale, DEFAULT_FACILITY_PIN_SCALE } from './facilityPinScale';
+import { APPROXIMATE_LOCATION_FILL, APPROXIMATE_LOCATION_OUTLINE, APPROXIMATE_LOCATION_RADIUS_KM } from '../../map/approximateLocation';
 
 export const DEFAULT_CLUSTER_RADIUS = 50;
 /** Requested camera zoom. Native GeoJSON tile zooms are whole numbers. */
 export const DEFAULT_CLUSTER_MAX_ZOOM = 9;
-/** Presentation-only radius when the public projection has no supplied area. */
-/** Selected approximate locations receive a 500m-diameter reference area. */
-export const DEFAULT_REFERENCE_RADIUS_KM = 0.25;
+export const DEFAULT_REFERENCE_RADIUS_KM = APPROXIMATE_LOCATION_RADIUS_KM;
 export const APPROX_MARKER_SCALE = 0.8;
 
 export type RealPreviewClusterSettings = Readonly<{
@@ -132,7 +131,7 @@ export function addRealPreviewMapLayers(
       // through the red reference ring, not a competing cluster palette.
       'icon-image': countPalette('cluster'),
       'icon-size': 1, 'icon-allow-overlap': true, 'icon-ignore-placement': true,
-      'text-field': ['to-string', representedCount], 'text-font': ['Open Sans Bold'], 'text-size': 12,
+      'text-field': ['to-string', representedCount], 'text-font': ['Open Sans Bold'], 'text-size': 12, 'text-offset': [0, -.125],
       'text-allow-overlap': true, 'text-ignore-placement': true,
     },
     paint: { 'text-color': '#172019' },
@@ -149,21 +148,21 @@ export function addRealPreviewMapLayers(
   const weight = ['get', 'weight'];
   map.addLayer({
     id: 'approximate-reference-area-fill', type: 'fill', source: 'approximate-reference-area',
-    paint: { 'fill-color': '#d8473f', 'fill-opacity': 0.16 },
+    paint: { 'fill-color': APPROXIMATE_LOCATION_FILL, 'fill-opacity': 0.16 },
   } as any);
   map.addLayer({
     id: 'approximate-reference-area-outline', type: 'line', source: 'approximate-reference-area',
-    paint: { 'line-color': '#ff695c', 'line-opacity': 0.92, 'line-width': 2 },
+    paint: { 'line-color': APPROXIMATE_LOCATION_OUTLINE, 'line-opacity': 0.92, 'line-width': 2 },
   } as any);
   map.addLayer({
     id: 'aggregate-outer', type: 'circle', source: 'locations', filter: cityReferenceArea,
     paint: {
-      'circle-color': '#d8473f',
+      'circle-color': APPROXIMATE_LOCATION_FILL,
       'circle-radius': referenceRadiusExpression(DEFAULT_REFERENCE_RADIUS_KM),
       // A reference area is shown only for the inspected approximate record.
       // It is a 250m radius presentation aid, never an accuracy assertion.
       'circle-opacity': 0,
-      'circle-stroke-color': '#ff695c',
+      'circle-stroke-color': APPROXIMATE_LOCATION_OUTLINE,
       'circle-stroke-width': 2.5,
       'circle-stroke-opacity': 0,
     },

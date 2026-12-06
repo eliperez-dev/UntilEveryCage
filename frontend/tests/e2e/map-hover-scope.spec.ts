@@ -64,35 +64,15 @@ test('pointer movement leaves the map quiet and a cold approximate click opens t
   await expect(summary.locator('strong')).toHaveText('Synthetic <img src=x onerror=alert(1)> facility');
   await expect(summary.locator('img')).toHaveCount(0);
   await expect(summary.locator('p')).toHaveText(['Slaughter', 'Synthetic city, Belgium']);
-  await expect(summary.getByRole('link', { name: 'View full record' })).toBeVisible();
+  await expect(summary.getByRole('link', { name: 'Open full record' })).toBeVisible();
 });
-test('area search outlines the exact snapshot through pan and basemap changes, opens results and clears its scope', async ({ page }, testInfo) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  const state = await install(page);
-  await page.getByRole('button', { name: 'Search this area', exact: true }).click();
-  const handle = page.locator('.mobile-sheet-handle');
-  await expect(handle).toHaveAttribute('data-sheet-state', 'middle');
-  const readArea = () => page.evaluate(async () => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getSource('search-area')?.getData());
-  await expect.poll(async () => (await readArea())?.features?.length).toBe(1);
-  const before = await readArea();
-  await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.panBy([70, 20], { duration: 0 }));
-  expect(await readArea()).toEqual(before);
-  await page.screenshot({ path: testInfo.outputPath('public-area-perimeter.png') });
-  await page.getByRole('switch', { name: 'Map style: Street', exact: true }).click();
-  await expect.poll(async () => page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getPaintProperty('search-area-outline', 'line-opacity'))).toBe(1);
-  expect(await readArea()).toEqual(before); expect(state.feeds).toBe(1);
-  await page.getByRole('button', { name: 'Clear map area', exact: true }).click();
-  await expect.poll(async () => (await readArea())?.features?.length).toBe(0);
-  await expect(handle).toHaveAttribute('data-sheet-state', 'middle');
-});
-
 test('pin-size tuning changes art without changing the source', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const state = await install(page);
   await expect.poll(() => page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getLayoutProperty('v1-source-pins', 'icon-size'))).toBe(0.4);
-  await page.getByRole('button', { name: 'More tools', exact: true }).click();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('checkbox', { name: 'Enable debug menu', exact: true }).check();
-  await page.getByRole('button', { name: 'More tools', exact: true }).click();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('button', { name: 'Debug menu', exact: true }).click();
   await page.getByText('Map tuning', { exact: true }).click();
   const slider = page.locator('#pin-scale'); await expect(slider).toHaveValue('0.8');
@@ -117,7 +97,7 @@ for (const precision of ['source_reported', 'approximate', 'city']) test(`ordina
     (window as any).__syntheticDisplayChanges = { data: 0, clusters: 0 };
     for (const [method, key] of [['setData', 'data'], ['setClusterOptions', 'clusters']]) { const original = source[method].bind(source); source[method] = (...args: any[]) => { (window as any).__syntheticDisplayChanges[key]++; return original(...args); }; }
   });
-  const more = page.getByRole('button', { name: 'More tools', exact: true }); await more.click();
+  const more = page.getByRole('button', { name: 'Settings', exact: true }); await more.click();
   await expect(page.locator('#map-clustering-choice')).toHaveValue('auto');
   await expect(page.getByRole('slider', { name: 'Icon size', exact: true })).toHaveValue('0.8');
   await page.getByRole('checkbox', { name: 'Use optimized pins', exact: true }).check();
@@ -155,9 +135,9 @@ for (const precision of ['source_reported','approximate','city']) test(`Processi
     })).toBe(true);
     if (precision==='source_reported') await page.screenshot({path:testInfo.outputPath('processing-graphite-pin.png')});
     await page.mouse.move(1400,800);
-    await page.getByRole('button',{name:'More tools',exact:true}).click();
+    await page.getByRole('button',{name:'Settings',exact:true}).click();
     await page.getByRole('checkbox',{name:'Use optimized pins',exact:true}).check();
-    await page.getByRole('button',{name:'More tools',exact:true}).click();
+    await page.getByRole('button',{name:'Settings',exact:true}).click();
     await expect.poll(()=>page.evaluate(()=>{
       const map=(window as any).__UEC_LOCAL_PREVIEW_MAP__;
       return map.queryRenderedFeatures({layers:['source-coordinate-points','approx-reference-circles']})

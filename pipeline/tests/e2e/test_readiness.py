@@ -46,8 +46,14 @@ class ReadinessE2ETests(unittest.TestCase):
                 self.assertEqual(diagnostics["privacy"]["diagnostic_identifiers"], "excluded")
                 self.assertNotIn("database_url", json.dumps(diagnostics))
                 self.assertNotIn("forwarded", json.dumps(diagnostics).lower())
-            # A migrated database alone is insufficient in production: the
-            # current release's authoritative totals must be ready before bind.
+            # A migrated fixture without a promoted release has no public totals.
+            with self.assertRaises(urllib.error.HTTPError) as missing_release:
+                urllib.request.urlopen(f"http://127.0.0.1:{env.api_port}/api/v2/discovery/facets", timeout=2)
+            with missing_release.exception as response:
+                self.assertEqual(response.code, 404)
+                self.assertEqual(json.load(response)["error"]["code"], "release_not_found")
+            # Production must refuse the disposable fixture's plaintext Postgres
+            # connection and exit before it starts accepting HTTP requests.
             digest = lambda value: hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
             ledger = {"schema_version": 1, "revision": "synthetic-startup", "active_restrictions": []}
             ledger["ledger_sha256"] = digest(ledger)
@@ -70,7 +76,7 @@ class ReadinessE2ETests(unittest.TestCase):
             events = [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
             warmup = next(event for event in events if event.get("event") == "startup_facets_warmup")
             self.assertFalse(warmup["success"])
-            self.assertEqual(warmup["status"], 404)
+            self.assertEqual(warmup["status"], 503)
             with socket.socket() as probe:
                 self.assertNotEqual(probe.connect_ex(("127.0.0.1", production_port)), 0)
         finally:

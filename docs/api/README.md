@@ -7,6 +7,7 @@ The [frontend guide](../frontend/README.md) owns presentation, not DTO shapes.
 | --- | --- |
 | Location/search/facets/releases/exports and contribution routes | [V2 contract](v2-contract.md) |
 | Public explorer | [public-openapi.json](public-openapi.json) |
+| Reviewed contribution DTO | [reviewed-contribution.schema.json](reviewed-contribution.schema.json) |
 | Location DTO | [v2-location.schema.json](v2-location.schema.json) |
 | Public graph | [public-graph-contract.md](public-graph-contract.md) |
 | Operator-only graph | [private-graph-contract.md](private-graph-contract.md) |

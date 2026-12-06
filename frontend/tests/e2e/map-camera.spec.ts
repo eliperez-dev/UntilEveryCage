@@ -2,11 +2,11 @@ import { expect, test } from '@playwright/test';
 import releaseManifest from '../fixtures/release-map/manifest.json' with { type: 'json' };
 import { labRecords } from '../../src/design-lab/fixtures';
 import { RASTER_READY_TIMEOUT_MS } from '../../src/design-lab/components/terrainReady';
+import { visibleBasemap } from '../helpers/visibleBasemap';
 
 const cameraFixtureId = '223e4567-e89b-42d3-a456-426614174000';
 const cameraFixturePoint: [number, number] = [4.45, 50.95];
-// Include both bounded loading stages; software-rendered CI also prepares DEMs.
-const basemapHandoffTimeout = 2 * RASTER_READY_TIMEOUT_MS + 2_000;
+const basemapHandoffTimeout = RASTER_READY_TIMEOUT_MS + 2_000;
 async function installPublicCameraFixture(page: import('@playwright/test').Page) {
   const releaseId = 'synthetic-release-2026-09';
   const requests = { manifests: 0, feeds: 0 };
@@ -70,16 +70,18 @@ test('a reloaded public map reports its cached projection and uses one loading m
   await page.addInitScript(() => {
     const samples: string[] = []; (window as any).__syntheticLoadingLabels = samples;
     new MutationObserver(() => {
-      const label = document.querySelector('.shell-content > .state[role="status"], .resume-status [role="status"], .startup-status > span')?.textContent;
+      const label = document.querySelector('.map-startup[role="status"], .resume-status [role="status"], .startup-status > span')?.textContent;
       if (label && samples.at(-1) !== label) samples.push(label);
     }).observe(document, { childList: true, subtree: true, characterData: true });
   });
   await page.goto('./#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=13');
   await page.waitForFunction(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__?.isSourceLoaded('locations'));
-  await page.getByRole('button', { name: 'More tools', exact: true }).click();
+  await expect(page.locator('.map-startup')).toHaveCount(0);
+  await expect(page.locator('.wordmark')).toHaveCSS('font-family', 'system-ui, sans-serif');
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByText('Advanced', { exact: true }).click();
   await page.getByRole('checkbox', { name: 'Enable debug menu', exact: true }).check();
-  await page.getByRole('button', { name: 'Close more tools', exact: true }).click();
+  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
   await page.getByRole('button', { name: 'Debug menu', exact: true }).click();
   const renderer = page.locator('#map-diagnostics summary').filter({ hasText: 'Renderer & timing' });
   await renderer.click();
@@ -90,10 +92,10 @@ test('a reloaded public map reports its cached projection and uses one loading m
   const feedRequests = requests.feeds;
   await page.reload();
   await page.waitForFunction(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__?.isSourceLoaded('locations'));
-  await page.getByRole('button', { name: 'More tools', exact: true }).click();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByText('Advanced', { exact: true }).click();
   await page.getByRole('checkbox', { name: 'Enable debug menu', exact: true }).check();
-  await page.getByRole('button', { name: 'Close more tools', exact: true }).click();
+  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
   await page.getByRole('button', { name: 'Debug menu', exact: true }).click(); await renderer.click();
   await expect(metric('Cache')).toHaveText(/^hit · 1 entries$/);
   await expect(metric('Decoded projection')).toHaveText(decoded!);
@@ -110,9 +112,9 @@ test('world preload controls change actual cached zoom coverage, budget, layers 
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
     return map?.getSource('locations') && map.isSourceLoaded('locations') && map.isStyleLoaded();
   });
-  await page.getByRole('button', { name: 'More tools', exact: true }).click();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('checkbox', { name: 'Enable debug menu', exact: true }).check();
-  await page.getByRole('button', { name: 'Close more tools', exact: true }).click();
+  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
   await page.getByRole('button', { name: 'Debug menu', exact: true }).click();
   const debug = page.getByRole('complementary', { name: 'Debug menu', exact: true });
   await debug.locator('details.cache-controls > summary').click();
@@ -164,9 +166,9 @@ for (const viewport of [{ width: 1280, height: 720 }, { width: 390, height: 844 
     await installPublicCameraFixture(page); await mockCameraRaster(page);
     await page.goto('./#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=13');
     await expect(page.getByRole('button', { name: /Search map/ })).toBeVisible();
-    await page.getByRole('button', { name: 'More tools', exact: true }).click();
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('checkbox', { name: 'Enable debug menu', exact: true }).check();
-    await page.getByRole('button', { name: 'Close more tools', exact: true }).click();
+    await page.getByRole('button', { name: 'Close settings', exact: true }).click();
     await page.getByRole('button', { name: 'Debug menu', exact: true }).click();
     // Desktop keeps the joined toolbar beside Debug; the mobile sheet yields
     // its controls while Debug owns the narrow viewport.
@@ -253,9 +255,9 @@ test('bearing rotation keeps common-area cluster memberships at one level withou
   } }); });
   await page.goto('./#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=8.3&pitch=45');
   await page.waitForFunction(() => { const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__; return map?.getLayer('clusters') && map.isSourceLoaded('locations'); });
-  await page.getByRole('button', { name: 'More tools', exact: true }).click();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('checkbox', { name: 'Enable debug menu', exact: true }).check();
-  await page.getByRole('button', { name: 'Close more tools', exact: true }).click();
+  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
   await page.getByRole('button', { name: 'Debug menu', exact: true }).click();
   await page.locator('#map-diagnostics summary').filter({ hasText: 'Renderer & timing' }).click();
   const counter = page.locator('#map-diagnostics dt').filter({ hasText: /^Index updates$/ }).locator('..').locator('dd');
@@ -375,9 +377,9 @@ test('cluster bodies render on cold and warm public maps through satellite, 3D a
   await expectClusterBody('cold');
   await page.reload();
   await expectClusterBody('warm');
-  const tools = page.getByRole('button', { name: 'More tools', exact: true }); await tools.click();
+  const tools = page.getByRole('button', { name: 'Settings', exact: true }); await tools.click();
   await page.getByRole('navigation',{name:'Map navigation'}).getByRole('switch',{name:'Map style: Street',exact:true}).click();
-  await expect.poll(() => page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getStyle().sources.base.tiles[0]), { timeout: basemapHandoffTimeout }).toContain('World_Imagery');
+  await expect.poll(async () => (await page.evaluate(visibleBasemap)).tiles[0], { timeout: basemapHandoffTimeout }).toContain('World_Imagery');
   await expectClusterBody('satellite');
   const toggle = page.locator('.map-navigation .dimension-button'); await toggle.click();
   // The first tilt waits for the bounded DEM request before animating.
@@ -388,7 +390,7 @@ test('cluster bodies render on cold and warm public maps through satellite, 3D a
   await page.evaluate(async () => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__, current = map.getStyle();
     const loaded = new Promise<void>(resolve => map.once('style.load', resolve));
-    map.setStyle({ version: 8, sources: { base: current.sources.base, transport: current.sources.transport },
+    map.setStyle({ version: 8, sources: { base: current.sources.base ?? current.sources['alternate-base'], transport: current.sources.transport },
       layers: current.layers.filter((layer: { id: string }) => layer.id === 'base' || layer.id === 'transport') }, { diff: false });
     await loaded;
   });
@@ -487,9 +489,9 @@ test('returning from About revalidates the release and reuses the live canvas an
   await page.getByRole('button', { name: /Search map/ }).click();
   await page.locator('.record-list button').filter({ hasText: 'Synthetic camera fixture' }).click();
   await expect.poll(() => new URL(page.url()).hash).toContain(`selected=${cameraFixtureId}`);
-  const tools = page.getByRole('button', { name: 'More tools', exact: true }); await tools.click();
+  const tools = page.getByRole('button', { name: 'Settings', exact: true }); await tools.click();
   await page.getByRole('checkbox', { name: 'Enable debug menu', exact: true }).check();
-  await page.getByRole('button', { name: 'Close more tools', exact: true }).click();
+  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
   await page.getByRole('button', { name: 'Debug menu', exact: true }).click();
   await page.locator('#map-diagnostics summary').filter({ hasText: 'Renderer & timing' }).click();
   const counter = page.locator('#map-diagnostics dt').filter({ hasText: /^Index updates$/ }).locator('..').locator('dd');
@@ -595,20 +597,14 @@ test('camera tilt, map style, and URL state preserve the map view without compas
   await mapStyle.click();
   const satelliteSwitch = controls.getByRole('switch',{name:'Map style: Satellite',exact:true});
   await expect(satelliteSwitch).toHaveAttribute('aria-checked','true');
-  await expect.poll(() => page.evaluate(() => {
-    const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
-    return map.getStyle().sources.base.tiles[0].includes('World_Imagery') && map.isSourceLoaded('base') && !map.getSource('candidate-base');
-  }), { timeout: basemapHandoffTimeout }).toBe(true);
+  await expect.poll(() => page.evaluate(visibleBasemap), { timeout: basemapHandoffTimeout }).toMatchObject({ tiles: [expect.stringContaining('World_Imagery')], loaded: true, visibleLayers: 1, pending: false });
   await expect.poll(() => page.evaluate(() => {
     const instance = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
     return [instance.getPitch(), instance.getBearing(), instance.getZoom(), Boolean(instance.getLayer('clusters'))];
   })).toEqual([60, 0, mapState.zoom, true]);
   await satelliteSwitch.click();
   await expect(mapStyle).toHaveAttribute('aria-checked','false');
-  await expect.poll(() => page.evaluate(() => {
-    const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
-    return map.getStyle().sources.base.tiles[0].includes('tile.openstreetmap.org') && map.isSourceLoaded('base') && !map.getSource('candidate-base');
-  }), { timeout: basemapHandoffTimeout }).toBe(true);
+  await expect.poll(() => page.evaluate(visibleBasemap), { timeout: basemapHandoffTimeout }).toMatchObject({ tiles: [expect.stringContaining('tile.openstreetmap.org')], loaded: true, visibleLayers: 1, pending: false });
 });
 
 test('flat camera URLs stay compact and the camera control remains usable on touch layouts', async ({ page }, testInfo) => {
@@ -748,7 +744,7 @@ test('a shared basemap change during map startup waits for the style', async ({ 
     });
   });
   await page.goto('./#/map?f1a=field&scenario=dense&lat=38&lon=-96&z=4');
-  await expect.poll(() => page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__?.getStyle().sources.base.tiles[0]), { timeout: basemapHandoffTimeout }).toContain('World_Imagery');
+  await expect.poll(async () => (await page.evaluate(visibleBasemap)).tiles[0], { timeout: basemapHandoffTimeout }).toContain('World_Imagery');
   expect(await page.evaluate(() => (window as any).__earlyBasemapErrors)).toEqual([]);
   await expect(page).toHaveURL(/basemap=satellite/);
 });
@@ -775,7 +771,7 @@ test('closing details during a pending basemap switch preserves the requested st
     await expect(page.locator('.dossier')).toBeHidden();
     await expect(page).toHaveURL(/basemap=satellite/);
     release();
-    await expect.poll(() => page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__?.getStyle().sources.base.tiles[0]), { timeout: basemapHandoffTimeout }).toContain('World_Imagery');
+    await expect.poll(async () => (await page.evaluate(visibleBasemap)).tiles[0], { timeout: basemapHandoffTimeout }).toContain('World_Imagery');
     await expect(page).toHaveURL(/basemap=satellite/);
   } finally { release(); }
 });
@@ -793,10 +789,7 @@ for (const dismissal of ['close button', 'Escape key', 'browser Back'] as const)
     await page.goto(`./${selectedHash}`);
     await page.locator('.map-surface').waitFor({ state: 'visible', timeout: 30_000 });
     await expect(page.locator('.dossier')).toBeVisible();
-    await page.waitForFunction(() => {
-      const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
-      return map.getStyle().sources.base.tiles[0].includes('World_Imagery') && !map.getSource('candidate-base') && map.isSourceLoaded('base');
-    }, undefined, { timeout: basemapHandoffTimeout });
+    await expect.poll(() => page.evaluate(visibleBasemap), { timeout: basemapHandoffTimeout }).toMatchObject({ tiles: [expect.stringContaining('World_Imagery')], loaded: true, pending: false });
     await page.evaluate(() => history.replaceState({ ...history.state, uecMapSelection: true }, '', location.href));
     await expect.poll(() => page.evaluate(() => {
       const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
@@ -821,7 +814,7 @@ for (const dismissal of ['close button', 'Escape key', 'browser Back'] as const)
     expect(hash).not.toContain('selected=');
     expect(hash).toContain('lat=40.7');
     expect(hash).toContain('lon=-73.9');
-    await expect.poll(() => page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__?.getStyle().sources.base.tiles[0])).toContain('World_Imagery');
+    await expect.poll(async () => (await page.evaluate(visibleBasemap)).tiles[0]).toContain('World_Imagery');
   });
 }
 
@@ -909,7 +902,7 @@ test('flat maps do not request elevation and a DEM failure returns to a flat map
     return map?.isStyleLoaded() && map.getLayer('clusters');
   });
   expect(demRequests).toBe(0);
-  const tools = page.getByRole('button', { name: 'More tools', exact: true });
+  const tools = page.getByRole('button', { name: 'Settings', exact: true });
   await tools.click();
   await expect(tools).toHaveAttribute('aria-expanded', 'true');
   await page.locator('.map-navigation .dimension-button').click();
@@ -920,58 +913,79 @@ test('flat maps do not request elevation and a DEM failure returns to a flat map
   })).toMatchObject({ pitch: 0, terrain: null, source: undefined });
   expect(demRequests).toBeGreaterThan(0);
 });
+test('automatic basemap switches at zoom 9 and manual choices override it', async ({ page }) => {
+  await installPublicCameraFixture(page);
+  await mockCameraRaster(page);
+  await page.goto('./#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=8.9');
+  const activeTiles = async () => (await page.evaluate(visibleBasemap)).tiles[0];
+  const zoomTo = (zoom: number) => page.evaluate(value => {
+    (window as any).__UEC_LOCAL_PREVIEW_MAP__.jumpTo({ zoom: value });
+  }, zoom);
+  await page.waitForFunction(() => {
+    const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
+    return map?.getLayer('clusters') && map.isSourceLoaded('base');
+  });
+  await expect.poll(activeTiles).toContain('tile.openstreetmap.org');
+  await zoomTo(9);
+  await expect(page).toHaveURL(/[?&]z=9(?:&|$)/);
+  await expect.poll(activeTiles, { timeout: basemapHandoffTimeout }).toContain('World_Imagery');
+  await zoomTo(8.9);
+  await expect.poll(activeTiles, { timeout: basemapHandoffTimeout }).toContain('tile.openstreetmap.org');
+  const tools = page.getByRole('button', { name: 'Settings', exact: true });
+  await tools.click();
+  const style = page.getByRole('combobox', { name: 'Map style', exact: true });
+  await style.selectOption('vector');
+  await zoomTo(10);
+  await expect.poll(activeTiles).toContain('tile.openstreetmap.org');
+  await style.selectOption('satellite');
+  await expect.poll(activeTiles, { timeout: basemapHandoffTimeout }).toContain('World_Imagery');
+  await zoomTo(8.9);
+  await expect.poll(activeTiles).toContain('World_Imagery');
+  await style.selectOption('automatic');
+  await expect.poll(activeTiles, { timeout: basemapHandoffTimeout }).toContain('tile.openstreetmap.org');
+});
+
 test('failed Satellite tiles immediately retain Street and clear the candidate', async ({ page }) => {
   await installPublicCameraFixture(page);
-  await page.goto('./#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=13');
+  await page.goto('./#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=8');
   await page.waitForFunction(() => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
     return map?.getLayer('clusters') && map.isSourceLoaded('base');
   });
   await page.route('**/World_Imagery/**', route => route.abort());
-  await page.getByRole('switch', { name:'Map style: Street', exact:true }).click();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const style = page.getByRole('combobox', { name: 'Map style', exact: true });
+  await style.selectOption('satellite');
   // An actual source error must reject promptly, rather than consume the
   // longer preparation budget reserved for valid but queued imagery.
   await expect(page.getByRole('alert')).toHaveText('Satellite imagery is unavailable. Street remains selected.', { timeout: 5_000 });
-  await expect(page.getByRole('switch', { name:'Map style: Street', exact:true })).toHaveAttribute('aria-checked', 'false');
-  await expect.poll(() => page.evaluate(() => {
-    const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
-    return { street: map.getStyle().sources.base.tiles[0].includes('tile.openstreetmap.org'), candidate: !!map.getSource('candidate-base') };
-  })).toEqual({ street: true, candidate: false });
+  await expect.poll(() => page.evaluate(visibleBasemap)).toMatchObject({ tiles: [expect.stringContaining('tile.openstreetmap.org')], pending: false, visibleLayers: 1 });
   expect(new URL(page.url()).hash).not.toContain('basemap=satellite');
 });
 
-for (const heldStage of ['candidate','base'] as const) test(`rapid style toggles keep the latest Street choice during the ${heldStage} handoff`, async ({ page }) => {
-  const requests=await installPublicCameraFixture(page);
-  const tile=await mockCameraRaster(page);
-  await page.goto('./#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=13');
-  await page.waitForFunction(()=>{
-    const map=(window as any).__UEC_LOCAL_PREVIEW_MAP__;
-    return map?.getLayer('clusters') && map.isSourceLoaded('base');
+test('zooming out keeps one complete basemap visible through a delayed tile handoff', async ({ page }) => {
+  const requests = await installPublicCameraFixture(page);
+  const tile = await mockCameraRaster(page);
+  await page.goto('./#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=10');
+  const raster = () => page.evaluate(visibleBasemap);
+  await expect.poll(raster).toMatchObject({ tiles: [expect.stringContaining('World_Imagery')], loaded: true, pending: false });
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let holdingTile = false;
+  await page.route('https://tile.openstreetmap.org/**', async route => {
+    // Delay one tile at a time, allowing the rest of the incoming view to load.
+    if (!holdingTile) { holdingTile = true; await gate; }
+    await route.fulfill({ contentType: 'image/png', body: tile }).catch(() => {});
   });
-  let imageRequests=0, release!:()=>void;
-  const gate=new Promise<void>(resolve=>release=resolve);
-  await page.route('**/World_Imagery/**',async route=>{
-    imageRequests++;
-    const mapHasBase=await page.evaluate(()=>String((window as any).__UEC_LOCAL_PREVIEW_MAP__?.getStyle().sources.base.tiles[0]).includes('World_Imagery'));
-    if(heldStage==='candidate' || mapHasBase) await gate;
-    await route.fulfill({contentType:'image/png',body:tile}).catch(()=>{});
-  });
+  const move = (zoom: number) => page.evaluate(value => (window as any).__UEC_LOCAL_PREVIEW_MAP__.jumpTo({ zoom: value }), zoom);
   try {
-    await page.getByRole('switch',{name:'Map style: Street',exact:true}).click();
-    await expect.poll(()=>imageRequests).toBeGreaterThan(0);
-    if(heldStage==='base') await expect.poll(()=>page.evaluate(()=>String((window as any).__UEC_LOCAL_PREVIEW_MAP__?.getStyle().sources.base.tiles[0]))).toContain('World_Imagery');
-    expect(await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getPaintProperty('candidate-base', 'raster-opacity'))).toBe(heldStage === 'candidate' ? 0 : 1);
-    expect(await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getLayoutProperty('world-satellite', 'visibility'))).toBe('none');
-    await page.getByRole('switch',{name:'Map style: Satellite',exact:true}).click();
-    await expect(page.getByRole('switch',{name:'Map style: Street',exact:true})).toBeVisible();
+    await move(8);
+    await expect.poll(() => holdingTile).toBe(true);
+    await expect.poll(raster).toMatchObject({ tiles: [expect.stringContaining('World_Imagery')], pending: true, visibleLayers: 1 });
     release();
-    await expect(page.getByText('Loading Satellite imagery…',{exact:true})).toBeHidden();
-    await expect.poll(()=>page.evaluate(()=>{
-      const map=(window as any).__UEC_LOCAL_PREVIEW_MAP__;
-      return {base:String(map.getStyle().sources.base.tiles[0]),candidate:!!map.getSource('candidate-base')};
-    })).toEqual({base:expect.stringContaining('tile.openstreetmap.org'),candidate:false});
-    await expect(page.getByRole('switch',{name:'Map style: Street',exact:true})).toHaveAttribute('aria-checked','false');
-    expect(new URL(page.url()).hash).not.toContain('basemap=satellite');
+    await expect.poll(raster, { timeout: basemapHandoffTimeout }).toMatchObject({ tiles: [expect.stringContaining('tile.openstreetmap.org')], pending: false, visibleLayers: 1 });
+    await move(10);
+    await expect.poll(raster, { timeout: basemapHandoffTimeout }).toMatchObject({ tiles: [expect.stringContaining('World_Imagery')], pending: false, visibleLayers: 1 });
     expect(requests.feeds).toBe(1);
-  } finally {release();}
+  } finally { release(); }
 });

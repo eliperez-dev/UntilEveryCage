@@ -1,35 +1,535 @@
 {
   "version": "v2",
-  "post_freeze_endpoints": [
-    "GET /api/v2/map/municipality-references"
+  "profiles": [
+    "official",
+    "secondary",
+    "community"
   ],
-  "profiles": ["official", "secondary", "community"],
   "public_map_formats": {
     "default": "GeoJSON application/geo+json",
-    "compact": {"query": "format=compact", "content_type": "application/json", "data_format": "compact-v1", "dictionaries": ["source_ids", "category_keys", "precisions"], "tuple": ["facility UUID", "longitude", "latitude", "source index", "display-category index", "category-index array", "precision index"], "weight": 1},
-    "identity": ["profile", "release_id", "manifest_sha256", "suppression_generation", "format"]
+    "compact": {
+      "query": "format=compact",
+      "content_type": "application/json",
+      "data_format": "compact-v1",
+      "dictionaries": [
+        "source_ids",
+        "category_keys",
+        "precisions"
+      ],
+      "tuple": [
+        "facility UUID",
+        "longitude",
+        "latitude",
+        "source index",
+        "display-category index",
+        "category-index array",
+        "precision index"
+      ],
+      "weight": 1
+    },
+    "identity": [
+      "profile",
+      "release_id",
+      "manifest_sha256",
+      "suppression_generation",
+      "format"
+    ]
   },
   "location_list_total_count": "meta.total_count counts all eligible filtered facilities before pagination",
   "endpoints": {
-    "GET /health/live": {"success": {"status": "ok", "service": "uec-api"}},
-    "GET /health/ready": {"success": {"status": "ready", "database": "ok"}, "unavailable_status": 503},
-    "GET /health/diagnostics": {"success": {"status": "ok", "privacy": {"diagnostic_identifiers": "excluded"}}, "payloads": "coarse status only"},
-    "GET /api/v2/locations": {"success": {"api_version": "v2", "data": [], "meta": {"profile": "official", "release_id": "string|null", "next_cursor": null, "query": {"q": null, "filters": {}}, "data_product_version": "uec-public-data-product-v1", "schema_version": "uec-location-projection-v1", "coverage_scope": "selected_promoted_release_public_facilities", "count_semantics": "public facility projection rows, not animal counts"}}, "query": ["q", "country_code", "source_id", "region", "us_state", "category", "category_keys", "source_type", "profile", "release_id", "display_precision", "lifecycle_status", "cursor", "offset", "limit", "min_lon", "min_lat", "max_lon", "max_lat", "latitude", "longitude", "radius_km"], "pagination": {"cursor": "preferred; facility_id continuation token scoped to release_id", "offset": "retained for compatibility; bounded 0..1000000", "limit": "defaults to 100; bounded 1..1000", "mutually_exclusive": ["cursor", "offset"]}, "spatial": "bbox or radius, never both", "no_release": 200, "pinned_release_withdrawn": 410},
-    "GET /api/v2/locations/{facility_id}": {"success": {"api_version": "v2", "data": {}, "meta": {"coverage_scope": "selected_promoted_release_public_facilities", "count_semantics": "public facility projection, not an animal count"}}, "query": ["profile", "release_id"], "not_found_or_suppressed": 404, "pinned_release_withdrawn_or_mismatched": 410},
-    "GET /api/v2/locations/{facility_id}/aphis-report-links": {"success": {"api_version": "v2", "data": "actual APHIS report and Column E URLs matched to already eligible released APHIS references; URLs may be null", "meta": {"profile": "official", "release_id": "string", "ruleset_version": "string", "kind": ["annual_reports", "inspections"], "limit": "1..100", "next_cursor": "uuid|null", "public_projection": true}}, "query": ["profile", "release_id", "kind", "cursor", "limit"], "eligibility": "facility must be a released us.aphis facility with a current eligible reference of the requested kind; APHIS identifier is derived from released public detail", "publication_boundary": "only exact already released year/date references and matching official document links; no new counts, exceptions, raw fields, report contents, or unapproved years", "url_allowlist": "APHIS Salesforce downloads require exact host/path and validated asPdf,d,ids,oid query fields", "cache_control": "no-store", "unavailable": [400, 404, 502, 503]},
-    "GET /api/v2/locations.csv": {"success_content_type": "text/csv", "default_rows": "all eligible rows from the selected release/profile", "explicit_limit_opt_in": true, "limit_bounds": "1..1000", "query": ["profile", "release_id", "limit"], "headers": {"x-uec-export-total-count": "eligible rows", "x-uec-export-returned-count": "rows in this CSV", "x-uec-export-truncated": "true when an explicit limit omits eligible rows"}, "profile_required_for_nonofficial": true, "not_found_without_eligible_manifest": 404, "row_contract": "docs/data-dictionary.json", "rights_field": "source_rights_status"},
-    "bulk_snapshot_cli": {"command": "pipeline/scripts/stages/export-release.py RELEASE_ID --profile PROFILE --output-dir DIR", "formats": ["csv", "geojson"], "artifacts": ["manifest.json", "SHA256SUMS.json", "data-dictionary.json"], "gate": "explicitly promoted non-test release/profile and release-scoped public projection"},
-    "GET /api/v2/releases/manifest": {"success": {"api_version": "v2", "data": {"release_id": "string", "profile": "string", "manifest": {"map_artifact": "versioned release/profile MVT inventory"}, "manifest_sha256": "sha256", "suppression_generation": "integer"}}, "query": ["profile", "release_id"], "etag": "manifest digest plus current suppression generation", "cache_control": "public, max-age=0, must-revalidate", "conditional_304": true, "not_found_without_promoted_manifest": 404},
-    "GET /api/v2/map/matches": {"query": ["profile", "release_id", "q", "country_code", "source_id", "region", "us_state", "category", "category_keys", "source_type", "display_precision", "lifecycle_status", "min_lon", "min_lat", "max_lon", "max_lat", "latitude", "longitude", "radius_km"], "release_id_required": true, "pagination": "rejected", "success": {"api_version": "v2", "data": {"facility_ids": "unique mapped facility UUIDs"}, "meta": {"profile": "selected profile", "release_id": "pinned release", "manifest_sha256": "canonical manifest hash", "suppression_generation": "current integer", "total_count": "all matching public facilities including unmapped", "mapped_count": "returned mapped IDs"}}, "max_features": 150000, "over_bound": 413, "cache_control": "no-store", "eligibility": "same eligible-facility predicates as GET /api/v2/locations, current suppression, repeatable-read snapshot"},
-    "GET /api/v2/map/feed": {"query": ["profile", "release_id (required)", "format (optional: compact)"], "success_content_type": "application/geo+json or application/json for compact", "success": {"api_version": "v2", "data": {"type": "FeatureCollection by default; compact-v1 with dictionaries and point tuples when requested", "features": "bounded public map points"}, "meta": {"profile": "string", "release_id": "string", "manifest_sha256": "sha256", "suppression_generation": "integer", "dataset_version": "manifest value or null", "release_label": "manifest value or null", "public_record_count": "integer", "feature_count": "integer", "unmapped_count": "integer"}}, "feature_properties": ["facility_id", "source_id", "category_key", "category_keys", "precision", "weight"], "feature_id": "facility UUID", "precision": ["exact", "city", "source_reported", "approximate"], "eligibility": "promoted release/profile, canonical manifest, current public projection and current suppression/review gates in a repeatable-read snapshot", "max_features": 150000, "over_bound": 413, "unavailable_after_withdrawal": 410},
-    "GET /api/v2/releases/{release_id}/map/tiles/{z}/{x}/{y}.mvt": {"success_content_type": "application/vnd.mapbox-vector-tile", "query": ["profile"], "source_layer": "uec_map", "feature_schema_version": "uec-map-feature-v1", "feature_properties": ["feature_key", "kind", "count", "exact_count", "coarse_count", "next_zoom", "record_id (exact leaves only)", "category_key"], "eligibility": "promoted release/profile, canonical manifest, current suppression generation, inventoried tile checksum", "etag": "sha256 of tile bytes", "cache_control": "public, max-age=0, must-revalidate", "unavailable_after_withdrawal_or_suppression": 410},
-    "GET /api/v2/discovery/filters": {"success": {"api_version": "v2", "contract_version": "v1", "dimensions": {"country_code": "allowlist", "region": "release facets", "category": "allowlist", "source_type": "allowlist", "profile": "allowlist", "display_precision": "allowlist", "lifecycle_status": "allowlist"}, "search": {"fields": ["canonical_name", "alternate_business_name", "city", "country_code", "category", "source_name"]}, "spatial": {"bbox": ["min_lon", "min_lat", "max_lon", "max_lat"], "radius": ["latitude", "longitude", "radius_km"]}, "pagination": {"cursor": "preferred", "offset": "compatibility only", "limit_max": 1000}}},
-    "GET /api/dev/preview/candidates": {"success": {"api_version": "dev-preview-v1", "data": [], "meta": {"test_only": true, "private_preview": true, "profile": null, "coverage_scope": "candidate_release_only", "next_cursor": null}}, "auth_header": "X-UEC-Dev-Preview-Token", "production": "unavailable"},
-    "GET /api/v2/discovery/facets": {"success": {"api_version": "v2", "meta": {"profile": "official", "release_id": "string", "ruleset_version": "string", "release_created_at": "timestamp", "coverage_scope": "selected_promoted_release_public_facilities", "count_semantics": "eligible public facility projection rows after current suppression; not story-wide or animal counts", "filters": {}}, "dimensions": {}}, "query": ["profile", "release_id"], "optional_unfiltered_identity": ["manifest_sha256", "suppression_generation"], "identity_semantics": "Both fields are supplied together from the same repeatable-read snapshot as the counts; canonical manifest integrity is checked before cache reuse; no-store response", "max_values_per_dimension": 20, "max_values_by_dimension": {"country_code": 249, "mapped_country_code": 249, "source_id": "all sources in the selected release"}, "optional_unfiltered_dimensions": {"mapped_country_code": "Exhaustive country/count pairs for exact, source_reported and approximate representatives from the same DISTINCT facility snapshot; sum equals mapped precision total; omitted rather than truncated above the country bound"}, "counts_are_from": "selected eligible promoted public projection"},
-    "GET /api/v2/graph/connections": {"success": {"api_version": "v2-graph-v1", "data": "release-scoped exact and inferred public connections", "meta": {"profile": "official", "release_id": "string", "ruleset_version": "string", "limit": "1..100", "page_max": 100, "next_cursor": "uuid|null", "confidence_kind": "ruleset_estimate_not_probability", "public_projection": true, "human_confirmed_state": false}}, "query": ["profile", "release_id", "connection_type", "min_confidence", "max_confidence", "confidence_band", "include_conflicting", "source_id", "entity_id", "cursor", "limit"], "not_found_without_promoted_release": 404},
-    "GET /api/v2/graph/entities": {"success": {"api_version": "v2-graph-v1", "data": "release-scoped public facilities and eligible organizations", "meta": {"profile": "official", "release_id": "string", "ruleset_version": "string", "limit": "1..100", "page_max": 100, "next_cursor": "uuid|null", "public_projection": true}}, "query": ["profile", "release_id", "q", "entity_type", "cursor", "limit"], "not_found_without_promoted_release": 404},
-    "GET /api/v2/graph/entities/{entity_id}/neighborhood": {"success": {"api_version": "v2-graph-v1", "data": "release-scoped public connections adjacent to an entity", "meta": {"profile": "official", "release_id": "string", "ruleset_version": "string", "public_projection": true}}, "query": ["profile", "release_id", "connection_type", "min_confidence", "max_confidence", "confidence_band", "include_conflicting", "source_id", "cursor", "limit"], "not_found_without_promoted_release": 404},
-    "GET /api/v2/graph/entities/{entity_id}/evidence": {"success": {"api_version": "v2-graph-v1", "data": "typed APHIS annual-report and inspection references from evidence source records already included for the linked facility in the same eligible release", "meta": {"profile": "official", "release_id": "string", "ruleset_version": "string", "limit": "1..100", "page_max": 100, "next_cursor": "uuid|null", "public_projection": true}}, "query": ["profile", "release_id", "cursor", "limit"], "excludes": ["event identifier", "native identifier", "event payload", "animal counts"], "not_found_without_promoted_release": 404},
+    "GET /health/live": {
+      "success": {
+        "status": "ok",
+        "service": "uec-api"
+      }
+    },
+    "GET /health/ready": {
+      "success": {
+        "status": "ready",
+        "database": "ok"
+      },
+      "unavailable_status": 503
+    },
+    "GET /health/diagnostics": {
+      "success": {
+        "status": "ok",
+        "privacy": {
+          "diagnostic_identifiers": "excluded"
+        }
+      },
+      "payloads": "coarse status only"
+    },
+    "GET /api/v2/locations": {
+      "success": {
+        "api_version": "v2",
+        "data": [],
+        "meta": {
+          "profile": "official",
+          "release_id": "string|null",
+          "next_cursor": null,
+          "query": {
+            "q": null,
+            "filters": {}
+          },
+          "data_product_version": "uec-public-data-product-v1",
+          "schema_version": "uec-location-projection-v1",
+          "coverage_scope": "selected_promoted_release_public_facilities",
+          "count_semantics": "public facility projection rows, not animal counts"
+        }
+      },
+      "query": [
+        "q",
+        "country_code",
+        "source_id",
+        "region",
+        "us_state",
+        "category",
+        "category_keys",
+        "source_type",
+        "profile",
+        "release_id",
+        "display_precision",
+        "lifecycle_status",
+        "cursor",
+        "offset",
+        "limit",
+        "min_lon",
+        "min_lat",
+        "max_lon",
+        "max_lat",
+        "latitude",
+        "longitude",
+        "radius_km"
+      ],
+      "pagination": {
+        "cursor": "preferred; facility_id continuation token scoped to release_id",
+        "offset": "retained for compatibility; bounded 0..1000000",
+        "limit": "defaults to 100; bounded 1..1000",
+        "mutually_exclusive": [
+          "cursor",
+          "offset"
+        ]
+      },
+      "spatial": "bbox or radius, never both",
+      "no_release": 200,
+      "pinned_release_withdrawn": 410
+    },
+    "GET /api/v2/locations/{facility_id}": {
+      "success": {
+        "api_version": "v2",
+        "data": {},
+        "meta": {
+          "coverage_scope": "selected_promoted_release_public_facilities",
+          "count_semantics": "public facility projection, not an animal count"
+        }
+      },
+      "query": [
+        "profile",
+        "release_id"
+      ],
+      "not_found_or_suppressed": 404,
+      "pinned_release_withdrawn_or_mismatched": 410
+    },
+    "GET /api/v2/locations/{facility_id}/aphis-report-links": {
+      "success": {
+        "api_version": "v2",
+        "data": "actual APHIS report and Column E URLs matched to already eligible released APHIS references; URLs may be null",
+        "meta": {
+          "profile": "official",
+          "release_id": "string",
+          "ruleset_version": "string",
+          "kind": [
+            "annual_reports",
+            "inspections"
+          ],
+          "limit": "1..100",
+          "next_cursor": "uuid|null",
+          "public_projection": true
+        }
+      },
+      "query": [
+        "profile",
+        "release_id",
+        "kind",
+        "cursor",
+        "limit"
+      ],
+      "eligibility": "facility must be a released us.aphis facility with a current eligible reference of the requested kind; APHIS identifier is derived from released public detail",
+      "publication_boundary": "only exact already released year/date references and matching official document links; no new counts, exceptions, raw fields, report contents, or unapproved years",
+      "url_allowlist": "APHIS Salesforce downloads require exact host/path and validated asPdf,d,ids,oid query fields",
+      "cache_control": "no-store",
+      "unavailable": [
+        400,
+        404,
+        502,
+        503
+      ]
+    },
+    "GET /api/v2/locations.csv": {
+      "success_content_type": "text/csv",
+      "default_rows": "all eligible rows from the selected release/profile",
+      "explicit_limit_opt_in": true,
+      "limit_bounds": "1..1000",
+      "query": [
+        "profile",
+        "release_id",
+        "limit"
+      ],
+      "headers": {
+        "x-uec-export-total-count": "eligible rows",
+        "x-uec-export-returned-count": "rows in this CSV",
+        "x-uec-export-truncated": "true when an explicit limit omits eligible rows"
+      },
+      "profile_required_for_nonofficial": true,
+      "not_found_without_eligible_manifest": 404,
+      "row_contract": "docs/data-dictionary.json",
+      "rights_field": "source_rights_status"
+    },
+    "bulk_snapshot_cli": {
+      "command": "pipeline/scripts/stages/export-release.py RELEASE_ID --profile PROFILE --output-dir DIR",
+      "formats": [
+        "csv",
+        "geojson"
+      ],
+      "artifacts": [
+        "manifest.json",
+        "SHA256SUMS.json",
+        "data-dictionary.json"
+      ],
+      "gate": "explicitly promoted non-test release/profile and release-scoped public projection"
+    },
+    "GET /api/v2/releases/manifest": {
+      "success": {
+        "api_version": "v2",
+        "data": {
+          "release_id": "string",
+          "profile": "string",
+          "manifest": {
+            "map_artifact": "versioned release/profile MVT inventory"
+          },
+          "manifest_sha256": "sha256",
+          "suppression_generation": "integer"
+        }
+      },
+      "query": [
+        "profile",
+        "release_id"
+      ],
+      "etag": "manifest digest plus current suppression generation",
+      "cache_control": "public, max-age=0, must-revalidate",
+      "conditional_304": true,
+      "not_found_without_promoted_manifest": 404
+    },
+    "GET /api/v2/map/matches": {
+      "query": [
+        "profile",
+        "release_id",
+        "q",
+        "country_code",
+        "source_id",
+        "region",
+        "us_state",
+        "category",
+        "category_keys",
+        "source_type",
+        "display_precision",
+        "lifecycle_status",
+        "min_lon",
+        "min_lat",
+        "max_lon",
+        "max_lat",
+        "latitude",
+        "longitude",
+        "radius_km"
+      ],
+      "release_id_required": true,
+      "pagination": "rejected",
+      "success": {
+        "api_version": "v2",
+        "data": {
+          "facility_ids": "unique mapped facility UUIDs"
+        },
+        "meta": {
+          "profile": "selected profile",
+          "release_id": "pinned release",
+          "manifest_sha256": "canonical manifest hash",
+          "suppression_generation": "current integer",
+          "total_count": "all matching public facilities including unmapped",
+          "mapped_count": "returned mapped IDs"
+        }
+      },
+      "max_features": 150000,
+      "over_bound": 413,
+      "cache_control": "no-store",
+      "eligibility": "same eligible-facility predicates as GET /api/v2/locations, current suppression, repeatable-read snapshot"
+    },
+    "GET /api/v2/map/feed": {
+      "query": [
+        "profile",
+        "release_id (required)",
+        "format (optional: compact)"
+      ],
+      "success_content_type": "application/geo+json or application/json for compact",
+      "success": {
+        "api_version": "v2",
+        "data": {
+          "type": "FeatureCollection by default; compact-v1 with dictionaries and point tuples when requested",
+          "features": "bounded public map points"
+        },
+        "meta": {
+          "profile": "string",
+          "release_id": "string",
+          "manifest_sha256": "sha256",
+          "suppression_generation": "integer",
+          "dataset_version": "manifest value or null",
+          "release_label": "manifest value or null",
+          "public_record_count": "integer",
+          "feature_count": "integer",
+          "unmapped_count": "integer"
+        }
+      },
+      "feature_properties": [
+        "facility_id",
+        "source_id",
+        "category_key",
+        "category_keys",
+        "precision",
+        "weight"
+      ],
+      "feature_id": "facility UUID",
+      "precision": [
+        "exact",
+        "city",
+        "source_reported",
+        "approximate"
+      ],
+      "eligibility": "promoted release/profile, canonical manifest, current public projection and current suppression/review gates in a repeatable-read snapshot",
+      "max_features": 150000,
+      "over_bound": 413,
+      "unavailable_after_withdrawal": 410
+    },
+    "GET /api/v2/releases/{release_id}/map/tiles/{z}/{x}/{y}.mvt": {
+      "success_content_type": "application/vnd.mapbox-vector-tile",
+      "query": [
+        "profile"
+      ],
+      "source_layer": "uec_map",
+      "feature_schema_version": "uec-map-feature-v1",
+      "feature_properties": [
+        "feature_key",
+        "kind",
+        "count",
+        "exact_count",
+        "coarse_count",
+        "next_zoom",
+        "record_id (exact leaves only)",
+        "category_key"
+      ],
+      "eligibility": "promoted release/profile, canonical manifest, current suppression generation, inventoried tile checksum",
+      "etag": "sha256 of tile bytes",
+      "cache_control": "public, max-age=0, must-revalidate",
+      "unavailable_after_withdrawal_or_suppression": 410
+    },
+    "GET /api/v2/discovery/filters": {
+      "success": {
+        "api_version": "v2",
+        "contract_version": "v1",
+        "dimensions": {
+          "country_code": "allowlist",
+          "region": "release facets",
+          "category": "allowlist",
+          "source_type": "allowlist",
+          "profile": "allowlist",
+          "display_precision": "allowlist",
+          "lifecycle_status": "allowlist"
+        },
+        "search": {
+          "fields": [
+            "canonical_name",
+            "alternate_business_name",
+            "city",
+            "country_code",
+            "category",
+            "source_name"
+          ]
+        },
+        "spatial": {
+          "bbox": [
+            "min_lon",
+            "min_lat",
+            "max_lon",
+            "max_lat"
+          ],
+          "radius": [
+            "latitude",
+            "longitude",
+            "radius_km"
+          ]
+        },
+        "pagination": {
+          "cursor": "preferred",
+          "offset": "compatibility only",
+          "limit_max": 1000
+        }
+      }
+    },
+    "GET /api/dev/preview/candidates": {
+      "success": {
+        "api_version": "dev-preview-v1",
+        "data": [],
+        "meta": {
+          "test_only": true,
+          "private_preview": true,
+          "profile": null,
+          "coverage_scope": "candidate_release_only",
+          "next_cursor": null
+        }
+      },
+      "auth_header": "X-UEC-Dev-Preview-Token",
+      "production": "unavailable"
+    },
+    "GET /api/v2/discovery/facets": {
+      "success": {
+        "api_version": "v2",
+        "meta": {
+          "profile": "official",
+          "release_id": "string",
+          "ruleset_version": "string",
+          "release_created_at": "timestamp",
+          "coverage_scope": "selected_promoted_release_public_facilities",
+          "count_semantics": "eligible public facility projection rows after current suppression; not story-wide or animal counts",
+          "filters": {}
+        },
+        "dimensions": {}
+      },
+      "query": [
+        "profile",
+        "release_id"
+      ],
+      "optional_unfiltered_identity": [
+        "manifest_sha256",
+        "suppression_generation"
+      ],
+      "identity_semantics": "Both fields are supplied together from the same repeatable-read snapshot as the counts; canonical manifest integrity is checked before cache reuse; no-store response",
+      "max_values_per_dimension": 20,
+      "max_values_by_dimension": {
+        "country_code": 249,
+        "mapped_country_code": 249,
+        "source_id": "all sources in the selected release"
+      },
+      "optional_unfiltered_dimensions": {
+        "mapped_country_code": "Exhaustive country/count pairs for exact, source_reported and approximate representatives from the same DISTINCT facility snapshot; sum equals mapped precision total; omitted rather than truncated above the country bound"
+      },
+      "counts_are_from": "selected eligible promoted public projection"
+    },
+    "GET /api/v2/graph/connections": {
+      "success": {
+        "api_version": "v2-graph-v1",
+        "data": "release-scoped exact and inferred public connections",
+        "meta": {
+          "profile": "official",
+          "release_id": "string",
+          "ruleset_version": "string",
+          "limit": "1..100",
+          "page_max": 100,
+          "next_cursor": "uuid|null",
+          "confidence_kind": "ruleset_estimate_not_probability",
+          "public_projection": true,
+          "human_confirmed_state": false
+        }
+      },
+      "query": [
+        "profile",
+        "release_id",
+        "connection_type",
+        "min_confidence",
+        "max_confidence",
+        "confidence_band",
+        "include_conflicting",
+        "source_id",
+        "entity_id",
+        "cursor",
+        "limit"
+      ],
+      "not_found_without_promoted_release": 404
+    },
+    "GET /api/v2/graph/entities": {
+      "success": {
+        "api_version": "v2-graph-v1",
+        "data": "release-scoped public facilities and eligible organizations",
+        "meta": {
+          "profile": "official",
+          "release_id": "string",
+          "ruleset_version": "string",
+          "limit": "1..100",
+          "page_max": 100,
+          "next_cursor": "uuid|null",
+          "public_projection": true
+        }
+      },
+      "query": [
+        "profile",
+        "release_id",
+        "q",
+        "entity_type",
+        "cursor",
+        "limit"
+      ],
+      "not_found_without_promoted_release": 404
+    },
+    "GET /api/v2/graph/entities/{entity_id}/neighborhood": {
+      "success": {
+        "api_version": "v2-graph-v1",
+        "data": "release-scoped public connections adjacent to an entity",
+        "meta": {
+          "profile": "official",
+          "release_id": "string",
+          "ruleset_version": "string",
+          "public_projection": true
+        }
+      },
+      "query": [
+        "profile",
+        "release_id",
+        "connection_type",
+        "min_confidence",
+        "max_confidence",
+        "confidence_band",
+        "include_conflicting",
+        "source_id",
+        "cursor",
+        "limit"
+      ],
+      "not_found_without_promoted_release": 404
+    },
+    "GET /api/v2/graph/entities/{entity_id}/evidence": {
+      "success": {
+        "api_version": "v2-graph-v1",
+        "data": "typed APHIS annual-report and inspection references from evidence source records already included for the linked facility in the same eligible release",
+        "meta": {
+          "profile": "official",
+          "release_id": "string",
+          "ruleset_version": "string",
+          "limit": "1..100",
+          "page_max": 100,
+          "next_cursor": "uuid|null",
+          "public_projection": true
+        }
+      },
+      "query": [
+        "profile",
+        "release_id",
+        "cursor",
+        "limit"
+      ],
+      "excludes": [
+        "event identifier",
+        "native identifier",
+        "event payload",
+        "animal counts"
+      ],
+      "not_found_without_promoted_release": 404
+    },
     "GET /api/v2/map/municipality-references": {
       "query": [
         "profile (official only)",
@@ -77,7 +577,140 @@
       "unavailable_after_withdrawal": 410
     }
   },
-  "error": {"shape": {"api_version": "v2", "error": {"code": "string", "message": "string"}}, "codes": ["invalid_filter", "invalid_profile", "invalid_source_type", "invalid_display_precision", "invalid_lifecycle_status", "invalid_limit", "invalid_offset", "invalid_cursor", "invalid_pagination", "invalid_spatial_query", "invalid_map_tile", "release_id_required", "invalid_release_id", "map_feed_too_large", "map_feed_unavailable", "database_not_configured", "database_pool_unavailable", "database_transaction_unavailable", "release_query_failed", "release_not_found", "release_unavailable", "read_model_unavailable", "location_query_failed", "facets_query_failed", "export_query_failed", "export_too_large", "export_encoding_failed", "database_transaction_failed", "release_manifest_unavailable", "release_manifest_invalid", "suppression_generation_unavailable", "map_artifact_unavailable", "map_artifact_invalid", "map_artifact_not_found", "map_artifact_revoked", "map_tile_not_found", "location_not_found", "rate_limited"]},
+  "error": {
+    "shape": {
+      "api_version": "v2",
+      "error": {
+        "code": "string",
+        "message": "string"
+      }
+    },
+    "codes": [
+      "invalid_filter",
+      "invalid_profile",
+      "invalid_source_type",
+      "invalid_display_precision",
+      "invalid_lifecycle_status",
+      "invalid_limit",
+      "invalid_offset",
+      "invalid_cursor",
+      "invalid_pagination",
+      "invalid_spatial_query",
+      "invalid_map_tile",
+      "release_id_required",
+      "invalid_release_id",
+      "map_feed_too_large",
+      "map_feed_unavailable",
+      "database_not_configured",
+      "database_pool_unavailable",
+      "database_transaction_unavailable",
+      "release_query_failed",
+      "release_not_found",
+      "release_unavailable",
+      "read_model_unavailable",
+      "location_query_failed",
+      "facets_query_failed",
+      "export_query_failed",
+      "export_too_large",
+      "export_encoding_failed",
+      "database_transaction_failed",
+      "release_manifest_unavailable",
+      "release_manifest_invalid",
+      "suppression_generation_unavailable",
+      "map_artifact_unavailable",
+      "map_artifact_invalid",
+      "map_artifact_not_found",
+      "map_artifact_revoked",
+      "map_tile_not_found",
+      "location_not_found",
+      "rate_limited"
+    ]
+  },
+  "reviewed_contributions": {
+    "public_routes": [
+      "GET /api/community/contributions",
+      "GET /api/community/contributions/{contribution_id}",
+      "GET /api/community/contributions/{contribution_id}/replies"
+    ],
+    "operator_publish": "POST /api/private/community/submissions/{submission_id}/publish",
+    "response_schema": "reviewed-contribution.schema.json",
+    "public_access": "enabled intake and UEC_COMMUNITY_PUBLIC_ENABLED; current source suppression on every read",
+    "browse_parameters": {
+      "facility_id": "optional UUID",
+      "release_id": "optional eligible dataset ID",
+      "country": "optional uppercase country code",
+      "countries": "optional comma-separated ISO alpha-2 codes; cannot accompany country; omitted means all",
+      "types": "optional comma-separated facility,evidence; omitted means all",
+      "sort": "newest (default) or oldest; keyset cursor follows this order",
+      "limit": "1-50, default 20",
+      "before": "opaque cursor"
+    },
+    "list_response": {
+      "contributions": "approved current versions",
+      "next_cursor": "string or null"
+    },
+    "publication_requirements": [
+      "operator bearer credential",
+      "retained evidence, new facility or text reply; explicit privacy and public posting checks commit atomically",
+      "explicit publication_consent",
+      "evidence: eligible existing public facility; new facility: approved public name/country/locality without a dataset anchor",
+      "scoped factual review outcome and summary",
+      "current expected_review_token",
+      "request_id for exact retry deduplication"
+    ],
+    "intake_additions": [
+      "title",
+      "source_urls",
+      "publication_consent",
+      "private_note",
+      "public_username",
+      "parent_contribution_id"
+    ],
+    "private_fields": [
+      "private_note",
+      "contact_email",
+      "receipt_secret",
+      "raw intake"
+    ],
+    "public_author": "optional moderator-approved display name, max 40 Unicode characters; anonymous if omitted; not an account identity",
+    "replies": {
+      "intake": "POST /api/community/submissions with kind=reply, eligible root parent_contribution_id, description, consent=true, publication_consent=true",
+      "text_limit_bytes": 2000,
+      "public_list": "oldest first; limit 1-50 default 20 and opaque after cursor",
+      "response": "contributions and nullable next_cursor",
+      "root_fields": [
+        "public_username",
+        "parent_contribution_id=null",
+        "reply_count of approved visible replies",
+        "replies_closed boolean (inherited by replies)"
+      ],
+      "visibility": "explicit moderator publication plus current parent/source eligibility; pending content excluded",
+      "removal": "withdrawing a root cascades public version and private reply payload/contact/receipt erasure",
+      "closure": "Closing a root rejects new reply intake with409 community_thread_closed; existing approved replies stay visible and pending replies can still publish."
+    },
+    "approval_safety": {
+      "context": "GET /api/private/community/submissions/{id}/publication; authenticated approved projection or null, including held/declined/source-hidden states",
+      "queue_fields": [
+        "review_token",
+        "publication_version nullable",
+        "reported_review_token for visible report targets"
+      ],
+      "required_approval_fields": [
+        "request_id UUID",
+        "expected_review_token hex64",
+        "privacy_checked=true",
+        "public_posting_approved=true"
+      ],
+      "transaction": "screen/version/events/email commit together; failure preserves previous public version",
+      "exact_retry": "same request/payload/operator returns same current eligible result, without extra version/events/email",
+      "conflicts": [
+        "409 community_review_conflict",
+        "409 community_request_conflict",
+        "428 community_review_required"
+      ],
+      "retention": "private request fingerprint and operator alias erased with approved version; no raw request or credential"
+    }
+  },
   "community_pilot": {
     "enabled_by_default": false,
     "runtime": "development loopback only; production refused",
@@ -92,15 +725,23 @@
         "correction",
         "duplicate",
         "privacy_removal",
-        "bug"
+        "bug",
+        "reply",
+        "report"
       ],
       "required_for_all": [
         "kind",
         "consent=true"
       ],
       "required_by_kind": {
+        "reply": [
+          "parent_contribution_id (eligible root topic)",
+          "description",
+          "publication_consent=true"
+        ],
         "facility": [
-          "label"
+          "label",
+          "claimed_activity"
         ],
         "evidence": [
           "target_record_id",
@@ -121,9 +762,16 @@
         "bug": [
           "description",
           "reproduction_steps"
+        ],
+        "report": [
+          "target_contribution_id (eligible root or reply)",
+          "report_reason (privacy/abuse/incorrect/other)",
+          "description",
+          "publication_consent=false or omitted"
         ]
       },
       "optional_field_bounds": {
+        "public_username": "40 Unicode characters, 160 bytes; supported public contribution kinds only",
         "label": 160,
         "country_code": "optional ISO alpha-2; omitted or unknown means absent stored country",
         "locality": 160,
@@ -172,9 +820,9 @@
       "failure_status": 404
     },
     "operator": {
-      "credential": "distinct bearer token; never receipt/preview token",
+      "credential": "configured operator bearer token; named credentials map to private stable IDs, legacy credentials remain unattributed",
       "queue": "GET /api/private/community/submissions",
-      "queue_default": "received or held; up to50; optional explicit status",
+      "queue_default": "received or held; limit1..50; oldest first",
       "disposition": "POST /api/private/community/submissions/{id}/disposition",
       "actions": [
         "hold",
@@ -182,10 +830,40 @@
         "reject",
         "restrict",
         "remove",
-        "link_community"
+        "link_community",
+        "resolve (report only)",
+        "reopen (resolved report only)"
       ],
       "link_id": "existing released source-record UUID, not facility UUID",
-      "maintenance": "POST /api/private/community/maintenance; external scheduler required"
+      "maintenance": "POST /api/private/community/maintenance; external scheduler required",
+      "queue_parameters": [
+        "status",
+        "kind",
+        "q (literal title/label/public username, at most160 characters)",
+        "sort (oldest/newest/privacy_first)",
+        "after (query-bound cursor)",
+        "limit (1..50)"
+      ],
+      "queue_metadata": [
+        "pending_count (global)",
+        "matching_count (filtered)",
+        "next_cursor",
+        "operator {id nullable,label}"
+      ],
+      "history": "GET /api/private/community/submissions/{id}/history; newest first, limit1..50(default20), before cursor",
+      "history_fields": [
+        "event_id",
+        "action",
+        "reason_code",
+        "actor_role",
+        "operator_id nullable",
+        "operator_label nullable",
+        "occurred_at"
+      ],
+      "history_private": true,
+      "health": "GET /api/private/community/health; authenticated aggregate queue/email/cleanup metadata only; no-store",
+      "thread": "POST /api/private/community/contributions/{contribution_id}/thread; eligible root only; replies_closed boolean; idempotent state changes with private history",
+      "snapshot_required": "expected_review_token on ordinary dispositions and thread changes; protective restrict/remove remains available without a token"
     },
     "public": {
       "separately_enabled": true,
@@ -225,7 +903,48 @@
       "least-privilege database roles",
       "submission removal restore/replay",
       "new screened derivative release handoff"
-    ]
+    ],
+    "reports": {
+      "private": true,
+      "target": "eligible public root or reply ID only; reported text is not copied",
+      "resolution": "resolved status; resolve/reopen actions; no automatic target suppression",
+      "reasons": [
+        "privacy",
+        "abuse",
+        "incorrect",
+        "other"
+      ],
+      "publication": false
+    },
+    "health": {
+      "queue": [
+        "pending_count",
+        "oldest_pending_at",
+        "unresolved_reports",
+        "privacy_reports"
+      ],
+      "email": [
+        "enabled",
+        "pending",
+        "retrying",
+        "failed",
+        "oldest_pending_at",
+        "unknown_finished"
+      ],
+      "maintenance": [
+        "last_completed_at",
+        "last_intake_cleanup_at",
+        "contacts_expired",
+        "receipts_expired",
+        "submissions_expired"
+      ],
+      "privacy": "aggregates only, no address/message/submission ID/credential",
+      "email_scope": "retained outbox jobs only; historical outcomes can be unknown; provider acceptance is not delivery",
+      "scheduler": "not installed or verified; explicit and intake cleanup timestamps remain separate"
+    }
   },
-  "privacy": "Public responses contain eligible released projection fields; screened unreviewed community claims carry persistent warnings. Restricted records and raw intake are never returned."
+  "privacy": "Public responses contain eligible released projection fields; screened unreviewed community claims carry persistent warnings. Restricted records and raw intake are never returned.",
+  "post_freeze_endpoints": [
+    "GET /api/v2/map/municipality-references"
+  ]
 }

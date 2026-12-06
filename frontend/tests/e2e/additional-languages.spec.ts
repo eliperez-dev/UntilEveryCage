@@ -46,21 +46,15 @@ test('language popover preserves selected map state through Escape, tools and lo
   }
 });
 
-test('six languages fit phone headers and contribution controls in both themes', async ({ page }) => {
+test('six languages fit phone headers and contribution controls', async ({ page }) => {
   test.setTimeout(90_000);
   await page.route('**/api/**', route => {
     if (!new URL(route.request().url()).pathname.startsWith('/api/')) return route.fallback();
     return route.fulfill({ status: 404, json: {} });
   });
   await page.goto('./#/contribute?type=bug');
-  for (const width of [320, 390]) for (const theme of ['dark', 'light']) {
+  for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 844 });
-    if (await page.locator('html').getAttribute('data-theme') !== theme) {
-      await page.locator('.tools-action').click();
-      await page.locator('#shared-tools-menu .theme-field select').selectOption(theme);
-      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-      await page.keyboard.press('Escape');
-    }
     for (const choice of choices) {
       await choose(page, choice.name);
       await expect(page.locator('html')).toHaveAttribute('lang', choice.code);
@@ -69,15 +63,15 @@ test('six languages fit phone headers and contribution controls in both themes',
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       const geometry = await page.evaluate(() => {
         const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
-        const brand = box('.wordmark'), language = box('.language-action'), tools = box('.tools-action');
-        return { ordered: brand.right <= language.left && language.right <= tools.left, fits: tools.right <= innerWidth, target: language.width >= 44 && language.height >= 44 };
+        const brand = box('.wordmark'), language = box('.language-action');
+        return { ordered: brand.right <= language.left, fits: language.right <= innerWidth, target: language.width >= 44 && language.height >= 44 };
       });
       expect(geometry).toEqual({ ordered: true, fits: true, target: true });
       await page.locator('.language-action').click();
       const menu = await page.locator('#shared-language-menu').boundingBox();
       expect(menu!.x).toBeGreaterThanOrEqual(0); expect(menu!.x + menu!.width).toBeLessThanOrEqual(width);
       await expect(page.locator('#shared-language-menu').getByRole('button', { name: choice.name, exact: true })).toHaveAttribute('aria-pressed', 'true');
-      if (process.env.UEC_LANGUAGE_SCREENSHOT_DIR && width === 320 && theme === 'dark' && choice.code === 'fr') await page.screenshot({ path: join(process.env.UEC_LANGUAGE_SCREENSHOT_DIR, 'language-mobile-french.png') });
+      if (process.env.UEC_LANGUAGE_SCREENSHOT_DIR && width === 320 && choice.code === 'fr') await page.screenshot({ path: join(process.env.UEC_LANGUAGE_SCREENSHOT_DIR, 'language-mobile-french.png') });
       await page.mouse.click(4, 200); await expect(page.locator('#shared-language-menu')).toHaveCount(0);
     }
   }
@@ -86,7 +80,9 @@ test('six languages fit phone headers and contribution controls in both themes',
 test('lazy locale failure keeps the current language and does not fetch other dictionaries on English startup', async ({ page }) => {
   const loaded: string[] = [];
   page.on('request', request => { if (/\/(?:fr|de|nl|da)(?:-[^/]+)?\.json(?:\?|$)/.test(request.url())) loaded.push(request.url()); });
-  await page.goto('./#/about'); await expect(page.locator('.manifesto')).toBeVisible(); expect(loaded).toEqual([]);
+  await page.goto('./#/about');
+  await expect(page.getByRole('heading', { name: 'About Until Every Cage is Empty', level: 1 })).toBeVisible();
+  expect(loaded).toEqual([]);
   let blocked = true;
   await page.route(url => /\/fr(?:-[^/]+)?\.json$/.test(url.pathname), route => blocked ? route.abort() : route.fallback());
   await page.locator('.language-action').click(); await page.getByRole('button', { name: 'Français', exact: true }).click();

@@ -354,8 +354,19 @@ the `uec-v2-launchpad` Compose project and its volume, then requires a fresh
 Migration identity is the full filename stem, not just its numeric prefix, so
 same-prefix files remain distinct. Applied filenames/content/order must not be
 rewritten: append a new migration. SHA-256 mismatches stop replay.
+The runner accepts equivalent LF/CRLF encodings, including a differently
+terminated first line found in the original Windows-authored migration 066.
+It reconstructs and hashes those byte forms without changing the stored ledger
+digest; SQL/content changes still fail before replay.
 Each migration and ledger insert is transactional; failed SQL rolls back while
 completed earlier migrations remain. Connection retry is bounded (ten attempts,
 one second apart) and does not change ordering. Inspect the exact target and
 existing migration ledger before a restore or migration; never reset persistent
 data to bypass a checksum discrepancy.
+
+For a deliberately separate runtime database, `--only` accepts explicit full
+migration stems. The runner first validates every recorded checksum against the
+checkout, including migrations outside that selection, then applies only the
+selected missing migrations in normal order. This does not baseline an existing
+unrecorded schema, infer dependencies or waive checksum errors. The production
+runbook owns the community runtime's selected scope and prerequisite checks.

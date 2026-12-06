@@ -25,20 +25,16 @@ describe('terrain readiness before the first tilt', () => {
     map.ready = true; map.fire('sourcedata', 'base', 'content');
     await pending; expect(done).toHaveBeenCalledWith(true); expect(map.listenerCount()).toBe(0);
   });
-  it('requires fresh metadata and content after setTiles, including initial and frame readiness checks', async () => {
-    const map = sourceMap(), done = vi.fn(); map.ready = true;
-    const pending = waitForSourceReady(map, 'base', new AbortController().signal, RASTER_READY_TIMEOUT_MS, { requireFreshContent: true }).then(done);
-    map.fire('render', ''); map.fire('idle', ''); map.fire('sourcedata', 'base', 'content');
+  it('keeps a loaded raster hidden while the camera moves', async () => {
+    const map = sourceMap(), done = vi.fn();
+    let moving = true;
+    const pending = waitForSourceReady(map, 'alternate-base', new AbortController().signal, RASTER_READY_TIMEOUT_MS, () => !moving).then(done);
+    map.ready = true;
+    map.fire('sourcedata', 'alternate-base', 'content');
+    map.fire('render', '');
     await Promise.resolve(); expect(done).not.toHaveBeenCalled();
-    map.fire('sourcedata', 'base', 'metadata'); map.fire('render', ''); map.fire('idle', '');
-    await Promise.resolve(); expect(done).not.toHaveBeenCalled();
-    map.ready = false; map.fire('sourcedata', 'base', 'content'); map.fire('render', '');
-    await Promise.resolve(); expect(done).not.toHaveBeenCalled();
-    map.ready = true; map.fire('render', '');
+    moving = false; map.fire('render', '');
     await pending; expect(done).toHaveBeenCalledWith(true); expect(map.listenerCount()).toBe(0);
-    // Unchanged healthy sources still return immediately without listeners.
-    await expect(waitForSourceReady(map, 'base', new AbortController().signal)).resolves.toBe(true);
-    expect(map.listenerCount()).toBe(0);
   });
   it('allows raster preparation beyond the DEM bound without extending terrain startup', async () => {
     vi.useFakeTimers();
