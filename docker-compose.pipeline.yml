@@ -6,7 +6,8 @@ services:
       POSTGRES_USER: uec
       POSTGRES_PASSWORD: uec-local-development-only
     healthcheck:
-      test: ["CMD-SHELL", "psql -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\" -c \"SELECT 1\" >/dev/null 2>&1"]
+      # The image's temporary initialization server listens on a Unix socket only.
+      test: ["CMD-SHELL", "PGPASSWORD=\"$$POSTGRES_PASSWORD\" psql -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\" -c \"SELECT 1\" >/dev/null 2>&1"]
       interval: 1s
       timeout: 5s
       retries: 60
