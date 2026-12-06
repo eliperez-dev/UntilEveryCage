@@ -33,12 +33,12 @@
       "jurisdiction_scope": "Brazil; public e-SISBI/SISBI-POA service, establishment, product, capacity, and MAPA GIS address routes",
       "legacy_paths": [],
       "url": "https://sistemasweb.agricultura.gov.br/sgsi/app/estabelecimentos",
-      "access_method": "public JavaScript client with bounded JSON GET routes under sisbi_api and GIS API; no bulk scrape performed",
-      "cadence": "unknown; public route and API access verified 2026-09-16",
+      "access_method": "Public JavaScript client and bounded JSON GET; zero-based page/count queries, separate count and csSituacaoEstabelecimento filter; GIS lookup by idEndereco. No full acquisition or import.",
+      "cadence": "unknown; bounded public page/count/filter contract checked 2026-12-06",
       "attribution_licensing_notes": "MAPA government source; public access does not settle API reuse, retention, privacy, or publication terms",
       "adapter_status": "reference_only",
       "expected_artifact_schema": "JSON establishment records keyed by idEstabSisbi with service/person/address references; separate products, capacities, inspection-service, count, and GIS coordinate routes",
-      "blockers": ["Bounded public requests returned HTTP 200 for the count endpoint (10,728) and first 10-record page, but standard limit/skip, limit/offset, and JSON filter pagination probes were ignored: subsequent requests repeated the first page. Pagination/count integrity is therefore unproven and no full capture or adapter is authorized. Preserve this source as reference-only until a documented/observable pagination contract exists; do not infer facilities from the count."]
+      "blockers": ["Zero-based page/count resolves the older ignored limit/offset/filter probes. Bounded first/next/last/replay and count checks passed; all-page coverage and stable ordering, child-data joins, status/identity lifecycle, terms and location/privacy remain unresolved. Count includes pending/draft registrations; A is not SISBI equivalence or proof of operation. No complete capture or adapter."]
     },
     {
       "source_id": "br.trase.facilities",

@@ -1,6 +1,10 @@
 <script lang="ts">
   import { language, tr } from '../../app/language';
   import MapDebugPanel from './MapDebugPanel.svelte';
+  import { MunicipalityReferenceRepository } from '../../api/MunicipalityReferenceRepository';
+  import { PublicReleaseRepository } from '../../api/PublicReleaseRepository';
+  import { mergeMunicipalityReferences, municipalityReleaseMatches, type MunicipalityReferences } from '../../features/locations/municipalityReference';
+  import { addCoarseAreaLayers } from '../../features/locations/coarseArea';
   import { safeDiagnosticSnapshot, mapFeedCacheDiagnostics, indexCacheReasonLabel, type CacheTuning, type LayoutTuning, type SearchDiagnostics, type WorldCacheTuning } from './mapDebug';
   import { clearClusterIndexCache, trimClusterIndexCache, INDEX_CACHE_CHANNEL, INDEX_CACHE_FIELD, type IndexCacheDiagnostic } from '../../map/clusterIndexCache';
   import { clearTileCache, getTileCacheDiagnostics, getTileCacheSettings, resetTileCacheSettings, setTileCachePersistenceAllowed, subscribeTileCacheDiagnostics, updateTileCacheSettings } from '../../map/tileCache';
@@ -193,6 +197,27 @@
   } = $props();
   let host: HTMLDivElement;
   let map: MapLibreMap | undefined;
+  let municipalityData = $state.raw<MunicipalityReferences | null>(null);
+  let municipalityError = $state('');
+  let municipalityRetry = $state(0);
+  const municipalityRepository = new MunicipalityReferenceRepository();
+  const municipalityReleaseRepository = new PublicReleaseRepository();
+  const municipalityRequestKey = $derived(JSON.stringify({ active, mode, identity: publicReleaseManifestIdentity,
+    filters: publicSearchFilters(mapState), spatial: !!searchScope, retry: municipalityRetry }));
+  const municipalitiesByMember = $derived(new Map(municipalityData?.municipalities.flatMap(group => group.members.map(member => [member.id, group] as const)) ?? []));
+  $effect(() => {
+    const request = JSON.parse(municipalityRequestKey) as { active: boolean; mode: string;
+      identity: typeof publicReleaseManifestIdentity; filters: import('../../api/LocalLocationRepository').LocationFilters; spatial: boolean };
+    municipalityData = null; municipalityError = '';
+    if (!request.active || request.mode !== 'public-release' || !request.identity || request.spatial) return;
+    const identity = request.identity, controller = new AbortController();
+    void municipalityRepository.get(identity, request.filters, controller.signal).then(async data => {
+      const fresh = await municipalityReleaseRepository.current('official', controller.signal, identity.releaseId);
+      if (!municipalityReleaseMatches(data, fresh)) throw new Error('Municipality release identity changed.');
+      if (!controller.signal.aborted) municipalityData = data;
+    }).catch(() => { if (!controller.signal.aborted) municipalityError = 'Municipality references unavailable.'; });
+    return () => controller.abort();
+  });
   const targetBasemap = $derived(automaticBasemap ? (mapState.viewport.zoom > 13 ? "satellite" : "vector") : mapState.basemap);
   let failedBasemap = $state<Basemap | null>(null);
   function publishPopupAnchor() {
@@ -256,6 +281,7 @@
   let appliedNativeFilterSignature: string | undefined;
   let appliedMatchingIds: readonly string[] | null | undefined;
   let appliedMatchesStatus: typeof mapMatchesStatus | undefined;
+  let appliedMunicipalityData: MunicipalityReferences | null | undefined;
   let appliedNativeClustering: boolean | undefined;
   let visibleNativeCollection: JsonMapCollection | undefined;
   let overlapIndexCollection: JsonMapCollection | undefined;
@@ -285,10 +311,18 @@
   let overlapLayoutObserver: ResizeObserver | undefined;
   let overlapLayoutFrame: number | undefined;
   let overlapList = $state.raw<{ members: readonly OverlapMember[]; anchor: ScreenPoint; bounds: OverlapBounds; triggerId: string; restored: boolean } | null>(null);
+  const overlapMunicipality = $derived.by(() => {
+    const members = overlapList?.members;
+    const group = members?.[0] && municipalitiesByMember.get(members[0].id);
+    return group && members!.every(member => municipalitiesByMember.get(member.id)?.code === group.code) ? group : null;
+  });
   let overlapKeyboardMarkers = $state.raw<readonly { id: string; count: number; point: ScreenPoint }[]>([]);
   let overlapKeyboardSignature = '';
   let overlapKeyboardNeedsRefresh = true;
   const overlapHandledEvents = new WeakSet<Event>();
+  function coarseOverlapOpen(): boolean {
+    return !!overlapList?.members.some(member => typeof member.feature.properties.municipality_code === 'string');
+  }
   function closeOverlapList() {
     overlapGeneration++;
     if (overlapList) {
@@ -361,6 +395,7 @@
     overlapList = { members, anchor, bounds: overlapBounds(), triggerId: triggerId ?? members[0]!.id, restored };
     onOverlapOpenChange?.(true);
     observeOverlapLayout();
+    syncSelectedMunicipalityArea(map);
     return true;
   }
   function interceptPublicOverlap(event: any): boolean {
@@ -937,7 +972,7 @@
         map.setLayoutProperty("mvt-reference-kind", "visibility", showReferenceLabels ? "visible" : "none");
       return;
     }
-    if (mode === 'public-release') syncSelectedApproximateArea(map);
+    if (mode === 'public-release') { syncSelectedApproximateArea(map); syncSelectedMunicipalityArea(map); }
     applyRealPreviewVisualSettings(map, {
       referenceRadiusKm,
       referenceOpacity,
@@ -995,6 +1030,30 @@
     syncedApproximateAreaKey = key;
     syncedApproximateAreaCollection = visibleNativeCollection;
   }
+  let syncedMunicipalityAreaSignature = '';
+  function syncSelectedMunicipalityArea(instance: MapLibreMap) {
+    const ids = overlapList?.members.map(member => member.id) ?? (mapState.selectedId ? [mapState.selectedId] : []);
+    const groups = [...new Map(ids.flatMap(id => {
+      const group = municipalitiesByMember.get(id);
+      return group ? [[group.code, group] as const] : [];
+    })).values()];
+    const signature = JSON.stringify([municipalityData?.artifactSha256, groups.map(group => group.code)]);
+    const sourceId = 'municipality-reference-selected-area';
+    let source = instance.getSource(sourceId) as GeoJSONSource | undefined;
+    if (source && syncedMunicipalityAreaSignature === signature) return;
+    const data = { type: 'FeatureCollection' as const, features: groups.map(group => ({ type: 'Feature' as const,
+      properties: { municipality_code: group.code }, geometry: group.boundary })) };
+    if (!source) {
+      if (!groups.length) return;
+      instance.addSource(sourceId, { type: 'geojson', data });
+      addCoarseAreaLayers(instance, sourceId);
+    } else source.setData(data);
+    syncedMunicipalityAreaSignature = signature;
+  }
+  $effect(() => {
+    overlapList; municipalitiesByMember; mapState.selectedId; nativeStyleReady;
+    untrack(() => { if (map && nativeStyleReady) syncSelectedMunicipalityArea(map); });
+  });
   function updateVisibleApproximateCount(instance: MapLibreMap): void {
     if (!isNativeMap() || !instance.getLayer("aggregate-outer")) {
       visibleApproximateCount = 0;
@@ -1180,7 +1239,7 @@
   function withPersistentIndexIdentity(data: JsonMapCollection): JsonMapCollection {
     if (mode !== 'public-release' || !publicReleaseManifestIdentity || mapState.navigationViewport) return data;
     return { ...data, [INDEX_CACHE_FIELD]: { ...publicReleaseManifestIdentity, profile: 'official',
-      session: indexCacheSession, maxMiB: cacheTuning.indexMaxMiB, enabled: cacheTuning.indexEnabled } } as JsonMapCollection;
+      session: indexCacheSession, maxMiB: cacheTuning.indexMaxMiB, enabled: cacheTuning.indexEnabled && !municipalityData?.candidate } } as JsonMapCollection;
   }
   function updateCacheTuning(value: CacheTuning) {
     const previous = cacheTuning;
@@ -1319,6 +1378,7 @@
       appliedNativeFilterSignature = nativeFilterSignature(mapState.sourceId);
       appliedMatchingIds = mapMatchingIds;
       appliedMatchesStatus = mapMatchesStatus;
+      appliedMunicipalityData = municipalityData;
       appliedNativeSourceId = mapState.sourceId;
       roundedClusterTilesAvailable = setClusterTileRounding(instance, clusterMaxZoom);
       if (useRoundedClusterTiles(clusterMaxZoom) && !roundedClusterTilesAvailable)
@@ -1347,17 +1407,20 @@
     };
     return [...new Set(mapState.filters.categories.map(value => keys[value] ?? value))];
   }
-  function filteredNativeCollection(collection: JsonMapCollection): JsonMapCollection {
+  function filteredNativeCollection(collection: JsonMapCollection, includeReferences = true): JsonMapCollection {
     const sourceIds = [...new Set([...(mapState.sourceId ? [mapState.sourceId] : []), ...mapState.filters.sources])];
     if (mode === 'public-release') {
+      const withReferences = (filtered: JsonMapCollection) => mergeMunicipalityReferences(filtered,
+        includeReferences && municipalityData && municipalityReleaseMatches(municipalityData, publicReleaseManifestIdentity) && !searchScope
+          && mapMatchesStatus !== 'loading' && mapMatchesStatus !== 'error' ? municipalityData.municipalities : []);
       // The server mask already applies every public list predicate, including
       // filters on observations not represented by the compact feed metadata.
       if (mapMatchingIds !== null || mapMatchesStatus === 'loading' || mapMatchesStatus === 'error') {
-        return maskPublicMapMatches(collection, matchingIdSet, mapMatchesStatus);
+        return withReferences(maskPublicMapMatches(collection, matchingIdSet, mapMatchesStatus));
       }
       const filtered = filterTestReleaseMapCollection(collection, { sourceIds, countryCodes: mapState.filters.countries, categoryKeys: publicCategoryFilterKeys() });
       const precise = { ...filtered, features: filtered.features.filter(feature => !mapState.filters.precisions.length || mapState.filters.precisions.includes(feature.properties.precision as any)) };
-      return maskPublicMapMatches(precise, matchingIdSet, mapMatchesStatus);
+      return withReferences(maskPublicMapMatches(precise, matchingIdSet, mapMatchesStatus));
     }
     if (mode !== 'candidate-preview') return sourceIds.length
       ? { ...collection, features: collection.features.filter(feature => feature.properties.source_id === sourceIds[0]) }
@@ -1387,7 +1450,7 @@
       if (mapMatchesStatus !== 'ready' || mapMatchesSearchKey !== expectedKey || mapMatchingIds === null)
         return emptyAreaSummary('loading');
     }
-    const result = untrack(() => summarizeMappedArea(filteredNativeCollection(nativeFullCollection!)));
+    const result = untrack(() => summarizeMappedArea(filteredNativeCollection(nativeFullCollection!, false)));
     if (areaSummaryNeedsMatches && result.total !== mapMatchingIds?.length) return emptyAreaSummary('error');
     return result;
   });
@@ -1444,7 +1507,8 @@
   function applyLocalSourceFilter(sourceId: string | null) {
     if (!active || !map || !nativeFullCollection || !map.getSource("locations")) return;
     const signature = nativeFilterSignature(sourceId);
-    if (appliedNativeFilterSignature === signature && appliedMatchingIds === mapMatchingIds && appliedMatchesStatus === mapMatchesStatus) return;
+    if (appliedNativeFilterSignature === signature && appliedMatchingIds === mapMatchingIds && appliedMatchesStatus === mapMatchesStatus
+      && appliedMunicipalityData === municipalityData) return;
     nativeMotionController?.invalidate();
     nativeIndexStartedAt = performance.now();
     startupStage = "indexing";
@@ -1459,7 +1523,13 @@
     appliedNativeFilterSignature = signature;
     appliedMatchingIds = mapMatchingIds;
     appliedMatchesStatus = mapMatchesStatus;
+    appliedMunicipalityData = municipalityData;
   }
+  $effect(() => {
+    municipalityData;
+    if (active && mode === 'public-release' && nativeStyleReady && feedStatus === 'ready')
+      untrack(() => applyLocalSourceFilter(mapState.sourceId));
+  });
   function ensureNativeFeedWhenStyleReady(): () => void {
     const instance = map;
     if (!instance) return () => {};
@@ -2043,13 +2113,21 @@
       return cleanupFailedInitialization;
     }
     map = instance;
-    instance.on("move", publishPopupAnchor);
+    instance.on("move", () => {
+      publishPopupAnchor();
+      if (coarseOverlapOpen() && overlapList) {
+        overlapList = { ...overlapList, anchor: projectOverlap(overlapList.members[0]!.coordinates) };
+      }
+    });
     instance.on("resize", publishPopupAnchor);
     publishPopupAnchor();
-    instance.on('click', () => { closeOverlapList(); });
+    instance.on('click', () => { if (!coarseOverlapOpen()) closeOverlapList(); });
     const dismissOverlap = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || !overlapList) return;
-      event.preventDefault(); event.stopImmediatePropagation(); dismissOverlapPanel();
+      if (!active || event.key !== 'Escape') return;
+      const coarseRecordSelected = mapState.selectedId && municipalitiesByMember.has(mapState.selectedId);
+      if (!overlapList && !coarseRecordSelected) return;
+      event.preventDefault(); event.stopImmediatePropagation();
+      if (overlapList && !coarseOverlapOpen()) dismissOverlapPanel();
     };
     window.addEventListener('keydown', dismissOverlap, true);
     let resizeFrame: number | undefined;
@@ -2147,7 +2225,7 @@
     instance.on("movestart", (event: any) => {
       // A retained map emits a synthetic move when its canvas is resized on
       // return. Keep the restored list through that layout work.
-      if (!overlapList?.restored || event?.originalEvent) closeOverlapList();
+      if (!coarseOverlapOpen() && (!overlapList?.restored || event?.originalEvent)) closeOverlapList();
       overlapKeyboardSignature = ''; overlapKeyboardMarkers = [];
       nativeMotionController?.onMoveStart();
       if (event?.originalEvent) { pendingSelectionFocus = null; selectionFocus = null; }
@@ -2209,9 +2287,9 @@
     });
     instance.on("moveend", () => {
       overlapKeyboardNeedsRefresh = true;
-      if (overlapList?.restored) {
+      if (overlapList && (overlapList.restored || coarseOverlapOpen())) {
         const anchor = projectOverlap(overlapList.members[0]!.coordinates);
-        if (anchor.x < 0 || anchor.x > host.clientWidth || anchor.y < 0 || anchor.y > host.clientHeight) closeOverlapList();
+        if (!coarseOverlapOpen() && (anchor.x < 0 || anchor.x > host.clientWidth || anchor.y < 0 || anchor.y > host.clientHeight)) closeOverlapList();
         else overlapList = { ...overlapList, anchor, bounds: overlapBounds() };
       }
       if (settlingSelectionFocus) return;
@@ -2447,6 +2525,7 @@
   aria-label={tr('Map showing records', $language)}
 >
   <div class="map-host" bind:this={host}></div>
+  {#if active && municipalityError}<small class="municipality-status" role="status">{tr(municipalityError, $language)} <button type="button" onclick={() => municipalityRetry++}>{tr('Retry', $language)}</button></small>{/if}
   {#each overlapKeyboardMarkers as marker (marker.id)}
     <button class="overlap-keyboard-marker" type="button" data-overlap-key={marker.id}
       style:left={`${marker.point.x}px`} style:top={`${marker.point.y - 22}px`}
@@ -2457,6 +2536,7 @@
   {#if overlapList && overlapRecordHref}
     {#key overlapList.triggerId}
       <PublicOverlapList members={overlapList.members} anchor={overlapList.anchor} bounds={overlapList.bounds}
+        {...(overlapMunicipality ? { title: `${tr(overlapList.members.length === 1 ? 'Record in' : 'Records in', $language)} ${overlapMunicipality.name} ${overlapMunicipality.uf}` } : {})}
         resolveLabel={resolvePinSummary} hrefFor={(id) => overlapRecordHref(id, overlapList!.triggerId)} onclose={dismissOverlapPanel} />
     {/key}
   {/if}
@@ -2565,6 +2645,8 @@
 </section>
 
 <style>
+  .municipality-status { position: absolute; bottom: 2.5rem; left: .75rem; color: var(--ui-ink); background: var(--ui-raised); padding: .3rem .5rem; }
+  .municipality-status button { min-width: 44px; min-height: 44px; color: inherit; background: transparent; border: 0; text-decoration: underline; cursor: pointer; }
   .map-surface {
     position: relative;
     overflow: hidden;

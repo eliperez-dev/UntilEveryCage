@@ -15,6 +15,7 @@ PUBLIC_PATHS = {
     "/api/v2/locations.csv",
     "/api/v2/map/feed",
     "/api/v2/map/matches",
+    "/api/v2/map/municipality-references",
     "/api/v2/releases/manifest",
     "/api/v2/discovery/filters",
     "/api/v2/discovery/facets",

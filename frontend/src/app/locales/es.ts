@@ -701,6 +701,13 @@ export const es = {
   "State": "Estado",
   "City": "Ciudad",
   "Enter at least 3 letters or numbers.": "Escribe al menos 3 letras o números.",
+  "Municipality reference": "Referencia municipal",
+  "registration": "registro",
+  "registrations": "registros",
+  "Record in": "Registro en",
+  "Records in": "Registros en",
+  "municipalities": "municipios",
+  "Municipality references unavailable.": "Las referencias municipales no están disponibles.",
 } satisfies Record<string, string>;
 export type TranslationKey = keyof typeof es;
 export type LocaleMessages = Record<TranslationKey, string>;

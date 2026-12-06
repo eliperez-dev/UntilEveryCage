@@ -135,7 +135,7 @@ def _same_immutable_manifest(existing: dict, proposed: dict) -> bool:
         "suppression_generation", "retrieved_at", "source_ids", "source_coverage",
         "eligible_record_count", "row_counts", "checksums", "review_state",
         "publication_state", "limitations", "rights_review", "source_rights_gate",
-        "distributed_artifacts", "map_artifact",
+        "distributed_artifacts", "map_artifact", "municipality_reference_artifact",
     )
     return all(existing.get(key) == proposed.get(key) for key in keys)
 
@@ -157,7 +157,7 @@ def _dataset_release_metadata(summary: object) -> dict[str, str]:
 
 
 def promote(database_url: str, release_id: str, artifacts: list[dict], map_artifact: dict | None = None,
-            *, _fail_after_read_model_rows: int | None = None) -> dict:
+            *, municipality_reference_manifest: Path | None = None, _fail_after_read_model_rows: int | None = None) -> dict:
     with psycopg.connect(database_url) as connection:
         with connection.transaction():
             profile_row = connection.execute(
@@ -239,6 +239,12 @@ def promote(database_url: str, release_id: str, artifacts: list[dict], map_artif
             if map_artifact is not None:
                 if map_artifact.get("profile") != target[1] or map_artifact.get("suppression_generation") != suppression_generation:
                     raise ValueError("map artifacts are profile-mismatched or stale")
+            municipality_reference_artifact = None
+            reference_bindings = None
+            if municipality_reference_manifest is not None:
+                from pipeline.sources.brazil.municipality_references import validate_descriptor, read_bindings
+                municipality_reference_artifact = validate_descriptor(municipality_reference_manifest, release_id, target[1], suppression_generation)
+                reference_bindings = read_bindings(municipality_reference_manifest, municipality_reference_artifact)
             source_coverage = [
                 {"source_id": source_id, "row_count": row_count, "retrieved_at": {"first": utc_iso(first), "last": utc_iso(last)}, "rights_status": "cleared", "attribution": attribution}
                 for source_id, row_count, first, last, attribution in coverage_rows
@@ -278,6 +284,8 @@ def promote(database_url: str, release_id: str, artifacts: list[dict], map_artif
             manifest.update(_dataset_release_metadata(target[4]))
             if map_artifact is not None:
                 manifest["map_artifact"] = map_artifact
+            if municipality_reference_artifact is not None:
+                manifest['municipality_reference_artifact'] = municipality_reference_artifact
             prior_manifest_row = connection.execute(
                 "SELECT manifest::text, manifest_sha256 FROM uec.release_manifests WHERE release_id=%s",
                 (release_id,),
@@ -320,6 +328,9 @@ def promote(database_url: str, release_id: str, artifacts: list[dict], map_artif
             read_model = discovery.build_in_transaction(
                 connection, release_id, fail_after_rows=_fail_after_read_model_rows
             )
+            if reference_bindings is not None:
+                from pipeline.sources.brazil.municipality_references import verify_release_bindings
+                verify_release_bindings(connection, release_id, reference_bindings)
             return {"release_id": release_id, "status": "promoted", "previously_promoted": previous_rows,
                     "manifest": manifest, "manifest_sha256": digest, "read_model": read_model}
 
@@ -329,6 +340,7 @@ if __name__ == "__main__":
     parser.add_argument("release_id")
     parser.add_argument("--manifest", type=Path)
     parser.add_argument("--map-artifact-manifest", type=Path, help="Validated private MVT manifest produced before promotion")
+    parser.add_argument('--municipality-reference-manifest', type=Path, help='Explicitly reviewed private municipality-reference artifact descriptor')
     artifacts = parser.add_mutually_exclusive_group(required=True)
     artifacts.add_argument("--artifact", type=Path, action="append", help="Distributed file to checksum; repeat for every file")
     artifacts.add_argument("--no-distributed-artifacts", action="store_true", help="Declare that this release has no distributed files")
@@ -348,7 +360,7 @@ if __name__ == "__main__":
             if not release or release[0] != "validated" or release[1]:
                 raise ValueError("map manifest is accepted only for a validated non-test release")
             map_artifact = validate_map_artifact(args.map_artifact_manifest, args.release_id, release[2], generation)
-        result = promote(args.database_url, args.release_id, artifact_inventory, map_artifact)
+        result = promote(args.database_url, args.release_id, artifact_inventory, map_artifact, municipality_reference_manifest=args.municipality_reference_manifest)
         serialized = json.dumps({key: value for key, value in result.items() if key != "manifest"}, indent=2) + "\n"
         print(serialized, end="")
         if args.manifest:

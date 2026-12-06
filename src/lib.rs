@@ -38,6 +38,7 @@ use tokio::sync::Mutex;
 pub mod community;
 pub mod graph_private;
 pub mod graph_public;
+pub mod municipality_references;
 
 pub fn v2_error(
     status: StatusCode,

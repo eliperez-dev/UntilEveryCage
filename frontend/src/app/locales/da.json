@@ -1019,5 +1019,12 @@
   "View full record": "Se hele posten",
   "State": "Delstat",
   "City": "By",
-  "Enter at least 3 letters or numbers.": "Indtast mindst 3 bogstaver eller tal."
+  "Enter at least 3 letters or numbers.": "Indtast mindst 3 bogstaver eller tal.",
+  "Municipality reference": "Kommunereference",
+  "registration": "registrering",
+  "registrations": "registreringer",
+  "Record in": "Post i",
+  "Records in": "Poster i",
+  "municipalities": "kommuner",
+  "Municipality references unavailable.": "Kommunereferencer er ikke tilgængelige."
 }

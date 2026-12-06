@@ -5,13 +5,14 @@
   import workerUrl from '../map/persistentMapWorker.ts?worker&url';
   import { CATEGORY_PRIMARY_BY_SOURCE_KEY } from '../features/locations/categoryPresentation';
   import { locationPreviewMode, locationPreviewPinFile, locationPreviewZoom } from '../features/locations/locationPreview';
+  import { addCoarseAreaLayers, coarseAreaBounds, type CoarseBoundary } from '../features/locations/coarseArea';
 
-  let { latitude, longitude, precision, category, href, satellite = false }: { latitude: number; longitude: number; precision: string; category: string; href?: string; satellite?: boolean } = $props();
+  let { latitude, longitude, precision, category, href, satellite = false, boundary }: { latitude: number; longitude: number; precision: string; category: string; href?: string; satellite?: boolean; boundary?: CoarseBoundary } = $props();
   let host = $state<HTMLDivElement>();
   let error = $state(false);
   let pinLoaded = $state(false);
   let exact = $derived(locationPreviewMode(precision) === 'satellite');
-  let showSatellite = $derived(satellite || exact);
+  let showSatellite = $derived(!boundary && (satellite || exact));
 
   $effect(() => {
     const container = host;
@@ -20,10 +21,12 @@
     const precisionValue = precision;
     const categoryValue = category;
     const imagery = showSatellite ? 'satellite' : 'vector';
+    const area = boundary;
     if (!container || !Number.isFinite(lat) || !Number.isFinite(lon)) return;
 
     let disposed = false;
     let map: MapLibreMap | undefined;
+    let attributionObserver: ResizeObserver | undefined;
     error = false;
     pinLoaded = false;
     void (async () => {
@@ -40,6 +43,14 @@
           interactive: false,
         });
         map = instance;
+        const fitArea = () => {
+          if (!area || disposed) return;
+          const attribution = container.querySelector('.maplibregl-ctrl-attrib')?.getBoundingClientRect();
+          const attributionHeight = attribution ? container.getBoundingClientRect().bottom - attribution.top : 0;
+          container.parentElement?.style.setProperty('--preview-attribution-height', `${attributionHeight}px`);
+          instance.fitBounds(coarseAreaBounds(area), { padding: { top: 24, left: 24, right: 24, bottom: Math.max(24, attributionHeight + 12) }, maxZoom: 12, duration: 0 });
+        };
+        instance.on('resize', fitArea);
         instance.on('error', event => {
           if (/worker failed to load/i.test(event.error.message)) {
             pinLoaded = false;
@@ -48,6 +59,13 @@
         });
         instance.once('style.load', () => {
           if (disposed) return;
+          if (area) {
+            instance.addSource('record-locality-area', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: area } });
+            addCoarseAreaLayers(instance, 'record-locality-area');
+            fitArea();
+            const attribution = container.querySelector('.maplibregl-ctrl-attrib');
+            if (attribution) { attributionObserver = new ResizeObserver(fitArea); attributionObserver.observe(attribution); }
+          }
           instance.addSource('record-location', {
             type: 'geojson',
             data: { type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] }, properties: {} },
@@ -66,7 +84,7 @@
         if (!disposed) error = true;
       }
     })();
-    return () => { disposed = true; map?.remove(); };
+    return () => { disposed = true; attributionObserver?.disconnect(); map?.remove(); };
   });
 </script>
 
@@ -87,6 +105,6 @@
   .preview-link:hover > span { background: var(--panel-hover); }
   .linked :global(.maplibregl-ctrl-bottom-right) { z-index: 2; }
   .linked .approx, .linked .map-error { pointer-events: none; }
-  .linked .approx { top: auto; bottom: .5rem; max-width: calc(100% - 3rem); }
+  .linked .approx { top: auto; bottom: calc(.5rem + var(--preview-attribution-height, 0px)); max-width: calc(100% - 3rem); }
   .linked .map-error { top: .5rem; bottom: auto; max-width: 53%; }
 </style>

@@ -1019,5 +1019,12 @@
   "View full record": "Volledig record bekijken",
   "State": "Staat",
   "City": "Stad",
-  "Enter at least 3 letters or numbers.": "Voer ten minste 3 letters of cijfers in."
+  "Enter at least 3 letters or numbers.": "Voer ten minste 3 letters of cijfers in.",
+  "Municipality reference": "Gemeentereferentie",
+  "registration": "registratie",
+  "registrations": "registraties",
+  "Record in": "Record in",
+  "Records in": "Records in",
+  "municipalities": "gemeenten",
+  "Municipality references unavailable.": "Gemeentereferenties zijn niet beschikbaar."
 }

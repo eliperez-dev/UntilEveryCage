@@ -6,17 +6,18 @@
   import type { PublicPinSummary, PublicPinSummaryResolver } from '../contract';
   import { overlapPanelFrame, type OverlapBounds, type OverlapMember, type ScreenPoint } from './publicPinOverlap';
 
-  let { members, anchor, bounds, resolveLabel, hrefFor, onclose }: {
+  let { members, anchor, bounds, resolveLabel, hrefFor, onclose, title: titleOverride }: {
     members: readonly OverlapMember[];
     anchor: ScreenPoint;
     bounds: OverlapBounds;
     resolveLabel?: PublicPinSummaryResolver | undefined;
     hrefFor(id: string): string;
     onclose(): void;
+    title?: string;
   } = $props();
 
   const frame = $derived(overlapPanelFrame(bounds, anchor, members.length));
-  const title = $derived(tr('Records at this map point', $language));
+  const title = $derived(titleOverride ?? tr('Records at this map point', $language));
   let list: HTMLUListElement;
   let labels = $state<Record<string, PublicPinSummary | null>>({});
   const queue: OverlapMember[] = [];

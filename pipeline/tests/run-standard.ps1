@@ -1,6 +1,8 @@
 param(
   [ValidateRange(1024, 65535)]
-  [int]$DatabasePort = 55434
+  [int]$DatabasePort = 55434,
+  [ValidatePattern('^uec-standard(?:-[a-z0-9][a-z0-9-]{0,40})?$')]
+  [string]$ProjectName = 'uec-standard'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -14,7 +16,7 @@ trap {
 }
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $compose = Join-Path $root 'docker-compose.pipeline.yml'
-$project = 'uec-standard'
+$project = $ProjectName
 $port = "$DatabasePort"
 $databaseUrl = "postgresql://uec:uec-local-development-only@127.0.0.1:$port/uec"
 

@@ -27,3 +27,20 @@ its manifest/serving projection; private acquisition evidence is a different
 cohort. Do not add private-run totals to public totals or call a refreshed
 regional source new national coverage. Update an existing source entry rather
 than creating another inventory or copying status into a country README.
+
+The JSON's `public_release_reconciliation` records the timestamp, checked V2
+manifests, aggregate checks and interpretation limits. Each published source has
+`public_release_membership.record_counts_by_release`. A source without that
+field is absent as a facility-source identity from the checked manifests; it
+may still occur in legacy V1, evidence references or overlapping records.
+This is not a claim about every deployment or historical release.
+
+Existing `counts`, `last_verified_run`, `latest_private_capture`,
+`latest_successful_runtime_snapshot`, `historical_private_checkpoint` and dated
+rehearsal sections retain
+their private-run scope. Their zero public rows or import-time map counts
+must not replace separately observed release membership or current facets.
+Approval/publication of a named cohort does not change the source-acquisition
+default `publication_eligibility` or establish new runtime health. Aggregate
+count or timestamp differences do not establish a pending unpublished refresh;
+that requires an artifact/version lineage comparison.

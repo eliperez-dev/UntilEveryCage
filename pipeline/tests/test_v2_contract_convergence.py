@@ -23,7 +23,10 @@ class V2ContractConvergenceTests(unittest.TestCase):
 
     def test_freeze_endpoints_match_machine_contract(self):
         frozen = set(self.freeze["public_endpoints"] + self.freeze["development_only_endpoints"] + self.freeze["operator_surfaces"])
-        self.assertEqual(frozen, set(self.contract["endpoints"]))
+        # Preserve the dated freeze while requiring explicit current additions.
+        extensions = set(self.contract.get('post_freeze_endpoints', []))
+        self.assertFalse(frozen & extensions)
+        self.assertEqual(frozen | extensions, set(self.contract["endpoints"]))
         routes = set(re.findall(r'\.route\(\s*"([^"]+)"', (ROOT / "src" / "main.rs").read_text(encoding="utf-8")))
         contract_routes = {endpoint[4:].split("?", 1)[0] for endpoint in self.contract["endpoints"] if endpoint.startswith("GET ")}
         def registered(path):

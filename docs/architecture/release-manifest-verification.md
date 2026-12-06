@@ -31,3 +31,23 @@ Apply appends `uec.release_cohort_review_documents` and source/artifact scope ro
 The recorded statuses are attributable operator decisions, not proof that a factual review, privacy check, legal determination, or geometry assessment actually occurred. Each is kept separate and requires its own explicit method/evidence reference. Factually unreviewed status is preserved; it does not imply privacy eligibility or project approval. Existing smaller release workflows can still use migration 022's release-scoped publication events. Validation reports `publication_not_approved` until the current event for each record is scoped to that release and passes its gates; validation and promotion never create approval events.
 
 Checksums detect alteration relative to a trusted reference; they do not prove factual accuracy, privacy eligibility, or government-source correctness. Withdrawn or sanitized artifacts must remain marked and must not be silently replaced. Signing is not claimed until key custody, distribution, rotation, revocation, and compromised-release handling are separately reviewed and tested.
+
+Municipality reference artifacts are a separate optional component, supplied
+with `--municipality-reference-manifest`. The promotion gate verifies the private
+artifact bytes, release/profile, current suppression generation, complete member
+and municipality counts, member-binding structure and boundary containment.
+After rebuilding discovery in the same transaction, it verifies every member's
+exact source-record/public-locality binding against the target release and
+rejects members with an eligible mapped location.
+It requires an attributable privacy, rights and geometry decision with method
+and evidence references; preparation leaves these pending and publication
+ineligible. The descriptor becomes `manifest.municipality_reference_artifact`
+and participates in immutable-manifest comparison. The private raw artifact is
+not a bulk public download. Its API rechecks current public eligibility and
+locality, removes members with mapped locations, and returns only public member
+IDs/category keys with administrative geometry. Never add a component to an
+already frozen historical manifest: prepare and review it for the intended new
+release. A loopback private candidate does not grant publication approval.
+The Brazil builder accepts `--target-release-id` for that intended release;
+`prepared_source_release_id` and the preparation manifest digest retain the
+approved source cohort's identity separately.

@@ -1019,5 +1019,12 @@
   "View full record": "查看完整记录",
   "State": "州",
   "City": "城市",
-  "Enter at least 3 letters or numbers.": "请输入至少 3 个连续字母或数字，或 2 个连续汉字。"
+  "Enter at least 3 letters or numbers.": "请输入至少 3 个连续字母或数字，或 2 个连续汉字。",
+  "Municipality reference": "市镇参考位置",
+  "registration": "项登记",
+  "registrations": "项登记",
+  "Record in": "条记录，位于",
+  "Records in": "条记录，位于",
+  "municipalities": "个市镇",
+  "Municipality references unavailable.": "市镇参考位置暂不可用。"
 }

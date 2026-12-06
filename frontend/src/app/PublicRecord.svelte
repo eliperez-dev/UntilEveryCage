@@ -13,9 +13,29 @@
   import { locationPreviewZoom } from '../features/locations/locationPreview';
   import { recordNamePresentation } from '../features/locations/recordNamePresentation';
   import { externalMapLink } from '../features/locations/externalMapLink';
+  import { MunicipalityReferenceRepository } from '../api/MunicipalityReferenceRepository';
+  import { PublicReleaseRepository } from '../api/PublicReleaseRepository';
+  import { municipalityReleaseMatches, type MunicipalityReference } from '../features/locations/municipalityReference';
+  import { coarseAreaCenter } from '../features/locations/coarseArea';
   let { id, profile = 'official', releaseId, returnMapHref = '#/map', onrelease }: { id: string; profile?: LocalProfile; releaseId?: string | undefined; returnMapHref?: string; onrelease?: (label: string | null) => void } = $props();
   const repository = new LocalLocationRepository();
   let record = $state<Location | null>(null);
+  let municipality = $state.raw<MunicipalityReference | null>(null);
+  const municipalityRepository = new MunicipalityReferenceRepository(), releaseRepository = new PublicReleaseRepository();
+  $effect(() => {
+    const selected = record, release = currentRelease;
+    municipality = null;
+    if (profile !== 'official' || !selected || selected.sourceId !== 'br.sif.registered' || selected.lat !== null || selected.lon !== null || !release) return;
+    const controller = new AbortController();
+    void (async () => {
+      const identity = await releaseRepository.current('official', controller.signal, release);
+      if (!identity) return;
+      const data = await municipalityRepository.get(identity, {}, controller.signal, selected.id);
+      const fresh = await releaseRepository.current('official', controller.signal, release);
+      if (!controller.signal.aborted && municipalityReleaseMatches(data, fresh)) municipality = data.municipalities.find(group => group.members.some(member => member.id === selected.id)) ?? null;
+    })().catch(() => {});
+    return () => controller.abort();
+  });
   let currentRelease = $state('');
   let busy = $state(true);
   let error = $state('');
@@ -109,10 +129,12 @@
   const hasSourceFactRows = $derived(Boolean(sourceFacts?.alternateNames?.length || sourceFacts?.establishmentId || sourceFacts?.establishmentNumber || sourceFacts?.grantDate || slaughteredSpecies.length));
   const annualSpeciesCount = (count: number) => new Intl.NumberFormat($language).format(count);
   const mapContext = $derived((safeMapHref(returnMapHref) ?? '#/map').split('?')[1]);
-  const openMapHref = $derived(record && record.lat !== null && record.lon !== null ? (() => {
+  const previewPoint = $derived(municipality ? coarseAreaCenter(municipality.boundary, municipality.point)
+    : record?.lat !== null && record?.lat !== undefined && record.lon !== null ? [record.lon, record.lat] as [number, number] : null);
+  const openMapHref = $derived(record && previewPoint ? (() => {
     const params = new URLSearchParams(mapContext);
-    params.set('lat', String(record.lat)); params.set('lon', String(record.lon));
-    params.set('z', String(locationPreviewZoom(record.evidence?.displayPrecision)));
+    params.set('lat', String(previewPoint[1])); params.set('lon', String(previewPoint[0]));
+    params.set('z', String(municipality ? 9 : locationPreviewZoom(record.evidence?.displayPrecision)));
     return mapHrefFromParams(params, currentRelease || releaseId, record.id);
   })() : null);
   const backMapHref = $derived.by(() => {
@@ -142,7 +164,7 @@
       {#if slaughterRangeText}<p class="slaughter-estimate">{tr('Estimated animals slaughtered (last 360 days)', $language)} · {slaughterRangeText}</p>{/if}
       {#if processingRangeText}<p class="processing-estimate">{tr('Estimated product volume (pounds/month)', $language)} · {processingRangeText}</p>{/if}
     </section>
-    {#if openMapHref && record.lat !== null && record.lon !== null}<LocationPreview latitude={record.lat} longitude={record.lon} precision={record.evidence?.displayPrecision ?? 'unmapped'} category={record.taxonomy?.primaryCategories[0] ?? record.category} href={openMapHref} satellite />{/if}
+    {#if openMapHref && previewPoint}<LocationPreview latitude={previewPoint[1]} longitude={previewPoint[0]} precision={municipality ? 'locality_reference_coarse' : record.evidence?.displayPrecision ?? 'unmapped'} category={record.taxonomy?.primaryCategories[0] ?? record.category} {...(municipality ? { boundary: municipality.boundary } : {})} href={openMapHref} satellite />{/if}
 
     <div class="record-tabs" class:many-tabs={tabs.length > 3} role="tablist" aria-label={tr('Record sections', $language)}>
       {#each tabs as tab, index (tab.id)}

@@ -1019,5 +1019,12 @@
   "View full record": "Vollständigen Datensatz ansehen",
   "State": "Bundesstaat",
   "City": "Stadt",
-  "Enter at least 3 letters or numbers.": "Gib mindestens 3 Buchstaben oder Ziffern ein."
+  "Enter at least 3 letters or numbers.": "Gib mindestens 3 Buchstaben oder Ziffern ein.",
+  "Municipality reference": "Gemeindereferenz",
+  "registration": "Registrierung",
+  "registrations": "Registrierungen",
+  "Record in": "Eintrag in",
+  "Records in": "Einträge in",
+  "municipalities": "Gemeinden",
+  "Municipality references unavailable.": "Gemeindereferenzen sind nicht verfügbar."
 }
