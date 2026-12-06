@@ -793,6 +793,7 @@ export const es = {
   "When did you observe this?": "¿Cuándo observaste esto?",
   "Location note": "Nota de ubicación",
   "Email for follow-up": "Correo para seguimiento",
+  "(Optional)": "(Opcional)",
   "What did you find?": "¿Qué encontraste?",
   "Additional context": "Contexto adicional",
   "Your email is not shared publicly. It will be used for follow-ups about your contribution and status updates.": "Tu correo no se comparte públicamente. Se usará para el seguimiento de tu contribución y las actualizaciones de estado.",

@@ -580,7 +580,8 @@ a live unpublished thread preview that shares the public forum post layout. Only
 those public text fields appear in the preview; private notes, email and precise
 coordinates are excluded. Opting out or disabling publication hides the preview,
 and problem reports have none. Expose every field without collapsed sections. Mark required
-fields with a star; omit optional labels. New facilities require a primary
+fields with a star; omit optional labels except the contribution form's
+`Email for follow-up (Optional)`, with the field name in bold. New facilities require a primary
 activity, including an explicit Other / Unknown choice; observation dates remain
 optional. Keep the posting checkbox above follow-up email, and place the sharing
 permission checkbox immediately below email, in red. Explain that email stays

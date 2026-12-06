@@ -1105,6 +1105,7 @@
   "When did you observe this?": "您何时观察到此情况？（可选）",
   "Location note": "位置说明（可选）",
   "Email for follow-up": "后续联系邮箱（可选）",
+  "(Optional)": "（选填）",
   "What did you find?": "您发现了什么？（已添加来源链接时可选）",
   "Additional context": "补充背景（可选）",
   "Your email is not shared publicly. It will be used for follow-ups about your contribution and status updates.": "你的电子邮箱不会公开，仅用于跟进你的贡献及发送状态更新。",
