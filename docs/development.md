@@ -342,3 +342,10 @@ completed earlier migrations remain. Connection retry is bounded (ten attempts,
 one second apart) and does not change ordering. Inspect the exact target and
 existing migration ledger before a restore or migration; never reset persistent
 data to bypass a checksum discrepancy.
+
+For a deliberately separate runtime database, `--only` accepts explicit full
+migration stems. The runner first validates every recorded checksum against the
+checkout, including migrations outside that selection, then applies only the
+selected missing migrations in normal order. This does not baseline an existing
+unrecorded schema, infer dependencies or waive checksum errors. The production
+runbook owns the community runtime's selected scope and prerequisite checks.

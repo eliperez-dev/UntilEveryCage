@@ -111,6 +111,9 @@ async fn publish(
     let parent=if kind=="reply" {
         let parent_id=claim["parent_contribution_id"].as_str().and_then(|s|Uuid::parse_str(s).ok());
         let parent=match tx.query_opt(ELIGIBLE_ROOT,&[&parent_id]).await {Ok(Some(parent))=>parent,Ok(None)=>return revisions::conflict(),Err(_)=>return unavailable()};
+        match references::available(&api,parent.get(1),parent.get(2)).await {
+            Ok(true)=>{},Ok(false)=>return revisions::conflict(),Err(())=>return unavailable(),
+        }
         if input.body.len()>2000 || !input.source_urls.is_empty() || input.target_release_id.is_some() || input.facility_name.is_some() || input.country_code.is_some() || input.locality.is_some() || input.observed_on.is_some(){return bad("replies publish text only within their existing thread")}
         Some((parent_id,parent))
     }else{None};
@@ -119,11 +122,12 @@ async fn publish(
     let locked=match locked{Ok(Some(row))=>row,Ok(None)=>return receipt_not_found(),Err(_)=>return unavailable()};
     if locked.get::<_,&str>(1)!=row.get::<_,&str>(2){return revisions::conflict()}
     let actual=match revisions::current_token(&tx,id).await{Ok(value)=>value,Err(_)=>return unavailable()};
-    let replay=tx.query_opt("SELECT c.contribution_id,v.version,v.approval_request_sha256,v.approval_operator_key,c.current_version,c.state,c.parent_contribution_id,uec.community_contribution_visible(c.contribution_id) FROM uec.community_contributions c JOIN uec.community_contribution_versions v ON v.contribution_id=c.contribution_id WHERE c.submission_id=$1 AND v.approval_request_id=$2",&[&id,&request_id]).await;
+    let replay=tx.query_opt("SELECT c.contribution_id,v.version,v.approval_request_sha256,v.approval_operator_key,c.current_version,c.state,c.parent_contribution_id,uec.community_contribution_retained(c.contribution_id),c.target_facility_id,c.target_source_record_id FROM uec.community_contributions c JOIN uec.community_contribution_versions v ON v.contribution_id=c.contribution_id WHERE c.submission_id=$1 AND v.approval_request_id=$2",&[&id,&request_id]).await;
     match replay {
         Ok(Some(previous))=>{
             if previous.get::<_,&str>(2)!=fingerprint || previous.get::<_,&str>(3)!=operator_key{return revisions::request_conflict()}
             if locked.get::<_,&str>(0)!="published" || previous.get::<_,i32>(1)!=previous.get::<_,i32>(4) || previous.get::<_,&str>(5)!="published" || !previous.get::<_,bool>(7){return revisions::conflict()}
+            match references::available(&api,previous.get(8),previous.get(9)).await {Ok(true)=>{},Ok(false)=>return revisions::conflict(),Err(())=>return unavailable()}
             let contribution:Uuid=previous.get(0);let version:i32=previous.get(1);let parent:Option<Uuid>=previous.get(6);
             if tx.commit().await.is_err(){return unavailable()}
             return Json(json!({"contribution_id":contribution,"version":version,"public_url":format!("#/community/contributions/{}",parent.unwrap_or(contribution)),"review_token":actual})).into_response()
@@ -135,9 +139,9 @@ async fn publish(
     let (target,source,release)=if let Some((_,parent))=parent {
         (parent.get::<_,Option<Uuid>>(1),parent.get::<_,Option<Uuid>>(2),parent.get::<_,Option<String>>(3))
     }else if kind=="evidence" {
-        let target_row=tx.query_opt("SELECT p.source_record_id,p.release_id FROM uec.map_facilities_public_discovery_read_model p JOIN uec.releases r USING(release_id) WHERE p.facility_id=$1 AND r.profile='official' AND ($2::text IS NULL OR p.release_id=$2) ORDER BY r.created_at DESC,p.release_id DESC LIMIT 1",&[&target,&input.target_release_id]).await;
-        let target_row=match target_row{Ok(Some(row))=>row,Ok(None)=>return bad("target facility is unavailable in an eligible public release"),Err(_)=>return unavailable()};
-        (target,Some(target_row.get::<_,Uuid>(0)),Some(target_row.get::<_,String>(1)))
+        let target_row=references::lookup(&api,target.unwrap(),None,input.target_release_id.as_deref()).await;
+        let target_row=match target_row{Ok(Some(row))=>row,Ok(None)=>return bad("target facility is unavailable in an eligible public release"),Err(())=>return unavailable()};
+        (target,Some(target_row.source),Some(target_row.release))
     }else {
         if !nonblank(&input.facility_name,160)||input.target_release_id.is_some(){return bad("new facility posts require a public facility name and no dataset release")}
         (None,None,None)
@@ -181,21 +185,17 @@ struct BrowseQuery {
 }
 
 // Only these deliberately approved version fields cross the public boundary.
-// Both feed and detail recheck current source restrictions, including historical views.
+// Private moderation state is queried here. Live source metadata and privacy
+// eligibility are supplied separately by the serving pool before serialization.
 const PUBLIC_FROM: &str = "FROM uec.community_contributions c
  JOIN uec.community_contribution_versions v ON v.contribution_id=c.contribution_id AND v.version=c.current_version
  JOIN uec.community_submissions s ON s.submission_id=c.submission_id AND s.status='published'
  LEFT JOIN uec.community_contributions parent ON parent.contribution_id=c.parent_contribution_id
  LEFT JOIN uec.community_contribution_versions pv ON pv.contribution_id=parent.contribution_id AND pv.version=parent.current_version
- LEFT JOIN LATERAL (SELECT p.facility_id,p.canonical_name,p.country_code,p.city,p.release_id
-   FROM uec.map_facilities_public_discovery_read_model p JOIN uec.releases r USING(release_id)
-   WHERE p.facility_id=c.target_facility_id AND p.source_record_id=c.target_source_record_id
-     AND r.profile='official' AND ($2::text IS NULL OR p.release_id=$2)
-   ORDER BY r.created_at DESC,p.release_id DESC LIMIT 1) f ON true
- WHERE uec.community_contribution_visible(c.contribution_id) AND ($2::text IS NULL OR f.facility_id IS NOT NULL)";
-const PUBLIC_FIELDS: &str = "c.contribution_id,c.current_version,c.published_at,v.title,v.body,v.source_urls::text,v.observed_on,v.review_outcome,v.review_summary,v.reviewer_role,v.reviewed_at,f.facility_id,COALESCE(v.facility_name,pv.facility_name,f.canonical_name),COALESCE(v.country_code,pv.country_code,f.country_code),COALESCE(v.locality,pv.locality,f.city),f.release_id,c.post_kind,v.public_username,c.parent_contribution_id,(SELECT count(*) FROM uec.community_contributions reply WHERE reply.parent_contribution_id=c.contribution_id AND uec.community_contribution_visible(reply.contribution_id)),COALESCE(parent.replies_closed,c.replies_closed)";
+ WHERE uec.community_contribution_retained(c.contribution_id) AND ($2::text IS NULL OR c.target_facility_id IS NOT NULL)";
+const PUBLIC_FIELDS: &str = "c.contribution_id,c.current_version,c.published_at,v.title,v.body,v.source_urls::text,v.observed_on,v.review_outcome,v.review_summary,v.reviewer_role,v.reviewed_at,c.target_facility_id,COALESCE(v.facility_name,pv.facility_name),COALESCE(v.country_code,pv.country_code),COALESCE(v.locality,pv.locality),c.target_release_id,c.post_kind,v.public_username,c.parent_contribution_id,(SELECT count(*) FROM uec.community_contributions reply WHERE reply.parent_contribution_id=c.contribution_id AND uec.community_contribution_retained(reply.contribution_id)),COALESCE(parent.replies_closed,c.replies_closed),c.target_source_record_id";
 
-pub(super) const ELIGIBLE_ROOT: &str = "SELECT post_kind,target_facility_id,target_source_record_id,target_release_id,replies_closed FROM uec.community_contributions WHERE contribution_id=$1 AND state='published' AND parent_contribution_id IS NULL AND uec.community_contribution_visible(contribution_id) FOR SHARE";
+pub(super) const ELIGIBLE_ROOT: &str = "SELECT post_kind,target_facility_id,target_source_record_id,target_release_id,replies_closed FROM uec.community_contributions WHERE contribution_id=$1 AND state='published' AND parent_contribution_id IS NULL AND uec.community_contribution_retained(contribution_id) FOR SHARE";
 
 fn public_row(row: &tokio_postgres::Row) -> Value {
     let sources: String = row.get(5);
@@ -215,6 +215,24 @@ fn public_row(row: &tokio_postgres::Row) -> Value {
         "publication_status": "moderator-approved", "factual_review_status": "project-reviewed",
         "dataset_approval": "separate"
     })
+}
+
+async fn public_rows(api: &ApiState, rows: &[tokio_postgres::Row], release: Option<&str>) -> Result<Vec<Value>, ()> {
+    let anchors: Vec<_> = rows.iter().filter_map(|row| Some((row.get::<_,Option<Uuid>>(11)?,row.get::<_,Option<Uuid>>(21)?))).collect();
+    let references = references::batch(api,&anchors,release).await?;
+    Ok(rows.iter().filter_map(|row| {
+        let mut item=public_row(row);
+        match (row.get::<_,Option<Uuid>>(11),row.get::<_,Option<Uuid>>(21)) {
+            (Some(facility),Some(source))=>{
+                let reference=references.get(&(facility,source))?;
+                item["facility_name"]=json!(reference.name);item["country_code"]=json!(reference.country);
+                item["locality"]=json!(reference.locality);item["release_id"]=json!(reference.release);
+            }
+            (None,None) if release.is_none()=>{},
+            _=>return None,
+        }
+        Some(item)
+    }).collect())
 }
 
 async fn list(
@@ -264,45 +282,38 @@ async fn list(
             parsed
         }
     };
-    let timestamp = cursor.map(|c| c.0);
-    let cursor_id = cursor.map(|c| c.1);
+    let mut timestamp = cursor.map(|c| c.0);
+    let mut cursor_id = cursor.map(|c| c.1);
     let Ok(client) = pool(&api).await else {
         return unavailable();
     };
     let (comparison, direction) = if sort == "oldest" { (">", "ASC") } else { ("<", "DESC") };
     let sql = format!(
-        "SELECT {PUBLIC_FIELDS} {PUBLIC_FROM} AND c.parent_contribution_id IS NULL AND ($1::uuid IS NULL OR c.target_facility_id=$1) AND (cardinality($3::text[])=0 OR COALESCE(v.country_code,f.country_code)=ANY($3)) AND ($4::timestamptz IS NULL OR (c.published_at,c.contribution_id){comparison}($4,$5::uuid)) AND (cardinality($7::text[])=0 OR c.post_kind=ANY($7)) ORDER BY c.published_at {direction},c.contribution_id {direction} LIMIT $6"
+        "SELECT {PUBLIC_FIELDS} {PUBLIC_FROM} AND c.parent_contribution_id IS NULL AND ($1::uuid IS NULL OR c.target_facility_id=$1) AND ($3::timestamptz IS NULL OR (c.published_at,c.contribution_id){comparison}($3,$4::uuid)) AND (cardinality($5::text[])=0 OR c.post_kind=ANY($5)) ORDER BY c.published_at {direction},c.contribution_id {direction} LIMIT $6"
     );
-    let Ok(rows) = client
-        .query(
-            &sql,
-            &[
-                &q.facility_id,
-                &q.release_id,
-                &countries,
-                &timestamp,
-                &cursor_id,
-                &(limit + 1),
-                &types,
-            ],
-        )
-        .await
-    else {
-        return unavailable();
-    };
-    let more = rows.len() > limit as usize;
-    let items: Vec<Value> = rows.iter().take(limit as usize).map(public_row).collect();
-    let next = if more {
-        rows.get(limit as usize - 1).map(|r| {
-            format!(
-                "{}|{}",
-                r.get::<_, chrono::DateTime<Utc>>(2).to_rfc3339(),
-                r.get::<_, Uuid>(0)
-            )
-        })
-    } else {
-        None
-    };
+    // Source data can live in another logical database. Scan bounded private
+    // pages, resolve only their anchors through the public serving pool, then
+    // apply country filters using that authoritative public metadata.
+    let mut items=Vec::new();let mut exhausted=false;let mut scanned_cursor=None;
+    for _ in 0..20 {
+        let rows=match client.query(&sql,&[&q.facility_id,&q.release_id,&timestamp,&cursor_id,&types,&200i64]).await {
+            Ok(rows)=>rows,Err(_)=>return unavailable(),
+        };
+        if rows.is_empty(){exhausted=true;break}
+        let visible=match public_rows(&api,&rows,q.release_id.as_deref()).await {Ok(value)=>value,Err(())=>return unavailable()};
+        for item in visible {
+            if countries.is_empty() || item["country_code"].as_str().is_some_and(|code|countries.contains(&code)) {items.push(item)}
+            if items.len()>limit as usize {break}
+        }
+        if items.len()>limit as usize {break}
+        let last=rows.last().unwrap();timestamp=Some(last.get::<_,chrono::DateTime<Utc>>(2));cursor_id=Some(last.get::<_,Uuid>(0));
+        scanned_cursor=Some(format!("{}|{}",timestamp.unwrap().to_rfc3339(),cursor_id.unwrap()));
+        if rows.len()<200 {exhausted=true;break}
+    }
+    let next=if items.len()>limit as usize {
+        items.truncate(limit as usize);
+        items.last().map(|item|format!("{}|{}",item["published_at"].as_str().unwrap(),item["contribution_id"].as_str().unwrap()))
+    }else if !exhausted {scanned_cursor}else{None};
     Json(json!({"contributions":items,"next_cursor":next})).into_response()
 }
 
@@ -322,14 +333,15 @@ async fn detail(
     };
     let release: Option<String> = None;
     let sql = format!("SELECT {PUBLIC_FIELDS} {PUBLIC_FROM} AND c.contribution_id=$1");
-    match client.query_opt(&sql, &[&id, &release]).await {
-        Ok(Some(row)) => Json(public_row(&row)).into_response(),
-        Ok(None) => v2_error(
+    let rows=match client.query(&sql,&[&id,&release]).await {Ok(rows)=>rows,Err(_)=>return unavailable()};
+    match public_rows(&api,&rows,None).await {
+        Ok(mut rows) if !rows.is_empty()=>Json(rows.remove(0)).into_response(),
+        Ok(_) => v2_error(
             StatusCode::NOT_FOUND,
             "contribution_unavailable",
             "This contribution is unavailable.",
         ),
-        Err(_) => unavailable(),
+        Err(()) => unavailable(),
     }
 }
 
@@ -362,7 +374,9 @@ async fn replies(
     };
     let Ok(client) = pool(&api).await else { return unavailable(); };
     match client.query_opt(ELIGIBLE_ROOT, &[&id]).await {
-        Ok(Some(_)) => {},
+        Ok(Some(parent)) => match references::available(&api,parent.get(1),parent.get(2)).await {
+            Ok(true)=>{},Ok(false)=>return receipt_not_found(),Err(())=>return unavailable(),
+        },
         Ok(None) => return receipt_not_found(),
         Err(_) => return unavailable(),
     }
@@ -373,7 +387,7 @@ async fn replies(
     let Ok(rows) = client.query(&sql, &[&id,&release,&timestamp,&cursor_id,&(limit+1)]).await else { return unavailable(); };
     let more = rows.len() > limit as usize;
     let next = if more { rows.get(limit as usize-1).map(|row| format!("{}|{}",row.get::<_,chrono::DateTime<Utc>>(2).to_rfc3339(),row.get::<_,Uuid>(0))) } else { None };
-    let items: Vec<Value> = rows.iter().take(limit as usize).map(public_row).collect();
+    let items=match public_rows(&api,&rows[..rows.len().min(limit as usize)],None).await {Ok(items)=>items,Err(())=>return unavailable()};
     Json(json!({"contributions":items,"next_cursor":next})).into_response()
 }
 

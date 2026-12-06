@@ -30,8 +30,9 @@ async fn thread(State(api):State<ApiState>,Extension(cs):Extension<CommunityStat
     // Match root-publication/removal order: submission, then contribution.
     let submission=tx.query_opt("SELECT s.submission_id FROM uec.community_submissions s WHERE s.submission_id=(SELECT c.submission_id FROM uec.community_contributions c WHERE c.contribution_id=$1 AND c.parent_contribution_id IS NULL) FOR UPDATE",&[&id]).await;
     let submission=match submission{Ok(Some(row))=>row.get::<_,Uuid>(0),Ok(None)=>return receipt_not_found(),Err(_)=>return unavailable()};
-    let row=tx.query_opt("SELECT submission_id,replies_closed FROM uec.community_contributions WHERE contribution_id=$1 AND parent_contribution_id IS NULL AND uec.community_contribution_visible(contribution_id) FOR UPDATE", &[&id]).await;
+    let row=tx.query_opt("SELECT submission_id,replies_closed,target_facility_id,target_source_record_id FROM uec.community_contributions WHERE contribution_id=$1 AND parent_contribution_id IS NULL AND uec.community_contribution_retained(contribution_id) FOR UPDATE", &[&id]).await;
     let row=match row {Ok(Some(row))=>row,Ok(None)=>return receipt_not_found(),Err(_)=>return unavailable()};
+    match references::available(&api,row.get(2),row.get(3)).await {Ok(true)=>{},Ok(false)=>return receipt_not_found(),Err(())=>return unavailable()}
     let current=match revisions::current_token(&tx,submission).await{Ok(value)=>value,Err(_)=>return unavailable()};
     if let Err(response)=revisions::check(input.expected_review_token.as_deref(),&current){return response}
     if row.get::<_,bool>(1)!=input.replies_closed {

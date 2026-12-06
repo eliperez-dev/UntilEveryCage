@@ -7,6 +7,7 @@ mod publications;
 mod review;
 mod operations;
 mod revisions;
+mod references;
 
 use crate::{v2_error, ApiState};
 use axum::{
@@ -751,15 +752,21 @@ async fn create_submission(
     }
     if input.kind == "reply" {
         match tx.query_opt(publications::ELIGIBLE_ROOT, &[&input.parent_contribution_id]).await {
-            Ok(Some(parent)) if parent.get::<_,bool>(4) => return v2_error(StatusCode::CONFLICT,"community_thread_closed","this thread is closed to new replies"),
-            Ok(Some(_)) => {},
+            Ok(Some(parent)) => {
+                match references::available(&api,parent.get(1),parent.get(2)).await {
+                    Ok(true)=>{},Ok(false)=>return bad("choose an available community thread"),Err(())=>return unavailable(),
+                }
+                if parent.get::<_,bool>(4) {return v2_error(StatusCode::CONFLICT,"community_thread_closed","this thread is closed to new replies")}
+            },
             Ok(None) => return bad("choose an available community thread"),
             Err(_) => return unavailable(),
         }
     }
     if input.kind == "report" {
-        match tx.query_opt("SELECT contribution_id FROM uec.community_contributions WHERE contribution_id=$1 AND uec.community_contribution_visible(contribution_id) FOR SHARE", &[&input.target_contribution_id]).await {
-            Ok(Some(_)) => {}, Ok(None) => return bad("choose an available community contribution"), Err(_) => return unavailable(),
+        match tx.query_opt("SELECT contribution_id,target_facility_id,target_source_record_id FROM uec.community_contributions WHERE contribution_id=$1 AND uec.community_contribution_retained(contribution_id) FOR SHARE", &[&input.target_contribution_id]).await {
+            Ok(Some(target)) => match references::available(&api,target.get(1),target.get(2)).await {
+                Ok(true)=>{},Ok(false)=>return bad("choose an available community contribution"),Err(())=>return unavailable(),
+            }, Ok(None) => return bad("choose an available community contribution"), Err(_) => return unavailable(),
         }
     }
     if expire_retained_data(&tx, cs.config.retention_days)
@@ -875,9 +882,11 @@ async fn submission_status(
     }
     let mut body = json!({"submission_id":req.submission_id,"status":status});
     if cs.config.public_enabled && status == "published" {
-        if let Ok(Some(publication)) = client.query_opt("SELECT COALESCE(c.parent_contribution_id,c.contribution_id) FROM uec.community_contributions c WHERE c.submission_id=$1 AND uec.community_contribution_visible(c.contribution_id)", &[&req.submission_id]).await {
+        if let Ok(Some(publication)) = client.query_opt("SELECT COALESCE(c.parent_contribution_id,c.contribution_id),c.target_facility_id,c.target_source_record_id FROM uec.community_contributions c WHERE c.submission_id=$1 AND uec.community_contribution_retained(c.contribution_id)", &[&req.submission_id]).await {
             // This link still opens through the public endpoint's live eligibility check.
-            body["public_contribution_url"] = json!(format!("#/community/contributions/{}", publication.get::<_,Uuid>(0)));
+            if matches!(references::available(&api,publication.get(1),publication.get(2)).await,Ok(true)) {
+                body["public_contribution_url"] = json!(format!("#/community/contributions/{}", publication.get::<_,Uuid>(0)));
+            }
         }
         let source: Option<Uuid> = row.get(3);
         let release: Option<String> = row.get(4);

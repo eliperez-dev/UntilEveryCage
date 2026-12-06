@@ -182,6 +182,26 @@ promoted, privacy-passed community release. It never
 creates a source record, release member, graph edge, or map pin.
 
 Migrations 123–125 add reviewed evidence, standalone new-facility posts and moderated replies with public display names.
+Migration 129 separates retained moderation state from live source eligibility.
+Reviewed evidence anchors, names, countries and visibility are resolved through
+the read-only serving connection, so the restricted intake database can remain
+separate and need not contain the current dataset. Public reads, approval/retry,
+reply/report admission, tracking links and thread controls fail closed when an
+anchored source is unavailable. Private original/approved review remains private.
+Public feed scanning uses pages of at most 200 private candidates and checks at
+most 20 pages per request; continuation cursors allow further scanning without
+returning hidden post text. No serving metadata is copied into the intake store.
+
+For an existing dedicated community database with the verified intake/bug-report
+schema and already configured migration-122 email tables, use the migration
+runner's explicit scope: `--only 123_reviewed_community_contributions
+124_community_facility_posts 125_moderated_forum_replies 126_operator_review_audit
+127_community_moderation_tools 128_community_approval_safety
+129_community_private_visibility`. Verify those prerequisites and every recorded
+checksum first. Do not replay unrelated graph/geocoding pipeline migrations or
+reexecute an existing email schema merely because its original setup omitted a
+ledger entry. Preserve that history; the selected runner does not rewrite it.
+Full pipeline/disposable development databases still apply the full inventory.
 Migration 126 adds nullable private decision attribution and review pagination
 indexes. Apply it before deploying the attributed moderation backend. Existing
 table-level restricted-role grants cover the added columns; no new public grant

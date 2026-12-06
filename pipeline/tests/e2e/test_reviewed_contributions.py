@@ -10,6 +10,7 @@ from pathlib import Path
 import secrets
 import socket
 import subprocess
+import sys
 import time
 import unittest
 import urllib.error
@@ -177,6 +178,116 @@ class ReviewedContributionAcceptance(unittest.TestCase):
         code, receipt=self.request('/api/community/submissions',dict(kind='report',target_contribution_id=contribution,
             report_reason=reason,description='SYNTHETIC_PRIVATE_REPORT',consent=True,publication_consent=False))
         self.assertEqual(code,201);self.receipts.append(receipt);return receipt
+
+    def test_separate_intake_database_uses_current_serving_anchors_and_rechecks_privacy(self):
+        """Production-shaped split: intake has no current public reference rows."""
+        serving_dsn=self.dsn
+        config=psycopg.conninfo.conninfo_to_dict(serving_dsn)
+        database='uec_split_'+secrets.token_hex(6)+'_community_dev'
+        intake_dsn=psycopg.conninfo.make_conninfo(serving_dsn,dbname=database)
+        source_role='community_source_'+secrets.token_hex(6)
+        source_password=secrets.token_urlsafe(32)
+        process=None;revoked=False;database_created=False;source_created=False;private_created=False
+        original=(self.origin,self.dsn,self.receipts)
+        try:
+            with psycopg.connect(serving_dsn,autocommit=True) as db:
+                db.execute(sql.SQL('CREATE DATABASE {} TEMPLATE template0').format(sql.Identifier(database)))
+                database_created=True
+                db.execute(sql.SQL('CREATE ROLE {} LOGIN PASSWORD {}').format(sql.Identifier(source_role),sql.Literal(source_password)))
+                source_created=True
+                db.execute(sql.SQL('GRANT USAGE ON SCHEMA uec TO {}').format(sql.Identifier(source_role)))
+                db.execute(sql.SQL('GRANT SELECT ON uec.map_facilities_public_discovery_read_model,uec.releases,uec.public_access_restricted,uec.release_manifests,uec.public_discovery_read_models TO {}').format(sql.Identifier(source_role)))
+                self.assertFalse(db.execute("SELECT has_table_privilege(%s,'uec.community_submissions','SELECT')",(source_role,)).fetchone()[0])
+            files=sorted((ROOT/'pipeline/migrations').glob('*.sql'))
+            baseline=[p.stem for p in files if int(p.name[:3])<=75]
+            current=[p.stem for p in files if 123<=int(p.name[:3])<=129]
+            env={**os.environ,'UEC_DATABASE_URL':intake_dsn,'GIT_CONFIG_COUNT':'0'}
+            def migrate(versions):
+                result=subprocess.run([sys.executable,str(ROOT/'pipeline/scripts/maintenance/apply-migrations.py'),'--only',*versions],cwd=ROOT,env=env,capture_output=True,text=True)
+                self.assertEqual(result.returncode,0,'Owned split-intake migrations must pass without outputting rows.')
+            migrate(baseline)
+            with psycopg.connect(intake_dsn) as db:
+                # Reproduce the already-configured email schema, whose original
+                # deployment did not add a migration-ledger marker.
+                db.execute((ROOT/'pipeline/migrations/122_community_email_outbox.sql').read_text(encoding='utf-8'))
+            migrate(current)
+            with psycopg.connect(intake_dsn) as db:
+                self.assertEqual(db.execute('SELECT count(*) FROM uec.map_facilities_public_discovery_read_model').fetchone()[0],0)
+                self.assertEqual(db.execute("SELECT count(*) FROM uec.schema_migrations WHERE version LIKE '076%' OR version LIKE '122%'").fetchone()[0],0)
+                db.execute(sql.SQL('GRANT USAGE ON SCHEMA uec TO {}').format(sql.Identifier(self.role)))
+                for names,permissions in [('community_submissions,community_contributions,community_maintenance_state','SELECT,INSERT,UPDATE'),
+                    ('community_submission_contacts,community_contribution_versions','SELECT,INSERT,DELETE'),
+                    ('community_submission_events','SELECT,INSERT'),('community_email_outbox','SELECT'),
+                    ('map_facilities_public_discovery_read_model,releases,public_discovery_read_models,release_manifests','SELECT')]:
+                    relations=sql.SQL(',').join(sql.Identifier('uec',name) for name in names.split(','))
+                    db.execute(sql.SQL('GRANT {} ON {} TO {}').format(sql.SQL(permissions),relations,sql.Identifier(self.role)))
+            # Obtain the existing test role's password only from its configured
+            # API process settings by using a separate owned role for this runtime.
+            private_role='community_split_'+secrets.token_hex(6)
+            private_password=secrets.token_urlsafe(32)
+            with psycopg.connect(intake_dsn,autocommit=True) as db:
+                db.execute(sql.SQL('CREATE ROLE {} LOGIN PASSWORD {} IN ROLE {}').format(sql.Identifier(private_role),sql.Literal(private_password),sql.Identifier(self.role)))
+                private_created=True
+            with socket.socket() as sock:sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
+            host=config['host'];dbport=config.get('port','5432')
+            source_url=f"postgresql://{quote(source_role)}:{quote(source_password)}@{host}:{dbport}/{quote(config['dbname'])}?sslmode=disable"
+            private_url=f"postgresql://{quote(private_role)}:{quote(private_password)}@{host}:{dbport}/{database}?sslmode=disable"
+            runtime={k:v for k,v in os.environ.items() if not k.startswith('UEC_')}
+            runtime.update(UEC_DATABASE_URL=source_url,UEC_COMMUNITY_DATABASE_URL=private_url,UEC_RUNTIME_MODE='development',UEC_BIND_HOST='127.0.0.1',PORT=str(port),
+                UEC_COMMUNITY_ENABLED='true',UEC_COMMUNITY_PUBLIC_ENABLED='true',UEC_COMMUNITY_OPERATOR_TOKEN=self.legacy_operator,
+                UEC_COMMUNITY_OPERATORS=json.dumps([{'id':'moderator-a','label':'Moderator A','token':self.token},{'id':'moderator-b','label':'Moderator B','token':self.second_operator}]),
+                UEC_COMMUNITY_RETENTION_DAYS='30',UEC_COMMUNITY_CONTACT_RETENTION_DAYS='7',UEC_COMMUNITY_RECEIPT_DAYS='14',UEC_COMMUNITY_DAILY_INTAKE_CAP='1000',UEC_COMMUNITY_PENDING_CAP='1000')
+            process=subprocess.Popen([os.environ['UEC_COMMUNITY_TEST_BINARY']],cwd=ROOT,env=runtime,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+            self.origin=f'http://127.0.0.1:{port}';self.dsn=intake_dsn;self.receipts=[]
+            for _ in range(150):
+                try:urllib.request.urlopen(self.origin+'/health/live',timeout=1).close();break
+                except OSError:
+                    if process.poll() is not None:raise RuntimeError('Owned split runtime exited.')
+                    time.sleep(.1)
+            else:raise RuntimeError('Owned split runtime failed to become live.')
+            receipt=self.submit();code,post=self.publish(receipt);self.assertEqual(code,200)
+            identity=post['contribution_id']
+            code,detail=self.request('/api/community/contributions/'+identity);self.assertEqual(code,200)
+            self.assertTrue(detail['facility_id']==str(self.target),'Source association must come from the serving database.')
+            self.assertTrue(detail['release_id']==self.release,'Current release must come from the serving database.')
+            code,feed=self.request('/api/community/contributions?facility_id='+str(self.target)+'&release_id='+self.release+'&country='+self.country)
+            self.assertEqual(code,200);self.assertEqual(len(feed['contributions']),1)
+            reply=self.reply(identity);reply_id=self.approve_reply(reply,'Synthetic split reader')
+            self.assertEqual(self.request('/api/community/contributions/'+reply_id)[0],200)
+            report=self.report(identity)
+            with psycopg.connect(intake_dsn) as db:
+                # More than one private scan page must still be filtered against
+                # the live serving source; fixture text contains no source rows.
+                for _ in range(205):
+                    submission,contribution=uuid.uuid4(),uuid.uuid4()
+                    db.execute("INSERT INTO uec.community_submissions(submission_id,kind,status,claim,receipt_expires_at) VALUES(%s,'evidence','published','{}',now()+interval '14 days')",(submission,))
+                    db.execute("INSERT INTO uec.community_contributions(contribution_id,submission_id,target_facility_id,target_source_record_id,target_release_id,state,current_version,post_kind) VALUES(%s,%s,%s,%s,%s,'published',1,'evidence')",(contribution,submission,self.target,self.source,self.release))
+                    db.execute("INSERT INTO uec.community_contribution_versions(contribution_id,version,title,body,source_urls,review_outcome,review_summary) VALUES(%s,1,'Synthetic scan fixture','Synthetic approved text','[]','inconclusive','Synthetic test fixture')",(contribution,))
+            code,page=self.request('/api/community/contributions?facility_id='+str(self.target)+'&country='+self.country+'&limit=50')
+            self.assertEqual(code,200);self.assertEqual(len(page['contributions']),50);self.assertTrue(page['next_cursor'])
+            with psycopg.connect(serving_dsn) as db:
+                db.execute("INSERT INTO uec.record_access_events(source_record_id,action,reason_category,policy_version,maintainer) VALUES(%s,'public_access_revoked','privacy','ethics-v1','synthetic-split-acceptance')",(self.source,))
+            revoked=True
+            self.assertEqual(self.request('/api/community/contributions/'+identity)[0],404)
+            self.assertEqual(self.request('/api/community/contributions/'+reply_id)[0],404)
+            self.assertEqual(self.request('/api/community/contributions/'+identity+'/replies')[0],404)
+            code,feed=self.request('/api/community/contributions?facility_id='+str(self.target));self.assertEqual(code,200);self.assertEqual(feed['contributions'],[]);self.assertIsNone(feed['next_cursor'])
+            code,status=self.request('/api/community/status',dict(submission_id=receipt['submission_id'],receipt_secret=receipt['receipt_secret']));self.assertEqual(code,200);self.assertNotIn('public_contribution_url',status)
+            self.assertEqual(self.publish(receipt)[0],400)
+            for kind,target in [('reply',{'parent_contribution_id':identity,'publication_consent':True}),('report',{'target_contribution_id':identity,'report_reason':'other'})]:
+                code,_=self.request('/api/community/submissions',dict(kind=kind,description='Synthetic hidden-target check',consent=True,**target));self.assertEqual(code,400)
+        finally:
+            if revoked:
+                with psycopg.connect(serving_dsn) as db:
+                    db.execute("INSERT INTO uec.record_access_events(source_record_id,action,reason_category,policy_version,maintainer) VALUES(%s,'public_access_restored','privacy','ethics-v1','synthetic-split-acceptance')",(self.source,))
+            if process and process.poll() is None:process.terminate();process.wait(timeout=10)
+            self.origin,self.dsn,self.receipts=original
+            with psycopg.connect(serving_dsn,autocommit=True) as db:
+                if database_created:db.execute(sql.SQL('DROP DATABASE {} WITH (FORCE)').format(sql.Identifier(database)))
+                if source_created:
+                    db.execute(sql.SQL('DROP OWNED BY {}').format(sql.Identifier(source_role)))
+                    db.execute(sql.SQL('DROP ROLE {}').format(sql.Identifier(source_role)))
+                if private_created:db.execute(sql.SQL('DROP ROLE {}').format(sql.Identifier(private_role)))
 
     def test_private_approved_context_preserves_redactions_after_hold_screen_and_decline(self):
         receipt=self.submit(public_username='Synthetic raw author')
