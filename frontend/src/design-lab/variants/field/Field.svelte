@@ -1,6 +1,8 @@
 <script lang="ts">
   import { tick, untrack, type Snippet } from "svelte";
   import { get, writable } from "svelte/store";
+  import OverlayCloseIcon from '../../../app/OverlayCloseIcon.svelte';
+  import MapPinLegend from '../../../features/locations/MapPinLegend.svelte';
   import { DEFAULT_SATELLITE_ZOOM, parseMapStyle, readSatelliteZoom, saveMapStyle, saveSatelliteZoom } from '../../../map/mapStyle';
   import { DEFAULT_TERRAIN_MODE, parseTerrainMode, readTerrainMode, saveTerrainMode } from '../../../map/terrain';
   import type {
@@ -43,7 +45,7 @@
   import MobileSearchRecords from '../../../features/search/MobileSearchRecords.svelte';
   import { recordNamePresentation } from '../../../features/locations/recordNamePresentation';
   import { facilityMapZoom } from '../../../features/locations/locationPreview';
-  import { DEFAULT_MAP_DISPLAY_SETTINGS } from '../../components/mapDisplaySettings';
+  import { DEFAULT_MAP_DISPLAY_SETTINGS, readMapDisplaySettings, saveMapDisplaySettings } from '../../components/mapDisplaySettings';
   let {
     active = true,
     state: mapState,
@@ -216,6 +218,9 @@
   const mobileLayout = writable(false);
   let phoneSearchOpen = $state(false);
   let recordDrawer = $state<(NonNullable<ReturnType<typeof resultBrowseContext>> & { id: string; searchKey: string }) | null>(null);
+  let legendOpen = $state(false);
+  let legendTrigger = $state<HTMLButtonElement>();
+  let legendClose = $state<HTMLButtonElement>();
   const searchExpanded = $derived(phoneSearchOpen || (!overlapOpen && (publicMap ? mapState.listOpen : workspaceOpen && !mapState.selectedId)));
   const resultsHidden = $derived(publicMap ? !mapState.listOpen : Boolean(mapState.selectedId) || !workspaceOpen);
   const searchWidthPercent = $derived($layoutTuning.panelWidthPercent);
@@ -433,10 +438,11 @@
   let jumpSequence = 0;
   const mapCameraPitch = writable(0);
   const mapControlsReady = writable(false);
-  const mapDisplaySettings = writable<MapDisplaySettings>(DEFAULT_MAP_DISPLAY_SETTINGS);
+  const mapDisplaySettings = writable<MapDisplaySettings>(readMapDisplaySettings());
   const displaySettingsRequest = writable<MapDisplaySettingsRequest | null>(null);
   let displayRequestSequence = 0;
   function changeMapDisplay(patch: Partial<MapDisplaySettings>) {
+    saveMapDisplaySettings(patch);
     displaySettingsRequest.set({ id:++displayRequestSequence, patch });
   }
   function resetMapSettings() {
@@ -705,6 +711,11 @@
   function onKeydown(event: KeyboardEvent) {
     if (!active || event.defaultPrevented) return;
     if (document.querySelector('#shared-language-menu, #shared-tools-menu')) return;
+    if (event.key === 'Escape' && legendOpen && !phoneSearchOpen) {
+      event.preventDefault();
+      toggleLegend();
+      return;
+    }
     if(event.key==='Escape'&&$mobileFiltersOpen){event.preventDefault();closeMobileFilters();return;}
     if($mobileFiltersOpen)return;
     const target = event.target;
@@ -825,6 +836,7 @@
     const context = resultBrowseContext(id, fromPhone);
     if (!context) return;
     event.preventDefault();
+    legendOpen = false;
     recordOpener = event.currentTarget instanceof HTMLAnchorElement ? event.currentTarget : null;
     autocompleteOpen.set(false);
     if (fromPhone) closePhoneSearch();
@@ -838,6 +850,11 @@
       if (fromPhone && listContent) listContent.scrollTop = context.scrollTop;
       recordPanel.querySelector<HTMLElement>('[data-close-record]')?.focus({ preventScroll: true });
     });
+  }
+  function toggleLegend() {
+    legendOpen = !legendOpen;
+    if (legendOpen) clearRecordPanel();
+    void tick().then(() => (legendOpen ? legendClose : legendTrigger)?.focus({ preventScroll: true }));
   }
   function clearRecordPanel() {
     recordDrawer = null;
@@ -1218,8 +1235,8 @@
         </select>
       </label>
       {#if automaticBasemap}
-        <label class="size-label" for="satellite-switch-zoom"><span>{tr('Switch to satellite at zoom', $language)}</span><output for="satellite-switch-zoom">{satelliteZoom}</output></label>
-        <input id="satellite-switch-zoom" type="range" aria-label={tr('Switch to satellite at zoom', $language)} min="4" max="18" step="0.5" value={satelliteZoom} oninput={event => {
+        <label class="size-label" for="satellite-switch-zoom"><span>{tr('Switch to satellite at zoom level', $language)}</span><output for="satellite-switch-zoom">{satelliteZoom}</output></label>
+        <input id="satellite-switch-zoom" type="range" aria-label={tr('Switch to satellite at zoom level', $language)} min="4" max="18" step="0.5" value={satelliteZoom} oninput={event => {
           satelliteZoom = event.currentTarget.valueAsNumber;
           saveSatelliteZoom(satelliteZoom);
         }} />
@@ -1327,7 +1344,7 @@
         style:--popup-width={`${popupWidth}px`} style:--popup-x={`${popupLeft}px`} style:--popup-y={popupTop === null ? undefined : `${popupTop}px`}
         style:--popup-height={popupTop === null ? undefined : `${popupMaxHeight}px`}
         style:--popup-arrow={popupAnchor ? `clamp(12px, calc(50% + ${popupAnchor.x - popupLeft}px), 100% - 12px)` : undefined}>
-        <button class="summary-close" type="button" aria-label={tr('Close record detail', $language)} onclick={dismissSelection}>×</button>
+        <button class="summary-close" type="button" aria-label={tr('Close record detail', $language)} onclick={dismissSelection}><OverlayCloseIcon /></button>
         <div class="map-summary-content">
         {#if popupError}
           <p role="alert">{tr(detailError, $language)}</p>
@@ -1345,6 +1362,19 @@
         </div>
       </section>
     {/if}
+    {#if publicMap && active && !phoneSearchOpen}
+      <div class="map-legend">
+        {#if legendOpen}
+          <aside id="map-pin-legend" aria-labelledby="map-pin-legend-title">
+            <header><strong id="map-pin-legend-title">{tr('Pin legend', $language)}</strong><button bind:this={legendClose} type="button" aria-label={tr('Close', $language)} onclick={toggleLegend}><OverlayCloseIcon /></button></header>
+            <div class="map-legend-content"><MapPinLegend /></div>
+          </aside>
+        {/if}
+        <button bind:this={legendTrigger} class="legend-trigger" type="button" aria-label={tr('Pin legend', $language)} title={tr('Pin legend', $language)} aria-expanded={legendOpen} aria-controls={legendOpen ? 'map-pin-legend' : undefined} onclick={toggleLegend}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 1.5-2.5 2-2.5 3.5m0 3.5h.01" /></svg>
+        </button>
+      </div>
+    {/if}
     </main>
     <div class="map-tool-shell" class:search-in-front={phoneSearchOpen}>
       <div class="map-toolbar" class:collapsed-search={publicMap && !searchExpanded} class:phone-search={phoneSearchOpen} class:toolbar-hidden={!publicMap && $mobileLayout && $workspaceHeight - $sheetHeight < 100}
@@ -1353,7 +1383,7 @@
       <div class="search-island">
         <div class="desktop-search search-tools">{#if publicMap || !$mobileLayout}{@render searchInput()}{#if !publicMap}{@render searchSuggestionsPanel()}{/if}{/if}</div>
         {#if publicMap && searchExpanded}
-          <button class="public-search-close" type="button" aria-label={tr('Close workspace', $language)} onmousedown={(event) => event.preventDefault()} onclick={closePublicSearch}>×</button>
+          <button class="public-search-close" type="button" aria-label={tr('Close workspace', $language)} onmousedown={(event) => event.preventDefault()} onclick={closePublicSearch}><OverlayCloseIcon /></button>
         {/if}
       </div>
       {#if publicMap}
@@ -1585,13 +1615,19 @@
 </section>
 
 <style>
-  .public-map { --map-search-height: 44px; --search-gap: .5rem; --search-inset: .75rem; --search-radius: .85rem; }
+  .public-map { --map-search-height: 44px; --search-gap: .5rem; --search-inset: .75rem; }
+  .map-legend { position: absolute; z-index: 12; right: .75rem; bottom: 2rem; display: grid; justify-items: end; gap: .5rem; }
+  .map-legend aside { width: min(24rem, calc(100vw - 1.5rem)); max-height: min(27rem, calc(100dvh - 9rem)); overflow: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: var(--map-overlay-radius); background: var(--panel); color: var(--ink); box-shadow: 0 .5rem 1.25rem #0002; }
+  .map-legend header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; padding-inline: .8rem .35rem; border-bottom: 1px solid var(--line); background: var(--panel); font-size: .875rem; }
+  .map-legend button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; }
+  .map-legend button:hover { background: var(--panel-hover); }
+  .map-legend .legend-trigger { border: 1px solid var(--line); background: var(--panel); color: var(--ink); box-shadow: 0 3px 14px #0002; }
+  .legend-trigger svg { width: 1.35rem; height: 1.35rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+  .map-legend-content { padding: .65rem .8rem; --pin-legend-row-height: 2.25rem; --pin-legend-row-padding: .2rem .4rem; --pin-legend-font-size: .75rem; }
   .search-island { display: flex; flex: 1; min-width: 0; }
   .public-map .map-toolbar { z-index: 7; gap: 0; border: 0; background: transparent; box-shadow: none; }
-  .public-map .search-island { border: 1px solid var(--line); border-radius: var(--search-radius); overflow: hidden; background: var(--panel); box-shadow: 0 3px 14px #0002; pointer-events: auto; transition: border-radius 160ms ease-out; }
-  .public-map .collapsed-search .search-island { border-radius: 999px; }
-  .collapsed-search .search-toggle:focus-visible { outline-offset: -3px; }
-  @media (prefers-reduced-motion: reduce) { .public-map .search-island { transition: none; } }
+  .public-map .search-island { border: 1px solid var(--line); border-radius: 999px; overflow: hidden; background: var(--panel); box-shadow: 0 3px 14px #0002; pointer-events: auto; }
+  .search-island :is(.search-toggle, .public-search-close):focus-visible { outline-offset: -3px; }
   .public-map .desktop-search { position: relative; }
   .public-map .desktop-search .search { margin: 0; padding: 0; outline: none; }
   .public-map .desktop-search .search:has(input:focus-visible) { background: var(--panel-selected); }
@@ -1602,8 +1638,7 @@
   .public-map .results .search-autocomplete { position: static; width: auto; max-width: none; max-height: 14rem; border: 0; border-bottom: 1px solid var(--line); box-shadow: none; overscroll-behavior: contain; }
   .public-map .results .query-hint { margin: 0; padding: .65rem; }
   .public-filter-button, .public-search-close, .results-expand { min-height: 44px; min-width: 44px; padding: 0 .65rem; border: 0; background: var(--panel); color: var(--ink); font: inherit; cursor: pointer; }
-  .public-search-close { width: 44px; border-left: 1px solid var(--line); }
-  .public-search-close { font-size: 1.35rem; }
+  .public-search-close { display: grid; place-items: center; width: 44px; border-left: 1px solid var(--line); }
   .public-filter-button:hover, .public-filter-button[aria-expanded="true"], .public-search-close:hover, .results-expand:hover, .clear-query:hover { background: var(--panel-hover); }
   .public-filter-button { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; min-width: 5.5rem; }
   .public-filter-button span { color: var(--muted); }
@@ -1613,7 +1648,7 @@
     inset: calc(var(--map-search-height) + 2px + var(--search-gap)) 0 auto;
     width: 100%; height: auto;
     max-height: min(28rem, calc(100% - var(--map-search-height) - 2px - var(--search-gap)));
-    border: 1px solid var(--line); border-radius: var(--search-radius); overflow: hidden;
+    border: 1px solid var(--line); border-radius: var(--map-overlay-radius); overflow: hidden;
   }
   .workspace.public-map .results.rail-collapsed { display: none; }
   .workspace.stacked-popup .map-tool-shell .results { max-height: min(var(--results-height), max(0px, calc(var(--visual-workspace-height) - 4.25rem))); }
@@ -1625,7 +1660,7 @@
   .results-actions button { font-size: .8125rem; }
   .results-expand { display: inline-flex; align-items: center; gap: .25rem; max-width: 6.5rem; color: var(--muted); }
   .results-expand svg { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; }
-  .map-summary { position: absolute; z-index: 4; top: 48%; left: 50%; transform: translate(-50%, -50%); width: min(var(--popup-width), calc(100% - 24px)); border: 1px solid #d5d1c7; border-radius: .4rem; background: #faf8f1; color: #262421; box-shadow: 0 5px 18px #0003; font: .875rem/1.5 var(--ui-font); overflow-wrap: anywhere; }
+  .map-summary { position: absolute; z-index: 4; top: 48%; left: 50%; transform: translate(-50%, -50%); width: min(var(--popup-width), calc(100% - 24px)); border: 1px solid #d5d1c7; border-radius: var(--map-overlay-radius); background: #faf8f1; color: #262421; box-shadow: 0 5px 18px #0003; font: .875rem/1.5 var(--ui-font); overflow-wrap: anywhere; }
   .map-summary-content { box-sizing: border-box; max-height: var(--popup-height, none); overflow: auto; overscroll-behavior: contain; padding: .85rem 1rem; }
   .map-summary-anchored { top: var(--popup-y); left: var(--popup-x); transform: translate(-50%, -100%); }
   .map-summary-anchored::after { position: absolute; top: 100%; left: var(--popup-arrow); width: 0; height: 0; border: .5rem solid transparent; border-top-color: #faf8f1; transform: translateX(-50%); content: ''; }
@@ -1641,7 +1676,8 @@
   .map-summary a, .map-summary button { color: inherit; font: inherit; }
   .map-summary .summary-record-link { display: inline-block; margin-block-start: .5rem; font-size: .8125rem; text-underline-offset: .16em; }
   .summary-close { border: 0; background: none; cursor: pointer; }
-  .map-summary .summary-close { position: absolute; top: 0; right: 0; width: 48px; height: 48px; font-size: 1.55rem; line-height: 1; }
+  .map-summary .summary-close { position: absolute; top: 0; right: 0; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; }
+  .map-summary .summary-close:hover { background: #24221c0d; }
   @media (max-width:40rem) {
     .public-map .map-toolbar { position: relative; inset: auto; width: 100%; max-width: none; transform: none; }
     .public-map .desktop-search { display: grid; }
@@ -1674,7 +1710,7 @@
       min-height: 0;
       margin-top: var(--search-gap);
       border: 1px solid var(--line);
-      border-radius: var(--search-radius);
+      border-radius: var(--map-overlay-radius);
       background: var(--panel);
       overflow: hidden;
       pointer-events: auto;

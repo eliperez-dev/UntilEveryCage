@@ -22,7 +22,7 @@
 </footer>
 
 <style>
-  .project-footer{width:min(100% - 3rem,72rem);margin:0 auto;padding:1rem 0 1.25rem;border-top:1px solid var(--line);color:var(--ink-muted);font:.85rem/1.5 var(--ui-font)}
+  .project-footer{width:min(100% - 3rem,72rem);margin:0 auto;padding:1rem 0 1.25rem;border-top:1px solid var(--line);color:var(--ink-muted);font:.85rem/1.5 var(--ui-font);text-align:center}
   p{margin:0}p+p{margin-top:.45rem}.credits{font-size:.82rem}.application-version-slot{min-height:0}
   a{text-underline-offset:.2em}
   @media(max-width:40rem){.project-footer{width:calc(100% - 2rem)}}

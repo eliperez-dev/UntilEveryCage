@@ -79,7 +79,8 @@ for (const width of [1440, 375]) test(`direct evidence access and optional locat
     await page.goto(`./#/records/${id}?profile=official&release_id=${release}`);
   }
   const full = page.locator('.public-record');
-  await expect(full.getByRole('tab')).toHaveText(['Location', 'Classification', 'Source', 'Contributions']);
+  await expect(full.getByRole('tab')).toHaveText(['Location', 'Classification', 'Source', 'Contributions (0)']);
+  await expect(page.locator('.project-footer').first()).toHaveCSS('text-align', 'center');
   await expect(full.locator('.record-category img')).toHaveCount(0);
   await expect(full.getByText('Category definitions', { exact: true })).toHaveCount(0);
   await expect(full.locator('.record-locality')).toHaveText(width === 375 ? 'Denmark' : 'Synthetic locality, Denmark');
@@ -243,6 +244,7 @@ async function mockPublicRecord(page: Page, overrides: Record<string, unknown> =
       profile: 'official', release_id: release, manifest_sha256: 'a'.repeat(64), suppression_generation: 1,
       feature_count: 0, public_record_count: 1, unmapped_count: 0, release_label: 'Synthetic release', dataset_version: 'synthetic',
     } };
+    else if (path === '/api/community/contributions') body = { contributions: [], next_cursor: null, total_count: 0 };
     else return route.fulfill({ status: 404, contentType: 'application/json', body: '{}' });
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
   });
@@ -424,7 +426,7 @@ test('APHIS source records load both report lists automatically and retry indepe
   await expect(location).toBeFocused();
   await expect(page.getByRole('tabpanel', { name: 'Location', exact: true })).toBeVisible();
   await location.press('End');
-  const contributions = page.getByRole('tab', { name: 'Contributions', exact: true });
+  const contributions = page.getByRole('tab', { name: 'Contributions (0)', exact: true });
   await expect(contributions).toBeFocused();
   await contributions.press('Home');
   await expect(reports).toBeFocused();

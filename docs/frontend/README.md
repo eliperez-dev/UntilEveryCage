@@ -253,18 +253,19 @@ API schemas own supported fields. They are not additional roadmaps.
   changes dismiss the list. Membership uses the current filtered public feed.
   Geographically coincident native clusters open the same list. Ordinary
   geographic clusters keep their expansion.
-- The Settings header has Copy link to this map view, followed by the expanded
-  pin legend for facility colors, clusters and shared pins. Map layer behavior
+- The Settings header has Copy link to this map view. Map layer behavior
   offers Transition Automatically, Street view only and Satellite view only.
-  When transitioning automatically, the satellite switch zoom defaults to 9. The style and switch
-  zoom are saved on the device. An explicit map link style takes precedence
-  without changing the saved preference. The copy action shares the
+  When transitioning automatically, the satellite switch zoom defaults to 9.
+  An explicit map link style takes precedence over the saved preference for
+  that view. The copy action shares the
   camera, release, style and filters through the existing public map route.
-  Reset settings restores public map display defaults and retains the current
-  view, release, filters, and Debug-only tuning.
+  The browser saves map layer behavior, the satellite transition zoom,
+  clustering, pin size, and terrain preferences. Reset settings restores their
+  defaults and retains the current view, release, filters, and Debug-only tuning.
+  The pin legend opens from the question-mark button near the map attribution.
+  Opening the legend closes the floating record viewer, and vice versa.
   Selecting a U.S. state outlines the same Natural Earth geometry used by
   the API to filter public map points. Country filters have no outline.
-  The 3D & Terrain setting is saved on the device and resets to Automatic.
   Disable locks the map flat and north-up. Always enabled keeps elevation
   active at any pitch. Automatic loads elevation on tilt and releases it
   when the map returns to flat. Terrain failures leave a usable flat map. Keep provider attribution
@@ -422,7 +423,9 @@ and Show results; there is no source filter. Sorting offers newest to oldest
 and oldest to newest across paginated results. Put a black Track a submission
 button immediately to the right of Contribute, preserving the return-map context.
 Approved evidence contributions also appear in the full
-facility page's Contributions tab, scoped to that record and dataset. Public
+facility page's Contributions tab, scoped to that record and dataset. The first
+page loads before the record opens so the tab can show the count and an empty
+state can link directly to the facility's evidence form. Public
 usernames are optional display labels, not accounts or verified identities, and
 are editable/removable in moderator publication preview. Public posts and replies omit review/source disclosures; moderation records and
 publication approval remain in the private review workflow.
@@ -749,10 +752,11 @@ with the current Esri response headers, the browser's HTTP cache remains
 responsible for reuse; do not invent a renewed TTL or prefetch worldwide tiles.
 Private preview/device-camera views bypass this extra persistence, including
 late writes. Native decoded-tile retention defaults to 128 tiles per source.
-Detailed raster tiles use a 180 ms native fade on flat maps. Debug tunes this
-from 0–400 ms and resets to 180 ms. MapLibre disables raster fades with terrain;
-the control shows that limitation. Street and Satellite switch without a fade;
-the native tile fade resumes on subsequent camera moves within either style.
+Detailed raster tiles use a 240 ms native fade on flat maps. Debug tunes this
+from 0–1000 ms. MapLibre disables the native tile fade with terrain, and the
+control shows that limitation. The separate street and satellite transition
+also defaults to 240 ms and has a 0–1000 ms control. World preview opacity
+defaults to 35%.
 
 A bundled Natural Earth v5.1.2 1:110m land outline renders beneath raster tiles.
 This small public-domain reference asset contains no facility or personal data;
@@ -802,8 +806,9 @@ pitch. Manual movement cancels this pending selection adjustment.
 Raster handoffs and terrain activation check their own source after native
 render updates as well as source events. Street and Satellite use separate
 raster sources during the handoff. The current style stays visible until the
-camera settles and the replacement tiles are ready. The raster and bundled
-overview then switch in the same frame. Raster handoffs allow 30 seconds for
+camera settles and the replacement tiles are ready. The replacement fades in
+over 240 ms by default before the previous provider is removed. Debug controls
+set this fade separately from the 2D tile fade. Raster handoffs allow 30 seconds for
 readiness, and terrain activation allows ten. A source error or cancellation
 ends the wait immediately and leaves the current imagery visible.
 

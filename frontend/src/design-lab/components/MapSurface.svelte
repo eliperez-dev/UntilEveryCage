@@ -77,7 +77,7 @@
   import { DEFAULT_TERRAIN_MODE, TERRAIN_EXAGGERATION, TERRAIN_SOURCE, TERRAIN_SOURCE_ID, type TerrainMode } from "../../map/terrain";
   import { CLUSTERING_POPULATION_THRESHOLD, clusterFilteredPopulation, maskPublicMapMatches, representedMappedCount, resizeWorkspaceMap } from './mapWorkspace';
   import { applyFacilityPinScale, DEFAULT_FACILITY_PIN_SCALE } from './facilityPinScale';
-  import { mergeMapDisplaySettings } from './mapDisplaySettings';
+  import { mergeMapDisplaySettings, readMapDisplaySettings } from './mapDisplaySettings';
   import { emptyAreaSummary, summarizeMappedArea } from '../../features/search/areaSummary';
   import { canSearchRecords, publicSearchFilters, stateSearchBoundary } from '../../features/search/powerSearch';
   import PublicOverlapList from './PublicOverlapList.svelte';
@@ -516,7 +516,7 @@
   const defaultCacheTuning: CacheTuning = { indexEnabled: true, indexMaxMiB: 64,
     tileEnabled: initialTileCache.enabled, tileMaxMiB: initialTileCache.maxBytes / 1048576,
     tileMaxEntries: initialTileCache.maxEntries, tileTtlHours: initialTileCache.maxTtlMs / 3600000,
-    ramTiles: 128, baselineOpacity: 1, tileFadeMs: BASE_RASTER_FADE_MS };
+    ramTiles: 128, baselineOpacity: 0.35, tileFadeMs: BASE_RASTER_FADE_MS, basemapFadeMs: 240 };
   let cacheTuning = $state<CacheTuning>({ ...defaultCacheTuning });
   let indexCacheDiagnostic = $state<IndexCacheDiagnostic | null>(null);
   let tileCacheDiagnostic = $state(getTileCacheDiagnostics());
@@ -557,18 +557,19 @@
     ),
   );
   let featureListOpen = $state(false);
+  const initialDisplaySettings = readMapDisplaySettings();
   const diagnosticsOpen = $derived(active && mode !== 'synthetic' && debugOpen);
   let mvtAccessibleFeatures = $state<ReadonlyArray<{ key: string; label: string; kind: "coordinate" | "reference" }>>([]);
   let clusterRadius = $state(DEFAULT_CLUSTER_RADIUS);
-  let clusterMaxZoom = $state(DEFAULT_CLUSTER_MAX_ZOOM);
-  let clusterEnabledOverride = $state<boolean | null>(null);
+  let clusterMaxZoom = $state(initialDisplaySettings.clusterMaxZoom);
+  let clusterEnabledOverride = $state<boolean | null>(initialDisplaySettings.clusterMode === 'auto' ? null : initialDisplaySettings.clusterMode === 'on');
   let filteredMappedCount = $state(0);
-  let clusterStartCount = $state(CLUSTERING_POPULATION_THRESHOLD);
+  let clusterStartCount = $state(initialDisplaySettings.clusterStartCount);
   let referenceRadiusKm = $state<number>(DEFAULT_REFERENCE_RADIUS_KM);
   let referenceOpacity = $state(0.22);
   let visibleApproximateCount = $state(0);
   let coordinateRadius = $state(6.5);
-  let pinScale = $state(DEFAULT_FACILITY_PIN_SCALE);
+  let pinScale = $state(initialDisplaySettings.pinScale);
   let debugDimensions = $state({ width: 0, height: 0, canvasWidth: 0, canvasHeight: 0 });
   let showReferenceLabels = $state(false);
   // Exact locations default to the retained V1 pin family. The toggle remains
@@ -701,12 +702,12 @@
       instance.touchZoomRotate.disableRotation();
       instance.touchPitch.disable();
       instance.keyboard.disableRotation();
+      // Constrain each rendered update without changing the pitch limit of
+      // MapLibre's retained camera transform, which terrain can reuse later.
       instance.setTransformCameraUpdate(() => ({ pitch: 0, bearing: 0 }));
-      instance.setMaxPitch(0);
       if (instance.getPitch() || instance.getBearing()) instance.jumpTo({ pitch: 0, bearing: 0 });
     } else {
       instance.setTransformCameraUpdate(null);
-      instance.setMaxPitch(null);
       instance.dragRotate.enable();
       instance.touchZoomRotate.enableRotation();
       instance.touchPitch.enable();
@@ -798,6 +799,20 @@
     if (instance.getLayer(id)) instance.removeLayer(id);
     if (instance.getSource(id)) instance.removeSource(id);
   }
+  function waitForBasemapFade(duration: number, signal: AbortSignal): Promise<void> {
+    if (!duration || signal.aborted) return Promise.resolve();
+    return new Promise(resolve => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const frame = requestAnimationFrame(() => { timer = setTimeout(finish, duration); });
+      function finish() {
+        cancelAnimationFrame(frame);
+        clearTimeout(timer);
+        signal.removeEventListener('abort', finish);
+        resolve();
+      }
+      signal.addEventListener('abort', finish, { once: true });
+    });
+  }
   async function applyBasemapTiles(basemap: Basemap) {
     const instance = map;
     if (!active || !instance || basemapSwitching || appliedBasemap === basemap) return;
@@ -820,9 +835,8 @@
     const previousRaster = activeRaster;
     const stagedRaster = previousRaster === 'base' ? 'alternate-base' : 'base';
     try {
-      // A fresh source has no inherited provider tiles. Only reveal it once
-      // the current camera's coverage is ready, then remove the previous one
-      // in the same frame so missing tiles cannot expose the previous provider.
+      // Keep the outgoing layer behind the staged source until its coverage
+      // is ready and its fade has finished.
       instance.addSource(stagedRaster, baseRasterSource(basemap));
       useCameraZoomLod(instance.getSource(stagedRaster) as CameraLodSource);
       updateMapTileMemoryCache(instance, cacheTuning.ramTiles);
@@ -838,8 +852,15 @@
       if (targetBasemap !== basemap) controller.abort();
       controller.signal.throwIfAborted();
       if (!ready) throw new Error('Basemap tiles unavailable');
-      applyBaseAppearance(instance, basemap, stagedRaster);
+      const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : cacheTuning.basemapFadeMs;
+      instance.setPaintProperty(stagedRaster, 'raster-opacity-transition', { duration, delay: 0 });
       instance.setPaintProperty(stagedRaster, 'raster-opacity', 1);
+      await waitForBasemapFade(duration, controller.signal);
+      if (request !== basemapRequest || map !== instance) return;
+      if (targetBasemap !== basemap) controller.abort();
+      controller.signal.throwIfAborted();
+      applyBaseAppearance(instance, basemap, stagedRaster);
+      instance.setPaintProperty(stagedRaster, 'raster-fade-duration', cacheTuning.tileFadeMs);
       removeRaster(instance, previousRaster);
       activeRaster = stagedRaster;
       appliedBasemap = basemap;
@@ -1209,7 +1230,8 @@
     cacheTuning = { ...value, indexMaxMiB: bounded(value.indexMaxMiB, 8, 64), tileMaxMiB: bounded(value.tileMaxMiB, 4, 64),
       tileMaxEntries: bounded(value.tileMaxEntries, 32, 1024), tileTtlHours: bounded(value.tileTtlHours, 1, 168),
       ramTiles: bounded(value.ramTiles, 32, 256), baselineOpacity: bounded(value.baselineOpacity, 0, 1),
-      tileFadeMs: Number.isFinite(value.tileFadeMs) ? Math.round(bounded(value.tileFadeMs, 0, 400)) : BASE_RASTER_FADE_MS };
+      tileFadeMs: Number.isFinite(value.tileFadeMs) ? Math.round(bounded(value.tileFadeMs, 0, 1000)) : BASE_RASTER_FADE_MS,
+      basemapFadeMs: Number.isFinite(value.basemapFadeMs) ? Math.round(bounded(value.basemapFadeMs, 0, 1000)) : defaultCacheTuning.basemapFadeMs };
     updateTileCacheSettings({ enabled: value.tileEnabled, maxBytes: cacheTuning.tileMaxMiB * 1048576,
       maxEntries: cacheTuning.tileMaxEntries, maxTtlMs: cacheTuning.tileTtlHours * 3600000 });
     indexCacheChannel?.postMessage({ command: 'settings', session: indexCacheSession, enabled: value.indexEnabled, maxMiB: cacheTuning.indexMaxMiB });
@@ -2137,6 +2159,7 @@
       updateMapTileMemoryCache(instance, cacheTuning.ramTiles);
       if (instance.getLayer(activeRaster)) instance.setPaintProperty(activeRaster, 'raster-fade-duration', cacheTuning.tileFadeMs);
       if (instance.getLayer('world-land')) instance.setPaintProperty('world-land', 'fill-opacity', cacheTuning.baselineOpacity);
+      applyWorldBaselineOpacity(instance, cacheTuning.baselineOpacity);
       applyWorldBaselineBasemap(instance, appliedBasemap ?? targetBasemap);
       applyWorldBaselineOpacity(instance, cacheTuning.baselineOpacity);
       nativeStyleGeneration++;
@@ -2181,9 +2204,6 @@
       }
     });
     instance.on("movestart", (event: any) => {
-      // Resume same-provider tile fades on the next move after an instant swap.
-      if (instance.getLayer(activeRaster) && instance.getPaintProperty(activeRaster, 'raster-fade-duration') !== cacheTuning.tileFadeMs)
-        instance.setPaintProperty(activeRaster, 'raster-fade-duration', cacheTuning.tileFadeMs);
       // A retained map emits a synthetic move when its canvas is resized on
       // return. Keep the restored list through that layout work.
       if (!overlapList?.restored || event?.originalEvent) closeOverlapList();

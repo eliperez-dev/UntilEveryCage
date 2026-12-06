@@ -3,7 +3,7 @@
   import type { MapDisplaySettings } from '../design-lab/contract';
   import { MAX_CLUSTER_START_COUNT } from '../design-lab/components/mapWorkspace';
   import { mapDiagnosticsRequested } from './mapDiagnostics';
-  import MapPinLegend from '../features/locations/MapPinLegend.svelte';
+  import OverlayCloseIcon from './OverlayCloseIcon.svelte';
   import { language, tr, LANGUAGE_OPTIONS, languageLoadState, selectLanguage, type Language } from './language';
   let {
     current,
@@ -179,23 +179,19 @@
           {#if copyMapHref}
             <button class="copy-map" type="button" onclick={copyMapLink}>{tr('Copy link to this map view', $language)}</button>
           {/if}
-          <button type="button" aria-label={tr('Close settings', $language)} onclick={() => closeTools(true)}>×</button>
+          <button class="settings-close" type="button" aria-label={tr('Close settings', $language)} onclick={() => closeTools(true)}><OverlayCloseIcon /></button>
         </div>
       </header>
       {#if copyStatus}<small class="copy-status" role="status">{tr(copyStatus, $language)}</small>{/if}
-      {#if mapSettingsAvailable}
-        <section aria-labelledby="settings-pin-legend-title">
-          <h2 id="settings-pin-legend-title">{tr('Pin legend', $language)}</h2>
-          <MapPinLegend />
-        </section>
-      {/if}
       {@render mapTools?.()}
       {#if mapSettingsAvailable}
-      {#if mapDisplaySettings && onmapdisplaychange}<section class="map-display-tools" role="group" aria-label={tr('Map display', $language)}>
+      {#if mapDisplaySettings && onmapdisplaychange}
+      {@const startCount = tr('{count} visible pins', $language).replace('{count}', mapDisplaySettings.clusterStartCount.toLocaleString($language))}
+      <section class="map-display-tools" role="group" aria-label={tr('Map display', $language)}>
         <label for="map-clustering-choice">{tr('Clustering', $language)}</label>
         <select id="map-clustering-choice" disabled={!mapControlsReady} value={mapDisplaySettings.clusterMode} onchange={event => onmapdisplaychange?.({ clusterMode: event.currentTarget.value as MapDisplaySettings['clusterMode'] })}><option value="auto">{tr('Automatic', $language)}</option><option value="on">{tr('On', $language)}</option><option value="off">{tr('Off', $language)}</option></select>
-        <label class="size-label" for="map-cluster-start"><span>{tr('Start clustering at', $language)}</span><output for="map-cluster-start">{mapDisplaySettings.clusterStartCount.toLocaleString($language)}</output></label>
-        <input id="map-cluster-start" type="range" aria-label={tr('Start clustering at', $language)} disabled={!mapControlsReady || mapDisplaySettings.clusterMode !== 'auto'} min="1" max={MAX_CLUSTER_START_COUNT} step="1" value={mapDisplaySettings.clusterStartCount} oninput={event => onmapdisplaychange?.({ clusterStartCount: event.currentTarget.valueAsNumber })} />
+        <label class="size-label" for="map-cluster-start"><span>{tr('Start clustering at', $language)}</span><output for="map-cluster-start">{startCount}</output></label>
+        <input id="map-cluster-start" type="range" aria-label={tr('Start clustering at', $language)} aria-valuetext={startCount} disabled={!mapControlsReady || mapDisplaySettings.clusterMode !== 'auto'} min="1" max={MAX_CLUSTER_START_COUNT} step="1" value={mapDisplaySettings.clusterStartCount} oninput={event => onmapdisplaychange?.({ clusterStartCount: event.currentTarget.valueAsNumber })} />
         <label class="size-label" for="map-cluster-cutoff"><span>{tr('Expand clusters at zoom', $language)}</span><output for="map-cluster-cutoff">{mapDisplaySettings.clusterMaxZoom}</output></label>
         <input id="map-cluster-cutoff" type="range" aria-label={tr('Expand clusters at zoom', $language)} disabled={!mapControlsReady || mapDisplaySettings.clusterMode === 'off'} min="4" max="14" step="0.5" value={mapDisplaySettings.clusterMaxZoom} oninput={event => onmapdisplaychange?.({ clusterMaxZoom: event.currentTarget.valueAsNumber })} />
       </section>{/if}
@@ -277,18 +273,14 @@
   .header-menu section { display:grid; gap:.5rem; padding:1rem; border-bottom:1px solid var(--ui-line); }
   .header-menu section:last-child { border-bottom:0; }
   .debug-tools > summary { padding: .6rem .8rem; min-height: 44px; cursor: pointer; font-size: .8125rem; }
-  .tools-menu { border-radius: .85rem; }
+  .tools-menu { border-radius: var(--map-overlay-radius); }
   .tools-menu.map-settings { width: min(28.5rem, calc(100vw - 2rem)); }
   .tools-menu > header { position: sticky; top: 0; z-index: 1; min-height: 44px; padding: 0 .35rem 0 .8rem; background: var(--ui-raised); }
   .settings-header-actions { display: flex; align-items: center; gap: .2rem; }
+  .settings-header-actions .settings-close { border-radius: 50%; }
   .settings-header-actions .copy-map { padding-inline: .35rem; font: .75rem/1.3 var(--ui-font); text-decoration: underline; text-underline-offset: .2em; }
   .tools-menu .copy-status { display: block; padding: .25rem .8rem 0; }
   .tools-menu > section { padding: .6rem .8rem; gap: .3rem; }
-  .tools-menu {
-    --pin-legend-row-height: 2.25rem;
-    --pin-legend-row-padding: .2rem .4rem;
-    --pin-legend-font-size: .75rem;
-  }
   .map-settings-actions { border-top: 1px solid var(--ui-line); }
   .reset-settings { border-top: 0; }
   .map-settings-actions :is(button, a) {
@@ -308,7 +300,7 @@
   .map-settings-actions :is(button, a):hover { background: var(--ui-hover); }
   .tools-menu :global(.map-tool-settings) { display: grid; gap: .3rem; padding: .6rem .8rem; border-bottom: 1px solid var(--ui-line); }
   .tools-menu :global(.map-tool-settings label) { display: grid; gap: .35rem; font-size: .8125rem; }
-  .header-menu label, .header-menu h2 { margin:0; font-size:.75rem; line-height:1.4; font-weight:500; }
+  .header-menu label { margin:0; font-size:.75rem; line-height:1.4; font-weight:500; }
   .header-menu small { margin:0; color:var(--ui-muted); font-size:.6875rem; line-height:1.5; }
   .tools-menu select, .tools-menu :global(.map-tool-settings select) { width:100%; max-width:100%; min-height:44px; padding:.5rem .625rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; border:1px solid var(--ui-line); border-radius:.45rem; background:var(--ui-surface); color:var(--ui-ink); font:.8125rem/1.4 var(--ui-font); }
   .map-display-tools .size-label, .tools-menu :global(.map-tool-settings .size-label) { display:flex; justify-content:space-between; align-items:center; gap:1rem; }

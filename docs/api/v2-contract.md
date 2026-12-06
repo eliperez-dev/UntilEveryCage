@@ -8,6 +8,8 @@ Reviewed contributions use `GET /api/community/contributions` and
 The singular `country` alias remains supported, but cannot accompany `countries`.
 They return `contributions` and nullable `next_cursor`; the cursor follows the
 selected sort direction. Root-topic lists exclude replies. Detail returns one approved version.
+The first page of a facility-filtered list also reports `total_count` for
+eligible posts across all pages when the page and count are consistent.
 Both use no-store and current source suppression; unavailable direct links
 return 404. Public access requires enabled intake and public-community access.
 

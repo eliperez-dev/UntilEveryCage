@@ -8,6 +8,21 @@ export const DEFAULT_MAP_DISPLAY_SETTINGS: MapDisplaySettings = Object.freeze({
   clusterStartCount: CLUSTERING_POPULATION_THRESHOLD, pinScale: DEFAULT_FACILITY_PIN_SCALE,
 });
 
+const displaySettingsKey = 'uec-map-display-settings';
+
+export function readMapDisplaySettings(): MapDisplaySettings {
+  try {
+    const stored = JSON.parse(localStorage.getItem(displaySettingsKey) ?? 'null');
+    if (stored && typeof stored === 'object') return mergeMapDisplaySettings(DEFAULT_MAP_DISPLAY_SETTINGS, stored);
+  } catch { /* Preferences may be blocked or malformed. */ }
+  return DEFAULT_MAP_DISPLAY_SETTINGS;
+}
+
+export function saveMapDisplaySettings(patch: Partial<MapDisplaySettings>): void {
+  try { localStorage.setItem(displaySettingsKey, JSON.stringify(mergeMapDisplaySettings(readMapDisplaySettings(), patch))); }
+  catch { /* This tab can still use the chosen settings. */ }
+}
+
 /** Accept partial UI requests, retaining current values for malformed input. */
 export function mergeMapDisplaySettings(current: MapDisplaySettings, patch: Partial<MapDisplaySettings>): MapDisplaySettings {
   const bounded = (value: unknown, fallback: number, low: number, high: number) => typeof value === 'number' && Number.isFinite(value) ? Math.max(low, Math.min(high, value)) : fallback;

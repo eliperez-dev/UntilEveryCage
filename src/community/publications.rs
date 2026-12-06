@@ -235,6 +235,34 @@ async fn public_rows(api: &ApiState, rows: &[tokio_postgres::Row], release: Opti
     }).collect())
 }
 
+async fn facility_contribution_total(
+    api: &ApiState,
+    client: &deadpool_postgres::Client,
+    facility: Uuid,
+    release: &Option<String>,
+    types: &[&str],
+    countries: &[&str],
+) -> Result<i64, ()> {
+    let sql = format!(
+        "SELECT c.target_source_record_id,count(*) {PUBLIC_FROM} AND c.parent_contribution_id IS NULL AND c.target_facility_id=$1 AND c.target_source_record_id IS NOT NULL AND (cardinality($3::text[])=0 OR c.post_kind=ANY($3)) GROUP BY c.target_source_record_id"
+    );
+    let counts = client.query(&sql, &[&facility, release, &types]).await.map_err(|_| ())?;
+    let mut total = 0;
+    // Count only anchors still eligible in the serving database and selected release.
+    for page in counts.chunks(200) {
+        let anchors: Vec<_> = page.iter().map(|row| (facility, row.get::<_, Uuid>(0))).collect();
+        let visible = references::batch(api, &anchors, release.as_deref()).await?;
+        for (anchor, row) in anchors.iter().zip(page) {
+            if visible.get(anchor).is_some_and(|reference| {
+                countries.is_empty() || reference.country.as_deref().is_some_and(|code| countries.contains(&code))
+            }) {
+                total += row.get::<_, i64>(1);
+            }
+        }
+    }
+    Ok(total)
+}
+
 async fn list(
     State(api): State<ApiState>,
     Extension(cs): Extension<CommunityState>,
@@ -314,7 +342,23 @@ async fn list(
         items.truncate(limit as usize);
         items.last().map(|item|format!("{}|{}",item["published_at"].as_str().unwrap(),item["contribution_id"].as_str().unwrap()))
     }else if !exhausted {scanned_cursor}else{None};
-    Json(json!({"contributions":items,"next_cursor":next})).into_response()
+    let mut response = json!({"contributions":items,"next_cursor":next});
+    if let Some(facility) = q.facility_id.filter(|_| q.before.is_none()) {
+        let shown = items.len() as i64;
+        let total = if next.is_none() {
+            shown
+        } else {
+            match facility_contribution_total(&api, &client, facility, &q.release_id, &types, &countries).await {
+                Ok(total) => total,
+                Err(()) => return unavailable(),
+            }
+        };
+        // A concurrent withdrawal can make the second read smaller than the page.
+        if total >= shown {
+            response["total_count"] = json!(total);
+        }
+    }
+    Json(response).into_response()
 }
 
 async fn detail(

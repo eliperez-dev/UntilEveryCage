@@ -81,7 +81,9 @@
       <label for="debug-ram-tiles">{tr('RAM tiles', $language)}<output>{cacheTuning.ramTiles}</output></label>
       <input id="debug-ram-tiles" type="range" min="32" max="256" step="8" value={cacheTuning.ramTiles} oninput={e => oncache({ ...cacheTuning, ramTiles: Number(e.currentTarget.value) })} />
       <label for="debug-tile-fade">{tr('2D tile fade', $language)}<output>{tileFadeUnavailable ? tr('Unavailable with terrain', $language) : `${cacheTuning.tileFadeMs} ms`}</output></label>
-      <input id="debug-tile-fade" type="range" min="0" max="400" step="20" disabled={tileFadeUnavailable} value={cacheTuning.tileFadeMs} oninput={e => oncache({ ...cacheTuning, tileFadeMs: Number(e.currentTarget.value) })} />
+      <input id="debug-tile-fade" type="range" min="0" max="1000" step="20" disabled={tileFadeUnavailable} value={cacheTuning.tileFadeMs} oninput={e => oncache({ ...cacheTuning, tileFadeMs: Number(e.currentTarget.value) })} />
+      <label for="debug-basemap-fade">{tr('Street to satellite fade', $language)}<output>{cacheTuning.basemapFadeMs} ms</output></label>
+      <input id="debug-basemap-fade" type="range" min="0" max="1000" step="20" value={cacheTuning.basemapFadeMs} oninput={e => oncache({ ...cacheTuning, basemapFadeMs: Number(e.currentTarget.value) })} />
       <label for="debug-baseline-opacity">{tr('World preview opacity', $language)}<output>{Math.round(cacheTuning.baselineOpacity * 100)}%</output></label>
       <input id="debug-baseline-opacity" type="range" min="0" max="1" step="0.05" value={cacheTuning.baselineOpacity} oninput={e => oncache({ ...cacheTuning, baselineOpacity: Number(e.currentTarget.value) })} />
     </fieldset>

@@ -57,6 +57,11 @@
       </div>
     </section>
 
+    <section aria-labelledby="about-share-map">
+      <h2 id="about-share-map">{tr('Share a map view', $language)}</h2>
+      <p>{tr('Copy the address from your browser or choose Copy link to this map view in Settings. The link opens the map at the same position and zoom with the same filters.', $language)}</p>
+    </section>
+
     <section aria-labelledby="about-pins">
       <h2 id="about-pins">{tr('What the pins mean', $language)}</h2>
       <MapPinLegend />
@@ -114,7 +119,7 @@
 
 <style>
   .about-page {
-    --about-section-size: clamp(1.15rem, 2vw, 1.32rem);
+    --about-section-size: clamp(1.3rem, 2.35vw, 1.55rem);
     width: min(100% - 2.5rem, 56rem);
     margin: 0 auto;
     padding: clamp(1.25rem, 3vw, 2.25rem) 0 1.75rem;

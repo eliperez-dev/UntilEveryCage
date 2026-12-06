@@ -915,9 +915,15 @@ test('terrain modes control elevation requests, camera locking, and reset', asyn
   await mode.selectOption('disabled');
   const locked = { pitch: 0, bearing: 0, terrain: false, source: false, rotate: false };
   await expect.poll(camera).toEqual(locked);
-  const requestsBefore = demRequests;
   await tilt(35, 40);
   await expect.poll(camera).toEqual(locked);
+  await mode.selectOption('always');
+  await expect.poll(camera).toMatchObject({ rotate: true, terrain: true });
+  await tilt(30);
+  await expect.poll(camera).toMatchObject({ pitch: 30, terrain: true, rotate: true });
+  await mode.selectOption('disabled');
+  await expect.poll(camera).toEqual(locked);
+  const requestsBefore = demRequests;
   await page.goto(path + '&pitch=35&bearing=40');
   await page.reload();
   await page.waitForFunction(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__?.isSourceLoaded('locations'));
@@ -928,6 +934,10 @@ test('terrain modes control elevation requests, camera locking, and reset', asyn
   await page.getByRole('button', { name: 'Reset settings', exact: true }).click();
   await expect(mode).toHaveValue('automatic');
   await expect.poll(camera).toMatchObject({ rotate: true, terrain: false });
+  await tilt(30);
+  await expect.poll(camera).toMatchObject({ pitch: 30, terrain: true, rotate: true });
+  await tilt(45);
+  await expect.poll(camera).toMatchObject({ pitch: 45, terrain: true });
 });
 
 test('flat maps do not request elevation and a DEM failure returns to a flat map', async ({ page }) => {

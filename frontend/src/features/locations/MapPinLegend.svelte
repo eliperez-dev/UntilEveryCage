@@ -15,11 +15,11 @@
   <ul class="groups">
     <li>
       <span class="cluster" aria-hidden="true">12</span>
-      <span><strong>{tr('Clusters', $language)}</strong> {tr('Counts nearby records. Select to zoom in.', $language)}</span>
+      <span><strong>{tr('Clusters', $language)}</strong> {tr('Counts nearby records. Click to zoom in.', $language)}</span>
     </li>
     <li>
       <span class="shared" aria-hidden="true"><img src={pin('shared-point')} width="16" height="26" alt="" /><b>3</b></span>
-      <span><strong>{tr('Overlapping records', $language)}</strong> {tr('Lists records at this spot.', $language)}</span>
+      <span><strong>{tr('Overlapping records', $language)}</strong> {tr('Lists overlapping facilities at this location.', $language)}</span>
     </li>
   </ul>
 </div>

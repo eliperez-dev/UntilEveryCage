@@ -14,8 +14,7 @@ async function install(page: Page) {
 test('Settings updates the renderer and keeps the inline debug controls in sync', async ({ page }, testInfo) => {
   await install(page);
   const menu = page.locator('#shared-tools-menu');
-  await expect(menu.locator('section').first().getByRole('heading', { name: 'Pin legend' })).toBeVisible();
-  await expect(menu.getByRole('list', { name: 'Pin colors' })).toBeVisible();
+  await expect(menu.getByRole('list', { name: 'Pin colors' })).toHaveCount(0);
   await expect(menu.getByText('Advanced', { exact: true })).toHaveCount(0);
   await expect(menu.locator('header').getByRole('button', { name: 'Copy link to this map view' })).toBeVisible();
   await expect(menu.getByLabel('Use optimized pins')).toHaveCount(0);
@@ -47,6 +46,12 @@ test('Settings updates the renderer and keeps the inline debug controls in sync'
   const debug = menu.getByRole('complementary', { name: 'Debug menu', exact: true });
   await expect(debug).toHaveCount(0);
   await menu.locator('.debug-tools > summary').click();
+  await debug.locator('.cache-controls > summary').click();
+  await expect(debug.locator('#debug-tile-fade')).toHaveValue('240');
+  await expect(debug.locator('#debug-tile-fade')).toHaveAttribute('max', '1000');
+  await expect(debug.locator('#debug-basemap-fade')).toHaveValue('240');
+  await expect(debug.locator('#debug-basemap-fade')).toHaveAttribute('max', '1000');
+  await expect(debug.locator('#debug-baseline-opacity')).toHaveValue('0.35');
   await debug.getByText('Map tuning', { exact: true }).click();
   await expect(debug.locator('#cluster-max-zoom')).toHaveValue('11.5');
   await expect(debug.locator('#pin-scale')).toHaveValue('1.1');

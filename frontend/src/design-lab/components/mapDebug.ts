@@ -10,6 +10,7 @@ export type CacheTuning = Readonly<{
   ramTiles: number;
   baselineOpacity: number;
   tileFadeMs: number;
+  basemapFadeMs: number;
 }>;
 export type WorldCacheTuning = Readonly<{ enabled: boolean; maxZoom: number; maxMiB: number }>;
 export type SearchDiagnostics = Readonly<{ total: number | null; shown: number; listStatus: string; matchesStatus: string; matchingMappedCount: number | null; scope: string | null }>;
@@ -83,6 +84,7 @@ export function safeDiagnosticSnapshot(input: DiagnosticInput) {
       tileTtlHours: finite(input.cache?.tileTtlHours ?? null), ramTiles: finite(input.cache?.ramTiles ?? null),
       baselineOpacity: finite(input.cache?.baselineOpacity ?? null),
       tileFadeMs: finite(input.cache?.tileFadeMs ?? null),
+      basemapFadeMs: finite(input.cache?.basemapFadeMs ?? null),
       indexState: ['lookup', 'building', 'stored', 'restored', 'unavailable'].includes(input.cacheMetrics?.indexState ?? '') ? input.cacheMetrics!.indexState : null,
       builds: finite(input.cacheMetrics?.builds ?? null), restores: finite(input.cacheMetrics?.restores ?? null),
       indexReason: indexFailureReasons.includes(input.cacheMetrics?.indexReason ?? '') ? input.cacheMetrics!.indexReason : null,
