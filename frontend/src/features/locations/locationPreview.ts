@@ -1,4 +1,5 @@
 import { CATEGORY_PIN_COLORS, type CategoryPresentationKey } from './categoryPresentation';
+import { isApproximateLocation } from '../../map/approximateLocation';
 
 export type LocationPreviewMode = 'satellite' | 'roads';
 
@@ -8,7 +9,8 @@ export function locationPreviewMode(precision: string | null | undefined): Locat
     : 'roads';
 }
 
-export function locationPreviewZoom(precision: string | null | undefined): number {
+export function locationPreviewZoom(precision: string | null | undefined, satellite = false): number {
+  if (satellite && isApproximateLocation(precision)) return 12;
   return locationPreviewMode(precision) === 'satellite' ? 15 : 9;
 }
 

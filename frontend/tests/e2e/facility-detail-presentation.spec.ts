@@ -104,7 +104,14 @@ for (const width of [1440, 375]) test(`direct evidence access and optional locat
     return { width, height };
   });
   expect(sheet.height).toBeGreaterThanOrEqual(sheet.width * 297 / 210 - 1);
-  await expect(full.locator('.record-heading .record-id')).toHaveText('Record ID · ' + id);
+  const recordId = full.locator('.record-id');
+  await expect(recordId).toHaveText('Record ID · ' + id);
+  await expect(recordId).toHaveCSS('white-space', 'nowrap');
+  const idBox = (await recordId.boundingBox())!;
+  const titleBox = (await full.getByRole('heading', { level: 1 }).boundingBox())!;
+  expect(idBox.y + idBox.height).toBeLessThan(titleBox.y);
+  expect(idBox.x + idBox.width).toBeGreaterThan(titleBox.x + titleBox.width);
+  expect(await recordId.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
   const copy = full.getByRole('button', { name: 'Copy link', exact: true });
   await expect(copy).toHaveCSS('background-color', 'rgb(250, 248, 241)');
   await copy.click();
@@ -212,21 +219,22 @@ async function mockPublicRecord(page: Page, overrides: Record<string, unknown> =
     else if (path === `/api/v2/locations/${id}/aphis-report-links`) {
       const params = new URL(route.request().url()).searchParams;
       const kind = params.get('kind');
-      const olderAnnual = kind === 'annual_reports' && params.has('cursor');
+      const annual = kind === 'annual_reports';
+      const limit = Number(params.get('limit'));
+      const nextPage = params.has('cursor');
       if (kind === 'annual_reports' && reportFailureRemaining > 0) { reportFailureRemaining -= 1; return route.fulfill({ status: 503, contentType: 'application/json', body: '{}' }); }
-      body = { api_version: 'v2', data: kind === 'annual_reports' ? [{
-        reference_id: olderAnnual ? '550e8400-e29b-41d4-a716-446655440003' : '550e8400-e29b-41d4-a716-446655440001', source_id: 'us.aphis.annual-reports', evidence_type: 'annual_reports',
-        event_date: null, event_period: olderAnnual ? '2024' : '2025',
-        source_url: 'https://direct.aphis.usda.gov/awa/research-facility-report/annual-summary',
-        report_url: 'https://www.aphis.usda.gov/sites/default/files/annual-report.pdf', column_e_url: null,
-        reference_origin: 'release_approved_evidence', match_method: 'exact_source_identifier',
-      }] : [{
-        reference_id: '550e8400-e29b-41d4-a716-446655440002', source_id: 'us.inspections', evidence_type: 'inspections',
-        event_date: '2025-02-03', event_period: null,
-        source_url: 'https://direct.aphis.usda.gov/awa/search/inspection-reports',
-        report_url: null, column_e_url: null,
-        reference_origin: 'release_approved_evidence', match_method: 'exact_source_identifier',
-      }], meta: { profile: 'official', release_id: release, ruleset_version: 'synthetic-rules', kind, limit: 20, next_cursor: options.annualHistory && kind === 'annual_reports' && !olderAnnual ? '550e8400-e29b-41d4-a716-446655440001' : null, public_projection: true } };
+      const items = Array.from({ length: options.annualHistory && !nextPage ? limit : 1 }, (_, index) => {
+        const offset = nextPage ? limit + index : index;
+        return {
+          reference_id: `550e8400-e29b-41d4-a716-${(446655440001 + offset + (annual ? 0 : 100)).toString()}`,
+          source_id: annual ? 'us.aphis.annual-reports' : 'us.inspections', evidence_type: kind,
+          event_date: annual ? null : `2025-02-${String(3 + offset).padStart(2, '0')}`, event_period: annual ? String(2025 - offset) : null,
+          source_url: annual ? 'https://direct.aphis.usda.gov/awa/research-facility-report/annual-summary' : 'https://direct.aphis.usda.gov/awa/search/inspection-reports',
+          report_url: annual ? 'https://www.aphis.usda.gov/sites/default/files/annual-report.pdf' : null, column_e_url: null,
+          reference_origin: 'release_approved_evidence', match_method: 'exact_source_identifier',
+        };
+      });
+      body = { api_version: 'v2', data: items, meta: { profile: 'official', release_id: release, ruleset_version: 'synthetic-rules', kind, limit, next_cursor: options.annualHistory && !nextPage ? items.at(-1)?.reference_id : null, public_projection: true } };
     }
     else if (path.startsWith('/api/v2/graph/')) body = { api_version: 'v2-graph-v1', data: [], meta: { ...meta, limit: 20, page_max: 100, next_cursor: null, public_projection: true } };
     else if (path === '/api/v2/map/feed') body = { api_version: 'v2', data: { type: 'FeatureCollection', features: [] }, meta: {
@@ -401,13 +409,13 @@ test('APHIS source records load both report lists automatically and retry indepe
 });
 
 for (const [certificateClass, kinds] of [
-  ['Class R', ['inspections', 'annual_reports', 'annual_reports']],
+  ['Class R', ['inspections', 'annual_reports']],
   ['Class T', ['inspections']],
 ] as const) test(`APHIS ${certificateClass} loads applicable report history automatically`, async ({ page }) => {
   const requests: (string | null)[] = [];
   page.on('request', request => {
     const url = new URL(request.url());
-    if (url.pathname === `/api/v2/locations/${id}/aphis-report-links`) requests.push(url.searchParams.get('kind'));
+    if (url.pathname === `/api/v2/locations/${id}/aphis-report-links`) requests.push(`${url.searchParams.get('kind')}:${url.searchParams.get('limit')}`);
   });
   await mockPublicRecord(page, {
     provenance_source_id: 'us.aphis', native_activity_code: certificateClass,
@@ -415,14 +423,25 @@ for (const [certificateClass, kinds] of [
   }, { annualHistory: true });
   await page.goto(`./#/records/${id}?profile=official&release_id=${release}`);
   const annual = page.getByRole('region', { name: 'Annual reports', exact: true });
+  const inspections = page.getByRole('region', { name: 'Inspection reports', exact: true });
   await expect(page.getByText('Inspection · 2025-02-03', { exact: true })).toBeVisible();
+  await expect(inspections.getByRole('listitem')).toHaveCount(5);
+  await expect(inspections.getByRole('button', { name: 'Load more inspection reports' })).toBeVisible();
   if (certificateClass === 'Class R') {
-    await expect(annual.getByText('Annual report · FY2025', { exact: true })).toBeVisible();
-    await expect(annual.getByText('Annual report · FY2024', { exact: true })).toBeVisible();
+    await expect(annual.getByRole('listitem')).toHaveCount(5);
+    const loadAnnual = annual.getByRole('button', { name: 'Load more annual reports' });
+    await expect(loadAnnual).toBeVisible();
+    expect(requests).toEqual(kinds.map(kind => `${kind}:5`));
+    await loadAnnual.click();
+    await expect(annual.getByRole('listitem')).toHaveCount(6);
+    await expect(inspections.getByRole('listitem')).toHaveCount(5);
+    await inspections.getByRole('button', { name: 'Load more inspection reports' }).click();
+    await expect(inspections.getByRole('listitem')).toHaveCount(6);
+    expect(requests).toEqual([...kinds, 'annual_reports', 'inspections'].map(kind => `${kind}:5`));
   } else {
     await expect(annual).toHaveCount(0);
     const search = page.getByRole('link', { name: 'Search USDA inspection reports', exact: true });
     await expect(search).toHaveAttribute('href', 'https://aphis.my.site.com/PublicSearchTool/s/inspection-reports');
+    expect(requests).toEqual(kinds.map(kind => `${kind}:5`));
   }
-  expect(requests).toEqual(kinds);
 });

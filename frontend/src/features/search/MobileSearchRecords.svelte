@@ -2,6 +2,7 @@
   import type { LabRecord } from '../../design-lab/contract';
   import { language, tr } from '../../app/language';
   import { satelliteTileWindow } from '../../map/satelliteTiles';
+  import { approximateLocationDiameterPercent, APPROXIMATE_LOCATION_FILL, APPROXIMATE_LOCATION_OUTLINE, isApproximateLocation } from '../../map/approximateLocation';
   import { recordCategoryIdentity } from '../locations/classificationSummary';
   import { recordActivityLabel } from '../locations/classificationExplanation';
   import { externalMapLink } from '../locations/externalMapLink';
@@ -36,8 +37,11 @@
 
   function previewTiles(record: LabRecord) {
     const { latitude, longitude } = record;
-    if (latitude === null || longitude === null || !externalMapLink(record)) return null;
-    return satelliteTileWindow(latitude, longitude, locationPreviewZoom(record.precision));
+    if (latitude === null || longitude === null || !canShowOnMap(record)) return null;
+    const approximate = isApproximateLocation(record.precision);
+    if (!approximate && !externalMapLink(record)) return null;
+    const zoom = locationPreviewZoom(record.precision, true);
+    return { ...satelliteTileWindow(latitude, longitude, zoom), areaDiameter: approximate ? approximateLocationDiameterPercent(latitude, zoom) : null };
   }
 
   function canShowOnMap(record: LabRecord): boolean {
@@ -86,6 +90,9 @@
                 <img class="satellite-tile" src={tile} alt="" width="256" height="256" loading="lazy" decoding="async" referrerpolicy="no-referrer"
                   onerror={event => { (event.currentTarget as HTMLImageElement).style.visibility = 'hidden'; }} />
               {/each}
+              {#if imagery.areaDiameter}
+                <span class="satellite-area" style:--area-diameter={`${imagery.areaDiameter}%`} style:--area-fill={APPROXIMATE_LOCATION_FILL} style:--area-outline={APPROXIMATE_LOCATION_OUTLINE}></span>
+              {/if}
             </span>
             <img class="satellite-pin" src={`${import.meta.env.BASE_URL}v1-pins/${category.pinFile}`} alt="" width="16" height="26" />
             <figcaption>Tiles © Esri</figcaption>
@@ -125,6 +132,11 @@
     transform: translate(var(--tile-x), var(--tile-y)); display: grid; grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr));
   }
   .satellite-tile { display: block; width: 100%; height: 100%; }
+  .satellite-area {
+    position: absolute; left: calc(-1 * var(--tile-x)); top: calc(-1 * var(--tile-y));
+    width: var(--area-diameter); aspect-ratio: 1; transform: translate(-50%, -50%);
+    border: 2px solid var(--area-outline); border-radius: 50%; background: color-mix(in srgb, var(--area-fill) 16%, transparent);
+  }
   .satellite-pin { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -100%); }
   figcaption { position: absolute; right: .25rem; bottom: .25rem; padding: .1rem .3rem; background: #141414; color: #faf8f1; font-size: .6875rem; }
   .row-actions { display: flex; align-items: center; flex: none; gap: .25rem; margin-right: .8rem; }

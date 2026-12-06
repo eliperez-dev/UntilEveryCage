@@ -18,6 +18,7 @@
   };
 
   const repository = new AphisReportsRepository();
+  const reportsPerPage = 5;
   const groups = [
     { kind: 'annual_reports', title: 'Annual reports', empty: 'No annual reports found.' },
     { kind: 'inspections', title: 'Inspection reports', empty: 'No inspection reports found.' },
@@ -28,21 +29,17 @@
   const annualApplicable = $derived(canHaveAphisAnnualReports(sourceId, sourceFacts));
   let controller: AbortController | undefined;
 
-  async function fetchPage(kind: AphisReportKind, active: AbortController, includeAnnualHistory = false) {
+  async function fetchPage(kind: AphisReportKind, active: AbortController) {
     if (active.signal.aborted) return;
     const list = lists[kind];
     try {
-      const pageCount = includeAnnualHistory ? 2 : 1;
-      for (let index = 0; index < pageCount; index += 1) {
-        const cursor = list.cursor;
-        const page = await repository.page(facilityId, profile, kind, releaseId, 20, cursor ?? undefined, active.signal);
-        if (active.signal.aborted) return;
-        const rows = new Map(list.rows.map(row => [row.reference_id, row]));
-        for (const row of page.data) rows.set(row.reference_id, row);
-        list.rows = [...rows.values()];
-        list.cursor = page.nextCursor === cursor ? null : page.nextCursor;
-        if (!list.cursor || list.rows.length >= 20) break;
-      }
+      const cursor = list.cursor;
+      const page = await repository.page(facilityId, profile, kind, releaseId, reportsPerPage, cursor ?? undefined, active.signal);
+      if (active.signal.aborted) return;
+      const rows = new Map(list.rows.map(row => [row.reference_id, row]));
+      for (const row of page.data) rows.set(row.reference_id, row);
+      list.rows = [...rows.values()];
+      list.cursor = page.nextCursor === cursor ? null : page.nextCursor;
     } catch {
       if (!active.signal.aborted) list.error = true;
     } finally {
@@ -67,7 +64,7 @@
     const includeAnnual = annualApplicable;
     untrack(() => {
       void fetchPage('inspections', active).then(() => {
-        if (includeAnnual) return fetchPage('annual_reports', active, true);
+        if (includeAnnual) return fetchPage('annual_reports', active);
       });
     });
     return () => { active.abort(); };

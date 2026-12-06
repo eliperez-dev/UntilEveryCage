@@ -177,16 +177,18 @@ API schemas own supported fields. They are not additional roadmaps.
   Selecting a public pin or result opens a compact summary over the map.
   Mapped summaries follow the selected point within the viewport. Unmapped
   results use the same summary without a pin. Show the name, locality,
-  activity and generated description using the public record data. Direct
-  map jumps retain the current zoom. View full record opens the release-pinned page for
+  activity and generated description using the public record data. Map pin
+  clicks animate at the current zoom. Search actions jump at that same zoom.
+  View full record opens the release-pinned page for
   location methods and coordinates, source evidence, and connections.
   Search results keep their existing scope and pagination. Rows with eligible
   published points show satellite imagery as they scroll into view. A pin
   action moves the map to a published location and opens its summary. An arrow
   opens the full record in a resizable right-hand map panel on desktop, or
-  across the workspace on phones. Open full page takes the record to its URL.
+  across the workspace on phones. It also jumps the map to the record without
+  opening the summary. Open full page takes the record to its URL.
   Both offer Back to results and Previous or Next among the loaded records.
-  Previous and Next align the search list to the selected record. The current
+  Previous and Next align the search list and jump the map to the selected record. The current
   record and its two neighbors can be held briefly in the open view's memory.
   Search text, result order and list position stay in memory. Search and the
   record panel sit flush against the map workspace edges.
@@ -242,8 +244,8 @@ API schemas own supported fields. They are not additional roadmaps.
   replacement data/index work settles.
 - A single approximate record uses the regular category pin, an accessible
   approximation cue and no cluster-style `1`. Do not flash fallback dots.
-  On selection/inspection, show a red geographic area 500 metres across
-  (250-metre radius), not a fixed-pixel circle or invented confidence interval.
+  On selection/inspection and in satellite previews, show a red geographic
+  area 1.5 kilometres across (750-metre radius) for the approximate point.
   Use supported source extent where available. No permanent approximation legend.
 - Shared public points use the standard pin shape in teal with a count in its head.
   The pin replaces the individual pins at that exact point and opens an anchored
@@ -319,8 +321,8 @@ API schemas own supported fields. They are not additional roadmaps.
 
 - Full pages start with the facility name, location, text category, generated
   summary, available volume estimates and satellite preview. The paper fits
-  the tallest available tab. Both views show the full record ID at the upper
-  right. The standalone sheet also has A4 portrait proportions at minimum and
+  the tallest available tab. Both views show the full record ID on its own line
+  above the title at the upper right. The standalone sheet has A4 portrait proportions at minimum and
   a copyable page link. Back to map restores the originating map view. The map
   preview centers on the facility in the same release, keeping a record panel
   open when used from the map workspace.
@@ -390,9 +392,8 @@ API schemas own supported fields. They are not additional roadmaps.
   summary does not gain a fabricated facility page. A canvas limit or API page
   bound is not a graph storage cap.
 - APHIS reports appear for relevant APHIS records. Opening a record loads
-  inspection reports automatically. For research and unrecognized certificate
-  classes, it also loads annual reports and their first available history page.
-  Each list has its own retry
+  up to five inspection reports automatically. For research and unrecognized
+  certificate classes, it also loads up to five annual reports. Each list has its own retry
   and pagination controls. The release-scoped lookup combines released
   evidence references with additional official historical document links for
   that same source identifier. Keep those origins structured and distinct.

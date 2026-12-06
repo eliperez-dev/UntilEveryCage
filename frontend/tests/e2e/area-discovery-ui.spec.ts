@@ -126,6 +126,7 @@ for (const width of [390, 1440]) test(`satellite preview and record browsing pre
     return canvas.toDataURL('image/png').split(',')[1]!;
   }), 'base64');
   await page.route('**/World_Imagery/MapServer/tile/15/**', route => route.fulfill({ body: tile, contentType: 'image/png' }));
+  await page.route('**/World_Imagery/MapServer/tile/12/**', route => route.fulfill({ body: tile, contentType: 'image/png' }));
   await page.goto(`./#/map?release_id=${release}&list=open&country=US&lat=39.25&lon=-94.45&z=8`);
   const input = page.getByRole('combobox', { name: 'Search across public release records' });
   if (width === 1440) {
@@ -141,11 +142,17 @@ for (const width of [390, 1440]) test(`satellite preview and record browsing pre
   await expect(results.getByRole('button', { name: /Synthetic facility 005 Storage/ })).toHaveCount(1);
   await expect(results.getByRole('button', { name: /Synthetic facility 011 Other premises/ })).toHaveCount(1);
   await expect(results.getByRole('button', { name: /satellite preview|Preview satellite image/i })).toHaveCount(0);
-  await expect(row('Synthetic facility 010').getByRole('figure')).toHaveCount(0);
+  await expect(row('Synthetic facility 010').getByRole('figure').locator('.satellite-area')).toBeVisible();
+  await expect(image.locator('.satellite-area')).toHaveCount(0);
   const camera = await page.evaluate(() => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
     return [map.getCenter().toArray(), map.getZoom()];
   });
+  const position = () => page.evaluate(() => {
+    const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
+    return { coordinates: map.getCenter().toArray().map((value: number) => Number(value.toFixed(3))), zoom: map.getZoom(), moving: map.isMoving() };
+  });
+  const expectedPosition = (index: number) => ({ coordinates: [rows[index]!.longitude, rows[index]!.latitude].map(value => Number(value!.toFixed(3))), zoom: camera[1], moving: false });
   await image.scrollIntoViewIfNeeded();
   await expect.poll(() => image.locator('img.satellite-tile').first().evaluate(node => node.naturalWidth)).toBeGreaterThan(0);
   await expect(image.locator('img[loading="lazy"]')).toHaveCount(4);
@@ -162,7 +169,10 @@ for (const width of [390, 1440]) test(`satellite preview and record browsing pre
   await open.click();
   const panel = page.locator('.map-record-panel');
   await expect(panel.getByRole('heading', { name: 'Synthetic facility 009', exact: true })).toBeVisible();
-  await expect(panel.locator('.record-heading .record-id')).toContainText(rows[8]!.facility_id);
+  const recordId = panel.locator('.record-id');
+  await expect(recordId).toContainText(rows[8]!.facility_id);
+  await expect(recordId).toHaveCSS('white-space', 'nowrap');
+  expect(await recordId.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
   await expect(page).toHaveURL(/#\/map\?/);
   if (width === 1440) {
     await expect(results).toBeVisible();
@@ -172,14 +182,15 @@ for (const width of [390, 1440]) test(`satellite preview and record browsing pre
     expect(panelBox.x).toBeGreaterThanOrEqual(searchBox.x + searchBox.width - 2);
     expect(panelBox.x + panelBox.width).toBeCloseTo(width, 0);
   }
-  expect(await page.evaluate(() => {
-    const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
-    return [map.getCenter().toArray(), map.getZoom()];
-  })).toEqual(camera);
+  await expect.poll(position).toEqual(expectedPosition(8));
+  const popup = page.locator('.map-summary');
+  await expect(popup).toHaveCount(0);
   const detailRequests = (index: number) => calls.filter(call => call.path === `/api/v2/locations/${rows[index]!.facility_id}`).length;
   await expect.poll(() => [detailRequests(7), detailRequests(9)]).toEqual([1, 1]);
   await panel.getByRole('link', { name: 'Next', exact: true }).click();
   await expect(panel.getByRole('heading', { name: 'Synthetic facility 010', exact: true })).toBeVisible();
+  await expect.poll(position).toEqual(expectedPosition(9));
+  await expect(popup).toHaveCount(0);
   expect(detailRequests(9)).toBe(1);
   if (width === 1440) {
     await expect(row('Synthetic facility 010')).toBeInViewport();
@@ -187,19 +198,15 @@ for (const width of [390, 1440]) test(`satellite preview and record browsing pre
   }
   await panel.getByRole('link', { name: 'Previous', exact: true }).click();
   await expect(panel.getByRole('heading', { name: 'Synthetic facility 009', exact: true })).toBeVisible();
+  await expect.poll(position).toEqual(expectedPosition(8));
+  await expect(popup).toHaveCount(0);
   expect(detailRequests(8)).toBe(1);
   if (width === 1440) expect(Math.abs((await eligible.boundingBox())!.y - (await results.boundingBox())!.y)).toBeLessThan(2);
   await panel.getByRole('link', { name: 'Open in Map', exact: true }).click();
-  const popup = page.locator('.map-summary');
   await expect(popup.getByText('Synthetic facility 009', { exact: true })).toBeVisible();
   await expect(panel.getByRole('heading', { name: 'Synthetic facility 009', exact: true })).toBeVisible();
   await expect(page).toHaveURL(/#\/map\?/);
-  const position = () => page.evaluate(() => {
-    const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
-    return { coordinates: map.getCenter().toArray().map((value: number) => Number(value.toFixed(3))), zoom: map.getZoom(), moving: map.isMoving() };
-  });
-  const expectedPosition = { coordinates: [rows[8]!.longitude, rows[8]!.latitude].map(value => Number(value!.toFixed(3))), zoom: camera[1], moving: false };
-  await expect.poll(position).toEqual(expectedPosition);
+  await expect.poll(position).toEqual(expectedPosition(8));
   await popup.getByRole('button', { name: 'Close record detail' }).click();
   await expect(popup).toHaveCount(0);
   await expect(panel).toBeVisible();
@@ -232,11 +239,49 @@ for (const width of [390, 1440]) test(`satellite preview and record browsing pre
     await expect(panel).toHaveCount(0);
     await expect(phoneOpener).toBeFocused();
     await phoneSearch.getByRole('button', { name: 'Show on map: Synthetic facility 009', exact: true }).click();
-  } else await pin.click();
+  } else {
+    await open.click();
+    await expect(panel).toBeVisible();
+    await pin.click();
+  }
   await expect(page.locator('.map-summary').getByText('Synthetic facility 009', { exact: true })).toBeVisible();
   await expect(panel).toHaveCount(0);
-  await expect.poll(position).toEqual(expectedPosition);
+  await expect.poll(position).toEqual(expectedPosition(8));
   await expect(page).toHaveURL(new RegExp(`selected=${rows[8]!.facility_id}`));
+});
+
+test('a direct approximate pin animates at the same zoom and draws a 750 metre radius', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await install(page);
+  await page.goto(`./#/map?release_id=${release}&list=closed&lat=39.29&lon=-94.495&z=14`);
+  const target = rows[9]!;
+  const layers = ['approx-reference-pins', 'approx-reference-points'];
+  await page.waitForFunction(({ id, layers }) => {
+    const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
+    return map?.getLayer(layers[0]) && map.queryRenderedFeatures({ layers }).some((feature: any) => feature.properties.key === id);
+  }, { id: target.facility_id, layers });
+  const point = await page.evaluate(({ longitude, latitude }) => {
+    const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
+    const project = map.project([longitude, latitude]);
+    const canvas = map.getCanvas().getBoundingClientRect();
+    const easeTo = map.easeTo.bind(map);
+    map.easeTo = (options: { duration?: number }) => {
+      if (options.duration === 380) document.documentElement.dataset.pinAnimated = 'true';
+      return easeTo(options);
+    };
+    return { x: canvas.left + project.x, y: canvas.top + project.y - 8 };
+  }, { longitude: target.longitude, latitude: target.latitude });
+  await page.mouse.click(point.x, point.y);
+  await expect(page.locator('.map-summary strong')).toHaveText(target.canonical_name);
+  await expect(page.locator('html')).toHaveAttribute('data-pin-animated', 'true');
+  await expect.poll(() => page.evaluate(async latitude => {
+    const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
+    const data = await map.getSource('approximate-reference-area')?.getData();
+    const north = data?.features[0]?.geometry.coordinates[0]?.[0]?.[1];
+    return typeof north === 'number' ? Math.round((north - latitude!) * 111_195) : 0;
+  }, target.latitude)).toBe(750);
+  expect(await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getZoom())).toBe(14);
 });
 
 for(const width of [390,1280])test(`a failed first search retains the map and retries without resetting it at ${width}px`,async({page})=>{

@@ -788,7 +788,9 @@
     autocompleteOpen.set(false);
     searchInputElement()?.blur();
     drawerMapRecord = null;
+    pendingRecordScroll = null;
     recordDrawer = { ...context, id };
+    jumpToDrawerResult(id);
     void tick().then(() => {
       if (recordDrawer?.id !== id || !recordPanel) return;
       recordPanel.scrollTop = 0;
@@ -801,6 +803,7 @@
     recordOpener = null;
     recordDrag = null;
     pendingRecordScroll = null;
+    centeredDrawerId = null;
   }
   function closeRecordPanel() {
     const context = recordDrawer;
@@ -815,6 +818,20 @@
     });
   }
   let pendingRecordScroll: string | null = null;
+  let centeredDrawerId: string | null = null;
+  function centerDrawerRecord(id: string, longitude: number | null, latitude: number | null) {
+    if (longitude === null || latitude === null) return;
+    centeredDrawerId = id;
+    jumpToLocation(longitude, latitude);
+  }
+  function jumpToDrawerResult(id: string) {
+    centeredDrawerId = null;
+    const row = recordPool.find(item => item.id === id);
+    if (row) centerDrawerRecord(id, row.longitude, row.latitude);
+  }
+  function centerLoadedDrawerRecord(record: Location) {
+    if (recordDrawer?.id === record.id && centeredDrawerId !== record.id) centerDrawerRecord(record.id, record.lon, record.lat);
+  }
   function snapToRecord() {
     if (!pendingRecordScroll || !recordDrawer || $mobileFiltersOpen) return;
     const scroller = recordDrawer.phoneSearch && phoneSearchOpen ? phoneResults : listContent;
@@ -828,6 +845,7 @@
     if (!recordDrawer || route.kind !== 'record' || !recordDrawer.ids.includes(route.facilityId)) return;
     drawerMapRecord = null;
     recordDrawer.id = route.facilityId;
+    jumpToDrawerResult(route.facilityId);
     if (recordPanel) recordPanel.scrollTop = 0;
     pendingRecordScroll = route.facilityId;
     void tick().then(snapToRecord);
@@ -1526,7 +1544,7 @@
             previousResultHref={previousId ? resultRecordHref(previousId, recordDrawer.releaseId, recordDrawer.returnMapHref) : undefined}
             nextResultHref={nextId ? resultRecordHref(nextId, recordDrawer.releaseId, recordDrawer.returnMapHref) : undefined}
             onresultstep={stepRecordPanel} standaloneHref={resultRecordHref(recordDrawer.id, recordDrawer.releaseId, recordDrawer.returnMapHref)}
-            onopenstandalone={rememberStandaloneRecord} onopenmap={showDrawerRecordOnMap} cacheContext={publicReleaseIdentity} />
+            onopenstandalone={rememberStandaloneRecord} onopenmap={showDrawerRecordOnMap} onrecord={centerLoadedDrawerRecord} cacheContext={publicReleaseIdentity} />
         </div>
       </section>
     {/if}

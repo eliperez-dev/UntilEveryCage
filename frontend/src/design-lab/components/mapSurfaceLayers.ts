@@ -6,6 +6,7 @@
 
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { baseRasterPaint, createBaseStyle, type BasemapKind } from '../../map/baseMapStyle';
+import { APPROXIMATE_LOCATION_FILL, APPROXIMATE_LOCATION_OUTLINE, locationCircleRing } from '../../map/approximateLocation';
 import { DEFAULT_FACILITY_PIN_SCALE } from './facilityPinScale';
 import { CATEGORY_PRESENTATIONS, CATEGORY_PRIMARY_BY_SOURCE_KEY, CATEGORY_PIN_IMAGES } from '../../features/locations/categoryPresentation';
 export { baseRasterPaint, createBaseStyle };
@@ -78,25 +79,9 @@ function geodesicReferenceArea(
   latitude: number,
   radiusKm: number,
 ): ReferenceAreaFeature | null {
-  if (!key || !Number.isFinite(longitude) || longitude < -180 || longitude > 180
-    || !Number.isFinite(latitude) || latitude < -90 || latitude > 90
-    || !Number.isFinite(radiusKm) || radiusKm <= 0) return null;
-
-  const earthRadiusKm = 6371.0088;
-  const angular = radiusKm / earthRadiusKm;
-  const lat1 = latitude * Math.PI / 180;
-  const lon1 = longitude * Math.PI / 180;
-  const ring: [number, number][] = [];
-  for (let bearing = 0; bearing <= 360; bearing += 15) {
-    const bearingRad = bearing * Math.PI / 180;
-    const lat2 = Math.asin(Math.sin(lat1) * Math.cos(angular)
-      + Math.cos(lat1) * Math.sin(angular) * Math.cos(bearingRad));
-    const lon2 = lon1 + Math.atan2(
-      Math.sin(bearingRad) * Math.sin(angular) * Math.cos(lat1),
-      Math.cos(angular) - Math.sin(lat1) * Math.sin(lat2),
-    );
-    ring.push([((lon2 * 180 / Math.PI + 540) % 360) - 180, lat2 * 180 / Math.PI]);
-  }
+  if (!key) return null;
+  const ring = locationCircleRing(longitude, latitude, radiusKm);
+  if (!ring) return null;
   return {
     type: 'Feature',
     properties: { [keyProperty]: key },
@@ -205,11 +190,11 @@ export function addMvtLocationLayers(map: MapLike, sourceId?: string): void {
 
   map.addLayer({
     id: 'mvt-approx-reference-area', type: 'fill', source: 'mvt-reference-areas',
-    paint: { 'fill-color': '#d8473f', 'fill-opacity': 0 },
+    paint: { 'fill-color': APPROXIMATE_LOCATION_FILL, 'fill-opacity': 0 },
   });
   map.addLayer({
     id: 'mvt-approx-reference-outline', type: 'line', source: 'mvt-reference-areas',
-    paint: { 'line-color': '#ff695c', 'line-opacity': 0, 'line-width': 2 },
+    paint: { 'line-color': APPROXIMATE_LOCATION_OUTLINE, 'line-opacity': 0, 'line-width': 2 },
   });
   map.addLayer({
     id: 'mvt-clusters', type: 'symbol', source, 'source-layer': sourceLayer,

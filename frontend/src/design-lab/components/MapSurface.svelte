@@ -1714,7 +1714,7 @@
       if (!map || !center.every(Number.isFinite)) return;
       selectionFocus = { id, center };
       pendingSelectionFocus = center;
-      map.jumpTo({ center });
+      map.easeTo({ center, duration: 380, essential: false });
     };
     const inspectReference = (key: unknown, count: unknown, sourceId?: unknown) => {
       if (typeof key !== "string" || !/^[a-f0-9]{32}$/i.test(key)) return false;

@@ -5,6 +5,7 @@
   import workerUrl from '../map/persistentMapWorker.ts?worker&url';
   import { CATEGORY_PRIMARY_BY_SOURCE_KEY } from '../features/locations/categoryPresentation';
   import { locationPreviewMode, locationPreviewPinFile, locationPreviewZoom } from '../features/locations/locationPreview';
+  import { APPROXIMATE_LOCATION_FILL, APPROXIMATE_LOCATION_OUTLINE, APPROXIMATE_LOCATION_RADIUS_KM, isApproximateLocation, locationCircleRing } from '../map/approximateLocation';
 
   let { latitude, longitude, precision, category, href, onclick, satellite = false }: { latitude: number; longitude: number; precision: string; category: string; href?: string; onclick?: (event: MouseEvent) => void; satellite?: boolean } = $props();
   let host = $state<HTMLDivElement>();
@@ -35,7 +36,7 @@
           container,
           style: styles.createBaseStyle(imagery, { includeTransport: false }) as never,
           center: [lon, lat],
-          zoom: locationPreviewZoom(precisionValue),
+          zoom: locationPreviewZoom(precisionValue, imagery === 'satellite'),
           attributionControl: { compact: true },
           interactive: false,
         });
@@ -48,6 +49,15 @@
         });
         instance.once('style.load', () => {
           if (disposed) return;
+          const area = imagery === 'satellite' && isApproximateLocation(precisionValue)
+            ? locationCircleRing(lon, lat, APPROXIMATE_LOCATION_RADIUS_KM) : null;
+          if (area) {
+            instance.addSource('record-approximate-area', {
+              type: 'geojson', data: { type: 'Feature', geometry: { type: 'Polygon', coordinates: [area] }, properties: {} },
+            });
+            instance.addLayer({ id: 'record-approximate-fill', type: 'fill', source: 'record-approximate-area', paint: { 'fill-color': APPROXIMATE_LOCATION_FILL, 'fill-opacity': 0.16 } });
+            instance.addLayer({ id: 'record-approximate-outline', type: 'line', source: 'record-approximate-area', paint: { 'line-color': APPROXIMATE_LOCATION_OUTLINE, 'line-opacity': 0.92, 'line-width': 2 } });
+          }
           instance.addSource('record-location', {
             type: 'geojson',
             data: { type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] }, properties: {} },

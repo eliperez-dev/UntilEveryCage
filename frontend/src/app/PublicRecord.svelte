@@ -18,7 +18,7 @@
   let {
     id, profile = 'official', releaseId, returnMapHref = '#/map',
     previousResultHref, nextResultHref, returnResultsHref, onresultstep, onreturnresults,
-    embedded = false, standaloneHref, onopenstandalone, onopenmap, cacheContext, onrelease,
+    embedded = false, standaloneHref, onopenstandalone, onopenmap, onrecord, cacheContext, onrelease,
   }: {
     id: string;
     profile?: LocalProfile;
@@ -33,6 +33,7 @@
     standaloneHref?: string | undefined;
     onopenstandalone?: ((event: MouseEvent) => void) | undefined;
     onopenmap?: ((location: Location) => void) | undefined;
+    onrecord?: ((location: Location) => void) | undefined;
     cacheContext?: string | null;
     onrelease?: (label: string | null) => void;
   } = $props();
@@ -113,6 +114,7 @@
       record = result.location;
       currentRelease = result.releaseId;
       onrelease?.(result.releaseId);
+      onrecord?.(result.location);
       if (cacheAllowed && wantedRelease && document.visibilityState !== 'hidden') {
         prefetch.remember(wantedId, result);
         prefetch.warm(wantedRelease, wantedId, neighbors);
@@ -255,17 +257,17 @@
       {@const method = locationMethod(record)}
       {@const confidence = geocodingConfidence(record)}
       {@const geometry = record.evidence?.geometryProvenance}
-      <div class="record-heading">
-        <h1 tabindex="-1" bind:this={recordTitle}>{recordNamePresentation(record, label => tr(label, $language))}</h1>
-        <div class="record-heading-tools">
-          <p class="record-id">{tr('Record ID', $language)} · {record.id}</p>
-          {#if !embedded}
+      <p class="record-id"><span>{`${tr('Record ID', $language)} · `}</span>{record.id}</p>
+      <h1 tabindex="-1" bind:this={recordTitle}>{recordNamePresentation(record, label => tr(label, $language))}</h1>
+      <div class="record-location-line">
+        <p class="record-locality">{locality || tr('Location unavailable', $language)}</p>
+        {#if !embedded}
+          <div class="record-copy">
             <button class="record-action" type="button" onclick={copyRecordLink}>{tr(copyFeedback === 'copied' ? 'Copied' : 'Copy link', $language)}</button>
             <p role="status" class:sr-only={copyFeedback !== 'failed'}>{copyFeedback ? tr(copyFeedback === 'copied' ? 'Link copied' : 'Could not copy facility link', $language) : ''}</p>
-          {/if}
-        </div>
+          </div>
+        {/if}
       </div>
-      <p class="record-locality">{locality || tr('Location unavailable', $language)}</p>
       <section class="classification-overview" aria-labelledby={activitiesHeadingId}>
         <h2 id={activitiesHeadingId} class="sr-only">{tr('Classification', $language)}</h2>
         <p class="record-category">{tr(recordActivityLabel(record) ?? recordCategoryIdentity(record).label, $language)}</p>
@@ -372,7 +374,8 @@
     container-type: inline-size;
   }
   .public-record {
-    padding: clamp(1rem, 4vw, 2.5rem);
+    --record-padding: clamp(1rem, 4vw, 2.5rem);
+    padding: var(--record-padding);
     border: 1px solid var(--line);
     color: var(--ink);
     font: .9375rem/1.5 var(--ui-font);
@@ -451,12 +454,18 @@
   .tab-action { margin-top: .55rem; }
   .record-action svg { width: 1rem; height: 1rem; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   h1 { margin: 0 0 .25rem; font-size: clamp(1.5rem, 4vw, 1.875rem); font-weight: 650; line-height: 1.2; overflow-wrap: anywhere; }
-  .record-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: .6rem; }
-  .record-heading h1 { min-width: 0; }
-  .record-heading-tools { flex: none; max-width: 45%; text-align: end; }
-  .record-heading-tools button { max-width: 100%; justify-content: center; text-align: center; overflow-wrap: anywhere; }
-  .record-heading-tools p { margin: .25rem 0 .4rem; font-size: .75rem; overflow-wrap: anywhere; }
-  .record-id { color: var(--ink-muted); }
+  .record-id {
+    margin: calc(.45rem - var(--record-padding)) calc(.65rem - var(--record-padding)) .75rem;
+    color: var(--ink-muted);
+    font-size: .75rem;
+    text-align: end;
+    white-space: nowrap;
+    overflow-x: auto;
+  }
+  .record-location-line { display: flex; justify-content: space-between; align-items: start; gap: .6rem; }
+  .record-copy { flex: none; max-width: 45%; text-align: end; }
+  .record-copy button { max-width: 100%; justify-content: center; text-align: center; overflow-wrap: anywhere; }
+  .record-copy p { margin: .25rem 0 .4rem; font-size: .75rem; overflow-wrap: anywhere; }
   .record-locality { margin: .15rem 0 .85rem; }
   .classification-overview { margin: 0 0 1rem; }
   .record-tabs { display: flex; border-bottom: 1px solid var(--line); }
@@ -504,5 +513,8 @@
   @container (max-width: 32rem) {
     .record-tabs.many-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .record-tabs.many-tabs button:nth-child(3n)::after { content: none; }
+  }
+  @container (max-width: 23rem) {
+    .record-id span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
   }
 </style>
