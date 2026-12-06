@@ -203,7 +203,12 @@
   let recordPanel = $state<HTMLElement>();
   let recordDrawer = $state<(NonNullable<ReturnType<typeof resultBrowseContext>> & { id: string }) | null>(null);
   let recordOpener: HTMLAnchorElement | null = null;
-  const recordCoversWorkspace = $derived(Boolean(recordDrawer) && mapWidth - searchDockWidth - 48 < 384);
+  const minRecordWidth = 384;
+  const availableRecordWidth = $derived(Math.max(0, mapWidth - searchDockWidth - 48));
+  let preferredRecordWidth = $state<number | null>(null);
+  const visibleRecordWidth = $derived(Math.min(availableRecordWidth, preferredRecordWidth ?? 672));
+  const recordCoversWorkspace = $derived(Boolean(recordDrawer) && availableRecordWidth < minRecordWidth);
+  let recordDrag: { pointerId: number; startX: number; startWidth: number } | null = null;
   const drawerResultIndex = $derived(recordDrawer?.ids.indexOf(recordDrawer.id) ?? -1);
   $effect(() => {
     if (recordDrawer && (!active || recordDrawer.releaseIdentity !== publicReleaseIdentity || mapState.selectedId)) clearRecordPanel();
@@ -212,6 +217,7 @@
   const resultsSheetSnap = writable<SheetSnap>('middle');
   const detailSheetSnap = writable<SheetSnap>('middle');
   const mobileFiltersOpen = writable(false);
+  let filterResultsScrollTop = 0;
   $effect(() => {
     if (!active && get(mobileFiltersOpen)) mobileFiltersOpen.set(false);
   });
@@ -280,7 +286,8 @@
   function boundedRailWidth(width: number) {
     const available = Math.max(0, window.innerWidth - 48);
     const minimum = Math.min(448, available);
-    const maximum = Math.min(available, Math.max(minimum, Math.floor(window.innerWidth * .55)));
+    const searchMaximum = recordDrawer ? available - minRecordWidth : available;
+    const maximum = Math.max(minimum, Math.min(searchMaximum, Math.floor(window.innerWidth * .55)));
     return Math.max(minimum, Math.min(maximum, width));
   }
   function resizeRail(event: PointerEvent) {
@@ -296,6 +303,36 @@
       const width = event.currentTarget instanceof HTMLElement ? event.currentTarget.closest('.results')?.getBoundingClientRect().width ?? 448 : 448;
       railWidth.set(boundedRailWidth(width + (event.key === 'ArrowRight' ? 24 : -24)));
     }
+  }
+  function setRecordWidth(width: number) {
+    preferredRecordWidth = Math.round(Math.min(availableRecordWidth, Math.max(minRecordWidth, width)));
+  }
+  function resizeRecordKey(event: KeyboardEvent) {
+    const width = event.key === 'ArrowLeft' ? visibleRecordWidth + 24
+      : event.key === 'ArrowRight' ? visibleRecordWidth - 24
+      : event.key === 'Home' ? minRecordWidth
+      : event.key === 'End' ? availableRecordWidth : null;
+    if (width === null) return;
+    event.preventDefault();
+    setRecordWidth(width);
+  }
+  function startRecordResize(event: PointerEvent) {
+    const handle = event.currentTarget;
+    if (!(handle instanceof HTMLElement) || event.button !== 0 || !event.isPrimary) return;
+    event.preventDefault();
+    handle.focus({ preventScroll: true });
+    handle.setPointerCapture(event.pointerId);
+    recordDrag = { pointerId: event.pointerId, startX: event.clientX, startWidth: visibleRecordWidth };
+  }
+  function moveRecordResize(event: PointerEvent) {
+    if (recordDrag?.pointerId !== event.pointerId) return;
+    setRecordWidth(recordDrag.startWidth + recordDrag.startX - event.clientX);
+  }
+  function stopRecordResize(event: PointerEvent) {
+    if (recordDrag?.pointerId !== event.pointerId) return;
+    recordDrag = null;
+    const handle = event.currentTarget;
+    if (handle instanceof HTMLElement && handle.hasPointerCapture(event.pointerId)) handle.releasePointerCapture(event.pointerId);
   }
   const activeFilters = $derived(
     (mapState.query.trim() ? 1 : 0) +
@@ -748,6 +785,7 @@
   function clearRecordPanel() {
     recordDrawer = null;
     recordOpener = null;
+    recordDrag = null;
   }
   function closeRecordPanel() {
     const context = recordDrawer;
@@ -822,7 +860,7 @@
     ...searchSuggestions(publicMap ? searchDraft : mapState.query, candidateFacets, $language, 5, publicMap),
     ...(publicMap ? $placeSuggestions.slice(0, 3) : []),
   ].slice(0, 8));
-  const showSearchSuggestions = $derived($autocompleteOpen && !shortQuery && suggestions.length > 0 &&
+  const showSearchSuggestions = $derived(!$mobileFiltersOpen && $autocompleteOpen && !shortQuery && suggestions.length > 0 &&
     (!publicMap || searchDraft.trim() !== committedQuery || $suggestionIndex >= 0));
   const showPhoneMatches = $derived(!shortQuery && !showSearchSuggestions && (!searchDraft.trim() || searchDraft.trim() === committedQuery));
   const publicResultsStatus = $derived.by(() => {
@@ -953,17 +991,20 @@
       radiusKm:$radiusMiles * 1.609344}});
     dispatch({type:'results'});
   }
-  function openMobileFilters() {
+  function togglePublicFilters() {
     if ($mobileFiltersOpen) { closeMobileFilters(); return; }
-    clearRecordPanel();
-    if (!searchExpanded && !$mobileLayout) openSearchResults();
+    filterResultsScrollTop = (phoneSearchOpen ? phoneResults : listContent)?.scrollTop ?? 0;
     autocompleteOpen.set(false);
     mobileFiltersOpen.set(true);
-    void tick().then(() => fieldElement?.querySelector<HTMLButtonElement>('.mobile-filter-view header button')?.focus({ preventScroll: true }));
+    if (phoneSearchOpen) searchInputElement()?.blur();
   }
   function closeMobileFilters() {
     mobileFiltersOpen.set(false);
-    void tick().then(() => fieldElement?.querySelector<HTMLButtonElement>('.public-filter-button')?.focus({ preventScroll: true }));
+    void tick().then(() => {
+      const scroller = phoneSearchOpen ? phoneResults : listContent;
+      if (scroller) scroller.scrollTop = filterResultsScrollTop;
+      fieldElement?.querySelector<HTMLButtonElement>('.public-filter-button')?.focus({ preventScroll: true });
+    });
   }
   function updatePublicFilters(value:{filters:LabFilters;sourceId:string|null}) {
     const clearState = mapState.searchScope?.kind === 'state' && value.filters.countries.length > 0;
@@ -1029,23 +1070,30 @@
 {/snippet}
 {#snippet publicFilters()}
   <div class="public-filter-panel" id="public-map-filters">
-    <MobileSearchFilters filters={mapState.filters} sourceId={mapState.sourceId} facets={candidateFacets} {facetsStatus} onchange={updatePublicFilters} onclose={closeMobileFilters} />
+    <MobileSearchFilters filters={mapState.filters} sourceId={mapState.sourceId} facets={candidateFacets} {facetsStatus} onchange={updatePublicFilters} />
   </div>
 {/snippet}
 {#snippet publicFilterButton()}
-  <button class="public-filter-button" type="button" aria-expanded={$mobileFiltersOpen} aria-controls={$mobileFiltersOpen ? 'public-map-filters' : undefined} onclick={openMobileFilters}>{tr('Filters', $language)}{#if retainedFilterCount} <span>{retainedFilterCount}</span>{/if}</button>
+  <button class="public-filter-button" type="button" aria-label={$mobileFiltersOpen ? tr('Close filters', $language) : undefined} aria-expanded={$mobileFiltersOpen} aria-controls={$mobileFiltersOpen ? 'public-map-filters' : undefined} onclick={togglePublicFilters}>
+    {#if $mobileFiltersOpen}
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+    {:else}
+      {tr('Filters', $language)}{#if retainedFilterCount} <span>{retainedFilterCount}</span>{/if}
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h7m5 0h4M4 17h3m5 0h8M11 4v6M7 14v6" /></svg>
+    {/if}
+  </button>
 {/snippet}
 {#snippet publicResultsHeading(showCount: boolean, canExpand = false)}
   <div class="public-results-heading">
     <p><strong>{tr('Search Results', $language)}</strong>{#if showCount}<span role="status">: {publicResultsStatus}</span>{/if}</p>
     <div class="results-actions">
-      {@render publicFilterButton()}
       {#if canExpand}
         <button class="results-expand" type="button" aria-label={tr($resultsSheetSnap === 'expanded' ? 'Show fewer results' : 'Expand search panel', $language)} onclick={() => resultsSheetSnap.set($resultsSheetSnap === 'expanded' ? 'middle' : 'expanded')}>
           {$resultsSheetSnap === 'expanded' ? tr('Show fewer results', $language) : tr('Expand', $language)}
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d={$resultsSheetSnap === 'expanded' ? 'm6 9 6 6 6-6' : 'm6 15 6-6 6 6'}/></svg>
         </button>
       {/if}
+      {@render publicFilterButton()}
     </div>
   </div>
 {/snippet}
@@ -1055,7 +1103,7 @@
             <label for="field-search">{tr(mode === "public-release" ? 'Search across public release records' : 'Search across preview records', $language)}</label>
             {#if publicMap || !$mobileLayout}<button class="search-toggle" bind:this={$searchToggle} type={publicMap ? 'submit' : 'button'} aria-label={tr($detailMapPreview ? 'View facility details' : 'Search map', $language)} aria-controls={phoneSearchOpen ? 'phone-record-list' : 'field-record-list'} onclick={publicMap ? undefined : openMobileSearch}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></button>{:else}<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>{/if}
             <input id="field-search" type="search" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" maxlength="120" enterkeyhint="search" placeholder={tr(publicMap || !workspaceOpen ? 'Search map' : 'Name, activity, source, or place', $language)}
-              value={publicMap ? searchDraft : mapState.query} aria-invalid={shortQuery || undefined} aria-describedby={shortQuery ? 'search-query-hint' : undefined} aria-activedescendant={showSearchSuggestions && suggestions[$suggestionIndex] ? `field-suggestion-${$suggestionIndex}` : undefined} aria-expanded={showSearchSuggestions} aria-controls={showSearchSuggestions ? 'search-suggestions' : undefined} onfocus={focusSearch} onblur={blurSearch} oninput={(event) => editSearch(event.currentTarget.value)} onkeydown={(event) => {
+              value={publicMap ? searchDraft : mapState.query} aria-invalid={shortQuery || undefined} aria-describedby={shortQuery && !$mobileFiltersOpen ? 'search-query-hint' : undefined} aria-activedescendant={showSearchSuggestions && suggestions[$suggestionIndex] ? `field-suggestion-${$suggestionIndex}` : undefined} aria-expanded={showSearchSuggestions} aria-controls={showSearchSuggestions ? 'search-suggestions' : undefined} onfocus={focusSearch} onblur={blurSearch} oninput={(event) => editSearch(event.currentTarget.value)} onkeydown={(event) => {
                 if (event.isComposing) return;
                 if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && suggestions.length && !shortQuery) {
                   event.preventDefault();
@@ -1111,7 +1159,7 @@
 {/snippet}
 <section class="field-view" bind:this={fieldElement}>
   {#if active}<div class="field-masthead" inert={phoneSearchOpen && !recordCoversWorkspace}><PreviewMasthead privateTools={mode === "real-preview" || mode === "candidate-preview"} publicReleaseLabel={mode === "candidate-preview" ? $candidatePreviewLabel : publicReleaseLabel(publicMapMeta?.releaseId, publicMapMeta?.releaseLabel)} releaseDescription={mode === "candidate-preview" && $candidatePreviewLabel ? 'Configured private candidate release.' : null} {releaseOptions} selectedReleaseId={mode === "public-release" ? selectedPublicReleaseId : null} {...(onreleasechange ? { onreleasechange } : {})} current="map" {mapHref} {databaseHref} debugEnabled={$debugEnabled} ondebugchange={(enabled) => { debugEnabled.set(enabled); if (!enabled) debugOpen.set(false); }} mapControlsReady={$mapControlsReady} mapDisplaySettings={$mapDisplaySettings} onmapdisplaychange={changeMapDisplay} {mapTools} /></div>{/if}
-  <div class="workspace" use:measureWorkspace class:public-map={publicMap} class:workspace-open={workspaceOpen && !detailCollapsed} class:detail-active={showingDetail} class:debug-active={$debugOpen} class:mobile-discovery={$mobileLayout&&mode==='public-release'} class:record-covers-workspace={recordCoversWorkspace} style:--mobile-sheet-height={`${$sheetHeight}px`} style:--visual-workspace-height={`${$workspaceHeight}px`} style:--workspace-width={$railWidth === null ? `${$layoutTuning.panelWidthPercent}vw` : `${$railWidth}px`} style:--search-dock-width={`${searchDockWidth}px`} style:--result-row-padding={`${$layoutTuning.rowPadding}px`} style:--result-type-scale={$layoutTuning.typeScale}>
+  <div class="workspace" use:measureWorkspace class:public-map={publicMap} class:workspace-open={workspaceOpen && !detailCollapsed} class:detail-active={showingDetail} class:debug-active={$debugOpen} class:mobile-discovery={$mobileLayout&&mode==='public-release'} class:record-covers-workspace={recordCoversWorkspace} style:--mobile-sheet-height={`${$sheetHeight}px`} style:--visual-workspace-height={`${$workspaceHeight}px`} style:--workspace-width={$railWidth === null ? `${$layoutTuning.panelWidthPercent}vw` : `${$railWidth}px`} style:--result-row-padding={`${$layoutTuning.rowPadding}px`} style:--result-type-scale={$layoutTuning.typeScale}>
     <main class="map-stage" inert={phoneSearchOpen || recordCoversWorkspace} aria-label={tr('Investigative map field', $language)}>
     {#if mode === "synthetic" && mapState.scenario === "loading"}<div class="status" role="status">
         {tr('Loading records…', $language)}
@@ -1209,24 +1257,23 @@
       </section>
     {/if}
     </main>
-    <div class="map-tool-shell" class:filters-open={publicMap && $mobileFiltersOpen && !phoneSearchOpen} inert={recordCoversWorkspace}>
+    <div class="map-tool-shell" inert={recordCoversWorkspace}>
       <div class="map-toolbar" class:phone-search={phoneSearchOpen} class:toolbar-hidden={!publicMap && $mobileLayout && $workspaceHeight - $sheetHeight < 100}
         style:--search-top={phoneSearchOpen ? `${visualViewport.top}px` : undefined}
         style:--search-height={phoneSearchOpen ? `${visualViewport.height}px` : undefined}>
-        <div class="desktop-search search-tools">{#if publicMap || !$mobileLayout}{@render searchInput()}{#if !phoneSearchOpen}{@render searchSuggestionsPanel()}{/if}{/if}</div>
+        <div class="desktop-search search-tools">{#if publicMap || !$mobileLayout}{@render searchInput()}{#if !phoneSearchOpen && !$mobileFiltersOpen}{@render searchSuggestionsPanel()}{/if}{/if}</div>
       {#if publicMap}
         {#if searchExpanded}
           <button class="public-search-close" type="button" aria-label={tr('Close workspace', $language)} onmousedown={(event) => event.preventDefault()} onclick={closePublicSearch}>×</button>
-        {:else}
-          {@render publicFilterButton()}
         {/if}
         {#if phoneSearchOpen}
           <section class="phone-search-workspace" id="phone-record-list" aria-label={tr('Search records', $language)}>
-          {@render publicResultsHeading(showPhoneMatches)}
+          {@render publicResultsHeading(showPhoneMatches || $mobileFiltersOpen)}
           {#if $mobileFiltersOpen}
             {@render publicFilters()}
-          {:else if showPhoneMatches}
-            <div class="phone-search-results" bind:this={phoneResults}>
+          {/if}
+          {#if showPhoneMatches}
+            <div class="phone-search-results" bind:this={phoneResults} hidden={$mobileFiltersOpen}>
               {@render publicFilterChips()}
               {#if dataStatus === 'error' || dataStatus === 'unauthorized'}
                 <p class="search-error search-list-recovery" role="alert"><span>{tr(resultCount ? 'Search unavailable · showing previous results' : 'Search unavailable', $language)}</span>{#if onRetrySearch}<button type="button" disabled={listRefreshing} onclick={onRetrySearch}>{tr('Retry', $language)}</button>{/if}</p>
@@ -1235,7 +1282,7 @@
               {#if !listRefreshing && dataStatus === 'empty'}<p class="list-empty" role="status">{tr('No records match this search and these filters.', $language)}</p>{/if}
               {#if records.length > 0}<button type="button" class="load-more" onclick={showPhoneResults}>{tr('Show results', $language)}</button>{/if}
             </div>
-          {:else}
+          {:else if !$mobileFiltersOpen}
             {@render searchSuggestionsPanel()}
           {/if}
           </section>
@@ -1243,16 +1290,16 @@
       {/if}
       {#if active && !publicMap}<MapNavigation ready={$mapControlsReady} basemap={mapState.basemap} pitch={$mapCameraPitch} onbasemap={(value) => dispatch({type:'basemap',value})} onviewtoggle={toggleMapCameraView} />{/if}
       </div>
-    {#if publicMap && $mobileFiltersOpen && !phoneSearchOpen}{@render publicFilters()}{/if}
-    <aside class="results" inert={overlapOpen || phoneSearchOpen || ($debugOpen && $mobileLayout)} aria-hidden={$debugOpen && $mobileLayout ? true : undefined} class:rail-collapsed={!workspaceOpen || overlapOpen} class:map-preview={detailCollapsed} class:behind-filters={publicMap && $mobileLayout && $mobileFiltersOpen} class:typing={phoneSearchOpen} style:--results-height={$resultsSheetSnap === 'expanded' ? '88%' : '55%'} id="field-record-list" aria-label={tr('Search, filters, and results', $language)}>
+    <aside class="results" inert={overlapOpen || phoneSearchOpen || ($debugOpen && $mobileLayout)} aria-hidden={$debugOpen && $mobileLayout ? true : undefined} class:rail-collapsed={!workspaceOpen || overlapOpen} class:map-preview={detailCollapsed} class:typing={phoneSearchOpen} style:--results-height={$resultsSheetSnap === 'expanded' ? '88%' : '55%'} id="field-record-list" aria-label={tr('Search, filters, and results', $language)}>
       {#if !publicMap}<div class="mobile-sheet-control"><MobileSearchSheet open={workspaceOpen && !detailCollapsed} snap={mapState.selectedId ? $detailSheetSnap : $resultsSheetSnap} detail={Boolean(mapState.selectedId)} preview={Boolean(mapState.selectedId)} available={$workspaceHeight} middlePercent={$layoutTuning.mobileSheetPercent ?? 60} expandedPercent={$layoutTuning.mobileExpandedPercent ?? 90} onchange={changeMobileSheet} onheight={height => sheetHeight.set(height)} /></div>{/if}
-      {#if !$mobileFiltersOpen}<button class="rail-resize" type="button" aria-label={tr('Resize search panel', $language)} title={tr('Use left and right arrows to resize', $language)} onpointerdown={resizeRail} onkeydown={resizeRailKey}></button>{/if}
+      <button class="rail-resize" type="button" aria-label={tr('Resize search panel', $language)} title={tr('Use left and right arrows to resize', $language)} onpointerdown={resizeRail} onkeydown={resizeRailKey}></button>
       {#if publicMap && !phoneSearchOpen && searchExpanded}
         {@render publicResultsHeading(true, $mobileLayout)}
+        {#if $mobileFiltersOpen}{@render publicFilters()}{/if}
       {:else if !publicMap}
         <header hidden={Boolean(mapState.selectedId) || !workspaceOpen}><strong>{tr('Search records', $language)}</strong><button type="button" aria-label={tr('Close workspace', $language)} onclick={closeWorkspace}>×</button></header>
       {/if}
-        <div class="search-tools" id="field-search-content" hidden={Boolean(mapState.selectedId) || !workspaceOpen}>
+        <div class="search-tools" id="field-search-content" hidden={Boolean(mapState.selectedId) || !workspaceOpen || $mobileFiltersOpen}>
           {#if publicMap}{@render publicFilterChips()}{/if}
           {#if $mobileLayout && !publicMap}{@render searchInput()}{@render searchSuggestionsPanel()}{/if}
           {#if !publicMap}
@@ -1301,10 +1348,10 @@
           </div>
           {/if}
         </div>
-      {#if $scopeError}<p class="search-error" hidden={Boolean(mapState.selectedId) || !workspaceOpen} role="alert">{$scopeError}</p>{/if}
-      {#if mapMatchesStatus === 'error' && dataStatus !== 'error'}<p class="search-error" hidden={Boolean(mapState.selectedId) || !workspaceOpen} role="alert">{mapMatchesError} {#if onRetryMapMatches}<button type="button" onclick={() => onRetryMapMatches?.()}>{tr('Retry', $language)}</button>{/if}</p>{/if}
-      {#if !aggregateOpen && mode !== "synthetic" && (dataStatus === "unauthorized" || dataStatus === "error")}<p class="search-error search-list-recovery" hidden={Boolean(mapState.selectedId) || !workspaceOpen} role="alert"><span>{mode === 'public-release' ? tr(resultCount ? 'Search unavailable · showing previous results' : 'Search unavailable', $language) : tr(dataError, $language)}</span>{#if onRetrySearch}<button type="button" disabled={listRefreshing} onclick={onRetrySearch}>{tr('Retry', $language)}</button>{/if}</p>{/if}
-      <div class="workspace-body" id="field-detail-content">
+      {#if $scopeError}<p class="search-error" hidden={Boolean(mapState.selectedId) || !workspaceOpen || $mobileFiltersOpen} role="alert">{$scopeError}</p>{/if}
+      {#if mapMatchesStatus === 'error' && dataStatus !== 'error'}<p class="search-error" hidden={Boolean(mapState.selectedId) || !workspaceOpen || $mobileFiltersOpen} role="alert">{mapMatchesError} {#if onRetryMapMatches}<button type="button" onclick={() => onRetryMapMatches?.()}>{tr('Retry', $language)}</button>{/if}</p>{/if}
+      {#if !aggregateOpen && mode !== "synthetic" && (dataStatus === "unauthorized" || dataStatus === "error")}<p class="search-error search-list-recovery" hidden={Boolean(mapState.selectedId) || !workspaceOpen || $mobileFiltersOpen} role="alert"><span>{mode === 'public-release' ? tr(resultCount ? 'Search unavailable · showing previous results' : 'Search unavailable', $language) : tr(dataError, $language)}</span>{#if onRetrySearch}<button type="button" disabled={listRefreshing} onclick={onRetrySearch}>{tr('Retry', $language)}</button>{/if}</p>{/if}
+      <div class="workspace-body" id="field-detail-content" hidden={$mobileFiltersOpen}>
         <div class="list-content" bind:this={listContent} hidden={Boolean(mapState.selectedId) || !workspaceOpen}>
         {#if !$mobileLayout && publicMap && mapState.searchScope && !aggregateOpen}<AreaSummary summary={$areaSummary} selectedCategories={mapState.filters.categories} radiusKm={mapState.searchScope.kind === 'radius' ? mapState.searchScope.radiusKm : null} oncategory={summaryCategory} />{/if}
 {#if aggregateOpen}<details
@@ -1432,13 +1479,21 @@
     {#if recordDrawer}
       {@const previousId = recordDrawer.ids[drawerResultIndex - 1]}
       {@const nextId = recordDrawer.ids[drawerResultIndex + 1]}
-      <section class="map-record-panel paper-surface" bind:this={recordPanel} tabindex="-1" aria-label={tr('Facility record', $language)}>
-        <PublicRecord embedded id={recordDrawer.id} profile="official" releaseId={recordDrawer.releaseId}
-          returnMapHref={recordDrawer.returnMapHref} returnResultsHref={recordDrawer.returnMapHref} onreturnresults={closeRecordPanel}
-          previousResultHref={previousId ? resultRecordHref(previousId, recordDrawer.releaseId, recordDrawer.returnMapHref) : undefined}
-          nextResultHref={nextId ? resultRecordHref(nextId, recordDrawer.releaseId, recordDrawer.returnMapHref) : undefined}
-          onresultstep={stepRecordPanel} standaloneHref={resultRecordHref(recordDrawer.id, recordDrawer.releaseId, recordDrawer.returnMapHref)}
-          onopenstandalone={rememberStandaloneRecord} />
+      <section class="map-record-panel" style:--record-width={`${visibleRecordWidth}px`} aria-label={tr('Facility record', $language)}>
+        {#if !recordCoversWorkspace && availableRecordWidth > minRecordWidth}
+          <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (A focusable separator is the ARIA window splitter.) -->
+          <div class="record-resize" role="separator" tabindex="0" aria-orientation="vertical" aria-label={tr('Resize facility panel', $language)} title={tr('Resize facility panel', $language)}
+            aria-controls="map-record-content" aria-valuemin={minRecordWidth} aria-valuemax={availableRecordWidth} aria-valuenow={visibleRecordWidth}
+            onkeydown={resizeRecordKey} onpointerdown={startRecordResize} onpointermove={moveRecordResize} onpointerup={stopRecordResize} onpointercancel={stopRecordResize} onlostpointercapture={stopRecordResize}></div>
+        {/if}
+        <div class="map-record-scroll" id="map-record-content" bind:this={recordPanel} tabindex="-1">
+          <PublicRecord embedded id={recordDrawer.id} profile="official" releaseId={recordDrawer.releaseId}
+            returnMapHref={recordDrawer.returnMapHref} returnResultsHref={recordDrawer.returnMapHref} onreturnresults={closeRecordPanel}
+            previousResultHref={previousId ? resultRecordHref(previousId, recordDrawer.releaseId, recordDrawer.returnMapHref) : undefined}
+            nextResultHref={nextId ? resultRecordHref(nextId, recordDrawer.releaseId, recordDrawer.returnMapHref) : undefined}
+            onresultstep={stepRecordPanel} standaloneHref={resultRecordHref(recordDrawer.id, recordDrawer.releaseId, recordDrawer.returnMapHref)}
+            onopenstandalone={rememberStandaloneRecord} />
+        </div>
       </section>
     {/if}
   </div>
@@ -1457,15 +1512,22 @@
   .public-map .desktop-search .search-autocomplete { top: 100%; left: 0; right: 0; max-height: min(20rem, max(2.75rem, calc(var(--visual-workspace-height) - 4rem))); overscroll-behavior: contain; }
   .public-map .desktop-search .query-hint { margin: 0; padding: .65rem; }
   .public-filter-button, .public-search-close, .results-expand { min-height: 44px; min-width: 44px; padding: 0 .65rem; border: 0; background: var(--panel); color: var(--ink); font: inherit; cursor: pointer; }
-  .map-toolbar > .public-filter-button, .public-search-close { width: 6rem; border-left: 1px solid var(--line); }
+  .public-search-close { width: 44px; border-left: 1px solid var(--line); }
   .public-search-close { font-size: 1.35rem; }
   .public-filter-button:hover, .public-filter-button[aria-expanded="true"], .public-search-close:hover, .results-expand:hover, .clear-query:hover { background: var(--panel-hover); }
-  .public-filter-button span { margin-left: .25rem; color: var(--muted); }
-  .public-filter-panel { position: absolute; z-index: 8; inset: 0 auto 0 100%; display: flex; flex-direction: column; width: var(--search-filter-width); min-height: 0; min-width: 0; border: 1px solid var(--line); border-left: 0; background: var(--panel); pointer-events: auto; }
-  .map-record-panel { position: absolute; z-index: 11; inset: 1rem 1.5rem 1rem auto; width: min(42rem, calc(100% - 3rem - var(--search-dock-width))); overflow: auto; overscroll-behavior: contain; border: 1px solid var(--line); }
+  .public-filter-button { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; min-width: 5.5rem; }
+  .public-filter-button span { color: var(--muted); }
+  .public-filter-button svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+  .public-filter-panel { display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0; }
+  .map-record-panel { position: absolute; z-index: 11; inset: 1rem 1.5rem 1rem auto; display: flex; width: var(--record-width); background: var(--panel); border: 1px solid var(--line); }
+  .map-record-scroll { flex: 1; min-width: 0; overflow: auto; overscroll-behavior: contain; }
+  .record-resize { position: absolute; z-index: 3; inset: 0 auto 0 0; width: .8rem; cursor: ew-resize; touch-action: none; }
+  .record-resize::after { content: ''; position: absolute; left: .25rem; top: 50%; transform: translateY(-50%); width: 2px; height: 2.5rem; background: var(--line-strong); }
+  .record-resize:hover::after, .record-resize:focus-visible::after { background: var(--ink); }
+  .record-resize:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
   .record-covers-workspace .map-tool-shell { visibility: hidden; }
   .record-covers-workspace .map-record-panel { inset: 0; width: 100%; border: 0; }
-  .workspace.public-map .results.behind-filters, .workspace.public-map .results.map-preview, .workspace.public-map .results.rail-collapsed { display: none; }
+  .workspace.public-map .results.map-preview, .workspace.public-map .results.rail-collapsed { display: none; }
   .public-results-heading { display: flex; align-items: center; justify-content: space-between; gap: .35rem; min-height: 44px; flex: none; padding: 0 .4rem 0 .8rem; border-bottom: 1px solid var(--line); }
   .public-results-heading p { min-width: 0; margin: 0; font-size: .875rem; line-height: 1.35; }
   .public-results-heading p span { color: var(--ink-secondary); font-variant-numeric: tabular-nums; }
@@ -1518,8 +1580,7 @@
       margin: .5rem 0 0;
       border-top: 1px solid var(--line);
     }
-    .phone-search-workspace .search-autocomplete, .phone-search-workspace .public-filter-panel { position: static; width: auto; max-width: none; max-height: none; border: 0; box-shadow: none; }
-    .phone-search-workspace .public-filter-panel { flex: 1; }
+    .phone-search-workspace .search-autocomplete { position: static; width: auto; max-width: none; max-height: none; border: 0; box-shadow: none; }
     .phone-search-workspace .search-autocomplete, .phone-search-results { min-height: 0; overflow: auto; overscroll-behavior: contain; }
     .phone-search-results .filter-chips { padding: .35rem 0; }
     .phone-search-results .load-more { margin: .6rem .8rem; }
@@ -1528,8 +1589,6 @@
     .phone-search .search-autocomplete strong { min-width: 0; font-size: .9375rem; overflow-wrap: anywhere; }
     .workspace.public-map .map-tool-shell .results.typing { display: none; }
     .workspace.public-map .map-tool-shell .results { height: min(var(--results-height), max(0px, calc(var(--visual-workspace-height) - 4.25rem))); }
-    .public-map .public-filter-panel { inset: 3.75rem .65rem auto; width: auto; max-height: calc(100% - 4.4rem); border-left: 1px solid var(--line); }
-    .public-map .phone-search-workspace .public-filter-panel { max-height: none; border: 0; }
     .public-map:not(.workspace-open) .map-stage :global(.maplibregl-ctrl-bottom-right) { bottom: .35rem; }
     .public-results-heading p { font-size: .8125rem; }
     .results-actions button { padding-inline: .35rem; }
@@ -1750,9 +1809,6 @@
 
 /* The search input stays anchored as its joined results surface opens below. */
 .map-tool-shell { position:absolute;z-index:5;top:1rem;left:1.5rem;width:clamp(28rem,var(--workspace-width),calc(100% - 3rem));max-width:calc(100% - 3rem);height:calc(100% - 2rem);pointer-events:none; }
-@media (min-width: 40.001rem) {
-  .public-map .map-tool-shell.filters-open { --search-filter-width: clamp(14rem, 30vw, 24rem); max-width: calc(100% - 3rem - var(--search-filter-width)); }
-}
 .map-toolbar { position:relative;display:flex;align-items:stretch;width:100%;max-width:100%;border:1px solid var(--line);background:var(--panel);box-shadow:0 3px 14px #0002;pointer-events:auto; }
 .desktop-search { flex:1;min-width:0; }
 .desktop-search .search { height:44px;padding:0 .8rem 0 0;gap:0; }

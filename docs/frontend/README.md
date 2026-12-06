@@ -145,11 +145,11 @@ API schemas own supported fields. They are not additional roadmaps.
   old FAQ links retain their section and map context. API and downloads remain
   available from Data; map search has no CSV shortcut.
   Existing informational/download routes remain compatible aliases.
-- On the public map, the toolbar has independent Search map and Filters controls
-  on desktop and mobile. Basemap and area search live in More tools.
-  Opening search places Filters beside the matching-record count and the close
-  action beside the input. On desktop, filters open in an adjoining panel at
-  the right edge of the results; on phones, they fit inside the search view.
+- The collapsed public map toolbar contains Search map. Opening search places
+  Filters beside the matching-record count and the close action beside the
+  input. Filters replace the result list in the same panel and close from the
+  same control. Opening or closing filters leaves the facility panel in place.
+  Basemap and area search live in More tools.
   Automatic basemap shows Street below zoom 9 and Satellite at zoom 9 and above. Visitors
   can choose Street or Satellite from the same menu. Advanced holds clustering,
   pin appearance, release selection, and diagnostics.
@@ -172,7 +172,7 @@ API schemas own supported fields. They are not additional roadmaps.
   pending scope matches do not show stale pins as current results.
   Back to results restores the list and its scroll position. On phones the
   results sheet opens at middle height and expands through its Expand action.
-  Closing it returns to the always-visible Search and Filters controls. The
+  Closing it returns to Search map. The
   existing result scroller owns records and pagination.
   Selecting a public pin or result opens a compact summary over the map.
   Mapped summaries follow the selected point within the viewport. Unmapped
@@ -180,9 +180,10 @@ API schemas own supported fields. They are not additional roadmaps.
   locality on separate lines. View full record opens the release-pinned page for
   location methods and coordinates, source evidence, and connections.
   Search results keep their existing scope and pagination. Rows with eligible
-  published points show satellite imagery as they scroll into view. An arrow
-  action opens the full record in a right-hand map panel, or across the
-  workspace on phones. Open full page takes that record to its own URL.
+  published points show satellite imagery as they scroll into view. A pin
+  action moves the map to a published location and opens its summary. An arrow
+  opens the full record in a resizable right-hand map panel on desktop, or
+  across the workspace on phones. Open full page takes the record to its URL.
   Both offer Back to results and Previous or Next among the loaded records.
   Search text, result order and list position stay in memory.
   Show a specific activity for Other premises summaries where one is available.

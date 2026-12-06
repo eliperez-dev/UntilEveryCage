@@ -1,6 +1,8 @@
 // English source labels are the stable interface keys.
 export const es = {
   "Search Results": "Resultados de búsqueda",
+  "Close filters": "Cerrar filtros",
+  "Resize facility panel": "Cambiar el tamaño del panel de la instalación",
   "{count} matching record": "{count} registro coincidente",
   "{count} matching records": "{count} registros coincidentes",
   "Clear": "Borrar",

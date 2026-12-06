@@ -40,6 +40,12 @@
     return satelliteTileWindow(latitude, longitude, locationPreviewZoom(record.precision));
   }
 
+  function canShowOnMap(record: LabRecord): boolean {
+    const { latitude, longitude } = record;
+    return typeof latitude === 'number' && Number.isFinite(latitude) && Math.abs(latitude) <= 90
+      && typeof longitude === 'number' && Number.isFinite(longitude) && Math.abs(longitude) <= 180;
+  }
+
 </script>
 
 <section class="mobile-record-list" aria-label={tr('Records', $language)}>
@@ -61,9 +67,16 @@
             {#if !href}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>{/if}
           </button>
           {#if href}
-            <a class="full-record" {href} aria-label={`${actionLabel}: ${name}`} title={actionLabel} onclick={event => onopenrecord?.(record.id, event)}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7" /></svg>
-            </a>
+            <div class="row-actions">
+              {#if canShowOnMap(record)}
+                <button type="button" class="record-action show-on-map" aria-label={`${tr('Show on map', $language)}: ${name}`} title={tr('Show on map', $language)} onclick={() => onselect(record.id)}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z" /><circle cx="12" cy="10" r="2.5" /></svg>
+                </button>
+              {/if}
+              <a class="record-action full-record" {href} aria-label={`${actionLabel}: ${name}`} title={actionLabel} onclick={event => onopenrecord?.(record.id, event)}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7" /></svg>
+              </a>
+            </div>
           {/if}
         </div>
         {#if imagery}
@@ -114,11 +127,12 @@
   .satellite-tile { display: block; width: 100%; height: 100%; }
   .satellite-pin { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -100%); }
   figcaption { position: absolute; right: .25rem; bottom: .25rem; padding: .1rem .3rem; background: #141414; color: #faf8f1; font-size: .6875rem; }
-  .full-record {
-    display: grid; place-items: center; flex: none; width: 2.75rem; height: 2.75rem; margin-right: .8rem;
-    border: 1px solid var(--line-strong); border-radius: .25rem; background: #141414; color: #faf8f1; text-decoration: none;
+  .row-actions { display: flex; align-items: center; flex: none; gap: .25rem; margin-right: .8rem; }
+  .record-action {
+    display: grid; place-items: center; flex: none; width: 2.75rem; height: 2.75rem; padding: 0;
+    border: 1px solid var(--line); border-radius: .25rem; background: var(--panel); color: var(--ink-secondary); text-decoration: none;
   }
-  .full-record:hover { background: #323232; }
-  .full-record svg { width: 1rem; height: 1rem; stroke-width: 2; }
-  button:focus-visible, .full-record:focus-visible { outline: 2px solid var(--ink); outline-offset: -3px; }
+  .record-action:hover { background: var(--panel-hover); color: var(--ink); }
+  .record-action svg { width: 1rem; height: 1rem; }
+  button:focus-visible, .record-action:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px; }
 </style>

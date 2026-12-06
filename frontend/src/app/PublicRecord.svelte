@@ -357,7 +357,25 @@
     gap: .5rem;
     margin-bottom: .65rem;
   }
-  .embedded .record-navigation { position: sticky; inset-block-start: 0; z-index: 2; padding: .35rem; background: #141414; }
+  .record-layout.embedded {
+    --record-inset: clamp(.75rem, 3cqi, 1.25rem);
+    width: 100%;
+    margin: 0;
+    background: var(--panel);
+  }
+  .embedded .record-navigation {
+    --record-action: var(--panel);
+    --record-action-hover: var(--panel-hover);
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+    gap: .35rem;
+    margin: 0;
+    padding: .4rem var(--record-inset);
+    border-block-end: 1px solid var(--line);
+    background: var(--panel);
+  }
+  .embedded .public-record { margin: var(--record-inset); }
   .result-steps {
     display: grid;
     grid-auto-flow: column;
@@ -389,6 +407,13 @@
     overflow-wrap: anywhere;
   }
   .result-steps .record-action { justify-content: center; text-align: center; }
+  .embedded .result-steps { grid-auto-columns: minmax(0, 5rem); gap: .35rem; }
+  .embedded .record-navigation .record-action {
+    padding: .3rem .55rem;
+    border-color: var(--line);
+    color: var(--ink);
+    font-size: .8125rem;
+  }
   .record-action:hover,
   .public-record :global(.location-preview .preview-link:hover > span),
   .public-record :global(:is(.aphis-reports, .connections) button:hover:not(:disabled)) { background: var(--record-action-hover); }

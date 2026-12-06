@@ -68,10 +68,11 @@ for (const width of [320, 390, 1440]) {
     const search = page.getByRole('search');
     const filters = page.getByRole('button', { name: 'Filters', exact: true });
     const results = page.locator('#field-record-list');
+    await expect(query).toBeVisible();
+    await expect(filters).toHaveCount(0);
     const searchBox = (await search.boundingBox())!;
-    const filterBox = (await filters.boundingBox())!;
-    expect(filterBox.x).toBeCloseTo(searchBox.x + searchBox.width, 0);
-    expect(Math.round(filterBox.height)).toBeGreaterThanOrEqual(44);
+    const toolbarBox = (await page.locator('.map-toolbar').boundingBox())!;
+    expect(toolbarBox.width - searchBox.width).toBeLessThanOrEqual(2);
 
     await query.fill('e');
     if (width === 1440) await expect(results).toBeVisible();
@@ -103,7 +104,7 @@ for (const width of [320, 390, 1440]) {
       await expect.poll(() => phoneSearch.boundingBox()).toMatchObject({ y: 96, height: 230 });
       await expect(results).toBeHidden();
       await phoneSearch.getByRole('button', { name: 'Close workspace' }).click();
-      await expect(filters).toBeVisible();
+      await expect(filters).toHaveCount(0);
       await expect(query).toHaveValue('');
       await expect(page.locator('.map-stage')).not.toHaveAttribute('inert', '');
       await page.evaluate(() => {
@@ -165,11 +166,12 @@ test.describe('touch search', () => {
   test('filtered phone results scroll under the search row when the keyboard shrinks the viewport', async ({ page }) => {
     await install(page);
     await open(page);
+    await page.getByRole('button', { name: 'Search map', exact: true }).tap();
     const filters = page.getByRole('button', { name: /^Filters/ });
     await filters.tap();
     const panel = page.getByRole('region', { name: 'Filters', exact: true });
     await panel.getByRole('checkbox', { name: 'Research', exact: true }).check();
-    await panel.getByRole('button', { name: 'Close', exact: true }).tap();
+    await page.getByRole('button', { name: 'Close filters', exact: true }).tap();
 
     const input = page.getByRole('combobox', { name: 'Search across public release records' });
     await input.tap();
@@ -200,6 +202,8 @@ test.describe('touch search', () => {
     })).toEqual({ position: 'fixed', top: '0px', bottom: '0px', matchesPanel: true });
     await overlay.getByRole('button', { name: 'Close workspace' }).tap();
     await expect(overlay).toHaveCount(0);
+    await expect(filters).toHaveCount(0);
+    await input.tap();
     await expect(filters).toHaveAccessibleName(/Filters\s*1/);
   });
 });
@@ -210,7 +214,9 @@ test('filters apply immediately and use readable activity and source labels', as
   await open(page);
   const count = () => calls.filter(call => call.path === '/api/v2/locations').length;
   await expect.poll(count).toBeGreaterThan(0);
+  await page.getByRole('button', { name: 'Search map', exact: true }).click();
   const filters = page.getByRole('button', { name: /^Filters/ });
+  const closeFilters = page.getByRole('button', { name: 'Close filters', exact: true });
   const panel = page.getByRole('region', { name: 'Filters', exact: true });
   const slaughter = panel.getByRole('checkbox', { name: 'Slaughter', exact: true });
   const before = count();
@@ -222,13 +228,13 @@ test('filters apply immediately and use readable activity and source labels', as
   await expect.poll(count).toBe(before + 1);
   await expect(panel).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Apply filters', exact: true })).toHaveCount(0);
-  await panel.getByRole('button', { name: 'Close', exact: true }).click();
+  await closeFilters.click();
   await expect(page.locator('#field-record-list [data-record-id]')).toHaveCount(20);
   await page.getByRole('button', { name: 'Load more (20 of 22)' }).click();
   await expect(page.locator('#field-record-list [data-record-id]')).toHaveCount(22);
   await filters.click();
   await expect(slaughter).toBeChecked();
-  await panel.getByRole('button', { name: 'Close', exact: true }).click();
+  await closeFilters.click();
   await page.getByRole('combobox', { name: 'Search across public release records' }).click();
   const focusedSearch = page.getByRole('region', { name: 'Search records', exact: true });
   await expect(focusedSearch.getByRole('button', { name: 'Remove filter: Slaughter' })).toBeVisible();

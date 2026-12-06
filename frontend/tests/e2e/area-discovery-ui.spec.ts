@@ -52,31 +52,66 @@ async function open(page:Page) {
   await expect(page.locator('.map-navigation .dimension-button')).toBeEnabled();
 }
 
-test('expanded desktop search moves Filters inside and docks its pane to the right', async ({ page }) => {
+test('filters replace desktop search results while the facility panel stays open and resizable', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await install(page);
   await page.goto(`./#/map?release_id=${release}&lat=39.25&lon=-94.45&z=8`);
   const toolbar = page.locator('.map-toolbar');
   const results = page.locator('aside.results');
   const close = toolbar.getByRole('button', { name: /Close search|Close workspace/ });
-  await expect(toolbar.getByRole('button', { name: 'Filters', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Filters', exact: true })).toHaveCount(0);
   await expect(close).toHaveCount(0);
   await toolbar.getByRole('combobox').click();
   await expect(close).toBeVisible();
   await expect(toolbar.getByRole('button', { name: 'Filters', exact: true })).toHaveCount(0);
   await expect(results).toContainText(/Search Results:?\s*132 matching records/);
-  await results.getByRole('button', { name: 'Filters', exact: true }).click();
+  const filterButton = results.getByRole('button', { name: 'Filters', exact: true });
+  await expect(filterButton.locator('svg')).toBeVisible();
+  await results.getByRole('link', { name: 'Open full record: Synthetic facility 001' }).click();
+  const record = page.locator('.map-record-panel');
+  const heading = record.getByRole('heading', { name: 'Synthetic facility 001', exact: true });
+  const canvas = page.locator('.map-stage');
+  await expect(heading).toBeVisible();
+  const canvasBox = await canvas.boundingBox();
+  const startWidth = (await record.boundingBox())!.width;
+  const resize = record.getByRole('separator', { name: 'Resize facility panel' });
+  await resize.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(async () => (await record.boundingBox())!.width).toBeLessThan(startWidth);
+  const narrowWidth = (await record.boundingBox())!.width;
+  const grip = (await resize.boundingBox())!;
+  const gripX = grip.x + grip.width / 2;
+  const gripY = grip.y + grip.height / 2;
+  await page.mouse.move(gripX, gripY);
+  await page.mouse.down();
+  await page.mouse.move(gripX - 25, gripY);
+  await page.mouse.up();
+  await expect.poll(async () => (await record.boundingBox())!.width).toBeGreaterThan(narrowWidth);
+  expect(await canvas.boundingBox()).toEqual(canvasBox);
+
+  await filterButton.click();
   const filters = page.locator('#public-map-filters');
   await expect(filters).toBeVisible();
   const searchBox = (await results.boundingBox())!;
   const filterBox = (await filters.boundingBox())!;
-  expect(Math.abs(searchBox.x + searchBox.width - filterBox.x)).toBeLessThanOrEqual(2);
-  expect(filterBox.x + filterBox.width).toBeLessThanOrEqual(1440);
+  expect(filterBox.x).toBeGreaterThanOrEqual(searchBox.x);
+  expect(filterBox.x + filterBox.width).toBeLessThanOrEqual(searchBox.x + searchBox.width + 1);
+  await expect(results.locator('.list-content')).toBeHidden();
+  await expect(heading).toBeVisible();
+  await filters.getByRole('checkbox', { name: 'Slaughter', exact: true }).check();
+  await expect(heading).toBeVisible();
+  const closeFilters = results.getByRole('button', { name: 'Close filters', exact: true });
+  await closeFilters.click();
+  await expect(filters).toBeHidden();
+  await expect(results.locator('.list-content')).toBeVisible();
+  await expect(heading).toBeVisible();
+  await results.getByRole('button', { name: /^Filters/ }).click();
   await page.keyboard.press('Escape');
-  await expect(filters).toHaveCount(0);
+  await expect(filters).toBeHidden();
+  await expect(heading).toBeVisible();
   await close.click();
   await expect(close).toHaveCount(0);
-  await expect(toolbar.getByRole('button', { name: 'Filters', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Filters/ })).toHaveCount(0);
 });
 
 for (const width of [390, 1440]) test(`satellite preview and record browsing preserve the filtered results at ${width}px`, async ({ page }) => {
@@ -115,7 +150,9 @@ for (const width of [390, 1440]) test(`satellite preview and record browsing pre
   await expect.poll(() => image.locator('img.satellite-tile').first().evaluate(node => node.naturalWidth)).toBeGreaterThan(0);
   await expect(image.locator('img[loading="lazy"]')).toHaveCount(4);
   const open = eligible.getByRole('link', { name: 'Open full record: Synthetic facility 009', exact: true });
-  await expect(open).toHaveCSS('background-color', 'rgb(20, 20, 20)');
+  const pin = eligible.getByRole('button', { name: 'Show on map: Synthetic facility 009', exact: true });
+  const [pinBox, arrowBox] = await Promise.all([pin.boundingBox(), open.boundingBox()]);
+  expect(pinBox!.x).toBeLessThan(arrowBox!.x);
   await open.evaluate(node => node.scrollIntoView({ block: 'center' }));
   const scrollTop = await results.evaluate(node => node.scrollTop);
   expect(await page.evaluate(() => {
@@ -169,7 +206,12 @@ for (const width of [390, 1440]) test(`satellite preview and record browsing pre
     await page.keyboard.press('Escape');
     await expect(panel).toHaveCount(0);
     await expect(phoneOpener).toBeFocused();
-  }
+    await phoneSearch.getByRole('button', { name: 'Show on map: Synthetic facility 009', exact: true }).click();
+  } else await pin.click();
+  await expect(page.locator('.map-summary').getByText('Synthetic facility 009', { exact: true })).toBeVisible();
+  await expect(panel).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getZoom())).toBeGreaterThan(12);
+  await expect(page).toHaveURL(new RegExp(`selected=${rows[8]!.facility_id}`));
 });
 
 for(const width of [390,1280])test(`a failed first search retains the map and retries without resetting it at ${width}px`,async({page})=>{
