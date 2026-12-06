@@ -234,6 +234,20 @@ time passes; a periodic maintenance caller remains required before claiming
 unattended retention enforcement. Record that limitation with the approved
 retention and private-review process.
 
+For a Render Python cron job, the repository provides a standard-library-only
+caller: `python pipeline/scripts/maintenance/run-community-maintenance.py`.
+Use branch `eli/v2`, an empty build command, and the same region as the web
+service. A daily schedule such as `15 3 * * *` runs at 03:15 UTC; record the
+actual approved schedule after creating the job. Set only
+`UEC_COMMUNITY_MAINTENANCE_ORIGIN` to the web service's bare HTTPS origin and
+`UEC_COMMUNITY_MAINTENANCE_TOKEN` to an independent configured operator token
+in the job's secret environment. No database connection belongs in this job.
+The caller rejects redirects, makes at most three attempts on transient failures,
+prints only the three cleanup counts and exits nonzero on failure. Configure
+failure notifications and verify a manual run plus `maintenance.last_completed_at`
+before claiming the scheduler is operational. Adding this command does not
+create a Render job or change retention periods.
+
 For a rollback to a binary that does not support production intake, first set
 `UEC_COMMUNITY_ENABLED=false`, then deploy that binary with the matching release
 controls. Keep the intake tables and restricted controls intact; disabling the
