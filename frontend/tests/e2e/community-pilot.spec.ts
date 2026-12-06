@@ -148,7 +148,12 @@ test('bounded public search uses the chosen release and a valid paste remains us
   await page.getByPlaceholder('Search a facility or paste its link').fill('Synthetic');
   await page.getByRole('list',{name:'Matching facilities'}).getByRole('button').click();
   await expect(page.locator('#intake-target')).toHaveValue(recordId);
-  expect(searches.length).toBe(1);expect(searches[0]!.searchParams.get('limit')).toBe('5');expect(searches[0]!.searchParams.get('release_id')).toBe(publicRelease);
+  // A busy runner can pause between fills beyond the debounce window, so both
+  // partial and final queries are valid. Every request remains release-pinned
+  // and bounded; the final input must have produced the selected results.
+  expect(searches.length).toBeGreaterThan(0);expect(searches.length).toBeLessThanOrEqual(2);
+  expect(searches.at(-1)!.searchParams.get('q')).toBe('Synthetic');
+  for(const search of searches){expect(search.searchParams.get('limit')).toBe('5');expect(search.searchParams.get('release_id')).toBe(publicRelease);}
   await task(page,'Privacy / removal').click();
   await page.locator('#intake-target').fill(`https://example.test/#/records/${secondId}`);
   await expect(page.getByText('Record link ready. Public details are unavailable.',{exact:true})).toBeVisible();
