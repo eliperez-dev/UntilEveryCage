@@ -2,6 +2,7 @@
   import { tick, untrack, type Snippet } from "svelte";
   import { get, writable } from "svelte/store";
   import { DEFAULT_SATELLITE_ZOOM, parseMapStyle, readSatelliteZoom, saveMapStyle, saveSatelliteZoom } from '../../../map/mapStyle';
+  import { DEFAULT_TERRAIN_MODE, parseTerrainMode, readTerrainMode, saveTerrainMode } from '../../../map/terrain';
   import type {
     DirectionViewProps,
     LabRecord,
@@ -181,6 +182,7 @@
   const mapStyle = $derived(mapState.mapStyle ?? (mapState.basemap === 'satellite' ? 'satellite' : 'automatic'));
   const automaticBasemap = $derived(publicMap && mapStyle === 'automatic');
   let satelliteZoom = $state(readSatelliteZoom());
+  let terrainMode = $state(readTerrainMode());
   const facilityPageHref = $derived(selected ? serializeRoute({
     kind: 'record', facilityId: selected.id,
     ...(mode === 'public-release' ? { profile: 'official', ...(publicReleaseId ? { releaseId: publicReleaseId } : {}) } : {}),
@@ -439,6 +441,8 @@
   }
   function resetMapSettings() {
     changeMapDisplay(DEFAULT_MAP_DISPLAY_SETTINGS);
+    terrainMode = DEFAULT_TERRAIN_MODE;
+    saveTerrainMode(terrainMode);
     if (!publicMap) return;
     satelliteZoom = DEFAULT_SATELLITE_ZOOM;
     saveSatelliteZoom(satelliteZoom);
@@ -1200,17 +1204,17 @@
   {@const sizeText = `${Math.round($mapDisplaySettings.pinScale * 100)}%`}
   <section class="map-tool-settings">
     {#if publicMap}
-      <label>{tr('Map style', $language)}
-        <select aria-label={tr('Map style', $language)} value={mapStyle} onchange={(event) => {
+      <label>{tr('Map layer behavior', $language)}
+        <select aria-label={tr('Map layer behavior', $language)} value={mapStyle} onchange={(event) => {
           const value = parseMapStyle(event.currentTarget.value);
           if (value) {
             saveMapStyle(value);
             dispatch({ type: 'map-style', value });
           }
         }}>
-          <option value="automatic">{tr('Automatic', $language)}</option>
-          <option value="vector">{tr('Street', $language)}</option>
-          <option value="satellite">{tr('Satellite', $language)}</option>
+          <option value="automatic">{tr('Transition Automatically', $language)}</option>
+          <option value="vector">{tr('Street view only', $language)}</option>
+          <option value="satellite">{tr('Satellite view only', $language)}</option>
         </select>
       </label>
       {#if automaticBasemap}
@@ -1223,6 +1227,16 @@
     {/if}
     <label class="size-label" for="map-pin-size"><span>{tr('Icon size', $language)}</span><output for="map-pin-size">{sizeText}</output></label>
     <input id="map-pin-size" type="range" aria-label={tr('Icon size', $language)} aria-valuetext={sizeText} disabled={!$mapControlsReady} min="0.6" max="1.6" step="0.01" value={$mapDisplaySettings.pinScale} oninput={event => changeMapDisplay({ pinScale: event.currentTarget.valueAsNumber })} />
+    <label>{tr('3D & Terrain', $language)}
+      <select aria-label={tr('3D & Terrain', $language)} value={terrainMode} onchange={event => {
+        terrainMode = parseTerrainMode(event.currentTarget.value);
+        saveTerrainMode(terrainMode);
+      }}>
+        <option value="disabled">{tr('Disable', $language)}</option>
+        <option value="always">{tr('Always enabled', $language)}</option>
+        <option value="automatic">{tr('Automatic', $language)}</option>
+      </select>
+    </label>
   </section>
 {/snippet}
 <section class="field-view" bind:this={fieldElement}>
@@ -1243,6 +1257,7 @@
         state={mapState}
         {automaticBasemap}
         {satelliteZoom}
+        {terrainMode}
         {popupLocation}
         onPopupAnchor={(point) => { popupAnchor = point; }}
         {mode}
@@ -1364,7 +1379,7 @@
           </section>
         {/if}
       {/if}
-      {#if active && !publicMap}<MapNavigation ready={$mapControlsReady} basemap={mapState.basemap} pitch={$mapCameraPitch} onbasemap={(value) => dispatch({type:'basemap',value})} onviewtoggle={toggleMapCameraView} />{/if}
+      {#if active && !publicMap}<MapNavigation ready={$mapControlsReady} terrainLocked={terrainMode === 'disabled'} basemap={mapState.basemap} pitch={$mapCameraPitch} onbasemap={(value) => dispatch({type:'basemap',value})} onviewtoggle={toggleMapCameraView} />{/if}
       </div>
     <aside class="results" use:measureResults inert={overlapOpen || phoneSearchOpen} class:rail-collapsed={(publicMap ? resultsHidden : !workspaceOpen) || overlapOpen} class:map-preview={!publicMap && detailCollapsed} class:typing={phoneSearchOpen} style:--results-height={mapState.selectedId && !shortMapLayout ? '32%' : $resultsSheetSnap === 'expanded' ? '78%' : '55%'} id="field-record-list" aria-label={tr('Search, filters, and results', $language)}>
       {#if !publicMap}<div class="mobile-sheet-control"><MobileSearchSheet open={workspaceOpen && !detailCollapsed} snap={mapState.selectedId ? $detailSheetSnap : $resultsSheetSnap} detail={Boolean(mapState.selectedId)} preview={Boolean(mapState.selectedId)} available={$workspaceHeight} middlePercent={$layoutTuning.mobileSheetPercent ?? 60} expandedPercent={$layoutTuning.mobileExpandedPercent ?? 90} onchange={changeMobileSheet} onheight={height => sheetHeight.set(height)} /></div>{/if}

@@ -254,9 +254,9 @@ API schemas own supported fields. They are not additional roadmaps.
   Geographically coincident native clusters open the same list. Ordinary
   geographic clusters keep their expansion.
 - The Settings header has Copy link to this map view, followed by the expanded
-  pin legend for facility colors, clusters and shared pins. Map style groups
-  icon size with Automatic, Street, and Satellite controls. In
-  Automatic, the satellite switch zoom defaults to 9. The style and switch
+  pin legend for facility colors, clusters and shared pins. Map layer behavior
+  offers Transition Automatically, Street view only and Satellite view only.
+  When transitioning automatically, the satellite switch zoom defaults to 9. The style and switch
   zoom are saved on the device. An explicit map link style takes precedence
   without changing the saved preference. The copy action shares the
   camera, release, style and filters through the existing public map route.
@@ -264,8 +264,10 @@ API schemas own supported fields. They are not additional roadmaps.
   view, release, filters, and Debug-only tuning.
   Selecting a U.S. state outlines the same Natural Earth geometry used by
   the API to filter public map points. Country filters have no outline.
-  Local preview retains separate camera controls and lazy
-  terrain. Terrain failures leave a usable flat map. Keep provider attribution
+  The 3D & Terrain setting is saved on the device and resets to Automatic.
+  Disable locks the map flat and north-up. Always enabled keeps elevation
+  active at any pitch. Automatic loads elevation on tilt and releases it
+  when the map returns to flat. Terrain failures leave a usable flat map. Keep provider attribution
   and preserve the facility data and geographic focus when changing map style.
 - Clicking a real pin, PNG, cluster or search result must work on cold load.
   Pin selection, detail opening and camera focus must work with Search map

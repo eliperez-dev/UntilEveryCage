@@ -2,8 +2,9 @@
   import type { Basemap } from '../contract';
   import { language, tr } from '../../app/language';
 
-  let { ready, basemap, pitch, onbasemap, onviewtoggle }: {
+  let { ready, terrainLocked = false, basemap, pitch, onbasemap, onviewtoggle }: {
     ready: boolean;
+    terrainLocked?: boolean;
     basemap: Basemap;
     pitch: number;
     onbasemap(value: Basemap): void;
@@ -16,7 +17,7 @@
     <div class="style-options" role="group" aria-label={tr('Map style', $language)}>
       <button class="style-toggle" type="button" role="switch" disabled={!ready} aria-checked={basemap === 'satellite'} aria-label={`${tr('Map style', $language)}: ${tr(basemap === 'satellite' ? 'Satellite' : 'Street', $language)}`} title={`${tr(basemap === 'satellite' ? 'Satellite' : 'Street', $language)} → ${tr(basemap === 'satellite' ? 'Street' : 'Satellite', $language)}`} onclick={() => onbasemap(basemap === 'satellite' ? 'vector' : 'satellite')}><span>{tr(basemap === 'satellite' ? 'Satellite' : 'Street', $language)}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h15l-4-4M20 16H5l4 4"/></svg></button>
     </div>
-    <button class="dimension-button" type="button" disabled={!ready} aria-label={tr(pitch > .5 ? 'Switch to 2D' : 'Switch to 3D', $language)} title={tr('Right-drag to tilt and rotate', $language)} aria-describedby="map-camera-help" aria-pressed={pitch > .5} onclick={onviewtoggle}>{pitch > .5 ? '3D' : '2D'}</button>
+    {#if !terrainLocked}<button class="dimension-button" type="button" disabled={!ready} aria-label={tr(pitch > .5 ? 'Switch to 2D' : 'Switch to 3D', $language)} title={tr('Right-drag to tilt and rotate', $language)} aria-describedby="map-camera-help" aria-pressed={pitch > .5} onclick={onviewtoggle}>{pitch > .5 ? '3D' : '2D'}</button>{/if}
   </div>
   <span id="map-camera-help" class="sr-only">{tr('Right-drag to tilt and rotate', $language)}. {tr('On touchscreens, use two fingers to tilt.', $language)}</span>
 </nav>

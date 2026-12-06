@@ -10,7 +10,7 @@ test('switching between Street and Satellite keeps the native projection', async
   });
   await page.goto('./#/map?z=8');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const mapStyle = page.getByRole('combobox', { name: 'Map style', exact: true });
+  const mapStyle = page.getByRole('combobox', { name: 'Map layer behavior', exact: true });
   await expect(mapStyle).toHaveValue('automatic');
   await page.waitForFunction(() => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
@@ -38,7 +38,7 @@ test('unavailable satellite imagery leaves Street active', async ({ page }) => {
   await page.route('**/World_Imagery/**', route => route.abort());
   await page.goto('./#/map?z=8');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const mapStyle = page.getByRole('combobox', { name: 'Map style', exact: true });
+  const mapStyle = page.getByRole('combobox', { name: 'Map layer behavior', exact: true });
   await mapStyle.selectOption('satellite');
   await expect(page.getByRole('alert').filter({ hasText: 'Satellite imagery is unavailable' })).toBeVisible({ timeout: 30_000 });
   expect((await page.evaluate(visibleBasemap)).tiles[0]).toContain('tile.openstreetmap.org');

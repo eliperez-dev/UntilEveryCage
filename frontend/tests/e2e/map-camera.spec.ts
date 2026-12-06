@@ -874,6 +874,62 @@ test('cold shared 3D URLs restore terrain after a style reload and browser Back'
   await expect(map).toBeVisible();
 });
 
+test('terrain modes control elevation requests, camera locking, and reset', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 800, height: 600 });
+  await installPublicCameraFixture(page);
+  await installTerrainFixture(page);
+  let demRequests = 0;
+  page.on('request', request => {
+    if (new URL(request.url()).hostname === 'tiles.mapterhorn.com') demRequests++;
+  });
+  const path = './#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=8';
+  await page.goto(path + '&bearing=20');
+  await page.waitForFunction(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__?.isSourceLoaded('locations'));
+  const camera = () => page.evaluate(() => {
+    const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
+    return { pitch: map.getPitch(), bearing: map.getBearing(), terrain: Boolean(map.getTerrain()),
+      source: Boolean(map.getSource('mapterhorn-terrain')), rotate: map.dragRotate.isEnabled() };
+  });
+  const tilt = (pitch: number, bearing = 20) => page.evaluate(({ pitch, bearing }) => {
+    (window as any).__UEC_LOCAL_PREVIEW_MAP__.jumpTo({ pitch, bearing });
+  }, { pitch, bearing });
+  await expect.poll(camera).toMatchObject({ pitch: 0, bearing: 20, terrain: false, source: false, rotate: true });
+  expect(demRequests).toBe(0);
+  await tilt(30);
+  await expect.poll(camera).toMatchObject({ pitch: 30, terrain: true, source: true });
+  await expect.poll(() => demRequests).toBeGreaterThan(0);
+  await tilt(0);
+  await expect.poll(camera).toMatchObject({ pitch: 0, terrain: false, source: false });
+
+  const settings = page.getByRole('button', { name: 'Settings', exact: true });
+  const mode = page.getByRole('combobox', { name: '3D & Terrain', exact: true });
+  await settings.click();
+  await expect(mode).toHaveValue('automatic');
+  await mode.selectOption('always');
+  await expect.poll(camera).toMatchObject({ pitch: 0, terrain: true, source: true, rotate: true });
+  await tilt(30);
+  await tilt(0);
+  await expect.poll(camera).toMatchObject({ pitch: 0, terrain: true, source: true });
+
+  await mode.selectOption('disabled');
+  const locked = { pitch: 0, bearing: 0, terrain: false, source: false, rotate: false };
+  await expect.poll(camera).toEqual(locked);
+  const requestsBefore = demRequests;
+  await tilt(35, 40);
+  await expect.poll(camera).toEqual(locked);
+  await page.goto(path + '&pitch=35&bearing=40');
+  await page.reload();
+  await page.waitForFunction(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__?.isSourceLoaded('locations'));
+  await expect.poll(camera).toEqual(locked);
+  expect(demRequests).toBe(requestsBefore);
+  await settings.click();
+  await expect(mode).toHaveValue('disabled');
+  await page.getByRole('button', { name: 'Reset settings', exact: true }).click();
+  await expect(mode).toHaveValue('automatic');
+  await expect.poll(camera).toMatchObject({ rotate: true, terrain: false });
+});
+
 test('flat maps do not request elevation and a DEM failure returns to a flat map', async ({ page }) => {
   let demRequests = 0;
   await page.route('https://tiles.mapterhorn.com/**', async route => {
@@ -917,7 +973,7 @@ test('automatic basemap switches at zoom 9 and manual choices override it', asyn
   await expect.poll(activeTiles, { timeout: basemapHandoffTimeout }).toContain('tile.openstreetmap.org');
   const tools = page.getByRole('button', { name: 'Settings', exact: true });
   await tools.click();
-  const style = page.getByRole('combobox', { name: 'Map style', exact: true });
+  const style = page.getByRole('combobox', { name: 'Map layer behavior', exact: true });
   await style.selectOption('vector');
   await zoomTo(10);
   await expect.poll(activeTiles).toContain('tile.openstreetmap.org');
@@ -938,7 +994,7 @@ test('failed Satellite tiles immediately retain Street and clear the candidate',
   });
   await page.route('**/World_Imagery/**', route => route.abort());
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const style = page.getByRole('combobox', { name: 'Map style', exact: true });
+  const style = page.getByRole('combobox', { name: 'Map layer behavior', exact: true });
   await style.selectOption('satellite');
   // An actual source error must reject promptly, rather than consume the
   // longer preparation budget reserved for valid but queued imagery.

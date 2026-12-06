@@ -40,7 +40,7 @@ for (const width of [320, 1440]) test(`Settings controls the basemap at ${width}
   await page.route('https://tile.openstreetmap.org/**', raster);
   await open(page);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const style = page.getByRole('combobox', { name: 'Map style', exact: true });
+  const style = page.getByRole('combobox', { name: 'Map layer behavior', exact: true });
   const switchZoom = page.getByRole('slider', { name: 'Switch to satellite at zoom' });
   await expect(style).toHaveValue('automatic');
   await expect(switchZoom).toHaveValue('9');

@@ -74,7 +74,7 @@
   import { clearRealPreviewMapCache, createRealPreviewMapFeedRepository, RealPreviewMapFeedError, realPreviewMapCacheEntryCount } from "../../api/RealPreviewMapFeedRepository";
   import { clearTestReleaseMapCache, createTestReleaseMapFeedRepository, filterTestReleaseMapCollection, testReleaseMapCacheEntryCount } from "../../api/TestReleaseMapFeedRepository";
   import { canReusePublicMapFeed, clearPublicMapCache, createPublicMapFeedRepository, publicMapCacheEntryCount } from "../../api/PublicMapFeedRepository";
-  import { TERRAIN_EXAGGERATION, TERRAIN_SOURCE, TERRAIN_SOURCE_ID } from "../../map/terrain";
+  import { DEFAULT_TERRAIN_MODE, TERRAIN_EXAGGERATION, TERRAIN_SOURCE, TERRAIN_SOURCE_ID, type TerrainMode } from "../../map/terrain";
   import { CLUSTERING_POPULATION_THRESHOLD, clusterFilteredPopulation, maskPublicMapMatches, representedMappedCount, resizeWorkspaceMap } from './mapWorkspace';
   import { applyFacilityPinScale, DEFAULT_FACILITY_PIN_SCALE } from './facilityPinScale';
   import { mergeMapDisplaySettings } from './mapDisplaySettings';
@@ -130,6 +130,7 @@
     fitResultsRequest = 0,
     automaticBasemap = false,
     satelliteZoom = DEFAULT_SATELLITE_ZOOM,
+    terrainMode = DEFAULT_TERRAIN_MODE,
     popupLocation = null,
     onPopupAnchor,
     onStartupSettled,
@@ -187,6 +188,7 @@
     fitResultsRequest?: number;
     automaticBasemap?: boolean;
     satelliteZoom?: number;
+    terrainMode?: TerrainMode;
     popupLocation?: { longitude: number; latitude: number } | null;
     onPopupAnchor?(point: { x: number; y: number } | null): void;
   } = $props();
@@ -222,6 +224,8 @@
   let terrainViewGeneration = 0;
   let terrainViewAbort: AbortController | undefined;
   let terrainRetryRequired = false;
+  let appliedTerrainMode: TerrainMode | undefined;
+  let cameraLocked = false;
   let basemapSwitching = $state(false);
   let pendingBasemap = $state<Basemap | undefined>();
   let basemapError = $state("");
@@ -651,8 +655,8 @@
   function setTerrain(enabled: boolean, explicitRetry = false): void {
     const instance = map;
     if (!instance || !nativeStyleReady) return;
-    if (!enabled) {
-      instance.setTerrain(null);
+    if (!enabled || terrainMode === 'disabled') {
+      if (instance.getTerrain()) instance.setTerrain(null);
       if (instance.getSource(TERRAIN_SOURCE_ID)) instance.removeSource(TERRAIN_SOURCE_ID);
       terrainEnabled = false;
       return;
@@ -678,13 +682,64 @@
       instance.easeTo({ pitch: 0, duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 300 });
     }
   }
+  function updateTerrainForCamera() {
+    if (!map || !active) return;
+    setTerrain(terrainMode === 'always' || (terrainMode === 'automatic' && (map.getPitch() > 0.5 || terrainPending)));
+  }
+  function cancelTerrainView() {
+    terrainViewGeneration++;
+    terrainViewAbort?.abort();
+    terrainViewAbort = undefined;
+    terrainPending = false;
+  }
+  function setCameraLock(instance: MapLibreMap, locked: boolean) {
+    if (cameraLocked === locked) return;
+    cameraLocked = locked;
+    if (locked) {
+      instance.stop();
+      instance.dragRotate.disable();
+      instance.touchZoomRotate.disableRotation();
+      instance.touchPitch.disable();
+      instance.keyboard.disableRotation();
+      instance.setTransformCameraUpdate(() => ({ pitch: 0, bearing: 0 }));
+      instance.setMaxPitch(0);
+      if (instance.getPitch() || instance.getBearing()) instance.jumpTo({ pitch: 0, bearing: 0 });
+    } else {
+      instance.setTransformCameraUpdate(null);
+      instance.setMaxPitch(null);
+      instance.dragRotate.enable();
+      instance.touchZoomRotate.enableRotation();
+      instance.touchPitch.enable();
+      instance.keyboard.enableRotation();
+    }
+  }
+  $effect(() => {
+    const preference = terrainMode;
+    const instance = map;
+    if (!active || !nativeStyleReady || !instance) return;
+    untrack(() => {
+      if (appliedTerrainMode !== preference) {
+        if (appliedTerrainMode !== undefined) {
+          cancelTerrainView();
+          terrainRetryRequired = false;
+          terrainError = "";
+        }
+        appliedTerrainMode = preference;
+        if (preference === 'disabled') setTerrain(false);
+        setCameraLock(instance, preference === 'disabled');
+      }
+      updateTerrainForCamera();
+    });
+  });
   async function setCameraView(enable3d: boolean): Promise<void> {
     const instance = map;
-    if (!instance || !active) return;
-    const generation = ++terrainViewGeneration;
-    terrainViewAbort?.abort();
-    terrainPending = false;
-    if (!enable3d && cameraPitch <= 0.5 && Math.abs(instance.getBearing()) <= 0.5) return;
+    if (!instance || !active || terrainMode === 'disabled') return;
+    cancelTerrainView();
+    const generation = terrainViewGeneration;
+    if (!enable3d && cameraPitch <= 0.5 && Math.abs(instance.getBearing()) <= 0.5) {
+      updateTerrainForCamera();
+      return;
+    }
     terrainError = "";
     if (enable3d) {
       setTerrain(true, true);
@@ -708,8 +763,6 @@
         settlePendingSelectionFocus();
       }
     }
-    // Keep healthy terrain in overhead mode once activated. Removing it would
-    // reset the camera elevation to sea level and change the geographic focus.
     const center = instance.getCenter();
     instance.easeTo({ center: [center.lng, center.lat], zoom: instance.getZoom(), bearing: enable3d ? instance.getBearing() : 0,
       pitch: enable3d ? 60 : 0, duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 450 });
@@ -1999,8 +2052,8 @@
       style: style(),
       center: [mapState.viewport.centerLon, mapState.viewport.centerLat],
       zoom: mapState.viewport.zoom,
-      pitch: mapState.viewport.pitch ?? 0,
-      bearing: mapState.viewport.bearing ?? 0,
+      pitch: terrainMode === 'disabled' ? 0 : mapState.viewport.pitch ?? 0,
+      bearing: terrainMode === 'disabled' ? 0 : mapState.viewport.bearing ?? 0,
       attributionControl: {},
       fadeDuration: 0,
       // Retain one extra zoom level of native source tiles so recent pan/zoom
@@ -2026,6 +2079,7 @@
       return cleanupFailedInitialization;
     }
     map = instance;
+    setCameraLock(instance, terrainMode === 'disabled');
     instance.on("move", publishPopupAnchor);
     instance.on("resize", publishPopupAnchor);
     instance.on("idle", publishPopupAnchor);
@@ -2091,9 +2145,7 @@
       loadClusterImages();
       nativeStyleReady = true;
       onMapControlsReady?.(true);
-      // Preserve terrain after its first activation, including overhead mode.
-      // A cold, never-tilted view still does not request elevation tiles.
-      if (active) setTerrain(instance.getPitch() > 0.5 || terrainEnabled);
+      updateTerrainForCamera();
       void (async () => {
         try {
           if (usingMvt) {
@@ -2138,9 +2190,7 @@
       overlapKeyboardSignature = ''; overlapKeyboardMarkers = [];
       nativeMotionController?.onMoveStart();
       if (event?.originalEvent) { pendingSelectionFocus = null; selectionFocus = null; }
-      if (event?.originalEvent && terrainPending) {
-        terrainViewGeneration++; terrainViewAbort?.abort(); terrainPending = false;
-      }
+      if (event?.originalEvent && terrainPending) cancelTerrainView();
       if (usingMvt) mvtCameraStartedAt ??= performance.now();
       if (isNativeMap()) nativeCameraStartedAt ??= performance.now();
       if (mode === "synthetic") {
@@ -2203,6 +2253,7 @@
       }
       if (settlingSelectionFocus) return;
       activeFlight = false;
+      updateTerrainForCamera();
       settlePendingSelectionFocus();
       if (isNativeMap() && nativeCameraStartedAt !== null) {
         nativeCameraMoveendMs = Math.round(performance.now() - nativeCameraStartedAt);
@@ -2231,14 +2282,13 @@
       }
     });
     instance.on("pitch", () => updateCameraPitch(instance.getPitch()));
-    instance.on("pitchend", () => { if (active && instance.getPitch() > 0.5) setTerrain(true); });
     return () => {
       closeOverlapList();
       window.removeEventListener('keydown', dismissOverlap, true);
       unsubscribeTiles(); unsubscribeWorld(); cancelWorldBaselineWarmup(); indexCacheChannel?.close(); indexCacheChannel = undefined;
       setTileCachePersistenceAllowed(true);
       resizeObserver.disconnect();
-      terrainViewGeneration++; terrainViewAbort?.abort();
+      cancelTerrainView();
       if (resizeFrame !== undefined) cancelAnimationFrame(resizeFrame);
       basemapAbort?.abort();
       basemapRequest++;
@@ -2289,7 +2339,7 @@
     const instance = map;
     if (!enabled) {
       lifecyclePaused = true; resumePending = true;
-      terrainViewGeneration++; terrainViewAbort?.abort(); terrainPending = false;
+      cancelTerrainView();
       pendingSelectionFocus = null;
       mvtMotionController?.cancel(); jsonMotionController?.cancel(); nativeMotionController?.cancel();
       instance.stop(); activeFlight = false;
@@ -2301,7 +2351,7 @@
     lifecyclePaused = false;
     void tick().then(() => {
       if (!active || map !== instance) return;
-      if (nativeStyleReady && (instance.getPitch() > 0.5 || terrainEnabled)) setTerrain(true);
+      updateTerrainForCamera();
       instance.resize(); instance.triggerRepaint();
       requestAnimationFrame(() => {
         if (active && map === instance) {
@@ -2341,10 +2391,14 @@
   });
   $effect(() => {
     const viewport = mapState.viewport;
-    if (!active || !map) return;
+    if (!active || !nativeStyleReady || !map) return;
     // A search selection deliberately animates away from the previous URL
     // viewport. Do not snap it back while that flight is in progress.
     if (activeFlight) return;
+    if (terrainMode === 'disabled' && (viewport.pitch || viewport.bearing)) {
+      onviewport({ ...viewport, pitch: 0, bearing: 0 });
+      return;
+    }
     const center = map.getCenter();
     if (
       Math.abs(center.lat - viewport.centerLat) < 0.001 &&
