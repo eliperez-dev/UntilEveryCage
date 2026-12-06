@@ -93,7 +93,7 @@ reject a community URL authenticated as the serving role.
 ### Optional contribution email
 
 Keep UEC_COMMUNITY_EMAIL_ENABLED=false until the sender and delivery tests
-are ready. Apply migration 122_community_email_outbox.sql on the restricted
+are ready. Apply migrations 122_community_email_outbox.sql and 131_community_email_limits.sql on the restricted
 intake database and grant its runtime role SELECT, INSERT, UPDATE and DELETE
 on uec.community_email_outbox. The public serving role has no access.
 
@@ -105,7 +105,10 @@ Set the following server-side Render environment values to enable delivery.
 | UEC_COMMUNITY_EMAIL_API_KEY | Send-only Resend API key |
 | UEC_COMMUNITY_EMAIL_FROM | Mailbox address on a verified project sending domain |
 | UEC_COMMUNITY_EMAIL_INBOX | Shared reviewer mailbox that receives alerts and replies |
-| UEC_COMMUNITY_EMAIL_SITE_URL | HTTPS origin used in reviewer links |
+| UEC_COMMUNITY_EMAIL_SITE_URL | HTTPS origin used in reviewer and preference links |
+| UEC_COMMUNITY_EMAIL_UNSUBSCRIBE_KEY | Independent 32–512-byte secret; keep stable so existing preference links remain valid |
+| UEC_COMMUNITY_EMAIL_DAILY_CAP | 90 sending attempts per UTC day |
+| UEC_COMMUNITY_EMAIL_MONTHLY_CAP | 2700 sending attempts per UTC calendar month |
 
 The API writes delivery jobs with accepted intake and decisions, and wakes
 the worker after commit. Contributors who provide an address for updates
@@ -115,6 +118,24 @@ existing service sends through Resend over HTTPS. Resend receives the recipient,
 subject and message needed for delivery. The confirmation link stays in the
 restricted outbox until the job finishes or expires.
 Send retries reuse a job key and stop inside the 24-hour queue window.
+Migration 131 adds a private aggregate UTC sending budget. Grant the restricted
+community role SELECT/INSERT/UPDATE/DELETE on that table; serving/PUBLIC receive
+no access. All app mail shares the 90/day and 2700/month attempt caps; provider
+retries count conservatively. Contributor status and moderator follow-ups take
+priority over reviewer alerts. New never-attempted jobs can defer to the next UTC day/month
+without consuming a delivery retry; contact expiry and removal still cancel them.
+Migration 133 marks these new jobs separately. Legacy jobs preserve their original
+payload and deadline. Each actual attempt first commits its quota reservation,
+incremented attempt count and 30-second lease, then rechecks eligibility under
+submission/outbox locks before sending. A crash cannot erase that reservation.
+After the first reservation, the retry deadline is fixed to at most 24 hours:
+quota deferral never extends it beyond Resend's idempotency-key window.
+There are at most five reservations per job. Counts are conservative and include
+reservations canceled before network delivery.
+Budget counters older than 180 days are pruned by the worker. No provider plan
+or overage setting is changed. Health shows aggregate budget use.
+The unsubscribe signing key is separate from operator credentials and must be
+backed up in the secret store; rotating it invalidates older preference links.
 The worker clears completed bodies and logs only kind and result. Contact
 expiry or deletion removes associated pending replies and status jobs.
 
@@ -164,6 +185,7 @@ access to contributor intake/contact tables. Create a separate
 GRANT SELECT, INSERT, UPDATE ON uec.community_submissions TO uec_community_runtime;
 GRANT SELECT, INSERT, UPDATE ON uec.community_maintenance_state TO uec_community_runtime;
 GRANT SELECT ON uec.community_email_outbox TO uec_community_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON uec.community_email_send_budget TO uec_community_runtime;
 GRANT SELECT, INSERT, DELETE ON uec.community_submission_contacts TO uec_community_runtime;
 GRANT SELECT, INSERT ON uec.community_submission_events TO uec_community_runtime;
 GRANT SELECT, INSERT, UPDATE ON uec.community_contributions TO uec_community_runtime;
@@ -197,11 +219,20 @@ schema and already configured migration-122 email tables, use the migration
 runner's explicit scope: `--only 123_reviewed_community_contributions
 124_community_facility_posts 125_moderated_forum_replies 126_operator_review_audit
 127_community_moderation_tools 128_community_approval_safety
-129_community_private_visibility`. Verify those prerequisites and every recorded
+129_community_private_visibility 130_general_community_posts
+131_community_email_limits 132_community_180_day_retention
+133_community_email_retry_window`. Verify those prerequisites and every recorded
 checksum first. Do not replay unrelated graph/geocoding pipeline migrations or
 reexecute an existing email schema merely because its original setup omitted a
 ledger entry. Preserve that history; the selected runner does not rewrite it.
 Full pipeline/disposable development databases still apply the full inventory.
+Migration 130 adds general discussion posts and content-only review. Migration 132
+extends every retained pre-launch contact and non-revoked receipt to 180 days from
+submission, including retained expired windows; it never reconstructs erased data.
+Set UEC_COMMUNITY_RETENTION_DAYS, UEC_COMMUNITY_CONTACT_RETENTION_DAYS and
+UEC_COMMUNITY_RECEIPT_DAYS to 180, keep UEC_COMMUNITY_DAILY_INTAKE_CAP=200 and
+set UEC_COMMUNITY_PENDING_CAP=2000. Apply schema/grants and save the new signing
+key and budgets before deploying. Rehearse on a verified disposable v0 copy.
 Migration 126 adds nullable private decision attribution and review pagination
 indexes. Apply it before deploying the attributed moderation backend. Existing
 table-level restricted-role grants cover the added columns; no new public grant

@@ -1,7 +1,7 @@
 import { TAXONOMY_PRIMARY_KEYS } from '../domain/taxonomy';
 
 export type AboutSection = 'overview' | 'sources' | 'questions' | 'technology' | 'records' | 'contributions' | 'help';
-export type ContributionType = 'facility' | 'evidence' | 'correction' | 'duplicate' | 'privacy_removal' | 'bug';
+export type ContributionType = 'facility' | 'evidence' | 'general' | 'correction' | 'duplicate' | 'privacy_removal' | 'bug';
 export type RouteState =
   | Readonly<{ kind: 'landing' }>
   | Readonly<{ kind: 'map'; releaseId?: string }>
@@ -13,7 +13,7 @@ export type RouteState =
   | Readonly<{ kind: 'bug-report'; returnMapHref?: string }>
   | Readonly<{ kind: 'secure-inbox' | 'secure-review' }>
   | Readonly<{ kind: 'record'; facilityId: string; profile?: 'official' | 'secondary' | 'community'; releaseId?: string; returnMapHref?: string }>
-  | Readonly<{ kind: 'community'; page: 'form' | 'status' | 'hub' | 'contribution-detail' | 'claims' | 'claim-detail' | 'review'; contributionId?: string; formKind?: 'facility' | 'evidence' | 'correction' | 'duplicate' | 'privacy_removal'; claimId?: string; targetRecordId?: string; releaseId?: string; returnMapHref?: string }>
+  | Readonly<{ kind: 'community'; page: 'form' | 'status' | 'email-preferences' | 'hub' | 'contribution-detail' | 'claims' | 'claim-detail' | 'review'; contributionId?: string; formKind?: 'facility' | 'evidence' | 'general' | 'correction' | 'duplicate' | 'privacy_removal'; claimId?: string; targetRecordId?: string; releaseId?: string; returnMapHref?: string }>
   | Readonly<{ kind: 'not-found'; fragment: string }>;
 
 type RoutableState = Exclude<RouteState, { kind: 'not-found' }>;
@@ -159,15 +159,16 @@ export function parseRoute(hash: string, allowPrivateDatabase = false, allowLoca
   if (path === '/contribute') {
     const targetRecordId = params.get('target');
     const type = params.get('type');
-    const formKind = type && ['facility', 'evidence', 'correction', 'duplicate', 'privacy_removal', 'bug'].includes(type) ? type as ContributionType : undefined;
+    const formKind = type && ['facility', 'evidence', 'general', 'correction', 'duplicate', 'privacy_removal', 'bug'].includes(type) ? type as ContributionType : undefined;
     return { kind: 'contribute', ...(formKind ? { formKind } : {}), ...(targetRecordId ? { targetRecordId } : {}), ...(returnMapHref ? { returnMapHref } : {}) };
   }
-  const contributionPath = path.match(/^\/contribute\/(facility|evidence|correction|duplicate|privacy-removal)$/);
+  const contributionPath = path.match(/^\/contribute\/(facility|evidence|general|correction|duplicate|privacy-removal)$/);
   if (contributionPath) {
-    const formKind = contributionPath[1] === 'privacy-removal' ? 'privacy_removal' : contributionPath[1] as 'facility' | 'evidence' | 'correction' | 'duplicate';
+    const formKind = contributionPath[1] === 'privacy-removal' ? 'privacy_removal' : contributionPath[1] as 'facility' | 'evidence' | 'general' | 'correction' | 'duplicate';
     const targetRecordId = params.get('target');
     return { kind: 'community', page: 'form', formKind, ...(targetRecordId ? { targetRecordId } : {}), ...(returnMapHref ? { returnMapHref } : {}) };
   }
+  if (path === '/email-preferences') return {kind:'community',page:'email-preferences'};
   if (path === '/contribution-status') return { kind: 'community', page: 'status', ...(returnMapHref ? { returnMapHref } : {}) };
   if (path === '/community') return { kind: 'community', page: 'hub', ...(returnMapHref ? { returnMapHref } : {}) };
   if (path === '/community/unreviewed') return { kind: 'community', page: 'claims', ...(returnMapHref ? { returnMapHref } : {}) };
@@ -211,6 +212,7 @@ export function serializeRoute(route: RoutableState): string {
       const params = new URLSearchParams({ ...(route.targetRecordId ? { target: route.targetRecordId } : {}), ...(route.returnMapHref ? { map: route.returnMapHref } : {}) });
       return `#/contribute/${path}${params.size ? `?${params}` : ''}`;
     }
+    if (route.page === 'email-preferences') return '#/email-preferences';
     if (route.page === 'status') return `#/contribution-status${context ? `?${context}` : ''}`;
     if (route.page === 'hub') return `#/community${context ? `?${context}` : ''}`;
     if (route.page === 'claims') return `#/community/unreviewed${context ? `?${context}` : ''}`;

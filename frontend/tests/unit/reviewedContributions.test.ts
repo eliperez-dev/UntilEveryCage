@@ -71,3 +71,10 @@ it('loads paginated replies bound to their requested root and strips private dat
   expect(String(fetcher.mock.calls[0]?.[0])).toContain('after=previous');
   for(const value of [{...reply,parent_contribution_id:null},{...reply,parent_contribution_id:reply.contribution_id},{...reply,kind:'evidence'},{...reply,public_username:'x'.repeat(41)},{...reply,public_username:'name\ncontrol'},{...reply,reply_count:-1},{...reply,reply_count:0.5}])await expect(createReviewedContributionsRepository(async()=>response({contributions:[value],next_cursor:null})).replies(id)).rejects.toThrow();
 });
+
+it('reads unanchored general posts with content-only review and country filters',async()=>{
+ const general={...post,kind:'general',facility_id:null,facility_name:null,locality:null,release_id:null,review_outcome:'not_applicable',factual_review_status:'not-applicable',country_code:'FR'};
+ const repository=createReviewedContributionsRepository(async()=>response({contributions:[general],next_cursor:null}));
+ const page=await repository.list({types:['general'],countries:['FR']});
+ expect(page.contributions[0]).toMatchObject({kind:'general',facility_id:null,review_outcome:'not_applicable',country_code:'FR'});
+});

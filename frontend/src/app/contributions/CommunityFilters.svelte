@@ -15,7 +15,7 @@
   <div class="choices">
     <fieldset><legend>{tr('Contribution type', $language)}</legend>
       <label><input type="checkbox" checked={!types.length} onchange={() => types = []} />{tr('All types', $language)}</label>
-      {#each [{kind:'facility',label:'New facility'},{kind:'evidence',label:'Evidence'}] as option}
+      {#each [{kind:'general',label:'General post'},{kind:'facility',label:'New facility'},{kind:'evidence',label:'Evidence'}] as option}
         <label><input type="checkbox" checked={types.includes(option.kind as PostKind)} onchange={event => toggleType(option.kind as PostKind, event.currentTarget.checked)} />{tr(option.label, $language)}</label>
       {/each}
     </fieldset>

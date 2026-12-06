@@ -79,6 +79,7 @@ class ReviewedContributionAcceptance(unittest.TestCase):
                    UEC_COMMUNITY_OPERATORS=json.dumps([{'id':'moderator-a','label':'Moderator A','token':cls.token}, {'id':'moderator-b','label':'Moderator B','token':cls.second_operator}]),
                    UEC_COMMUNITY_RETENTION_DAYS='30', UEC_COMMUNITY_CONTACT_RETENTION_DAYS='7', UEC_COMMUNITY_RECEIPT_DAYS='14',
                    UEC_COMMUNITY_DAILY_INTAKE_CAP='1000', UEC_COMMUNITY_PENDING_CAP='1000')
+        cls.runtime_env=env.copy()
         cls.process = subprocess.Popen([str(Path(binary).resolve())], cwd=ROOT, env=env,
                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                       creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
@@ -179,6 +180,78 @@ class ReviewedContributionAcceptance(unittest.TestCase):
             report_reason=reason,description='SYNTHETIC_PRIVATE_REPORT',consent=True,publication_consent=False))
         self.assertEqual(code,201);self.receipts.append(receipt);return receipt
 
+    def test_180_day_retention_tracking_extension_warning_and_2000_pending_cap(self):
+        with socket.socket() as sock:sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
+        env={**self.runtime_env,'PORT':str(port),'UEC_COMMUNITY_RETENTION_DAYS':'180','UEC_COMMUNITY_CONTACT_RETENTION_DAYS':'180','UEC_COMMUNITY_RECEIPT_DAYS':'180','UEC_COMMUNITY_DAILY_INTAKE_CAP':'200','UEC_COMMUNITY_PENDING_CAP':'2000'}
+        process=subprocess.Popen([os.environ['UEC_COMMUNITY_TEST_BINARY']],cwd=ROOT,env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+        previous=self.origin;fixture_ids=[]
+        try:
+            self.origin=f'http://127.0.0.1:{port}'
+            for _ in range(150):
+                try:urllib.request.urlopen(self.origin+'/health/live',timeout=1).close();break
+                except OSError:
+                    if process.poll() is not None:raise RuntimeError('Owned 180-day runtime exited.')
+                    time.sleep(.1)
+            else:raise RuntimeError('Owned 180-day runtime did not start.')
+            receipt=self.submit()
+            with psycopg.connect(self.dsn) as db:
+                row=db.execute("SELECT round(extract(epoch FROM (receipt_expires_at-created_at))/86400) FROM uec.community_submissions WHERE submission_id=%s",(receipt['submission_id'],)).fetchone()
+                self.assertEqual(row[0],180)
+                db.execute("UPDATE uec.community_submissions SET created_at=now()-interval '151 days',receipt_expires_at=now()-interval '121 days' WHERE submission_id=%s",(receipt['submission_id'],))
+                db.execute("UPDATE uec.community_submission_contacts SET expires_at=now()-interval '144 days' WHERE submission_id=%s",(receipt['submission_id'],))
+                db.execute((ROOT/'pipeline/migrations/132_community_180_day_retention.sql').read_text(encoding='utf-8'))
+                self.assertTrue(db.execute('SELECT expires_at>now() FROM uec.community_submission_contacts WHERE submission_id=%s',(receipt['submission_id'],)).fetchone()[0])
+            code,status=self.request('/api/community/status',dict(submission_id=receipt['submission_id'],receipt_secret=receipt['receipt_secret']));self.assertEqual(code,200)
+            queue=self.request('/api/private/community/submissions?limit=50',token=self.token)[1]
+            self.assertTrue(next(row for row in queue['submissions'] if row['submission_id']==receipt['submission_id'])['expiry_warning'])
+            health=self.request('/api/private/community/health',token=self.token)[1];self.assertGreaterEqual(health['queue']['expiring_soon'],1)
+            self.assertEqual(self.request('/api/private/community/maintenance',{},self.token)[0],200)
+            self.assertEqual(self.request('/api/community/status',dict(submission_id=receipt['submission_id'],receipt_secret=receipt['receipt_secret']))[0],200)
+            # Fill only the pending pool, with older synthetic rows so the daily
+            # limit cannot accidentally make this assertion pass.
+            with psycopg.connect(self.dsn) as db:
+                pending=db.execute("SELECT count(*) FROM uec.community_submissions WHERE status IN ('received','held')").fetchone()[0]
+                self.assertLessEqual(pending,2000)
+                fixture_ids=[r[0] for r in db.execute("INSERT INTO uec.community_submissions(submission_id,kind,status,claim,created_at,receipt_expires_at) SELECT gen_random_uuid(),'general','received','{}',now()-interval '2 days',now()+interval '180 days' FROM generate_series(1,%s) RETURNING submission_id",(2000-pending,))]
+            code,limited=self.request('/api/community/submissions',dict(kind='general',title='Synthetic cap',description='Synthetic pending-cap check',consent=True));self.assertEqual(code,429);self.assertEqual(limited['error']['code'],'community_intake_limited')
+            with psycopg.connect(self.dsn) as db:db.execute('DELETE FROM uec.community_submissions WHERE submission_id=ANY(%s)',(fixture_ids,))
+            fixture_ids=[]
+            public=self.submit();code,post=self.publish(public);self.assertEqual(code,200)
+            with psycopg.connect(self.dsn) as db:
+                for item in [receipt,public]:db.execute("UPDATE uec.community_submissions SET created_at=now()-interval '181 days',receipt_expires_at=now()-interval '1 day' WHERE submission_id=%s",(item['submission_id'],))
+            self.assertEqual(self.request('/api/private/community/maintenance',{},self.token)[0],200)
+            self.assertEqual(self.request('/api/community/status',dict(submission_id=receipt['submission_id'],receipt_secret=receipt['receipt_secret']))[0],404)
+            self.assertEqual(self.request('/api/community/contributions/'+post['contribution_id'])[0],200)
+            with psycopg.connect(self.dsn) as db:
+                self.assertEqual(db.execute('SELECT claim::text FROM uec.community_submissions WHERE submission_id=%s',(receipt['submission_id'],)).fetchone()[0],'{}')
+                self.assertEqual(db.execute('SELECT count(*) FROM uec.community_submission_contacts WHERE submission_id=%s',(receipt['submission_id'],)).fetchone()[0],0)
+        finally:
+            if fixture_ids:
+                with psycopg.connect(self.dsn) as db:db.execute('DELETE FROM uec.community_submissions WHERE submission_id=ANY(%s)',(fixture_ids,))
+            if process.poll() is None:process.terminate();process.wait(timeout=10)
+            self.origin=previous
+
+    def test_general_discussions_use_content_review_and_share_moderated_reply_controls(self):
+        code,receipt=self.request('/api/community/submissions',dict(kind='general',title='Synthetic general question',description='Synthetic idea for discussion',country_code='FR',publication_consent=True,consent=True,public_username='Synthetic Reader'))
+        self.assertEqual(code,201);self.receipts.append(receipt)
+        self.assertEqual(self.request('/api/community/contributions?types=general')[0],200)
+        draft=self.approval_body(receipt,review_outcome='not_applicable',target_release_id=None,country_code='FR')
+        path=f"/api/private/community/submissions/{receipt['submission_id']}/publish"
+        code,post=self.request(path,draft,self.token);self.assertEqual(code,200)
+        self.assertEqual(self.request(path,draft,self.token)[1],post,'Exact approval retries must be once-only.')
+        identity=post['contribution_id'];code,detail=self.request('/api/community/contributions/'+identity)
+        self.assertEqual(code,200);self.assertEqual(detail['kind'],'general');self.assertIsNone(detail['facility_id']);self.assertIsNone(detail['release_id']);self.assertEqual(detail['factual_review_status'],'not-applicable')
+        code,feed=self.request('/api/community/contributions?types=general&country=FR');self.assertEqual(code,200);self.assertTrue(any(row['contribution_id']==identity for row in feed['contributions']))
+        self.assertFalse(any(row['contribution_id']==identity for row in self.request('/api/community/contributions?facility_id='+str(self.target))[1]['contributions']))
+        reply=self.reply(identity);child=self.approve_reply(reply,'Synthetic general replier')
+        self.assertEqual(self.request('/api/community/contributions/'+identity+'/replies')[1]['contributions'][0]['contribution_id'],child)
+        self.assertEqual(self.request('/api/private/community/contributions/'+identity+'/thread',dict(replies_closed=True),self.token)[0],200)
+        self.assertEqual(self.request('/api/community/submissions',dict(kind='reply',parent_contribution_id=identity,description='Synthetic closed check',publication_consent=True,consent=True))[0],409)
+        self.assertEqual(self.request('/api/private/community/contributions/'+identity+'/thread',dict(replies_closed=False),self.token)[0],200)
+        report=self.report(child);self.assertEqual(self.request(f"/api/private/community/submissions/{report['submission_id']}/disposition",dict(action='resolve',reason_code='other'),self.token)[0],200)
+        self.assertEqual(self.request(f"/api/private/community/submissions/{receipt['submission_id']}/disposition",dict(action='remove',reason_code='privacy'),self.token)[0],200)
+        self.assertEqual(self.request('/api/community/contributions/'+identity)[0],404);self.assertEqual(self.request('/api/community/contributions/'+child)[0],404)
+
     def test_separate_intake_database_uses_current_serving_anchors_and_rechecks_privacy(self):
         """Production-shaped split: intake has no current public reference rows."""
         serving_dsn=self.dsn
@@ -200,7 +273,7 @@ class ReviewedContributionAcceptance(unittest.TestCase):
                 self.assertFalse(db.execute("SELECT has_table_privilege(%s,'uec.community_submissions','SELECT')",(source_role,)).fetchone()[0])
             files=sorted((ROOT/'pipeline/migrations').glob('*.sql'))
             baseline=[p.stem for p in files if int(p.name[:3])<=75]
-            current=[p.stem for p in files if 123<=int(p.name[:3])<=129]
+            current=[p.stem for p in files if 123<=int(p.name[:3])<=129 or p.stem in ('130_general_community_posts','131_community_email_limits','132_community_180_day_retention','133_community_email_retry_window')]
             env={**os.environ,'UEC_DATABASE_URL':intake_dsn,'GIT_CONFIG_COUNT':'0'}
             def migrate(versions):
                 result=subprocess.run([sys.executable,str(ROOT/'pipeline/scripts/maintenance/apply-migrations.py'),'--only',*versions],cwd=ROOT,env=env,capture_output=True,text=True)

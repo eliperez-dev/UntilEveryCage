@@ -1,7 +1,7 @@
 import { CommunityError, reviewToken, reviewFailure, type ContributionStatus, type FetchLike } from './CommunityRepository';
 
-export type ReviewOutcome = 'corroborated' | 'inconclusive' | 'disputed';
-export type PostKind = 'evidence' | 'facility';
+export type ReviewOutcome = 'corroborated' | 'inconclusive' | 'disputed' | 'not_applicable';
+export type PostKind = 'evidence' | 'facility' | 'general';
 export type ContributionSort = 'newest' | 'oldest';
 export type PublicationDraft = {
   title: string; body: string; source_urls: string[]; observed_on?: string;
@@ -27,11 +27,11 @@ export type PublishedContribution = Omit<PublicationDraft, 'facility_name' | 'co
   reviewer_role: 'project_reviewer'; kind: PostKind | 'reply'; public_username: string | null; parent_contribution_id: string | null; reply_count: number; facility_id: string | null; facility_name: string | null;
   country_code: string | null; locality: string | null; release_id: string | null;
   origin: 'community-submitted'; publication_status: 'moderator-approved';
-  factual_review_status: 'project-reviewed'; dataset_approval: 'separate';
+  factual_review_status: 'project-reviewed' | 'not-applicable'; dataset_approval: 'separate';
 };
 export type ContributionPage = { contributions: PublishedContribution[]; next_cursor: string | null };
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-const outcomes = new Set(['corroborated', 'inconclusive', 'disputed']);
+const outcomes = new Set(['corroborated', 'inconclusive', 'disputed', 'not_applicable']);
 const invalid = () => new CommunityError('invalid', 'The contribution service returned an invalid response.');
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw invalid();
@@ -60,7 +60,7 @@ export function validatePublication(value: PublicationDraft): void {
 function parseContribution(value: unknown): PublishedContribution {
   const row = object(value);
   if (row.origin !== 'community-submitted' || row.publication_status !== 'moderator-approved'
-    || row.factual_review_status !== 'project-reviewed' || row.dataset_approval !== 'separate'
+    || !['project-reviewed','not-applicable'].includes(String(row.factual_review_status)) || row.dataset_approval !== 'separate'
     || row.reviewer_role !== 'project_reviewer' || !Number.isInteger(row.version) || Number(row.version) < 1) throw invalid();
   const draft: PublicationDraft = {
     title: text(row.title, 160), body: text(row.body, 8000), source_urls: row.source_urls as string[],
@@ -70,7 +70,9 @@ function parseContribution(value: unknown): PublishedContribution {
   validatePublication(draft);
   if(row.replies_closed!==undefined&&typeof row.replies_closed!=='boolean')throw invalid();
   const kind = row.kind ?? 'evidence';
-  if (!['evidence', 'facility', 'reply'].includes(String(kind)) || (kind === 'facility' && (row.facility_id !== null || row.release_id !== null || !row.facility_name))) throw invalid();
+  if(kind==='general'&&(row.facility_id!==null||row.facility_name!==null||row.release_id!==null||row.locality!==null||row.observed_on!==null||row.review_outcome!=='not_applicable'||row.factual_review_status!=='not-applicable'))throw invalid();
+  if(kind!=='general'&&(row.review_outcome==='not_applicable'||row.factual_review_status!=='project-reviewed'))throw invalid();
+  if (!['evidence', 'facility', 'general', 'reply'].includes(String(kind)) || (kind === 'facility' && (row.facility_id !== null || row.release_id !== null || !row.facility_name))) throw invalid();
   if (kind === 'reply' && !row.parent_contribution_id) throw invalid();
   if (kind !== 'reply' && row.parent_contribution_id != null) throw invalid();
   if (kind === 'reply' && ((row.facility_id === null) !== (row.release_id === null))) throw invalid();
@@ -83,7 +85,7 @@ function parseContribution(value: unknown): PublishedContribution {
     kind: kind as PublishedContribution['kind'], facility_id: row.facility_id === null && kind !== 'evidence' ? null : id(row.facility_id), facility_name: optionalText(row.facility_name, 1000),
     country_code: optionalText(row.country_code, 2), locality: optionalText(row.locality, 1000),
     release_id: row.release_id === null && kind !== 'evidence' ? null : text(row.release_id, 160), origin: 'community-submitted', publication_status: 'moderator-approved',
-    factual_review_status: 'project-reviewed', dataset_approval: 'separate' };
+    factual_review_status: kind === 'general' ? 'not-applicable' : 'project-reviewed', dataset_approval: 'separate' };
 }
 export function createReviewedContributionsRepository(fetcher: FetchLike = fetch) {
   async function request(path: string, init: RequestInit = {}): Promise<unknown> {

@@ -26,7 +26,7 @@ fn validate_query(q: &QueueQuery) -> Result<(i64, String, String), &'static str>
     if q.status.as_deref().is_some_and(|s| !["received","held","screened","rejected","restricted","removed","published","resolved"].contains(&s)) {
         return Err("status is invalid");
     }
-    if q.kind.as_deref().is_some_and(|s| !["facility","evidence","reply","correction","duplicate","privacy_removal","bug","report"].contains(&s)) {
+    if q.kind.as_deref().is_some_and(|s| !["facility","evidence","general","reply","correction","duplicate","privacy_removal","bug","report"].contains(&s)) {
         return Err("kind is invalid");
     }
     let search = q.q.as_deref().unwrap_or("").trim().to_string();
@@ -86,6 +86,10 @@ pub(super) async fn queue(State(api): State<ApiState>, Extension(cs): Extension<
         let claim: Value = serde_json::from_str(row.get::<_, &str>(3)).unwrap_or_else(|_|json!({}));
         let mut item = json!({"submission_id":row.get::<_,Uuid>(0),"kind":row.get::<_,String>(1),"status":row.get::<_,String>(2),"created_at":row.get::<_,chrono::DateTime<Utc>>(4),"updated_at":row.get::<_,chrono::DateTime<Utc>>(5)});
         if let (Some(fields),Value::Object(claim)) = (item.as_object_mut(),claim) { fields.extend(claim); }
+        let created:chrono::DateTime<Utc>=row.get(4);
+        let expires=created+chrono::Duration::days(cs.config.retention_days);
+        item["private_payload_expires_at"]=json!(expires);
+        item["expiry_warning"]=json!(["received","held","screened"].contains(&row.get::<_,&str>(2)) && expires<=Utc::now()+chrono::Duration::days(30) && row.get::<_,&str>(3)!="{}");
         if row.get::<_,bool>(6) { item["email_reply_available"]=json!(true); }
         if let Some(id) = row.get::<_,Option<Uuid>>(7) { item["published_contribution_id"]=json!(id); }
         item["review_token"]=json!(revisions::token(row.get(0),row.get(2),row.get(5),row.get(11)));

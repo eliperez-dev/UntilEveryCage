@@ -10,6 +10,7 @@
   import ProjectFooter from './ProjectFooter.svelte';
   import PublicRecord from './PublicRecord.svelte';
   import CommunityHub from './CommunityHub.svelte';
+  import EmailPreferences from './contributions/EmailPreferences.svelte';
   import { neighboringRecordIds, recordResultBrowse, resultRecordHref } from './recordResultBrowse';
   let ApiPage = $state<typeof import('./ApiPage.svelte').default | null>(null);
   let apiModule: Promise<typeof import('./ApiPage.svelte')> | null = null;
@@ -204,6 +205,8 @@
       {#if reviewMode}<p class="state" role="status">{tr('Loading map…', $language)}</p>{/if}
     {:else if route.kind === 'record'}
       <PublicRecord id={route.facilityId} profile={route.profile ?? 'official'} releaseId={route.releaseId} returnMapHref={returnMapHref} {...resultLinks} onrelease={label => verifiedReleaseLabel = label} />
+    {:else if route.kind === 'community' && route.page === 'email-preferences'}
+      {#key route}<EmailPreferences />{/key}
     {:else if route.kind === 'community' && route.page === 'status'}
       <ContributionStatus {returnMapHref} />
     {:else if route.kind === 'community' && (route.page === 'hub' || route.page === 'contribution-detail')}

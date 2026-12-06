@@ -61,7 +61,7 @@ fn validate_publication(input: &PublicationInput) -> Result<(), &'static str> {
     if input.source_urls.len() > 8 || input.source_urls.iter().any(|s| !valid_url(s)) {
         return Err("supply at most eight complete source links without embedded credentials");
     }
-    if !["corroborated", "inconclusive", "disputed"].contains(&input.review_outcome.as_str()) {
+    if !["corroborated", "inconclusive", "disputed", "not_applicable"].contains(&input.review_outcome.as_str()) {
         return Err("record a supported factual review outcome");
     }
     if input
@@ -102,9 +102,10 @@ async fn publish(
     let row=match row{Ok(Some(row))=>row,Ok(None)=>return receipt_not_found(),Err(_)=>return unavailable()};
     let claim:Value=serde_json::from_str(row.get::<_,&str>(2)).unwrap_or(Value::Null);
     let kind:&str=row.get(0);
-    if !matches!(kind,"facility"|"evidence"|"reply") || !matches!(row.get::<_,&str>(1),"received"|"held"|"screened"|"rejected"|"published") || claim["publication_consent"]!=true {
+    if !matches!(kind,"facility"|"evidence"|"general"|"reply") || !matches!(row.get::<_,&str>(1),"received"|"held"|"screened"|"rejected"|"published") || claim["publication_consent"]!=true {
         return bad("only retained public contributions with publication permission may be approved")
     }
+    if (kind=="general") != (input.review_outcome=="not_applicable") {return bad("general posts use content review; evidence outcomes apply to other contributions")}
     let target=claim["target_record_id"].as_str().and_then(|s|Uuid::parse_str(s).ok());
     if kind=="evidence"&&target.is_none(){return bad("submission must identify an existing public facility")}
     // Parent before reply intake, matching exceptional topic-removal lock order.
@@ -142,6 +143,9 @@ async fn publish(
         let target_row=references::lookup(&api,target.unwrap(),None,input.target_release_id.as_deref()).await;
         let target_row=match target_row{Ok(Some(row))=>row,Ok(None)=>return bad("target facility is unavailable in an eligible public release"),Err(())=>return unavailable()};
         (target,Some(target_row.source),Some(target_row.release))
+    }else if kind=="general" {
+        if input.facility_name.is_some() || input.locality.is_some() || input.target_release_id.is_some() || input.observed_on.is_some(){return bad("general posts have no facility or observation fields")}
+        (None,None,None)
     }else {
         if !nonblank(&input.facility_name,160)||input.target_release_id.is_some(){return bad("new facility posts require a public facility name and no dataset release")}
         (None,None,None)
@@ -154,7 +158,7 @@ async fn publish(
     let sources=match serde_json::to_string(&input.source_urls){Ok(value)=>value,Err(_)=>return unavailable()};
     let observed=input.observed_on.as_ref().and_then(|s|NaiveDate::parse_from_str(s,"%Y-%m-%d").ok());
     let facility_name=if kind=="facility"{input.facility_name.as_deref().map(str::trim)}else{None};
-    let country=if kind=="facility"{input.country_code.as_deref()}else{None};
+    let country=if matches!(kind,"facility"|"general"){input.country_code.as_deref()}else{None};
     let locality=if kind=="facility"{input.locality.as_deref().map(str::trim)}else{None};
     let username=input.public_username.as_deref().map(str::trim);
     // Screening and publication commit together: failures leave the prior public
@@ -212,7 +216,7 @@ fn public_row(row: &tokio_postgres::Row) -> Value {
         "release_id": row.get::<_, Option<String>>(15), "kind": row.get::<_, String>(16), "origin": "community-submitted",
         "public_username": row.get::<_, Option<String>>(17), "parent_contribution_id": row.get::<_, Option<Uuid>>(18), "reply_count": row.get::<_, i64>(19),
         "replies_closed":row.get::<_,bool>(20),
-        "publication_status": "moderator-approved", "factual_review_status": "project-reviewed",
+        "publication_status": "moderator-approved", "factual_review_status": if row.get::<_,&str>(16)=="general" {"not-applicable"} else {"project-reviewed"},
         "dataset_approval": "separate"
     })
 }
@@ -253,7 +257,7 @@ async fn list(
     if !(1..=50).contains(&limit)
         || (q.countries.is_some() && q.country.is_some())
         || countries.len() > 249 || countries.iter().any(|s| !ISO_3166_ALPHA2.split_whitespace().any(|code| code == *s))
-        || types.len() > 2 || types.iter().any(|s| !["facility", "evidence"].contains(s))
+        || types.len() > 3 || types.iter().any(|s| !["facility", "evidence", "general"].contains(s))
         || !["newest", "oldest"].contains(&sort)
         || q.release_id.as_ref().is_some_and(|s| {
             s.is_empty()

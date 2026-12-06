@@ -2,6 +2,7 @@
   import { nameInitials } from './nameInitials';
   import { contributionHref, contributionFacilityHref, type PublishedContribution } from '../../api/ReviewedContributionsRepository';
   import ForumPost from './ForumPost.svelte';
+  import PostLinks from './PostLinks.svelte';
   import ReportContribution from './ReportContribution.svelte';
   import { language, tr } from '../language';
   let { contribution, full = false }: { contribution: PublishedContribution; full?: boolean } = $props();
@@ -14,6 +15,7 @@
 {#if full}
   <ForumPost {author} named={!!contribution.public_username} publishedAt={contribution.published_at} label={contribution.kind === 'reply' ? '' : tr('Original post',$language)} id={`post-${contribution.contribution_id}`} reply={contribution.kind === 'reply'}>
       <p class="post-body">{contribution.body}</p>
+      {#if contribution.kind==='general'}<PostLinks links={contribution.source_urls} />{/if}
       {#if contribution.kind !== 'reply'}
         {#if facilityHref}<p class="related"><span>{tr('Related facility',$language)}</span> <a href={facilityHref}>{contribution.facility_name || tr('Name not provided',$language)}</a></p>{:else if contribution.facility_name}<p class="related">{contribution.facility_name}{#if contribution.locality || contribution.country_code} · {[contribution.locality,contribution.country_code].filter(Boolean).join(', ')}{/if}</p>{/if}
       {/if}
@@ -22,7 +24,7 @@
 {:else}
   <article class="topic-row">
     <span class="avatar" class:multi-initial={initial.length > 1} aria-hidden="true">{initial}</span>
-    <div class="topic-main"><div class="topic-meta"><span class="topic-type">{tr(contribution.kind === 'facility' ? 'New facility' : 'Evidence',$language)}</span>{#if contribution.country_code}<span>{new Intl.DisplayNames([$language],{type:'region'}).of(contribution.country_code) ?? contribution.country_code}</span>{/if}</div>
+    <div class="topic-main"><div class="topic-meta"><span class="topic-type">{tr(contribution.kind === 'facility' ? 'New facility' : contribution.kind === 'general' ? 'General post' : 'Evidence',$language)}</span>{#if contribution.country_code}<span>{new Intl.DisplayNames([$language],{type:'region'}).of(contribution.country_code) ?? contribution.country_code}</span>{/if}</div>
       <h2><a href={topicHref}>{contribution.title}</a></h2>
       <p class="topic-excerpt">{contribution.body}</p>
       <p class="topic-byline">{tr('Posted by',$language)} <strong>{author}</strong></p>

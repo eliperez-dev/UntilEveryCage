@@ -64,3 +64,15 @@ it('publishes a trimmed username only with public posting permission', () => {
   expect(buildIntakePayload('facility',{...draft,publicUsername:'   '})).not.toHaveProperty('public_username');
   expect(validateIntakeDraft('facility',{...draft,publicUsername:'x'.repeat(41)})).toHaveProperty('publicUsername');
 });
+
+describe('general community posts',()=>{
+ it('requires a title/message, keeps optional country and links, and excludes facility context',()=>{
+  const draft={...emptyIntakeDraft(),title:'Synthetic question',description:'Synthetic community idea',countryCode:'FR',consent:true,targetReference:id,sourceUrl:'https://example.test/context'};
+  expect(validateIntakeDraft('general',draft)).toEqual({});
+  const post=buildIntakePayload('general',draft);
+  expect(post).toMatchObject({kind:'general',title:draft.title,description:draft.description,country_code:'FR',publication_consent:true});
+  expect(post).not.toHaveProperty('target_record_id');expect(post).not.toHaveProperty('claimed_activity');expect(post).not.toHaveProperty('observed_on');
+  expect(validateIntakeDraft('general',{...draft,title:''})).toHaveProperty('title');
+  expect(validateIntakeDraft('general',{...draft,description:'',publicationConsent:false})).toHaveProperty('description');
+ });
+});

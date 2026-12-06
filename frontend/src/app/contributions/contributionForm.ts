@@ -13,9 +13,9 @@ export type IntakeDraft = {
   title: string; additionalSources: string; publicationConsent: boolean; privateNote: string;
 };
 export type IntakeErrors = Partial<Record<keyof IntakeDraft | 'form', string>>;
-export const intakeKinds: readonly SubmissionKind[] = ['facility', 'correction', 'evidence', 'duplicate', 'privacy_removal', 'bug', 'reply', 'report'];
+export const intakeKinds: readonly SubmissionKind[] = ['general', 'facility', 'correction', 'evidence', 'duplicate', 'privacy_removal', 'bug', 'reply', 'report'];
 export const intakeTitles: Record<SubmissionKind, string> = {
-  report:'Report a community post', reply: 'Reply', facility: 'Add a facility', correction: 'Suggest a correction', evidence: 'Add evidence',
+  general:'General post', report:'Report a community post', reply: 'Reply', facility: 'Add a facility', correction: 'Suggest a correction', evidence: 'Add evidence',
   duplicate: 'Report a duplicate', privacy_removal: 'Privacy or removal', bug: 'Report a bug',
 };
 export function emptyIntakeDraft(): IntakeDraft {
@@ -36,15 +36,15 @@ export function validateIntakeDraft(kind: SubmissionKind, draft: IntakeDraft): I
   const errors: IntakeErrors = {};
   const required = 'This is a required field.';
   if ([...draft.publicUsername].length > 40) errors.publicUsername = 'Use up to 40 characters for your public username.';
-  if (kind === 'evidence') {
-    if (draft.publicationConsent && !draft.title.trim()) errors.title = required;
-    if (draft.publicationConsent && !draft.description.trim()) errors.description = required;
+  if (kind === 'evidence' || kind === 'general') {
+    if ((draft.publicationConsent || kind === 'general') && !draft.title.trim()) errors.title = required;
+    if ((draft.publicationConsent || kind === 'general') && !draft.description.trim()) errors.description = required;
     const sources = draft.additionalSources.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
     if (sources.length > 7 || sources.some(value => !httpUrl(value))) errors.additionalSources = 'Use up to seven additional web links, one per line.';
   }
   const target = parseRecordReference(draft.targetReference);
   const duplicate = parseRecordReference(draft.duplicateReference);
-  if (kind !== 'facility' && kind !== 'bug' && !target) errors.targetReference = draft.targetReference.trim() ? 'Choose a facility or paste its record link.' : required;
+  if (kind !== 'facility' && kind !== 'general' && kind !== 'bug' && !target) errors.targetReference = draft.targetReference.trim() ? 'Choose a facility or paste its record link.' : required;
   if (kind === 'facility' && !draft.label.trim()) errors.label = required;
   if (kind === 'facility' && !draft.claimedActivity.trim()) errors.claimedActivity = required;
   if (kind === 'duplicate' && (!duplicate || duplicate === target)) errors.duplicateReference = draft.duplicateReference.trim() ? 'Choose a different record for the possible duplicate.' : required;
@@ -70,15 +70,15 @@ export function buildIntakePayload(kind: SubmissionKind, draft: IntakeDraft, ema
   const hasPoint = locationKind && draft.precision !== 'unmapped' && draft.latitude !== undefined && draft.longitude !== undefined;
   const payload: ContributionDraft = {
     kind, consent: true,
-    ...(['facility','evidence'].includes(kind) && draft.publicationConsent && text(draft.publicUsername) ? { public_username: draft.publicUsername.trim() } : {}),
-    ...(kind === 'evidence' && text(draft.title) ? { title: draft.title.trim() } : {}),
-    ...(['evidence', 'facility'].includes(kind) && draft.publicationConsent ? { publication_consent: true as const } : {}),
-    ...(kind === 'evidence' && text(draft.privateNote) ? { private_note: draft.privateNote.trim() } : {}),
-    ...(kind === 'evidence' && text(draft.additionalSources) ? { source_urls: [...new Set(draft.additionalSources.split(/\r?\n/).map(value => value.trim()).filter(Boolean))] } : {}),
-    ...(kind !== 'bug' && target ? { target_record_id: target } : {}),
+    ...(['facility','evidence','general'].includes(kind) && draft.publicationConsent && text(draft.publicUsername) ? { public_username: draft.publicUsername.trim() } : {}),
+    ...(['evidence','general'].includes(kind) && text(draft.title) ? { title: draft.title.trim() } : {}),
+    ...(['evidence', 'facility', 'general'].includes(kind) && draft.publicationConsent ? { publication_consent: true as const } : {}),
+    ...(['evidence','general'].includes(kind) && text(draft.privateNote) ? { private_note: draft.privateNote.trim() } : {}),
+    ...(['evidence','general'].includes(kind) && text(draft.additionalSources) ? { source_urls: [...new Set(draft.additionalSources.split(/\r?\n/).map(value => value.trim()).filter(Boolean))] } : {}),
+    ...(kind !== 'bug' && kind !== 'general' && target ? { target_record_id: target } : {}),
     ...(kind === 'duplicate' && duplicate ? { duplicate_record_id: duplicate } : {}),
     ...(kind === 'facility' && text(draft.label) ? { label: draft.label.trim() } : {}),
-    ...(kind === 'facility' && text(draft.countryCode) ? { country_code: draft.countryCode.trim().toUpperCase() } : {}),
+    ...(['facility','general'].includes(kind) && text(draft.countryCode) ? { country_code: draft.countryCode.trim().toUpperCase() } : {}),
     ...(kind === 'facility' && text(draft.locality) ? { locality: draft.locality.trim() } : {}),
     ...(kind === 'facility' && text(draft.claimedActivity) ? { claimed_activity: draft.claimedActivity.trim() } : {}),
     ...(locationKind ? { claimed_precision: draft.precision } : {}),

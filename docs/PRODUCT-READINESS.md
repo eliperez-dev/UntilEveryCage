@@ -23,7 +23,7 @@ The current dataset is **October 31, 2026**, `release-2026-10-31`.
 | Historical dataset | October 18 remains accessible, including all 69,526 original graph edges |
 | V0 | Retired from production at the maintainer's request; seven old projection copies removed, reclaiming 521,412,608 bytes. The local development baseline and source evidence remain |
 | Application | [V2 branch](https://github.com/eliperez-dev/UntilEveryCage/tree/eli/v2) and [CI history](https://github.com/eliperez-dev/UntilEveryCage/actions?query=branch%3Aeli%2Fv2) |
-| Contributions | Existing intake and bug-report capabilities remain enabled; community data was not moved or modified |
+| Contributions | Moderated General, evidence and facility posts with reviewed replies; 180-day private retention/tracking, email opt-out and bounded status delivery. Thread subscriptions remain deferred. Curated facility data is unchanged. |
 
 The country first pass is complete. Germany, national Spain, Catalonia, France,
 Mexico, the UK, New Zealand, EEA livestock, Norway aquaculture and Poland GIW

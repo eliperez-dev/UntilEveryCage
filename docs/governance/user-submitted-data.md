@@ -10,6 +10,7 @@ secrets, caps and retention; [API contract](../api/v2-contract.md) owns routes.
 
 | Type | Purpose |
 | --- | --- |
+| General | A question, idea or note for Community, without a facility anchor |
 | Facility | A new facility/location tip |
 | Evidence | A source or explanation supporting an existing record |
 | Correction | A proposed change to a target record |
@@ -30,7 +31,8 @@ authentication. When delivery is enabled, contributors explicitly opt in to
 status email and reviewer replies. The private queue shows reply availability
 without revealing the address. Reviewer alerts contain the reference and queue
 URL. Contributor mail uses the reference only and directs replies to the
-project inbox. Email never includes the private receipt secret.
+project inbox. The initial contributor confirmation includes the private tracking link; moderator
+alerts and public responses never include that receipt credential.
 
 ## Data and access boundaries
 
@@ -89,7 +91,7 @@ its facility and dataset. The legacy factually unreviewed community-release
 browser remains separately labeled at `#/community/unreviewed`; old claim links
 retain their release context.
 
-Evidence, facility and text-reply submissions with recorded `publication_consent` can use
+General, evidence, facility and text-reply submissions with recorded `publication_consent` can use
 the reviewed workflow. New forms select posting by default; contributors can
 uncheck it. Permission is not inferred for older submissions. Optional title, additional
 source links and private supporting notes extend existing evidence intake.
@@ -178,7 +180,27 @@ without erasing an independently approved public version. A held/re-screened
 submission cannot be republished by expiry. Exceptional removal remains
 available after expiry.
 
-`UEC_COMMUNITY_PUBLIC_ENABLED` controls public access. Apply migrations 123–128 and
+General posts receive privacy/content review with a `not_applicable` factual
+outcome; publication is permission to display a discussion, not an evidence finding.
+They support the same moderated replies, reports, removal and thread controls.
+An optional country scopes regional discussions; untagged discussions remain global.
+They do not appear on facility pages or mutate the curated dataset.
+
+The approved operating periods are 180 days from submission for private payload,
+contact email and tracking. Approved public versions have no routine expiry.
+The approved global caps are 200 new submissions per UTC database day and 2,000
+waiting/held submissions. Moderators see a warning in the last 30 days before
+private payload expiry. Migration 132 extends retained pre-launch contacts and
+receipts; erased payloads and explicitly revoked credentials remain erased.
+
+Each contributor email has an explicit unsubscribe link. Its independent HMAC
+capability travels in the fragment and a POST body; it only revokes that
+submission contact and cancels recipient mail, not tracking or publication.
+Opening a link alone does not change preferences. No newsletter, promotional
+mail or public-thread subscription is introduced. Existing contributors are not
+enrolled in a future subscription system by this change.
+
+`UEC_COMMUNITY_PUBLIC_ENABLED` controls public access. Apply migrations 123–133 and
 the restricted-role grants in the production runbook before enabling it. No
 direct public write, upload, account or contributor-history endpoint is added.
 Reply intake uses `kind=reply` and the same stable contribution/version model.

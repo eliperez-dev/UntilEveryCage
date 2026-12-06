@@ -16,8 +16,8 @@
   let capability = $state<'loading' | 'enabled' | 'disabled'>(fixtureEnabled ? 'enabled' : 'loading');
   let emailUpdatesEnabled = $state(false);
   let communityReleasePublished = $state(false);
-  const contributing = $derived(formKind === 'facility' || formKind === 'evidence');
-  const subtypes = $derived(contributing ? [{kind:'facility',label:'New facility'},{kind:'evidence',label:'Evidence'}] : [{kind:'correction',label:'Correction'},{kind:'duplicate',label:'Duplicate'},{kind:'privacy_removal',label:'Privacy / removal'},{kind:'bug',label:'Website bug'}]);
+  const contributing = $derived(formKind === 'facility' || formKind === 'evidence' || formKind === 'general');
+  const subtypes = $derived(contributing ? [...(!SECURE_INBOX_LOCAL?[{kind:'general',label:'General post'}]:[]),{kind:'facility',label:'New facility'},{kind:'evidence',label:'Evidence'}] : [{kind:'correction',label:'Correction'},{kind:'duplicate',label:'Duplicate'},{kind:'privacy_removal',label:'Privacy / removal'},{kind:'bug',label:'Website bug'}]);
   const taskHref = (kind: ContributionType) => serializeRoute({ kind: 'contribute', formKind: kind, ...(targetRecordId ? { targetRecordId } : {}), ...(returnMapHref !== '#/map' ? { returnMapHref } : {}) });
   const utilityHref = (path: string) => `#/${path}${returnMapHref !== '#/map' ? `?map=${encodeURIComponent(returnMapHref)}` : ''}`;
   async function loadForm() {
@@ -61,7 +61,7 @@
     </header>
     <div class="contribution-workspace">
       <nav class="task-nav" aria-label={tr('Contribution categories', $language)}>
-        <a href={taskHref('facility')} aria-current={contributing ? 'page' : undefined} aria-disabled={submitting} onclick={preventWhileSending}>{tr('Contribute', $language)}<small>{tr('Share a facility or evidence', $language)}</small></a>
+        <a href={taskHref('facility')} aria-current={contributing ? 'page' : undefined} aria-disabled={submitting} onclick={preventWhileSending}>{tr('Contribute', $language)}<small>{tr('Share a post, facility or evidence', $language)}</small></a>
         <a href={taskHref('correction')} aria-current={!contributing ? 'page' : undefined} aria-disabled={submitting} onclick={preventWhileSending}>{tr('Report a problem', $language)}<small>{tr('Corrections, privacy and website issues', $language)}</small></a>
       </nav>
       <nav class="update-nav" aria-label={tr(contributing ? 'Contribution type' : 'Problem type', $language)}>
@@ -70,13 +70,14 @@
       <div class="mobile-task-chooser">
         <label for="contribution-task">{tr(contributing ? 'Contribution type' : 'Problem type', $language)}</label>
         <select id="contribution-task" value={formKind} disabled={submitting} onchange={chooseTask}>
-          <optgroup label={tr('Contribute',$language)}><option value="facility">{tr('New facility',$language)}</option><option value="evidence">{tr('Evidence',$language)}</option></optgroup>
+          <optgroup label={tr('Contribute',$language)}>{#if !SECURE_INBOX_LOCAL}<option value="general">{tr('General post',$language)}</option>{/if}<option value="facility">{tr('New facility',$language)}</option><option value="evidence">{tr('Evidence',$language)}</option></optgroup>
           <optgroup label={tr('Report a problem',$language)}><option value="correction">{tr('Correction',$language)}</option><option value="duplicate">{tr('Duplicate',$language)}</option><option value="privacy_removal">{tr('Privacy / removal',$language)}</option><option value="bug">{tr('Website bug',$language)}</option></optgroup>
         </select>
       </div>
       <div class="form-pane">
         {#if SECURE_INBOX_LOCAL}
-          {#if loadError}<p role="alert">{tr(loadError, $language)}</p><button type="button" onclick={() => window.location.reload()}>{tr('Retry', $language)}</button>
+          {#if formKind==='general'}<p>{tr('General posts are not supported by the local encrypted inbox experiment.',$language)}</p>
+          {:else if loadError}<p role="alert">{tr(loadError, $language)}</p><button type="button" onclick={() => window.location.reload()}>{tr('Retry', $language)}</button>
           {:else if SecureFlow}<SecureFlow kind={formKind} bind:draft={drafts[formKind]} {targetRecordId} {returnMapHref} onbusychange={value => submitting = value} />
           {:else}<p role="status">{tr('Opening local encrypted intake…', $language)}</p>{/if}
         {:else if capability === 'loading' && formKind !== 'bug'}<p role="status">{tr('Opening contribution form…', $language)}</p>

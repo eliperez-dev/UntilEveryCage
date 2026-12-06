@@ -17,10 +17,10 @@
   const repository = createCommunityRepository();
   const countryNames = $derived(new Intl.DisplayNames([$language], { type: 'region' }));
   const releaseId = $derived(new URLSearchParams(returnMapHref.split('?')[1] ?? '').get('release_id') ?? undefined);
-  const publicPost = $derived(publicationEnabled && draft.publicationConsent && ['facility','evidence'].includes(kind));
+  const publicPost = $derived(publicationEnabled && draft.publicationConsent && ['facility','evidence','general'].includes(kind));
   const coordinateKind = $derived(kind === 'facility' || kind === 'correction');
-  const descriptionLabel = $derived(kind === 'correction' ? 'What should be corrected?' : kind === 'privacy_removal' ? 'What should we review?' : kind === 'evidence' ? 'What did you find?' : kind === 'duplicate' ? 'Why do these records look like duplicates?' : kind === 'bug' ? 'What happened?' : 'Additional context');
-  const descriptionRequired = $derived(['correction','privacy_removal','bug'].includes(kind) || (kind === 'evidence' && publicationEnabled && draft.publicationConsent));
+  const descriptionLabel = $derived(kind === 'general' ? 'Message' : kind === 'correction' ? 'What should be corrected?' : kind === 'privacy_removal' ? 'What should we review?' : kind === 'evidence' ? 'What did you find?' : kind === 'duplicate' ? 'Why do these records look like duplicates?' : kind === 'bug' ? 'What happened?' : 'Additional context');
+  const descriptionRequired = $derived(['general','correction','privacy_removal','bug'].includes(kind) || (kind === 'evidence' && publicationEnabled && draft.publicationConsent));
   $effect(() => { kind; targetRecordId; untrack(() => { errors = {}; submitError = ''; if (targetRecordId && !draft.targetReference) draft.targetReference = targetRecordId; }); });
   $effect(() => { if (coordinateKind && !PinPicker && !pickerError) void loadPicker(); });
   async function loadPicker() {
@@ -57,9 +57,9 @@
     {#if publicPost}
       <div class="public-identity"><label>{tr('Public username', $language)}<input name="public_username" bind:value={draft.publicUsername} maxlength="40" autocomplete="nickname" aria-invalid={errors.publicUsername ? 'true' : undefined} aria-describedby="public-username-help" /></label><p class="field-help" id="public-username-help">{tr('Shown with your post. Leave blank to post as Anonymous.', $language)}</p>{#if errors.publicUsername}<p class="field-error" role="alert">{tr(errors.publicUsername,$language)}</p>{/if}</div>
     {/if}
-    {#if kind === 'evidence'}
-      <label>{tr('Contribution title', $language)}{#if publicationEnabled && draft.publicationConsent} *{/if}<input name="title" bind:value={draft.title} maxlength="160" required={publicationEnabled && draft.publicationConsent} aria-invalid={errors.title ? 'true' : undefined} aria-describedby={errors.title ? 'title-error' : undefined} />{#if errors.title}<span id="title-error" class="field-error" role="alert">{tr(errors.title, $language)}</span>{/if}</label>
-      <p class="field-help">{tr('Approved contributions can appear on the facility record and in Community.', $language)}</p>
+    {#if kind === 'evidence' || kind === 'general'}
+      <label>{tr('Contribution title', $language)}{#if kind === 'general' || (publicationEnabled && draft.publicationConsent)} *{/if}<input name="title" bind:value={draft.title} maxlength="160" required={kind === 'general' || (publicationEnabled && draft.publicationConsent)} aria-invalid={errors.title ? 'true' : undefined} aria-describedby={errors.title ? 'title-error' : undefined} />{#if errors.title}<span id="title-error" class="field-error" role="alert">{tr(errors.title, $language)}</span>{/if}</label>
+      <p class="field-help">{tr(kind === 'general' ? 'Questions, ideas and notes for Community.' : 'Approved contributions can appear on the facility record and in Community.', $language)}</p>
     {/if}
     {#if kind === 'facility'}
       <label>{tr('Facility name', $language)} *<input name="label" bind:value={draft.label} maxlength="160" required aria-invalid={errors.label ? 'true' : undefined} aria-describedby={errors.label ? 'label-error' : undefined} />{#if errors.label}<span class="field-error" id="label-error" role="alert">{tr(errors.label, $language)}</span>{/if}</label>
@@ -67,18 +67,19 @@
     {/if}
 
     <label>{tr(descriptionLabel, $language)}{#if descriptionRequired} *{/if}<textarea name="description" bind:value={draft.description} maxlength="2000" rows={publicPost ? 4 : 2} required={descriptionRequired} aria-invalid={errors.description ? 'true' : undefined} aria-describedby={errors.description ? 'description-error' : undefined}></textarea>{#if errors.description}<span class="field-error" id="description-error" role="alert">{tr(errors.description, $language)}</span>{/if}</label>
-    {#if publicPost}<ContributionDraftPreview username={draft.publicUsername} title={kind === 'facility' ? draft.label : draft.title} body={draft.description} />{/if}
-    {#if kind !== 'facility' && kind !== 'bug'}<ContributionRecordPicker id="intake-target" label="Facility" bind:value={draft.targetReference} error={errors.targetReference ?? ''} {releaseId} />{/if}
+    {#if publicPost}<ContributionDraftPreview username={draft.publicUsername} title={kind === 'facility' ? draft.label : draft.title} body={draft.description} links={kind==='general'?[draft.sourceUrl,...draft.additionalSources.split(/\r?\n/)]:[]} country={kind==='general'?draft.countryCode:''} />{/if}
+    {#if kind !== 'facility' && kind !== 'general' && kind !== 'bug'}<ContributionRecordPicker id="intake-target" label="Facility" bind:value={draft.targetReference} error={errors.targetReference ?? ''} {releaseId} />{/if}
     {#if kind === 'duplicate'}<ContributionRecordPicker id="intake-duplicate" label="Possible duplicate" bind:value={draft.duplicateReference} error={errors.duplicateReference ?? ''} {releaseId} />{/if}
     {#if kind === 'facility'}<h3 class="section-heading">{tr('Facility details',$language)}</h3>
       <div class="field-row"><label>{tr('Country', $language)}<select name="country_code" bind:value={draft.countryCode}><option value="">{tr('Unknown / not sure', $language)}</option>{#each countryOptions as country (country.code)}<option value={country.code}>{countryNames.of(country.code) ?? country.name}</option>{/each}</select></label><label>{tr('Locality', $language)}<input name="locality" bind:value={draft.locality} maxlength="160" /></label></div>
     {/if}
-    {#if kind !== 'bug'}<label>{tr('Source link', $language)}<input name="source_url" bind:value={draft.sourceUrl} type="url" maxlength="2048" placeholder="https://…" aria-invalid={errors.sourceUrl ? 'true' : undefined} aria-describedby={errors.sourceUrl ? 'source-error' : undefined} />{#if errors.sourceUrl}<span class="field-error" id="source-error" role="alert">{tr(errors.sourceUrl, $language)}</span>{/if}</label>{/if}
+    {#if kind === 'general'}<label>{tr('Country',$language)}<select bind:value={draft.countryCode}><option value="">{tr('All countries',$language)}</option>{#each countryOptions as country}<option value={country.code}>{countryNames.of(country.code) ?? country.name}</option>{/each}</select></label>{/if}
+    {#if kind !== 'bug'}<label>{tr(kind==='general'?'Link':'Source link', $language)}<input name="source_url" bind:value={draft.sourceUrl} type="url" maxlength="2048" placeholder="https://…" aria-invalid={errors.sourceUrl ? 'true' : undefined} aria-describedby={errors.sourceUrl ? 'source-error' : undefined} />{#if errors.sourceUrl}<span class="field-error" id="source-error" role="alert">{tr(errors.sourceUrl, $language)}</span>{/if}</label>{/if}
 
 
-    {#if kind === 'evidence'}
+    {#if kind === 'evidence' || kind === 'general'}
       <div class="details-fields">
-        <label>{tr('Additional source links (one per line)', $language)}<textarea name="additional_sources" bind:value={draft.additionalSources} rows="2" maxlength="14336" aria-invalid={errors.additionalSources ? 'true' : undefined}></textarea>{#if errors.additionalSources}<span class="field-error" role="alert">{tr(errors.additionalSources, $language)}</span>{/if}</label>
+        <label>{tr(kind==='general'?'Additional links (one per line)':'Additional source links (one per line)', $language)}<textarea name="additional_sources" bind:value={draft.additionalSources} rows="2" maxlength="14336" aria-invalid={errors.additionalSources ? 'true' : undefined}></textarea>{#if errors.additionalSources}<span class="field-error" role="alert">{tr(errors.additionalSources, $language)}</span>{/if}</label>
         <label>{tr('For moderators only', $language)}<textarea name="private_note" bind:value={draft.privateNote} maxlength="2000" rows="2"></textarea></label>
         <p class="field-help">{tr('This private note and your email are excluded from the public contribution.', $language)}</p>
       </div>
@@ -98,13 +99,13 @@
       {#if errors.latitude || errors.longitude}<p id="coordinates-error" class="field-error" role="alert">{tr(errors.latitude ?? errors.longitude ?? '', $language)}</p>{/if}
       <label>{tr('Location detail', $language)}<select bind:value={draft.precision} onchange={precisionChanged}><option value="unknown">{tr('Not sure', $language)}</option><option value="exact">{tr('Exact point', $language)}</option><option value="coarse">{tr('Around this area', $language)}</option><option value="unmapped">{tr('No point', $language)}</option></select></label>
     </div>{/if}
-    {#if publicationEnabled && ['evidence', 'facility'].includes(kind)}<label class="consent"><input type="checkbox" bind:checked={draft.publicationConsent} /><span>{tr('Post my contribution to the community board', $language)}</span></label>{/if}
+    {#if publicationEnabled && ['evidence', 'facility', 'general'].includes(kind)}<label class="consent"><input type="checkbox" bind:checked={draft.publicationConsent} /><span>{tr('Post my contribution to the community board', $language)}</span></label>{/if}
     <div class="follow-up">
       <label>
         {tr('Email for follow-up', $language)}
         <input name="contact_email" bind:value={draft.contactEmail} type="email" maxlength="254" autocomplete="email" aria-invalid={errors.contactEmail ? 'true' : undefined} aria-describedby="contact-help" />
       </label>
-      <p id="contact-help" class="field-help">{tr('Your email is not shared publicly. It will be used for follow-ups about your contribution and status updates.', $language)}</p>
+      <p id="contact-help" class="field-help">{tr('Your email stays private and is kept for up to 180 days for submission status updates and private moderator follow-ups. No spam or promotions. You can stop these emails at any time using the link in an email.', $language)}</p>
       {#if errors.contactEmail}<span class="field-error" role="alert">{tr(errors.contactEmail, $language)}</span>{/if}
     </div>
     {#if kind !== 'bug'}<label class="consent sharing-permission"><input type="checkbox" bind:checked={draft.consent} required aria-invalid={errors.consent ? 'true' : undefined} aria-describedby={errors.consent ? 'consent-error' : undefined} /><span>{tr('I have permission to share this information.', $language)} *</span></label>{#if errors.consent}<p class="field-error" id="consent-error" role="alert">{tr(errors.consent, $language)}</p>{/if}{/if}

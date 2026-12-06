@@ -166,3 +166,9 @@ describe('routeState', () => {
     expect(parseRoute('#/search?q=eggs')).toEqual({ kind: 'not-found', fragment: '/search?q=eggs' });
   });
 });
+
+it('routes general discussions and email preference fragments without treating credentials as map context',()=>{
+ expect(parseRoute('#/contribute?type=general')).toMatchObject({kind:'contribute',formKind:'general'});
+ expect(parseRoute('#/contribute/general')).toMatchObject({kind:'community',page:'form',formKind:'general'});
+ expect(parseRoute('#/email-preferences?submission_id=synthetic&token=private')).toEqual({kind:'community',page:'email-preferences'});
+});

@@ -185,9 +185,9 @@ impl CommunityConfig {
     pub async fn validate_email_schema(&self, pool: Option<&deadpool_postgres::Pool>) -> Result<(), &'static str> {
         if self.email.is_none() { return Ok(()); }
         let client = pool.ok_or("community_email_pool_missing")?.get().await.map_err(|_| "community_email_pool_unavailable")?;
-        client.query("SELECT c.email_updates, o.id FROM uec.community_submission_contacts c CROSS JOIN uec.community_email_outbox o LIMIT 0", &[])
+        client.query("SELECT c.email_updates, o.id,o.budget_defer_allowed,b.attempts FROM uec.community_submission_contacts c CROSS JOIN uec.community_email_outbox o CROSS JOIN uec.community_email_send_budget b LIMIT 0", &[])
             .await.map_err(|_| "community_email_migration_missing")?;
-        let writes: bool = client.query_one("SELECT has_table_privilege('uec.community_email_outbox', 'INSERT') AND has_table_privilege('uec.community_email_outbox', 'UPDATE') AND has_table_privilege('uec.community_email_outbox', 'DELETE')", &[])
+        let writes: bool = client.query_one("SELECT has_table_privilege('uec.community_email_outbox', 'INSERT') AND has_table_privilege('uec.community_email_outbox', 'UPDATE') AND has_table_privilege('uec.community_email_outbox', 'DELETE') AND has_table_privilege('uec.community_email_send_budget','SELECT') AND has_table_privilege('uec.community_email_send_budget','INSERT') AND has_table_privilege('uec.community_email_send_budget','UPDATE') AND has_table_privilege('uec.community_email_send_budget','DELETE')", &[])
             .await.map_err(|_| "community_email_outbox_permissions")?.get(0);
         if !writes { return Err("community_email_outbox_permissions"); }
         Ok(())
@@ -205,6 +205,7 @@ pub fn routes(config: CommunityConfig) -> Router<ApiState> {
         .merge(secure::routes())
         .merge(publications::routes())
         .merge(operations::routes())
+        .route("/api/community/email/unsubscribe", post(email::unsubscribe))
         .route("/api/community/capabilities", get(capabilities))
         .route("/api/community/submissions", post(create_submission))
         .route("/api/community/status", post(submission_status))
@@ -339,8 +340,15 @@ fn validate(input: &SubmissionInput) -> Result<(), &'static str> {
         return Err("public username must be between one and forty characters without control characters");
     }
     if (input.parent_contribution_id.is_some() && input.kind != "reply")
-        || (input.public_username.is_some() && !["facility", "evidence", "reply"].contains(&input.kind.as_str())) {
+        || (input.public_username.is_some() && !["facility", "evidence", "general", "reply"].contains(&input.kind.as_str())) {
         return Err("public author and thread fields require a supported public contribution");
+    }
+    if input.kind == "general" && (!nonblank(&input.title,160) || !nonblank(&input.description,2000)
+        || input.target_record_id.is_some() || input.duplicate_record_id.is_some() || input.label.is_some()
+        || input.locality.is_some() || input.claimed_activity.is_some() || input.location_text.is_some()
+        || input.claimed_latitude.is_some() || input.claimed_longitude.is_some() || input.claimed_precision.is_some()
+        || input.location_input_method.is_some() || input.observed_on.is_some()) {
+        return Err("general posts require a title and message, with no facility or observation fields");
     }
     if input.kind == "reply" && (input.target_record_id.is_some() || input.duplicate_record_id.is_some()
         || input.title.is_some() || input.source_url.is_some() || !input.source_urls.is_empty()
@@ -355,8 +363,8 @@ fn validate(input: &SubmissionInput) -> Result<(), &'static str> {
         || input.source_urls.len() > 8 || input.source_urls.iter().any(|s| !valid_url(s)) {
         return Err("contribution title, private note or source links are invalid");
     }
-    if input.publication_consent && !["evidence", "facility", "reply"].contains(&input.kind.as_str()) {
-        return Err("publication permission requires evidence or a facility submission");
+    if input.publication_consent && !["evidence", "facility", "general", "reply"].contains(&input.kind.as_str()) {
+        return Err("publication permission requires a supported community post or reply");
     }
     if input.publication_consent && input.kind == "evidence" && (!nonblank(&input.title, 160) || !nonblank(&input.description, 2000)) {
         return Err("public evidence requires a title and explanation");
@@ -366,6 +374,7 @@ fn validate(input: &SubmissionInput) -> Result<(), &'static str> {
     }
     if ![
         "facility",
+        "general",
         "evidence",
         "correction",
         "duplicate",
@@ -714,7 +723,7 @@ async fn capabilities(Extension(cs): Extension<CommunityState>) -> Response {
         "bug_reports_enabled": true,
         "replies_enabled": cs.config.public_enabled,
         "reports_enabled": cs.config.public_enabled,
-        "types": ["facility", "evidence", "correction", "duplicate", "privacy_removal"]
+        "types": ["facility", "general", "evidence", "correction", "duplicate", "privacy_removal"]
     });
     if cs.config.email.is_some() {
         capabilities["email_updates_enabled"] = json!(true);
@@ -1012,7 +1021,7 @@ async fn disposition(
     if old == "removed" || (old == "restricted" && d.action != "remove") {
         return bad("restricted submissions cannot be changed through ordinary disposition");
     }
-    if d.action == "link_community" && matches!(kind.as_str(), "privacy_removal" | "bug" | "reply") {
+    if d.action == "link_community" && matches!(kind.as_str(), "privacy_removal" | "bug" | "reply" | "general") {
         return bad(
             "privacy removal requests and bug reports remain private and cannot be linked to public claims",
         );
@@ -1256,6 +1265,16 @@ mod tests {
             email_updates: false,
             consent: true,
         }
+    }
+
+    #[test]
+    fn general_posts_require_text_and_cannot_smuggle_a_facility_anchor() {
+        let mut post:SubmissionInput=serde_json::from_value(json!({"kind":"general","title":"Synthetic question","description":"Synthetic idea","country_code":"FR","publication_consent":true,"consent":true})).unwrap();
+        assert!(validate(&post).is_ok());
+        post.target_record_id=Some(Uuid::new_v4());assert!(validate(&post).is_err());post.target_record_id=None;
+        post.observed_on=Some("2026-01-01".into());assert!(validate(&post).is_err());post.observed_on=None;
+        post.title=None;assert!(validate(&post).is_err());
+        assert!(CommunityConfig::local_pilot(true,180,180,180,200,2000,"x".repeat(40)).is_ok());
     }
 
     #[test]
@@ -1643,7 +1662,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             serde_json::from_slice::<Value>(&bytes).unwrap(),
-            json!({"enabled":true,"bug_reports_enabled":true,"replies_enabled":false,"reports_enabled":false,"types":["facility","evidence","correction","duplicate","privacy_removal"]})
+            json!({"enabled":true,"bug_reports_enabled":true,"replies_enabled":false,"reports_enabled":false,"types":["facility","general","evidence","correction","duplicate","privacy_removal"]})
         );
 
         let response = capabilities(Extension(CommunityState {

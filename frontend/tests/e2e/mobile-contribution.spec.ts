@@ -136,7 +136,7 @@ test('all intake fields are exposed, activity is required and evidence consents 
   await expect(page.locator('.intake details')).toHaveCount(0);
   await expect(page.locator('.intake')).not.toContainText('(optional)');
   await expect(page.locator('.intake form > .consent + .follow-up + .sharing-permission')).toHaveCount(1);
-  await expect(page.locator('#contact-help')).toHaveText('Your email is not shared publicly. It will be used for follow-ups about your contribution and status updates.');
+  await expect(page.locator('#contact-help')).toHaveText('Your email stays private and is kept for up to 180 days for submission status updates and private moderator follow-ups. No spam or promotions. You can stop these emails at any time using the link in an email.');
   await page.getByLabel(/Post my contribution to the community board/).check();
   await expect(page.locator('input[name=title]')).toHaveAttribute('required');
   await expect(page.locator('textarea[name=description]')).toHaveAttribute('required');

@@ -3,7 +3,7 @@
 Reviewed contributions use `GET /api/community/contributions` and
 `GET /api/community/contributions/{contribution_id}`. Lists accept optional
 `facility_id`, `release_id`, comma-separated ISO `countries` and `types`
-(`facility`, `evidence`), `sort` (`newest`, the default, or `oldest`), `limit`
+(`facility`, `evidence`, `general`), `sort` (`newest`, the default, or `oldest`), `limit`
 (1–50; default 20), and opaque `before`. Omitted type/country selections mean all.
 The singular `country` alias remains supported, but cannot accompany `countries`.
 They return `contributions` and nullable `next_cursor`; the cursor follows the
@@ -381,3 +381,26 @@ identifiers/scopes/dates/outcomes, or richer release-scoped approval metadata.
 Those are tracked as explicit deferred gaps in the
 [contract gap ledger](v2-product-convergence-gap-ledger.json), not
 silently inferred from the current fields.
+
+### General discussions and submission email preferences
+
+Plaintext intake accepts `kind=general`: required title/message, optional public
+username, source links, private note, country and contact; no facility, coordinates,
+activity or observation date. Approved general roots have null facility/release
+anchors and `review_outcome=not_applicable`, `factual_review_status=not-applicable`.
+Their public response follows `reviewed-contribution.schema.json`; other kinds
+retain existing factual outcomes. Moderated replies and report/thread controls
+also accept eligible general parents. General posts never create dataset records.
+
+`POST /api/community/email/unsubscribe` accepts only `submission_id` UUID and
+`token` lowercase hex64. The independent HMAC capability is delivered privately
+in a fragment link; never send it in an HTTP query. A valid request is idempotent
+and returns `{unsubscribed:true}`, deletes that contact and cancels recipient jobs.
+It does not change submission content/status, tracking or public versions. Invalid
+credentials are a generic 404. An email preferences GET does not mutate state.
+
+Private queue rows add `private_payload_expires_at` and `expiry_warning` for
+unresolved retained payloads within 30 days of expiry. Private operations health
+adds queue `expiring_soon` and optional email `budget` with `daily_used`,
+`monthly_used`, `daily_cap`, `monthly_cap` (conservative sending-attempt counts).
+No address, preference credential or email body is returned by those endpoints.

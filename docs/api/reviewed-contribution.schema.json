@@ -31,11 +31,36 @@
     "dataset_approval"
   ],
   "properties": {
-    "kind": { "enum": ["evidence", "facility", "reply"] },
-    "public_username": { "type": ["string", "null"], "minLength": 1, "maxLength": 40 },
-    "parent_contribution_id": { "type": ["string", "null"], "format": "uuid" },
-    "reply_count": { "type": "integer", "minimum": 0 },
-    "replies_closed": { "type": "boolean" },
+    "kind": {
+      "enum": [
+        "evidence",
+        "facility",
+        "reply",
+        "general"
+      ]
+    },
+    "public_username": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 40
+    },
+    "parent_contribution_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "reply_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "replies_closed": {
+      "type": "boolean"
+    },
     "title": {
       "type": "string"
     },
@@ -46,7 +71,10 @@
       "type": "string"
     },
     "release_id": {
-      "type": ["string", "null"]
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "facility_name": {
       "type": [
@@ -71,7 +99,10 @@
       "format": "uuid"
     },
     "facility_id": {
-      "type": ["string", "null"],
+      "type": [
+        "string",
+        "null"
+      ],
       "format": "uuid"
     },
     "published_at": {
@@ -106,7 +137,8 @@
       "enum": [
         "corroborated",
         "inconclusive",
-        "disputed"
+        "disputed",
+        "not_applicable"
       ]
     },
     "reviewer_role": {
@@ -119,25 +151,161 @@
       "const": "moderator-approved"
     },
     "factual_review_status": {
-      "const": "project-reviewed"
+      "enum": [
+        "project-reviewed",
+        "not-applicable"
+      ]
     },
     "dataset_approval": {
       "const": "separate"
     }
   },
-  "allOf": [{
-    "if": { "properties": { "kind": { "const": "facility" } } },
-    "then": { "properties": { "facility_id": { "type": "null" }, "release_id": { "type": "null" }, "parent_contribution_id": { "type": "null" }, "facility_name": { "type": "string", "minLength": 1 } } }
-  }, {
-    "if": { "properties": { "kind": { "const": "evidence" } } },
-    "then": { "properties": { "facility_id": { "type": "string" }, "release_id": { "type": "string" }, "parent_contribution_id": { "type": "null" } } }
-  }, {
-    "if": { "properties": { "kind": { "const": "reply" } } },
-    "then": { "properties": { "parent_contribution_id": { "type": "string" }, "source_urls": { "maxItems": 0 }, "reply_count": { "const": 0 }, "observed_on": { "type": "null" } },
-      "oneOf": [
-        { "properties": { "facility_id": { "type": "null" }, "release_id": { "type": "null" } } },
-        { "properties": { "facility_id": { "type": "string" }, "release_id": { "type": "string" } } }
-      ]
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "facility"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "facility_id": {
+            "type": "null"
+          },
+          "release_id": {
+            "type": "null"
+          },
+          "parent_contribution_id": {
+            "type": "null"
+          },
+          "facility_name": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "evidence"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "facility_id": {
+            "type": "string"
+          },
+          "release_id": {
+            "type": "string"
+          },
+          "parent_contribution_id": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "reply"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parent_contribution_id": {
+            "type": "string"
+          },
+          "source_urls": {
+            "maxItems": 0
+          },
+          "reply_count": {
+            "const": 0
+          },
+          "observed_on": {
+            "type": "null"
+          }
+        },
+        "oneOf": [
+          {
+            "properties": {
+              "facility_id": {
+                "type": "null"
+              },
+              "release_id": {
+                "type": "null"
+              }
+            }
+          },
+          {
+            "properties": {
+              "facility_id": {
+                "type": "string"
+              },
+              "release_id": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "general"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "facility_id": {
+            "type": "null"
+          },
+          "facility_name": {
+            "type": "null"
+          },
+          "release_id": {
+            "type": "null"
+          },
+          "parent_contribution_id": {
+            "type": "null"
+          },
+          "locality": {
+            "type": "null"
+          },
+          "observed_on": {
+            "type": "null"
+          },
+          "review_outcome": {
+            "const": "not_applicable"
+          },
+          "factual_review_status": {
+            "const": "not-applicable"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "review_outcome": {
+            "enum": [
+              "corroborated",
+              "inconclusive",
+              "disputed"
+            ]
+          },
+          "factual_review_status": {
+            "const": "project-reviewed"
+          }
+        }
+      }
     }
-  }]
+  ]
 }

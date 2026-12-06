@@ -402,7 +402,7 @@ Threads show the original post and approved replies in chronological order, with
 text-only reply intake and private tracking after submission.
 Reply sits directly below the conversation; the Join the conversation composer
 is hidden until Reply is clicked. Root feeds contain
-only facility/evidence topics, with
+only facility/evidence/general topics, with
 all types and countries shown by default and newest-first publication order.
 An explicit Filters control opens type/country checkboxes, with Clear filters
 and Show results; there is no source filter. Sorting offers newest to oldest
@@ -434,7 +434,10 @@ Never-published submissions use intake fields only after the context confirms
 there is no retained approved version.
 
 Evidence review groups the outcome, required review note, privacy check and
-required I approve this submission for public posting checkbox. Replies use
+required I approve this submission for public posting checkbox. General posts use Content review with a `not_applicable` factual outcome, optional
+country and no facility/date fields. Approved optional links appear as ordinary
+links within the post, mirrored in draft/moderator previews, with no Sources and
+Review disclosure. Replies use
 Content review and an inconclusive backend outcome without a factual-assessment
 selector. Edits invalidate preview and approval of earlier wording. Preview post
 or Preview reply shows the exact allowlisted draft; Approve and publish is a
@@ -513,7 +516,7 @@ until a separate curated record workflow exists. Publishing a post never creates
 a facility, source row, map pin or release membership.
 
 Contribute has two top-level categories: Contribute and Report a problem.
-Contribute offers New facility and Evidence. Report a problem offers Correction,
+Contribute offers General post, New facility and Evidence. Report a problem offers Correction,
 Duplicate, Privacy/removal and Website bug. Preserve direct old task URLs and
 independent drafts, target/return-map context, tracking and privacy fallback.
 Use the same two category tabs on phones with a compact grouped subtype chooser.
@@ -564,6 +567,12 @@ eligible published community release; reviewed evidence browsing uses separately
 approved public versions. Intake never automatically changes the
 curated map, graph or counts. The [contribution contract](../governance/user-submitted-data.md)
 and [production runbook](../deployment/production-operations.md) own operational details.
+Email preference links use `#/email-preferences` with a private fragment capability.
+Opening the page does not unsubscribe; an explicit action POSTs it in the body.
+Stopping email deletes that submission contact and queued recipient jobs, while
+preserving the contribution and tracking. Status/follow-up email contains no
+promotional content. Public thread subscriptions remain deferred.
+
 Maintainers access `#/contribution-review` with the contribution service's
 operator token. In split-service local previews, public intake/status and
 private review requests must use the same contribution service; the normal
