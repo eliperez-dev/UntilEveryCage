@@ -44,7 +44,7 @@ configure all client networks as trusted proxies.
 | `UEC_COMMUNITY_ENABLED` | `true` only after the restricted community role, retention decision, staffed private queue, and maintenance caller are ready; otherwise unset or `false`. | Enabled intake without its restricted URL exits before bind. |
 | `UEC_COMMUNITY_DATABASE_URL` | Non-empty `postgres://` or `postgresql://` URL without whitespace for the restricted community runtime role; it must not be the public serving-role credential. | Enabled intake exits before bind. |
 | `UEC_COMMUNITY_OPERATOR_TOKEN` / `UEC_COMMUNITY_OPERATOR_TOKENS` | Legacy 32–512 byte secrets. The singular setting accepts one token; the plural setting accepts a JSON array of 1–32 strings. Optional when named credentials are configured. | Invalid configuration or no credential in any setting exits before bind. |
-| `UEC_COMMUNITY_OPERATORS` | Optional JSON array of `{id,label,token}` objects for private moderator attribution. This may replace or coexist with the legacy token settings; at least one credential is required overall. | Invalid or conflicting identities exit before bind. |
+| `UEC_COMMUNITY_OPERATORS` | Optional JSON array of `{id,label,token,public_name?}` objects for private moderator attribution. Only named credentials with a valid explicit public_name may author moderator posts/replies. This may replace or coexist with legacy token settings; at least one credential is required overall. | Invalid or conflicting identities exit before bind. |
 | `UEC_COMMUNITY_RETENTION_DAYS`, `UEC_COMMUNITY_CONTACT_RETENTION_DAYS`, `UEC_COMMUNITY_RECEIPT_DAYS` | Positive, approved bounded retention values; contact and receipt values cannot exceed claim retention. | Enabled intake exits before bind. |
 | `UEC_COMMUNITY_DAILY_INTAKE_CAP`, `UEC_COMMUNITY_PENDING_CAP` | Positive approved abuse/backlog caps (at most 1,000 daily and 10,000 pending). | Enabled intake exits before bind. |
 | `UEC_COMMUNITY_PUBLIC_ENABLED` | `false`/unset unless separately approving the already-screened linkage-read surface; it never publishes new intake content. | Invalid enabled/disabled combination exits before bind. |
@@ -221,7 +221,7 @@ runner's explicit scope: `--only 123_reviewed_community_contributions
 127_community_moderation_tools 128_community_approval_safety
 129_community_private_visibility 130_general_community_posts
 131_community_email_limits 132_community_180_day_retention
-133_community_email_retry_window`. Verify those prerequisites and every recorded
+133_community_email_retry_window 134_community_moderator_authorship`. Verify those prerequisites and every recorded
 checksum first. Do not replay unrelated graph/geocoding pipeline migrations or
 reexecute an existing email schema merely because its original setup omitted a
 ledger entry. Preserve that history; the selected runner does not rewrite it.
@@ -233,6 +233,17 @@ Set UEC_COMMUNITY_RETENTION_DAYS, UEC_COMMUNITY_CONTACT_RETENTION_DAYS and
 UEC_COMMUNITY_RECEIPT_DAYS to 180, keep UEC_COMMUNITY_DAILY_INTAKE_CAP=200 and
 set UEC_COMMUNITY_PENDING_CAP=2000. Apply schema/grants and save the new signing
 key and budgets before deploying. Rehearse on a verified disposable v0 copy.
+Migration 134 adds immutable private staff-authorship metadata and clears its
+retry fingerprint when private content expires or is removed/restricted.
+Existing table-level runtime grants cover the columns; no new public-role grant
+is needed. Apply it before deploying moderator authoring. Add `public_name` only
+to explicitly authorized human operator credentials, never the retention job's
+credential. Rotation entries for one operator ID must agree on that public name.
+Public output includes only `author_role=moderator|community`; operator IDs remain
+private. Existing posts remain community-authored. To roll back to an older
+binary that does not recognize public_name, first remove that optional key from
+the named-operator setting, preserving tokens/IDs/labels; the additive schema can
+remain. No account, verified visitor identity or subscription service is enabled.
 Migration 126 adds nullable private decision attribution and review pagination
 indexes. Apply it before deploying the attributed moderation backend. Existing
 table-level restricted-role grants cover the added columns; no new public grant

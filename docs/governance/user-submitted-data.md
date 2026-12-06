@@ -40,10 +40,29 @@ Production serving reads and community intake use separately restricted
 connections. The public serving role must not read intake/contact tables.
 Operator review requires its distinct token, never a contributor capability.
 Multiple separately revocable operator tokens can be configured server-side;
-all have the same operator permissions. Named credentials map to private stable
+all retain the same review permissions. Named credentials map to private stable
 operator IDs and labels; new moderation decisions record that identity without
 token material. Legacy credentials and older events remain unattributed. These
 are operator aliases, not public accounts. Token changes take effect after service restart.
+
+Named human operators may additionally be configured with a `public_name` to
+author posts and replies. Credentials without that explicit permission,
+including the maintenance credential and legacy-only tokens, cannot author
+moderator content. Private authoring reuses normal bounded intake and admission
+caps, then the existing privacy, preview and publication checks. It issues no
+visitor receipt or initial confirmation/reviewer-alert email. A supplied follow-up
+contact retains the existing private retention and later status-email behavior.
+
+Public `author_role=moderator` records authenticated authorship at creation.
+It is independent of approval, factual assessment and the proposed username.
+Approving a visitor contribution never changes its community authorship.
+Public output exposes the approved display name and role, never the private
+operator ID, credentials or contact. Staff attribution survives ordinary private
+payload expiry while its approved public version remains; removal still erases
+public versions. Private retry fingerprints exclude contact addresses and are
+cleared with private payload expiry or restriction/removal. Exact authoring
+retries compare retained contacts separately and cannot resurrect erased drafts.
+Anonymous posting, visitor usernames and thread subscriptions are unchanged.
 Use the production runbook for exact configuration and grants.
 
 Submissions do not create curated facilities, release membership, map pins,

@@ -50,6 +50,7 @@ class ReviewedContributionAcceptance(unittest.TestCase):
         cls.token = secrets.token_urlsafe(48)
         cls.second_operator = secrets.token_urlsafe(48)
         cls.legacy_operator = secrets.token_urlsafe(48)
+        cls.maintenance_operator = secrets.token_urlsafe(48)
         # Exercise the documented restricted runtime grants, not a superuser
         # shortcut for the service's intake/publication queries.
         cls.role = 'community_test_' + secrets.token_hex(6)
@@ -76,7 +77,7 @@ class ReviewedContributionAcceptance(unittest.TestCase):
         env.update(UEC_DATABASE_URL=cls.dsn, UEC_RUNTIME_MODE='development', UEC_BIND_HOST='127.0.0.1', PORT=str(port),
                    UEC_COMMUNITY_DATABASE_URL=service_dsn,
                    UEC_COMMUNITY_ENABLED='true', UEC_COMMUNITY_PUBLIC_ENABLED='true', UEC_COMMUNITY_OPERATOR_TOKEN=cls.legacy_operator,
-                   UEC_COMMUNITY_OPERATORS=json.dumps([{'id':'moderator-a','label':'Moderator A','token':cls.token}, {'id':'moderator-b','label':'Moderator B','token':cls.second_operator}]),
+                   UEC_COMMUNITY_OPERATORS=json.dumps([{'id':'moderator-a','label':'Moderator A','token':cls.token,'public_name':'Project team'}, {'id':'moderator-b','label':'Moderator B','token':cls.second_operator,'public_name':'Project team'}, {'id':'maintenance','label':'Maintenance','token':cls.maintenance_operator}]),
                    UEC_COMMUNITY_RETENTION_DAYS='30', UEC_COMMUNITY_CONTACT_RETENTION_DAYS='7', UEC_COMMUNITY_RECEIPT_DAYS='14',
                    UEC_COMMUNITY_DAILY_INTAKE_CAP='1000', UEC_COMMUNITY_PENDING_CAP='1000')
         cls.runtime_env=env.copy()
@@ -180,6 +181,79 @@ class ReviewedContributionAcceptance(unittest.TestCase):
             report_reason=reason,description='SYNTHETIC_PRIVATE_REPORT',consent=True,publication_consent=False))
         self.assertEqual(code,201);self.receipts.append(receipt);return receipt
 
+    def test_moderator_authorship_is_authenticated_immutable_and_retry_safe(self):
+        route='/api/private/community/posts'
+        submission=dict(kind='general',title='Synthetic team announcement',description='Synthetic project welcome.',
+                        public_username='Project team',contact_email='private-staff@example.test',publication_consent=True,consent=True)
+        request=dict(request_id=str(uuid.uuid4()),submission=submission)
+        for token in (None,self.legacy_operator,self.maintenance_operator):
+            self.assertEqual(self.request(route,request,token)[0],404)
+        for token in (self.legacy_operator,self.maintenance_operator):
+            code,queue=self.request('/api/private/community/submissions?limit=1',token=token)
+            self.assertEqual(code,200);self.assertFalse(queue['operator']['posting_enabled'])
+            self.assertIsNone(queue['operator']['public_name'])
+        self.assertEqual(self.request('/api/community/submissions',{**submission,'author_role':'moderator'})[0],400)
+        code,visitor=self.request('/api/community/submissions',submission)
+        self.assertEqual(code,201);self.receipts.append(visitor)
+        approve=dict(title=submission['title'],body=submission['description'],source_urls=[],review_outcome='not_applicable',
+                     review_summary='Synthetic privacy and content check.',target_release_id=None,public_username='Project team')
+        code,visitor_post=self.publish(visitor,**approve);self.assertEqual(code,200)
+        code,public=self.request('/api/community/contributions/'+visitor_post['contribution_id'])
+        self.assertEqual(code,200);self.assertEqual(public['author_role'],'community')
+        code,staff=self.request(route,request,self.token)
+        self.assertEqual(code,201);self.assertNotIn('receipt_secret',staff);self.receipts.append(staff)
+        self.assertEqual(staff['submission_id'],request['request_id'])
+        code,replay=self.request(route,request,self.token);self.assertEqual(code,200)
+        self.assertEqual(replay['submission_id'],staff['submission_id'])
+        self.assertEqual(self.request(route,{**request,'submission':{**submission,'description':'Changed body'}},self.token)[0],409)
+        self.assertEqual(self.request(route,{**request,'submission':{**submission,'contact_email':'different@example.test'}},self.token)[0],409)
+        self.assertEqual(self.request(route,request,self.second_operator)[0],409)
+        self.assertEqual(self.request(route,{**request,'submission':{**submission,'public_username':'Someone else'}},self.token)[0],400)
+        self.assertEqual(self.request(route,{**request,'submission':{**submission,'author_role':'moderator'}},self.token)[0],400)
+        code,queue=self.request('/api/private/community/submissions?limit=50',token=self.token)
+        self.assertEqual(code,200)
+        self.assertEqual(next(row for row in queue['submissions'] if row['submission_id']==staff['submission_id'])['author_role'],'moderator')
+        with psycopg.connect(self.dsn) as db:
+            count,events,receipt=db.execute("SELECT (SELECT count(*) FROM uec.community_submissions WHERE submission_id=%s),(SELECT count(*) FROM uec.community_submission_events WHERE submission_id=%s AND action='received'),receipt_secret_sha256 FROM uec.community_submissions WHERE submission_id=%s",(staff['submission_id'],)*3).fetchone()
+            self.assertEqual((count,events,receipt),(1,1,None))
+            with self.assertRaises(psycopg.Error):
+                db.execute("UPDATE uec.community_submissions SET moderator_operator_id='moderator-a' WHERE submission_id=%s",(visitor['submission_id'],))
+            db.rollback()
+        code,topic=self.publish(staff,**approve);self.assertEqual(code,200)
+        topic_id=topic['contribution_id']
+        code,public=self.request('/api/community/contributions/'+topic_id)
+        self.assertEqual(code,200);self.assertEqual(public['author_role'],'moderator')
+        for private in ('moderator_operator_id','moderator_request_sha256','receipt_secret','contact_email'):
+            self.assertNotIn(private,public)
+        reply=dict(request_id=str(uuid.uuid4()),submission=dict(kind='reply',parent_contribution_id=topic_id,
+                   description='Synthetic team reply.',public_username='Project team',publication_consent=True,consent=True))
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            results=list(workers.map(lambda _:self.request(route,reply,self.token),range(2)))
+        self.assertEqual(sorted(code for code,_ in results),[200,201])
+        reply_receipt=results[0][1];self.receipts.append(reply_receipt)
+        code,_=self.publish(reply_receipt,body='Synthetic team reply.',source_urls=[],review_outcome='inconclusive',target_release_id=None,public_username='Project team')
+        self.assertEqual(code,200)
+        code,replies=self.request('/api/community/contributions/'+topic_id+'/replies')
+        self.assertEqual(code,200);self.assertEqual(len(replies['contributions']),1)
+        self.assertEqual(replies['contributions'][0]['author_role'],'moderator')
+        self.assertEqual(self.request('/api/private/community/contributions/'+topic_id+'/thread',dict(replies_closed=True),self.token)[0],200)
+        self.assertEqual(self.request(route,{**reply,'request_id':str(uuid.uuid4())},self.token)[0],409)
+        # Approved staff attribution survives ordinary private-payload expiry.
+        with psycopg.connect(self.dsn) as db:
+            db.execute("UPDATE uec.community_submissions SET created_at=now()-interval '31 days' WHERE submission_id=%s",(staff['submission_id'],))
+        self.assertEqual(self.request('/api/private/community/maintenance',{},self.token)[0],200)
+        code,public=self.request('/api/community/contributions/'+topic_id)
+        self.assertEqual(code,200);self.assertEqual(public['author_role'],'moderator')
+        self.assertEqual(self.request(route,request,self.token)[0],409)
+        with psycopg.connect(self.dsn) as db:
+            claim,proof=db.execute('SELECT claim,moderator_request_sha256 FROM uec.community_submissions WHERE submission_id=%s',(staff['submission_id'],)).fetchone()
+            self.assertEqual(claim,{});self.assertIsNone(proof)
+            self.assertEqual(db.execute('SELECT (SELECT count(*) FROM uec.source_records),(SELECT count(*) FROM uec.release_members)').fetchone(),self.membership)
+        self.assertEqual(self.request('/api/private/community/submissions/'+staff['submission_id']+'/disposition',dict(action='remove',reason_code='privacy'),self.token)[0],200)
+        self.assertEqual(self.request('/api/community/contributions/'+topic_id)[0],404)
+        self.assertEqual(self.request(route,request,self.token)[0],409)
+
     def test_180_day_retention_tracking_extension_warning_and_2000_pending_cap(self):
         with socket.socket() as sock:sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
         env={**self.runtime_env,'PORT':str(port),'UEC_COMMUNITY_RETENTION_DAYS':'180','UEC_COMMUNITY_CONTACT_RETENTION_DAYS':'180','UEC_COMMUNITY_RECEIPT_DAYS':'180','UEC_COMMUNITY_DAILY_INTAKE_CAP':'200','UEC_COMMUNITY_PENDING_CAP':'2000'}
@@ -273,7 +347,7 @@ class ReviewedContributionAcceptance(unittest.TestCase):
                 self.assertFalse(db.execute("SELECT has_table_privilege(%s,'uec.community_submissions','SELECT')",(source_role,)).fetchone()[0])
             files=sorted((ROOT/'pipeline/migrations').glob('*.sql'))
             baseline=[p.stem for p in files if int(p.name[:3])<=75]
-            current=[p.stem for p in files if 123<=int(p.name[:3])<=129 or p.stem in ('130_general_community_posts','131_community_email_limits','132_community_180_day_retention','133_community_email_retry_window')]
+            current=[p.stem for p in files if 123<=int(p.name[:3])<=129 or p.stem in ('130_general_community_posts','131_community_email_limits','132_community_180_day_retention','133_community_email_retry_window','134_community_moderator_authorship')]
             env={**os.environ,'UEC_DATABASE_URL':intake_dsn,'GIT_CONFIG_COUNT':'0'}
             def migrate(versions):
                 result=subprocess.run([sys.executable,str(ROOT/'pipeline/scripts/maintenance/apply-migrations.py'),'--only',*versions],cwd=ROOT,env=env,capture_output=True,text=True)

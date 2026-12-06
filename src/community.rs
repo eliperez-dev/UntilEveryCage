@@ -208,6 +208,7 @@ pub fn routes(config: CommunityConfig) -> Router<ApiState> {
         .route("/api/community/email/unsubscribe", post(email::unsubscribe))
         .route("/api/community/capabilities", get(capabilities))
         .route("/api/community/submissions", post(create_submission))
+        .route("/api/private/community/posts", post(create_moderator_submission))
         .route("/api/community/status", post(submission_status))
         .route("/api/private/community/submissions", get(review::queue))
         .route("/api/private/community/submissions/{submission_id}/history", get(review::history))
@@ -587,11 +588,15 @@ struct ConfiguredOperator {
     id: String,
     label: String,
     token: String,
+    #[serde(default)]
+    public_name: Option<String>,
 }
 #[derive(Clone, Serialize)]
 struct OperatorIdentity {
     id: Option<String>,
     label: String,
+    posting_enabled: bool,
+    public_name: Option<String>,
 }
 fn configured_operators(single: Option<String>, multiple: Option<String>, named: Option<String>) -> Result<(Vec<String>, Vec<ConfiguredOperator>), String> {
     let mut tokens = if single.is_some() || multiple.is_some() {
@@ -610,11 +615,12 @@ fn configured_operators(single: Option<String>, multiple: Option<String>, named:
         if operator.id.is_empty() || operator.id.len() > 64 || !operator.id.as_bytes()[0].is_ascii_alphanumeric()
             || !operator.id.bytes().all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
             || operator.label.trim().is_empty() || operator.label.chars().count() > 80 || operator.label.chars().any(char::is_control)
-            || !(32..=512).contains(&operator.token.len()) {
+            || !(32..=512).contains(&operator.token.len())
+            || operator.public_name.as_ref().is_some_and(|name| !valid_public_username(name) || name.trim()!=name) {
             return Err("named operators need a stable 1 to 64 character ID, a 1 to 80 character label and a 32 to 512 byte token".into());
         }
         for other in &operators[..index] {
-            if (other.id == operator.id && other.label != operator.label)
+            if (other.id == operator.id && (other.label != operator.label || other.public_name != operator.public_name))
                 || (other.token == operator.token && other.id != operator.id) {
                 return Err("named operator credentials have conflicting identities".into());
             }
@@ -645,10 +651,10 @@ fn operator_identity(config: &CommunityConfig, headers: &HeaderMap) -> Option<Op
     let mut matched = None;
     for operator in &config.operators {
         if constant_time_eq(operator.token.as_bytes(), token.as_bytes()) {
-            matched = Some(OperatorIdentity { id: Some(operator.id.clone()), label: operator.label.clone() });
+            matched = Some(OperatorIdentity { id: Some(operator.id.clone()), label: operator.label.clone(), posting_enabled:operator.public_name.is_some(), public_name:operator.public_name.clone() });
         }
     }
-    Some(matched.unwrap_or_else(|| OperatorIdentity { id: None, label: "Legacy operator".into() }))
+    Some(matched.unwrap_or_else(|| OperatorIdentity { id: None, label: "Legacy operator".into(), posting_enabled:false, public_name:None }))
 }
 async fn record_operator_event(tx: &tokio_postgres::Transaction<'_>, submission: Uuid, action: &str, reason: &str,
     release: Option<&str>, source: Option<Uuid>, actor: &OperatorIdentity) -> Result<(), tokio_postgres::Error> {
@@ -736,12 +742,40 @@ async fn create_submission(
     Extension(cs): Extension<CommunityState>,
     body: Result<Json<SubmissionInput>, JsonRejection>,
 ) -> Response {
+    if !cs.config.enabled { return disabled(); }
+    let Ok(Json(input)) = body else { return bad("request body is invalid or too large"); };
+    store_submission(api,cs,input,None).await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ModeratorSubmissionInput { request_id:Uuid, submission:SubmissionInput }
+struct ModeratorSubmission { request_id:Uuid, actor:OperatorIdentity, fingerprint:String }
+
+async fn create_moderator_submission(
+    State(api):State<ApiState>,Extension(cs):Extension<CommunityState>,headers:HeaderMap,
+    body:Result<Json<ModeratorSubmissionInput>,JsonRejection>,
+)->Response {
+    if !cs.config.enabled || !cs.config.public_enabled { return disabled(); }
+    let Some(actor)=operator_identity(&cs.config,&headers).filter(|actor|actor.posting_enabled) else {return disabled()};
+    let Ok(Json(mut request))=body else{return bad("moderator post request is invalid")};
+    if !matches!(request.submission.kind.as_str(),"general"|"facility"|"evidence"|"reply") {return bad("choose a public post or reply type")}
+    if request.submission.public_username.as_ref().is_some_and(|name|Some(name)!=actor.public_name.as_ref()) {
+        return bad("moderator posts use the configured public author name")
+    }
+    request.submission.public_username=actor.public_name.clone();
+    let claim=match restricted_claim(&request.submission){Ok(value)=>value,Err(_)=>return unavailable()};
+    // Do not retain a digest of the private email address. Exact retries compare
+    // any supplied address against the separately retained contact below.
+    let fingerprint=digest(json!([request.request_id,actor.id,claim,request.submission.email_updates,request.submission.contact_email.is_some()]).to_string().as_bytes());
+    let author=ModeratorSubmission{request_id:request.request_id,actor,fingerprint};
+    store_submission(api,cs,request.submission,Some(author)).await
+}
+
+async fn store_submission(api:ApiState,cs:CommunityState,input:SubmissionInput,author:Option<ModeratorSubmission>)->Response {
     if !cs.config.enabled {
         return disabled();
     }
-    let Ok(Json(input)) = body else {
-        return bad("request body is invalid or too large");
-    };
     if let Err(message) = validate(&input) {
         return bad(message);
     }
@@ -758,6 +792,21 @@ async fn create_submission(
         .is_err()
     {
         return unavailable();
+    }
+    if let Some(author)=&author {
+        let previous=tx.query_opt("SELECT s.status,s.moderator_operator_id,s.moderator_request_sha256::text,s.claim<>'{}'::jsonb,c.email FROM uec.community_submissions s LEFT JOIN uec.community_submission_contacts c ON c.submission_id=s.submission_id AND c.expires_at>now() WHERE s.submission_id=$1 FOR UPDATE OF s",&[&author.request_id]).await;
+        match previous {
+            Ok(Some(previous))=>{
+                let contact:Option<String>=previous.get(4);
+                let same_contact=match (&input.contact_email,&contact){(None,None)=>true,(Some(got),Some(stored))=>constant_time_eq(got.as_bytes(),stored.as_bytes()),_=>false};
+                if previous.get::<_,Option<String>>(1)!=author.actor.id || previous.get::<_,Option<String>>(2).as_deref()!=Some(author.fingerprint.as_str())
+                    || !previous.get::<_,bool>(3) || matches!(previous.get::<_,&str>(0),"removed"|"restricted") || !same_contact {return revisions::request_conflict()}
+                let token=match revisions::current_token(&tx,author.request_id).await{Ok(token)=>token,Err(_)=>return unavailable()};
+                let status:String=previous.get(0);
+                if tx.commit().await.is_err(){return unavailable()}
+                return Json(json!({"submission_id":author.request_id,"status":status,"review_token":token})).into_response()
+            },Ok(None)=>{},Err(_)=>return unavailable(),
+        }
     }
     if input.kind == "reply" {
         match tx.query_opt(publications::ELIGIBLE_ROOT, &[&input.parent_contribution_id]).await {
@@ -806,15 +855,17 @@ async fn create_submission(
     {
         return (StatusCode::TOO_MANY_REQUESTS, Json(json!({"error":{"code":"community_intake_limited","message":"community intake is temporarily at capacity"}}))).into_response();
     }
-    let submission_id = Uuid::new_v4();
+    let submission_id = author.as_ref().map(|author|author.request_id).unwrap_or_else(Uuid::new_v4);
     let receipt = Uuid::new_v4().to_string();
-    let receipt_hash = digest(receipt.as_bytes());
+    let receipt_hash = author.is_none().then(||digest(receipt.as_bytes()));
     let claim = match restricted_claim(&input) {
         Ok(v) => v,
         Err(_) => return unavailable(),
     };
     let claim_text = claim.to_string();
-    let insert = tx.execute("INSERT INTO uec.community_submissions(submission_id,kind,status,claim,receipt_secret_sha256,receipt_expires_at) VALUES($1,$2,'received',$3::text::jsonb,$4,now()+($5::bigint*interval '1 day'))", &[&submission_id,&input.kind,&claim_text,&receipt_hash,&cs.config.receipt_days]).await;
+    let operator_id=author.as_ref().and_then(|author|author.actor.id.as_deref());
+    let fingerprint=author.as_ref().map(|author|author.fingerprint.as_str());
+    let insert = tx.execute("INSERT INTO uec.community_submissions(submission_id,kind,status,claim,receipt_secret_sha256,receipt_expires_at,moderator_operator_id,moderator_request_sha256) VALUES($1,$2,'received',$3::text::jsonb,$4,now()+($5::bigint*interval '1 day'))", &[&submission_id,&input.kind,&claim_text,&receipt_hash,&cs.config.receipt_days,&operator_id,&fingerprint]).await;
     if insert.is_err() {
         return unavailable();
     }
@@ -827,20 +878,27 @@ async fn create_submission(
         if stored.is_err() { return unavailable(); }
     }
     if let Some(config) = &cs.config.email {
-        if input.email_updates {
+        if input.email_updates && author.is_none() {
             // Keep the cleartext tracking link in the restricted outbox only until delivery.
             let confirmation = config.confirmation(submission_id, &receipt);
             if email::enqueue(&tx, Uuid::new_v4(), submission_id, "status_update", Some(&confirmation)).await.is_err() {
                 return unavailable();
             }
         }
-        if email::enqueue(&tx, Uuid::new_v4(), submission_id, "reviewer_alert", None).await.is_err() {
+        if author.is_none() && email::enqueue(&tx, Uuid::new_v4(), submission_id, "reviewer_alert", None).await.is_err() {
             return unavailable();
         }
     }
-    if tx.execute("INSERT INTO uec.community_submission_events(submission_id,action,reason_code,actor_role) VALUES($1,'received','intake_received','system')", &[&submission_id]).await.is_err() || tx.commit().await.is_err() { return unavailable(); }
+    let recorded=if let Some(author)=&author { record_operator_event(&tx,submission_id,"received","intake_received",None,None,&author.actor).await.map(|_|()) }
+        else { tx.execute("INSERT INTO uec.community_submission_events(submission_id,action,reason_code,actor_role) VALUES($1,'received','intake_received','system')", &[&submission_id]).await.map(|_|()) };
+    if recorded.is_err(){return unavailable()}
+    let review_token=if author.is_some(){match revisions::current_token(&tx,submission_id).await{Ok(token)=>Some(token),Err(_)=>return unavailable()}}else{None};
+    if tx.commit().await.is_err(){return unavailable()}
     if let Some(config) = &cs.config.email {
         config.wake_worker();
+    }
+    if let Some(review_token)=review_token {
+        return (StatusCode::CREATED,Json(json!({"submission_id":submission_id,"status":"received","review_token":review_token}))).into_response()
     }
     (
         StatusCode::CREATED,
@@ -1641,6 +1699,31 @@ mod tests {
     #[test]
     fn request_body_is_bounded() {
         assert!(MAX_BODY >= 10 * 1024 && MAX_BODY <= 16 * 1024);
+    }
+
+    #[test]
+    fn moderator_posting_requires_explicit_named_public_identity() {
+        let token="a".repeat(40);
+        let legacy="b".repeat(40);
+        let named=json!([{"id":"human","label":"Private moderator alias","token":token,"public_name":"Project team"},
+                         {"id":"maintenance","label":"Scheduled maintenance","token":"c".repeat(40)}]);
+        let (tokens,operators)=configured_operators(Some(legacy.clone()),None,Some(named.to_string())).unwrap();
+        let mut config=CommunityConfig::local_pilot(true,180,180,180,200,2000,legacy.clone()).unwrap();
+        config.operator_tokens=tokens;config.operators=operators;
+        for (credential,expected) in [(token,true),(legacy,false),("c".repeat(40),false)] {
+            let mut headers=HeaderMap::new();
+            headers.insert(axum::http::header::AUTHORIZATION,HeaderValue::from_str(&format!("Bearer {credential}")).unwrap());
+            let actor=operator_identity(&config,&headers).unwrap();
+            assert_eq!(actor.posting_enabled,expected);
+            assert_eq!(actor.public_name.as_deref(),if expected {Some("Project team")} else {None});
+            assert!(!json!(actor).to_string().contains(&credential));
+        }
+        for name in ["", " invalid ", "Bad\nName", &"x".repeat(41)] {
+            let value=json!([{"id":"human","label":"Moderator","token":"a".repeat(40),"public_name":name}]);
+            assert!(configured_operators(None,None,Some(value.to_string())).is_err());
+        }
+        let forged=json!({"kind":"general","title":"Hello","description":"Text","consent":true,"author_role":"moderator"});
+        assert!(serde_json::from_value::<SubmissionInput>(forged).is_err());
     }
 
     #[tokio::test]

@@ -640,7 +640,7 @@
       "release_id": "optional eligible dataset ID",
       "country": "optional uppercase country code",
       "countries": "optional comma-separated ISO alpha-2 codes; cannot accompany country; omitted means all",
-      "types": "optional comma-separated facility,evidence; omitted means all",
+      "types": "optional comma-separated facility,evidence,general; omitted means all",
       "sort": "newest (default) or oldest; keyset cursor follows this order",
       "limit": "1-50, default 20",
       "before": "opaque cursor"
@@ -652,7 +652,7 @@
     },
     "publication_requirements": [
       "operator bearer credential",
-      "retained evidence, new facility or text reply; explicit privacy and public posting checks commit atomically",
+      "retained General, evidence, new facility or text reply; explicit privacy and public posting checks commit atomically",
       "explicit publication_consent",
       "evidence: eligible existing public facility; new facility: approved public name/country/locality without a dataset anchor",
       "scoped factual review outcome and summary",
@@ -671,7 +671,9 @@
       "private_note",
       "contact_email",
       "receipt_secret",
-      "raw intake"
+      "raw intake",
+      "moderator_operator_id",
+      "moderator_request_sha256"
     ],
     "public_author": "optional moderator-approved display name, max 40 Unicode characters; anonymous if omitted; not an account identity",
     "replies": {
@@ -710,6 +712,15 @@
         "428 community_review_required"
       ],
       "retention": "private request fingerprint and operator alias erased with approved version; no raw request or credential"
+    },
+    "moderator_authoring": {
+      "route": "POST /api/private/community/posts",
+      "access": "named operator with explicit configured public_name; maintenance and legacy-only credentials refused",
+      "request": "request_id UUID and normal submission; kind general/facility/evidence/reply; username is the configured public name",
+      "response": "201 new or 200 exact retained retry: submission_id,status,review_token; no visitor tracking secret",
+      "publication": "private draft then existing privacy, preview and approval checks; same intake caps and thread gates",
+      "authorship": "immutable server-recorded author_role community|moderator; public role never inferred from name or approval",
+      "conflict": "409 for a reused request with changed payload/operator, missing retained contact, or erased draft"
     }
   },
   "community_pilot": {
@@ -723,6 +734,7 @@
       "kinds": [
         "facility",
         "evidence",
+        "general",
         "correction",
         "duplicate",
         "privacy_removal",
@@ -769,6 +781,11 @@
           "report_reason (privacy/abuse/incorrect/other)",
           "description",
           "publication_consent=false or omitted"
+        ],
+        "general": [
+          "title",
+          "description",
+          "no facility or observation fields"
         ]
       },
       "optional_field_bounds": {
