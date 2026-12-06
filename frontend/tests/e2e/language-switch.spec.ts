@@ -21,14 +21,15 @@ test('Spanish map labels persist across reload without changing the shared map v
   await expect(page.getByRole('button', { name: 'Enviar informe' })).toBeVisible();
 });
 
-test('Spanish renders the localized FAQ while retaining the English manifest when English is selected', async ({ page }) => {
+test('switching from Spanish to English updates the About page', async ({ page }) => {
   await page.goto('./#/faq');
   await page.getByRole('button', { name: 'Language', exact: true }).click();
   await page.getByRole('button', { name: 'Español', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Preguntas frecuentes' })).toBeVisible();
   await page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('link', { name: 'Acerca de' }).click();
+  await expect(page.getByRole('heading', { name: 'Acerca de Hasta que todas las jaulas estén vacías', level: 1 })).toBeVisible();
   await page.getByRole('button', { name: 'Idioma', exact: true }).click();
   await page.getByRole('button', { name: 'English', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'About Until Every Cage is Empty' })).toBeVisible();
-  await expect(page.locator('.manifesto')).toContainText('The violence inflicted on these animals is not accidental');
+  await expect(page.getByRole('heading', { name: 'How to use the map' })).toBeVisible();
 });

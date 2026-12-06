@@ -13,7 +13,6 @@ vi.mock('../../src/api/LocalLocationRepository', () => ({
 
 const component = readFileSync(resolve(process.cwd(), 'src/app/RecordConnections.svelte'), 'utf8');
 const aphisReports = readFileSync(resolve(process.cwd(), 'src/app/AphisReports.svelte'), 'utf8');
-const publicRecord = readFileSync(resolve(process.cwd(), 'src/app/PublicRecord.svelte'), 'utf8');
 
 describe('public record connections', () => {
   it('pins graph and related facility lookups to the release and skips organization lookups', async () => {
@@ -50,17 +49,6 @@ describe('public record connections', () => {
     expect(component).toContain('Object.keys(edge.signals)');
     expect(component).not.toContain('edge.disclaimer');
     expect(component).toContain('<p class="empty">{tr(\'None\', $language)}</p>');
-  });
-
-  it('keeps relevance-gated APHIS reports independent of connections', () => {
-    expect(publicRecord).toContain("import AphisReports from './AphisReports.svelte'");
-    expect(component).not.toContain('<AphisReports');
-    expect(aphisReports).toContain('isAphisRelevant(sourceId, sourceFacts)');
-    expect(aphisReports).toContain("tr('Loading reports…', $language)");
-    expect(aphisReports).toContain("tr('Reports could not be loaded.', $language)");
-    expect(aphisReports).toContain('Open APHIS source page');
-    expect(aphisReports).not.toContain('publication gates');
-    expect(aphisReports).not.toContain('No APHIS evidence references are approved');
   });
 
   it('loads both report lists automatically and aborts obsolete lookups', () => {

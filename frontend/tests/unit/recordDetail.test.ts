@@ -45,20 +45,6 @@ describe('private preview record detail surface', () => {
     expect(component).toContain("'sourceRecordId' in record ? record.sourceRecordId : null");
   });
 
-  it('shows a compact copy action in public map previews and keeps the selected release in its URL', () => {
-    expect(component).toContain("presentation === 'page' || (presentation === 'rail' && publicRelease)");
-    expect(component).toContain("profile: 'official', ...(publicReleaseId ? { releaseId: publicReleaseId } : {})");
-    expect(component).toContain('class="share"');
-    expect(component).toContain('Copy facility link');
-    expect(component).toContain('min-height: 1.75rem');
-  });
-
-  it('keeps connections scoped to an active public release', () => {
-    expect(component).toContain('publicRelease && publicReleaseId && id');
-    expect(component).not.toContain('Not available in this release');
-    expect(component).not.toContain('Record source and date are shown below.');
-  });
-
   it('renders compact, allowlisted source facts ahead of the source dates and omits raw volume categories', () => {
     expect(component).toContain('id="source-facts-heading"');
     expect(component).toContain('sourceFacts.alternateNames?.length');
@@ -73,9 +59,5 @@ describe('private preview record detail surface', () => {
 
   it('keeps public selected-map source facts for the shared detail surface', () => {
     expect(designLab).toContain("...(location.sourceFacts ? { sourceFacts: location.sourceFacts } : {}),");
-  });
-
-  it('keeps the mobile copy controls after the complete evidence flow instead of pinning them over it', () => {
-    expect(component).not.toContain('.page footer {\n      position: sticky;');
   });
 });

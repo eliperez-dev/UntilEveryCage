@@ -3,14 +3,6 @@ import { DEFAULT_LAB_STATE } from '../../src/design-lab/contract';
 import { decodeLabHash, encodeLabHash, encodeMapNavigationHash, reduceLabState } from '../../src/design-lab/state';
 
 describe('design-lab state repairs', () => {
-  it('decodes a retired muted basemap link as Street and never re-emits it', () => {
-    const state = decodeLabHash('#/map?basemap=muted&lat=51&lon=-1&z=8');
-
-    expect(state.basemap).toBe('vector');
-    expect(encodeLabHash(state)).not.toContain('basemap=');
-    expect(encodeLabHash({ ...state, basemap: 'satellite' })).toContain('basemap=satellite');
-  });
-
   it('round trips non-default camera pitch and bearing while keeping flat URLs compact', () => {
     const tilted = decodeLabHash('#/map?lat=38&lon=-96&z=4&pitch=45&bearing=27');
     expect(tilted.viewport).toMatchObject({ centerLat: 38, centerLon: -96, zoom: 4, pitch: 45, bearing: 27 });

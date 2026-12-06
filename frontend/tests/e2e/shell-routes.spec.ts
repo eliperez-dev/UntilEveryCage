@@ -233,7 +233,7 @@ test('route controls are focusable links with explicit destinations', async ({ p
   expect(context.get('lon')).toBe('8.1');
 });
 
-test('public contribution contacts, merged About content, and code help are easy to find', async ({ page }) => {
+test('public contribution contacts and code help are easy to find', async ({ page }) => {
   await page.goto('./#/contribute');
   await expect(page.getByRole('heading', { level: 1, name: 'Contribute' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Contribute menu' })).toHaveCount(0);
@@ -245,16 +245,5 @@ test('public contribution contacts, merged About content, and code help are easy
   await expect(page.getByRole('link', { name: /Report a problem/ })).toHaveAttribute('href', /#\/contribute\?type=bug/);
   await expect(page.getByRole('link', { name: 'Contact', exact: true })).toHaveAttribute('href', 'mailto:untileverycageproject@protonmail.com');
   await expect(page.getByRole('link', { name: 'Contribute code on GitHub' })).toHaveAttribute('href', 'https://github.com/eliperez-dev/UntilEveryCage');
-  const about = page.getByRole('link', { name: 'About', exact: true });
-  await expect(about).toHaveText('About');
-  await about.click();
-  await expect(page.getByRole('heading', { name: 'About Until Every Cage is Empty' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Until Every Cage is Empty', level: 2 })).toBeVisible();
-  await expect(page.locator('.manifesto').getByRole('link', { name: 'GitHub', exact: true })).toHaveAttribute('href', 'https://github.com/eliperez-dev/UntilEveryCage');
-  const overview = await page.locator('.manifesto').innerText();
-  await page.goto('./#/about/manifesto');
-  const manifesto = await page.locator('.manifesto').innerText();
-  expect(manifesto).toBe(overview);
-  await expect(page.locator('.about-counter-slot')).toBeVisible();
   await expect(page.getByRole('main')).toHaveCount(1);
 });

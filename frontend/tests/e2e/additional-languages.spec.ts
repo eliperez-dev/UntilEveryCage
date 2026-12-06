@@ -80,7 +80,9 @@ test('six languages fit phone headers and contribution controls', async ({ page 
 test('lazy locale failure keeps the current language and does not fetch other dictionaries on English startup', async ({ page }) => {
   const loaded: string[] = [];
   page.on('request', request => { if (/\/(?:fr|de|nl|da)(?:-[^/]+)?\.json(?:\?|$)/.test(request.url())) loaded.push(request.url()); });
-  await page.goto('./#/about'); await expect(page.locator('.manifesto')).toBeVisible(); expect(loaded).toEqual([]);
+  await page.goto('./#/about');
+  await expect(page.getByRole('heading', { name: 'About Until Every Cage is Empty', level: 1 })).toBeVisible();
+  expect(loaded).toEqual([]);
   let blocked = true;
   await page.route(url => /\/fr(?:-[^/]+)?\.json$/.test(url.pathname), route => blocked ? route.abort() : route.fallback());
   await page.locator('.language-action').click(); await page.getByRole('button', { name: 'Français', exact: true }).click();
