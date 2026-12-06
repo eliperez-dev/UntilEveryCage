@@ -54,7 +54,6 @@ async function install(page:Page, pageSize = 100) {
 async function open(page:Page) {
   await page.goto(`./#/map?release_id=${release}&list=closed&lat=39.25&lon=-94.45&z=8`);
   await expect(page.locator('.maplibregl-canvas')).toBeVisible({timeout:15_000});
-  await expect(page.locator('.map-navigation .dimension-button')).toBeEnabled();
 }
 
 test('filters replace desktop search results while the facility panel stays open and resizable', async ({ page }) => {
@@ -66,26 +65,25 @@ test('filters replace desktop search results while the facility panel stays open
   const close = toolbar.getByRole('button', { name: /Close search|Close workspace/ });
   await expect(page.getByRole('button', { name: 'Filters', exact: true })).toHaveCount(0);
   await expect(close).toHaveCount(0);
-  const collapsedWidth = (await toolbar.boundingBox())!.width;
+  const island = toolbar.locator('.search-island');
+  const collapsedWidth = (await island.boundingBox())!.width;
   expect(collapsedWidth).toBeLessThanOrEqual(368);
-  await expect(toolbar).toHaveCSS('border-top-left-radius', '999px');
+  await expect(island).toHaveCSS('border-top-left-radius', '999px');
   await expect(toolbar.getByRole('combobox')).toHaveAttribute('placeholder', 'Search names, cities, or categories');
   await toolbar.getByRole('button', { name: 'Search map', exact: true }).click();
-  expect((await toolbar.boundingBox())!.width).toBeGreaterThan(collapsedWidth);
-  await expect(toolbar).toHaveCSS('border-top-left-radius', '0px');
+  expect((await island.boundingBox())!.width).toBeCloseTo(collapsedWidth);
+  await expect(island).not.toHaveCSS('border-top-left-radius', '0px');
   await expect(close).toBeVisible();
   await expect(toolbar.getByRole('button', { name: 'Filters', exact: true })).toHaveCount(0);
   await expect(results).toContainText(/Search Results:?\s*132 matching records/);
-  const image = results.getByRole('figure', { name: 'Satellite location preview' }).first();
-  const thumbWidth = (await image.boundingBox())!.width;
-  const tileGridWidth = (await image.locator('.satellite-tiles').boundingBox())!.width;
-  const rail = results.getByRole('button', { name: 'Resize search panel' });
-  await rail.focus();
-  await page.keyboard.press('End');
-  await expect.poll(async () => (await results.boundingBox())!.width).toBeGreaterThan(1000);
-  expect((await image.boundingBox())!.width).toBeCloseTo(thumbWidth);
-  expect((await image.locator('.satellite-tiles').boundingBox())!.width).toBeCloseTo(tileGridWidth);
-  await page.keyboard.press('Home');
+  await expect(results.getByRole('figure')).toHaveCount(0);
+  await expect(results.getByRole('button', { name: 'Resize search panel' })).toHaveCount(0);
+  const inputBox = (await island.boundingBox())!;
+  const resultsBox = (await results.boundingBox())!;
+  expect(resultsBox.x).toBeCloseTo(inputBox.x);
+  expect(resultsBox.width).toBeCloseTo(inputBox.width);
+  expect(resultsBox.y).toBeGreaterThan(inputBox.y + inputBox.height);
+  await expect(results).not.toHaveCSS('border-top-left-radius', '0px');
   const filterButton = results.getByRole('button', { name: 'Filters', exact: true });
   await expect(filterButton.locator('svg')).toBeVisible();
   await results.getByRole('link', { name: 'Open full record: Synthetic facility 001' }).click();
@@ -111,13 +109,7 @@ test('filters replace desktop search results while the facility panel stays open
   await resize.focus();
   await page.keyboard.press('End');
   await expect.poll(async () => (await record.boundingBox())!.width).toBeGreaterThan(1000);
-  const railResize = results.getByRole('button', { name: 'Resize search panel' });
-  await railResize.focus();
-  await page.keyboard.press('End');
-  await expect.poll(async () => (await results.boundingBox())!.width).toBeGreaterThan(850);
-  await resize.focus();
-  await page.keyboard.press('End');
-  await expect.poll(async () => (await record.boundingBox())!.width).toBeGreaterThan(1000);
+  expect((await results.boundingBox())!.width).toBeCloseTo(collapsedWidth);
   expect((await record.getByRole('navigation').boundingBox())!.height).toBeCloseTo((await toolbar.boundingBox())!.height - 2, 0);
   expect(await canvas.boundingBox()).toEqual(canvasBox);
 
@@ -141,14 +133,35 @@ test('filters replace desktop search results while the facility panel stays open
   await page.keyboard.press('Escape');
   await expect(filters).toBeHidden();
   await expect(heading).toBeVisible();
-  await results.getByRole('button', { name: 'Undo last search or filter change', exact: true }).click();
+  await expect(results).toContainText('22 matching records');
+  await page.goBack();
   await expect(results).toContainText('132 matching records');
   await close.click();
   await expect(close).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Filters/ })).toHaveCount(0);
 });
 
-for (const width of [390, 1440]) test(`satellite preview and record browsing preserve the filtered results at ${width}px`, async ({ page }) => {
+test('browser Back and Forward restore committed searches without exposing their text', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await install(page);
+  await page.goto(`./#/map?release_id=${release}&list=open&lat=39.25&lon=-94.45&z=8`);
+  const input = page.getByRole('combobox', { name: 'Search across public release records' });
+  const results = page.locator('aside.results');
+  for (const [query, first] of [['Synthetic facility 00', 'Synthetic facility 001'], ['Synthetic facility 01', 'Synthetic facility 010']]) {
+    await input.fill(query);
+    await input.press('Enter');
+    await expect(results.getByRole('link', { name: `Open full record: ${first}`, exact: true })).toBeVisible();
+  }
+  expect(await page.evaluate(() => JSON.stringify([location.href, history.state]))).not.toMatch(/synthetic(?:%20| )facility/i);
+  await page.goBack();
+  await expect(input).toHaveValue('Synthetic facility 00');
+  await expect(results.getByRole('link', { name: 'Open full record: Synthetic facility 001', exact: true })).toBeVisible();
+  await page.goForward();
+  await expect(input).toHaveValue('Synthetic facility 01');
+  await expect(results.getByRole('link', { name: 'Open full record: Synthetic facility 010', exact: true })).toBeVisible();
+});
+
+for (const width of [390, 1440]) test(`plain search results and record browsing preserve the filtered results at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 844 });
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (value: string) => { document.documentElement.dataset.copiedRecord = value; } } });
@@ -174,15 +187,10 @@ for (const width of [390, 1440]) test(`satellite preview and record browsing pre
   const results = page.locator('.list-content');
   const row = (name: string) => results.getByRole('listitem').filter({ has: page.getByRole('link', { name: `Open full record: ${name}`, exact: true }) });
   const eligible = row('Synthetic facility 009');
-  const image = eligible.getByRole('figure', { name: 'Satellite location preview' });
-  await expect(image).toBeVisible();
+  await expect(eligible).toBeVisible();
   await expect(row('Synthetic facility 005')).toContainText('Storage');
   await expect(row('Synthetic facility 011')).toContainText('Other premises');
-  await expect(results.getByRole('button', { name: /satellite preview|Preview satellite image/i })).toHaveCount(0);
-  const streets = row('Synthetic facility 010').getByRole('figure', { name: 'Approximate road map preview' });
-  await expect(streets.locator('.satellite-area')).toBeVisible();
-  await expect(streets.locator('img[loading="lazy"]').first()).toHaveAttribute('src', /tile\.openstreetmap\.org\/13\//);
-  await expect(image.locator('.satellite-area')).toHaveCount(0);
+  await expect(results.getByRole('figure')).toHaveCount(0);
   const camera = await page.evaluate(() => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
     return [map.getCenter().toArray(), map.getZoom()];
@@ -192,10 +200,6 @@ for (const width of [390, 1440]) test(`satellite preview and record browsing pre
     return { coordinates: map.getCenter().toArray().map((value: number) => Number(value.toFixed(3))), zoom: map.getZoom(), moving: map.isMoving() };
   });
   const expectedPosition = (index: number) => ({ coordinates: [rows[index]!.longitude, rows[index]!.latitude].map(value => Number(value!.toFixed(3))), zoom: rows[index]!.display_precision === 'approximate' ? 13 : 16, moving: false });
-  await image.scrollIntoViewIfNeeded();
-  await expect.poll(() => image.locator('img.satellite-tile').first().evaluate(node => node.naturalWidth)).toBeGreaterThan(0);
-  await expect(image.locator('img[loading="lazy"]')).toHaveCount(9);
-  await expect(image.locator('.satellite-pin')).toHaveCSS('width', '20px');
   const open = eligible.getByRole('link', { name: 'Open full record: Synthetic facility 009', exact: true });
   const pin = eligible.getByRole('button', { name: 'Show on map: Synthetic facility 009', exact: true });
   const [pinBox, arrowBox] = await Promise.all([pin.boundingBox(), open.boundingBox()]);
@@ -212,7 +216,7 @@ for (const width of [390, 1440]) test(`satellite preview and record browsing pre
     const highlighted = await resultHeader.evaluate(node => getComputedStyle(node).backgroundColor);
     await pin.hover();
     await expect(resultHeader).toHaveCSS('background-color', highlighted);
-    await image.hover();
+    await page.locator('.map-toolbar').hover();
     await expect(resultHeader).toHaveCSS('background-color', resting);
   }
   await name.click();
@@ -242,7 +246,7 @@ for (const width of [390, 1440]) test(`satellite preview and record browsing pre
     await expect(results).toBeVisible();
     const panelBox = (await panel.boundingBox())!;
     const searchBox = (await page.locator('aside.results').boundingBox())!;
-    expect(searchBox.x).toBeCloseTo(0, 0);
+    expect(searchBox.x).toBeGreaterThan(0);
     expect(panelBox.x).toBeGreaterThanOrEqual(searchBox.x + searchBox.width - 2);
     expect(panelBox.x + panelBox.width).toBeCloseTo(width, 0);
   }
@@ -300,12 +304,14 @@ for (const width of [390, 1440]) test(`satellite preview and record browsing pre
   } else {
     await open.click();
     await expect(panel).toBeVisible();
-    await panel.getByRole('link', { name: 'Open in Map', exact: true }).click();
+    await pin.click();
   }
   await expect(page.locator('.map-summary').getByText('Synthetic facility 009', { exact: true })).toBeVisible();
   await expect(popup).toHaveCSS('font-size', '14px');
   await expect(panel).toHaveCount(0);
-  await expect.poll(position).toEqual(expectedPosition(8));
+  await expect(results).toBeVisible();
+  if (width === 1440) await expect.poll(position).toEqual(expectedPosition(8));
+  else await expect.poll(async () => (await position()).zoom).toBe(16);
   await expect(page).toHaveURL(new RegExp(`selected=${rows[8]!.facility_id}`));
 });
 
@@ -456,13 +462,14 @@ for(const width of [390,1280])test(`a failed first search retains the map and re
   const originalBox=await canvas.boundingBox();
   const camera=()=>page.evaluate(()=>{const map=(window as any).__UEC_LOCAL_PREVIEW_MAP__,center=map.getCenter();return[center.lat,center.lng,map.getZoom(),map.getPitch(),map.getBearing()];});
   const originalCamera=await camera();
-  if(width<641){const handle=page.locator('.mobile-sheet-handle');await handle.focus();await page.keyboard.press('Home');}
-  else await page.getByRole('button',{name:'Close workspace',exact:true}).click();
+  await page.getByRole('button',{name:'Close workspace',exact:true}).click();
   const recovery=page.locator('.search-recovery');await expect(recovery).toBeVisible();
   await expect(recovery.getByRole('button',{name:'Retry',exact:true})).toBeVisible();
   failList=false;await recovery.getByRole('button',{name:'Retry',exact:true}).click();
-  await expect.poll(()=>page.locator('[data-record-id]').count()).toBe(22);
-  await expect(recovery).toHaveCount(0);expect(await canvas.evaluate(node=>node===(window as any).__retainedFailureCanvas)).toBe(true);
+  await expect(recovery).toHaveCount(0);
+  await page.getByRole('button', { name: 'Search map', exact: true }).click();
+  await expect(page.locator('aside.results')).toContainText('22 matching records');
+  expect(await canvas.evaluate(node=>node===(window as any).__retainedFailureCanvas)).toBe(true);
   expect(await canvas.boundingBox()).toEqual(originalBox);
   expect(await camera()).toEqual(originalCamera);
   expect(new URL(page.url()).hash).toContain('category=slaughter');
@@ -474,176 +481,69 @@ test('an unavailable release still hides the retained map instead of treating it
   await page.setViewportSize({width:390,height:844});await install(page);let retired=false;
   await page.route('**/api/v2/releases/manifest?**',route=>retired?route.fulfill({status:404,json:{}}):route.fallback());
   await page.route('**/api/v2/locations?**',route=>retired?route.fulfill({status:404,json:{}}):route.fallback());
-  await open(page);await expect.poll(()=>page.locator('[data-record-id]').count()).toBe(100);
-  retired=true;await page.getByRole('button',{name:'Search this area',exact:true}).click();
+  await open(page);
+  await page.getByRole('button', { name: 'Search map', exact: true }).click();
+  await expect(page.locator('aside.results')).toContainText('132 matching records');
+  retired = true;
+  const input = page.locator('#field-search');
+  await input.fill('Synthetic');
+  await input.press('Enter');
   await expect(page.locator('.resume-status')).toContainText('The public release could not be checked.');
   await expect(page.locator('.retained-map-content')).toBeHidden();
   await expect(page.locator('.maplibregl-canvas')).toBeHidden();
 });
 
-test('area overview uses the complete mapped set, category narrows both views, and update preserves query', async ({page}) => {
-  await page.setViewportSize({width:1440,height:900}); const calls = await install(page); await open(page);
-  const canvas = await page.locator('.map-stage').boundingBox();
-  await page.getByRole('button',{name:'Search this area',exact:true}).click();
-  await expect(page.locator('.results')).toBeVisible();
-  const summary = page.locator('.area-summary'); await expect(summary.locator('.area-total strong')).toHaveText('130');
-  await expect(page.locator('[data-record-id]')).toHaveCount(100);
-  await expect(summary.locator('.area-details')).not.toHaveAttribute('open','');
-  const first = page.locator('[data-record-id]').first();
-  await expect(first).toBeInViewport(); expect((await first.boundingBox())!.height).toBeGreaterThan(44);
-  expect((await page.locator('.record-list').boundingBox())!.height).toBeGreaterThan(1000);
-  await expect(page.locator('.csv-download')).toHaveCount(0);
-  await expect(page.getByRole('button',{name:'Fit results',exact:true})).toHaveCount(0);
-  if(process.env.UEC_AREA_CAPTURE_DIR) {
-    await expect.poll(() => page.evaluate(() => { const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__; return map?.getLayer('v1-source-pins') ? map.queryRenderedFeatures({layers:['v1-source-pins','approx-reference-pins','approx-reference-points']}).length : 0; }), {timeout:15_000}).toBeGreaterThan(0);
-    await page.screenshot({path:`${process.env.UEC_AREA_CAPTURE_DIR}/area-desktop.png`});
-  }
-  await summary.locator('.area-details > summary').click(); await expect(summary.getByRole('button',{name:'Processing: 22',exact:true})).toBeVisible();
-  await expect(summary.locator('.area-evidence')).toContainText('2 sources');
-  await expect(summary.locator('dd')).toHaveText(['65','65']);
-  await summary.getByRole('button',{name:'Processing: 22',exact:true}).click();
-  await expect(summary.locator('.area-total strong')).toHaveText('22'); await expect(page.locator('[data-record-id]')).toHaveCount(22);
-  await expect.poll(() => calls.filter(call => call.path === '/api/v2/map/matches').at(-1)?.params.category_keys).toBe('processing_and_preparation');
-  await page.locator('#field-search').fill('Synthetic');
-  await expect(summary.locator('.area-total strong')).toHaveText('22');
-  const clear=page.getByRole('button',{name:'Clear map area',exact:true});await expect(clear).toHaveCSS('background-color','rgb(244, 242, 236)');await expect(clear).toHaveCSS('color','rgb(20, 20, 20)');
-  await expect(page.locator('.scope-chip')).toHaveText('This map area×');await expect(page.getByRole('button',{name:'Explore full map',exact:true})).toHaveCount(0);
-  await clear.click();await expect(page.locator('.results')).toBeVisible();await expect(summary).toHaveCount(0);await expect(page.locator('#field-search')).toHaveValue('Synthetic');await expect(page.locator('.filter-chips')).toContainText('Processing');
-  await page.getByRole('button',{name:'Search this area',exact:true}).click();await expect(summary).toHaveCount(1);await page.locator('.filters > summary').click();await expect(page.locator('.scope-filter').getByRole('checkbox',{name:'This map area',exact:true})).toBeChecked();
-  await page.locator('.scope-filter').getByRole('checkbox',{name:'This map area',exact:true}).focus();await page.keyboard.press('Space');await expect(summary).toHaveCount(0);await expect(page.locator('.scope-filter')).toHaveCount(0);await expect(page.locator('.filter-sheet')).toBeVisible();await expect(page.locator('.filters > summary')).toBeFocused();await page.getByRole('button',{name:'Show results',exact:true}).click();
-  expect(await page.locator('.map-stage').boundingBox()).toEqual(canvas);
-});
-
-test('public exact destinations offer external maps while approximate records do not', async ({page}) => {
-  await page.setViewportSize({width:390,height:844}); await install(page); await open(page);
-  const handle = page.locator('.mobile-sheet-handle'); await handle.click(); await handle.focus(); await page.keyboard.press('End');
-  await page.locator('[data-record-id]').nth(0).locator('.show-on-map').click(); await expect(handle).toHaveAttribute('data-sheet-state','expanded');
-  const maps = page.getByRole('link',{name:'Open in maps',exact:true});
-  await expect(maps).toHaveAttribute('href','https://www.google.com/maps/search/?api=1&query=39.2%2C-94.5');
-  await expect(maps).toHaveAttribute('rel','noopener noreferrer'); await expect(maps).toHaveAttribute('referrerpolicy','no-referrer');
-  if(process.env.UEC_AREA_CAPTURE_DIR) await page.screenshot({path:`${process.env.UEC_AREA_CAPTURE_DIR}/maps-mobile.png`});
-  await page.locator('.back-to-results').click();
-  await page.locator('[data-record-id]').nth(1).locator('.show-on-map').click(); await expect(maps).toHaveCount(0); await expect(page.getByRole('button',{name:'Show on map',exact:true})).toBeVisible();
+test('public exact destinations offer external maps while approximate records do not', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await install(page);
+  await open(page);
+  await page.getByRole('button', { name: 'Search map', exact: true }).click();
+  const panel = page.locator('.map-record-panel');
+  const maps = panel.getByRole('link', { name: 'Open in Google Maps', exact: true });
+  await page.getByRole('link', { name: 'Open full record: Synthetic facility 001', exact: true }).click();
+  await panel.getByRole('tab', { name: 'Location', exact: true }).click();
+  await expect(maps).toHaveAttribute('href', 'https://www.google.com/maps/search/?api=1&query=39.2%2C-94.5');
+  await expect(maps).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect(maps).toHaveAttribute('referrerpolicy', 'no-referrer');
+  await panel.getByRole('link', { name: 'Next', exact: true }).click();
+  await expect(panel.getByRole('heading', { name: 'Synthetic facility 002', exact: true })).toBeVisible();
+  await expect(maps).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
 });
 
-test('pending and failed matching never leave a previous ready overview visible', async ({page}) => {
-  await page.setViewportSize({width:1440,height:900}); await install(page); await open(page);
-  await page.getByRole('button',{name:'Search this area',exact:true}).click(); await page.locator('#field-search').click();
-  const summary = page.locator('.area-summary'); await expect(summary.locator('.area-total strong')).toHaveText('130');
-  let fail: (() => void) | undefined;
-  await page.route('**/api/v2/map/matches?**', async route => { await new Promise<void>(resolve => { fail = resolve; }); await route.fulfill({status:503,json:{error:{message:'Synthetic matching failure'}}}); });
-  await page.locator('#field-search').fill('Synthetic facility 0');
-  await expect(summary.getByText('Counting records…',{exact:true})).toBeVisible(); await expect(summary.locator('.area-total')).toHaveCount(0);
-  await expect.poll(() => Boolean(fail)).toBe(true); fail!();
-  await expect(summary.getByText('Area summary unavailable.',{exact:true})).toBeVisible(); await expect(summary.locator('.area-total')).toHaveCount(0);
-});
-
-for (const width of [320,390,1440]) test(`Places has a bounded unfilled chevron and usable expandable rows in German at ${width}px`, async ({page}) => {
-  await page.setViewportSize({width,height:900}); await page.addInitScript(() => localStorage.setItem('uec-language','de'));
-  await install(page); await open(page);
-  if(width <= 640) { await page.locator('.mobile-sheet-handle').click(); await page.locator('.mobile-sheet-handle').focus(); await page.keyboard.press('End'); }
-  await page.locator('#field-search').fill('San');
-  const places = page.locator('.place-suggestions'), expand = places.locator('.places-expand');
-  await expect(expand).toBeVisible(); await expect(expand).toHaveAttribute('aria-expanded','false');
-  const svg = (await expand.locator('svg').boundingBox())!, button = (await expand.boundingBox())!;
-  expect(svg.width).toBe(16); expect(svg.height).toBe(16); expect(button.width).toBe(44); expect(button.height).toBe(44);
-  expect(await expand.locator('svg').evaluate(node => getComputedStyle(node).fill)).toBe('none');
-  await expect(places.locator('li:visible')).toHaveCount(1);
-  await expand.click(); await expect(expand).toHaveAttribute('aria-expanded','true'); await expect(places.locator('li:visible')).toHaveCount(5);
-  await expect(places.locator('li:visible').first().getByRole('button')).toHaveCount(2);
-  const nearby = places.locator('li:visible').first().locator('.nearby-search');
-  await expect(nearby.locator('.nearby-label')).toBeVisible();
-  await expect(nearby).toContainText('In der Nähe suchen');
-  await expect(nearby).toContainText('16 Meilen');
-  expect((await nearby.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-  expect(await nearby.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
-  await expand.click(); await expect(expand).toHaveAttribute('aria-expanded','false'); await expect(places.locator('li:visible')).toHaveCount(1);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
-  if(process.env.UEC_AREA_CAPTURE_DIR) await page.screenshot({path:`${process.env.UEC_AREA_CAPTURE_DIR}/places-${width}.png`});
-});
-
-for (const width of [320,1440]) test(`place nearby action keeps its displayed distance when applied at ${width}px`, async ({page}) => {
-  await page.setViewportSize({width,height:900});
-  const calls = await install(page); await open(page);
-  if(width <= 640) { await page.locator('.mobile-sheet-handle').click(); await page.locator('.mobile-sheet-handle').focus(); await page.keyboard.press('End'); }
-  await page.locator('#field-search').fill('San');
-  const places = page.locator('.place-suggestions');
-  const picker = places.locator('.radius-choice select');
-  await expect(picker.locator('option:checked')).toHaveText('16 miles');
-  await expect(places.locator('.nearby-search').first().locator('.nearby-distance')).toHaveText('16 miles');
-  await picker.selectOption('50');
-  await expect(picker.locator('option:checked')).toHaveText('31 miles');
-  const nearby = places.locator('.nearby-search').first();
-  await expect(nearby.locator('.nearby-label')).toBeVisible();
-  await expect(nearby.locator('.nearby-label')).toHaveText('Search nearby');
-  await expect(nearby.locator('.nearby-distance')).toHaveText('31 miles');
-  await expect(nearby).toHaveAttribute('aria-label', /Search nearby: .+, 31 miles/);
-  await nearby.click();
-  if(width <= 640) await expect(page.locator('.mobile-scope-toggle')).toContainText('31 miles');
-  else await expect(page.locator('.scope-radius')).toHaveText('31 mile radius');
-  await expect(page.locator('#field-search')).toHaveValue('');
-  await expect.poll(() => calls.filter(call => call.path === '/api/v2/locations').at(-1)?.params.radius_km).toBe('50');
-  expect(calls.filter(call => call.path === '/api/v2/locations').at(-1)?.params.q).toBeUndefined();
-  await expect(page.locator(width <= 640 ? '.mobile-clear-scope' : '.scope-chip')).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
-});
-
-for(const [width,height] of [[320,568],[390,844],[1280,620]]) test(`scoped search opens readable rows and paginates through the outer scroll at ${width}×${height}`,async({page})=>{
-  await page.setViewportSize({width:width!,height:height!});await install(page);await open(page);
-  await page.getByRole('button',{name:'Search this area',exact:true}).click();await expect(page.locator('.results')).toBeVisible();
-  const handle=page.locator('.mobile-sheet-handle');if(width!<641) await expect(handle).toHaveAttribute('data-sheet-state','middle');
-  const first=page.locator('[data-record-id]').first();await expect(first).toBeInViewport();
-  const body=await page.locator('.list-content').boundingBox(),name=await first.locator('strong').boundingBox();
-  expect(name!.y).toBeLessThan(body!.y+body!.height);expect((await first.boundingBox())!.height).toBeGreaterThan(44);
-  expect(await page.locator('[data-record-id]').evaluateAll(nodes=>nodes.every(node=>node.getBoundingClientRect().height>=44))).toBe(true);
-  await expect(page.locator('.activity-summary')).toHaveCount(0);
-  expect((await page.locator(width!<641 ? '.mobile-search-context' : '.area-summary').boundingBox())!.height).toBeLessThan(150);
-  if(process.env.UEC_AREA_CAPTURE_DIR)await page.screenshot({path:`${process.env.UEC_AREA_CAPTURE_DIR}/compact-${width}-${height}.png`});
-  await page.locator('.load-more').scrollIntoViewIfNeeded();await page.locator('.load-more').click();await expect(page.locator('[data-record-id]')).toHaveCount(130);
-  await page.locator('[data-record-id]').last().scrollIntoViewIfNeeded();await expect(page.locator('[data-record-id]').last()).toBeInViewport();
-  expect(await page.locator('.list-content').evaluate(node=>node.scrollHeight>node.clientHeight)).toBe(true);
-  expect(await page.locator(width!<641 ? '.mobile-record-list' : '.record-list').evaluate(node=>getComputedStyle(node).overflow)).toBe('visible');
-  if(width!<641){await handle.focus();await page.keyboard.press('End');await page.locator('#field-search').fill('Synthetic');await page.locator('#field-search').press('Enter');await expect(handle).toHaveAttribute('data-sheet-state','expanded');await handle.focus();await page.keyboard.press('Home');await handle.click();await expect(handle).toHaveAttribute('data-sheet-state','middle');await page.getByRole('button',{name:'Clear map area',exact:true}).click();await expect(handle).toHaveAttribute('data-sheet-state','middle');await handle.focus();await page.keyboard.press('Home');await page.getByRole('button',{name:'Search this area',exact:true}).click();await expect(handle).toHaveAttribute('data-sheet-state','middle');}
-  expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)).toBe(false);
+test('desktop city suggestions use one localized list', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => localStorage.setItem('uec-language', 'de'));
+  const calls = await install(page);
+  await open(page);
+  await page.locator('#field-search').fill('San Diego');
+  const suggestions = page.getByRole('listbox', { name: 'Suchvorschläge' });
+  await suggestions.getByRole('option', { name: /^San Diego, California, United States Stadt$/ }).click();
+  await expect.poll(() => calls.filter(call => call.params.q === 'San Diego').map(call => call.path).sort())
+    .toEqual(['/api/v2/locations', '/api/v2/map/matches']);
+  await expect(suggestions).toHaveCount(0);
+  await expect(page.locator('.place-suggestions')).toHaveCount(0);
 });
 
 test.describe('public mobile touch navigation', () => {
-  test.skip(({browserName}) => browserName !== 'chromium', 'Touch drag fidelity uses Chromium input events.');
-  test.use({ hasTouch: true, isMobile: true });
-  for (const [width,height] of [[320,568],[390,844]]) test(`touch sheet keeps selection and map canvas through drag and rotation at ${width}px`, async ({page}) => {
-    await page.setViewportSize({width:width!,height:height!}); await install(page); await open(page);
-    const handle = page.locator('.mobile-sheet-handle'), canvas = page.locator('.maplibregl-canvas');
-    const originalBox = await canvas.boundingBox();
+  test.skip(({ browserName }) => browserName !== 'chromium', 'The touch viewport uses Chromium mobile emulation.');
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 320, height: 568 } });
+  test('the floating search fits through rotation and retains selection and the map canvas', async ({ page }) => {
+    await install(page);
+    await open(page);
+    const canvas = page.locator('.maplibregl-canvas');
     await canvas.evaluate(node => { (window as any).__touchOriginalCanvas = node; });
-    await handle.tap(); await expect(handle).toHaveAttribute('data-sheet-state','middle');
-    const session = await page.context().newCDPSession(page);
-    async function drag(toY: number) {
-      const box = (await handle.boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height / 2;
-      await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
-      for(let step=1;step<=8;step++) {
-        await session.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y+(toY-y)*step/8}]});
-        await page.waitForTimeout(20);
-      }
-      await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await page.getByRole('button', { name: 'Search map', exact: true }).tap();
+    const results = page.locator('aside.results');
+    await results.getByRole('button', { name: 'Show on map: Synthetic facility 001', exact: true }).tap();
+    await expect(page.locator('.map-summary')).toContainText('Synthetic facility 001');
+    await expect(results).toBeVisible();
+    for (const [width, height] of [[568, 320], [320, 568]]) {
+      await page.setViewportSize({ width: width!, height: height! });
+      await expect(results).toBeVisible();
+      await expect(page).toHaveURL(new RegExp(`selected=${rows[0]!.facility_id}`));
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      expect(await canvas.evaluate(node => node === (window as any).__touchOriginalCanvas)).toBe(true);
     }
-    await drag(135); await expect(handle).toHaveAttribute('data-sheet-state','expanded');
-    const record = page.locator('[data-record-id]').first(), id = await record.getAttribute('data-record-id');
-    await record.locator('.show-on-map').tap(); await expect(handle).toHaveAttribute('data-sheet-state','expanded');
-    expect(page.url()).toContain(`selected=${id}`);
-    await drag(height!-12); await expect(handle).toHaveAttribute('data-sheet-state','collapsed');
-    await expect(page.locator('.dossier')).toBeHidden();
-    await handle.tap(); await expect(handle).toHaveAttribute('data-sheet-state','middle');
-    await expect(page.locator('.dossier')).toBeVisible();
-    expect(await canvas.evaluate(node => node === (window as any).__touchOriginalCanvas)).toBe(true);
-    expect(await canvas.boundingBox()).toEqual(originalBox);
-    await page.setViewportSize({width:844,height:390});
-    await expect(handle).toBeHidden();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await page.setViewportSize({width:width!,height:height!});
-    await expect(handle).toHaveAttribute('data-sheet-state','middle');
-    expect(page.url()).toContain(`selected=${id}`);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await session.detach();
   });
 });

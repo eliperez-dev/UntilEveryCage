@@ -1,14 +1,12 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { language, tr } from './language';
-  import { LocalLocationRepository, type LocalProfile } from '../api/LocalLocationRepository';
-  import { PublicGraphRepository } from '../api/PublicGraphRepository';
+  import type { LocalProfile } from '../api/LocalLocationRepository';
   import type { PublicGraphConnection } from '../api/publicGraphSchema';
   import { serializeRoute } from './routeState';
+  import { loadConnectionsPage, type InitialConnections } from './recordConnectionsData';
 
-  let { facilityId, releaseId, profile = 'official', rail = false, hideWhenEmpty = false, inlineEvidence = false, onstatechange }: { facilityId: string; releaseId: string; profile?: LocalProfile; rail?: boolean; hideWhenEmpty?: boolean; inlineEvidence?: boolean; onstatechange?: ((state: { count:number; loading:boolean; error:boolean; available:boolean }) => void) | undefined } = $props();
-  const graph = new PublicGraphRepository();
-  const locations = new LocalLocationRepository();
+  let { facilityId, releaseId, profile = 'official', rail = false, hideWhenEmpty = false, inlineEvidence = false, initialConnections, onstatechange }: { facilityId: string; releaseId: string; profile?: LocalProfile; rail?: boolean; hideWhenEmpty?: boolean; inlineEvidence?: boolean; initialConnections?: InitialConnections | undefined; onstatechange?: ((state: { count:number; loading:boolean; error:boolean; available:boolean }) => void) | undefined } = $props();
   let rows = $state<readonly PublicGraphConnection[]>([]);
   let names = $state<Readonly<Record<string, string>>>({});
   let nextCursor = $state<string | null>(null);
@@ -41,27 +39,11 @@
     if (!active) return;
     const version = ++requestVersion;
     try {
-      const page = await graph.neighborhood(facilityId, profile, {
-        release_id: releaseId,
-        limit: 20,
-        ...(cursor ? { cursor } : {}),
-      }, active.signal);
+      const page = await loadConnectionsPage(facilityId, releaseId, profile, active.signal, cursor, names);
       if (active.signal.aborted || version !== requestVersion) return;
-      const merged = reset ? page.data : [...rows, ...page.data];
-      rows = merged;
+      rows = reset ? page.rows : [...rows, ...page.rows];
       nextCursor = page.nextCursor;
-      const ids = [...new Set(page.data.flatMap(edge => {
-        const other = edge.from.entity_id === facilityId ? edge.to : edge.from;
-        return other.entity_type === 'facility' && other.entity_id ? [other.entity_id] : [];
-      }))].filter(id => names[id] === undefined);
-      const resolved = await Promise.all(ids.map(async id => {
-        try {
-          const detail = await locations.detail(id, profile, active.signal, releaseId);
-          return [id, detail.location.name] as const;
-        } catch { return [id, null] as const; }
-      }));
-      if (active.signal.aborted || version !== requestVersion) return;
-      names = { ...names, ...Object.fromEntries(resolved.filter((item): item is readonly [string, string] => typeof item[1] === 'string')) };
+      names = { ...names, ...page.names };
     } catch {
       if (!active.signal.aborted && version === requestVersion) error = true;
     } finally {
@@ -95,9 +77,18 @@
     return value.replaceAll(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/^./, letter => letter.toLocaleUpperCase());
   }
 
-  $effect(() => {
+  $effect.pre(() => {
     void facilityId; void releaseId; void profile;
-    untrack(() => void load());
+    if (initialConnections) {
+      const page = 'page' in initialConnections ? initialConnections.page : undefined;
+      controller = new AbortController();
+      rows = page?.rows ?? [];
+      names = page?.names ?? {};
+      nextCursor = page?.nextCursor ?? null;
+      error = !page;
+      loading = false;
+      loadingMore = false;
+    } else untrack(() => void load());
     return () => { controller?.abort(); requestVersion += 1; };
   });
 </script>

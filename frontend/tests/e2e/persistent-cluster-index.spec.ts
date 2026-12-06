@@ -205,19 +205,6 @@ test('filter membership and radius change the cache, and corrupt persisted data 
   await ready(page, 'stored');
   expect((await clusterSnapshot(page, pointCount))?.leaves).toHaveLength(pointCount);
 
-  // An explicit area search applies membership in memory without storing bounds.
-  await page.getByRole('button', { name: 'Close debug menu', exact: true }).click();
-  const beforeArea = (await storedSummary(page)).key;
-  await page.getByRole('button', { name: 'More tools', exact: true }).click();
-  await page.getByRole('button', { name: 'Search this area', exact: true }).click();
-  await expect.poll(() => page.evaluate(async () => {
-    const data = await (window as any).__UEC_LOCAL_PREVIEW_MAP__.getSource('locations').getData();
-    return data.features.length;
-  })).toBe(3000);
-  const area = await storedSummary(page);
-  expect(area.key).toBe(beforeArea);
-  expect(area.serialized).not.toContain(QUERY);
-  expect(area.serialized).not.toMatch(/"(?:query|bbox|scope|viewport|navigationViewport)"/);
 });
 
 test('cache controls disable writes and clear persisted indexes without clearing the live map', async ({ page }) => {

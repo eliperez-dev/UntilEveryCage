@@ -1,11 +1,8 @@
 <script lang="ts">
   import type { LabRecord } from '../../design-lab/contract';
   import { language, tr } from '../../app/language';
-  import { isApproximateLocation } from '../../map/approximateLocation';
-  import LocationPreview from '../../app/LocationPreview.svelte';
   import { recordCategoryIdentity } from '../locations/classificationSummary';
   import { recordActivityLabel } from '../locations/classificationExplanation';
-  import { externalMapLink } from '../locations/externalMapLink';
   import { recordNamePresentation } from '../locations/recordNamePresentation';
 
   let {
@@ -76,9 +73,6 @@
             {/if}
           </div>
         </div>
-        {#if href && mapped && record.latitude !== null && record.longitude !== null && (isApproximateLocation(record.precision) || externalMapLink(record))}
-          <LocationPreview thumbnail compactPin latitude={record.latitude} longitude={record.longitude} precision={record.precision} category={category.key} />
-        {/if}
       </li>
     {/each}
   </ol>

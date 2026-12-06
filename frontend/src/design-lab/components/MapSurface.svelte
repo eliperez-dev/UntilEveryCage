@@ -49,8 +49,6 @@
     addMvtLocationLayers,
     baseRasterPaint,
     createSelectedApproximateReferenceArea,
-    createSearchRadiusArea,
-    createSearchBoundsArea,
     createMvtReferenceAreas,
     createBaseStyle,
     removeLocationLayers,
@@ -128,7 +126,6 @@
     onOverlapRestored,
     displaySettingsRequest = null,
     onDisplaySettingsChange,
-    onAreaSummary,
     fitResultsRequest = 0,
     automaticBasemap = false,
     popupLocation = null,
@@ -161,7 +158,7 @@
     searchScope?: SearchScope;
     mapDiagnostics?: MapDiagnostics | undefined;
     referenceLoading?: boolean;
-    jumpTarget?: Readonly<{ id: number; longitude: number; latitude: number; zoom?: number | undefined }> | null;
+    jumpTarget?: Readonly<{ id: number; longitude: number; latitude: number; zoom?: number | undefined; offset?: [number, number] | undefined }> | null;
     suppressDiagnostics?: boolean;
     debugEnabled?: boolean;
     searchDiagnostics?: SearchDiagnostics;
@@ -186,7 +183,6 @@
     onOverlapRestored?(): void;
     displaySettingsRequest?: MapDisplaySettingsRequest | null;
     onDisplaySettingsChange?(settings: MapDisplaySettings): void;
-    onAreaSummary?(summary: AreaSummary): void;
     fitResultsRequest?: number;
     automaticBasemap?: boolean;
     popupLocation?: { longitude: number; latitude: number } | null;
@@ -937,28 +933,7 @@
       showReferenceLabels,
       selectedKey: activeApproximateAreaKey(),
     });
-    syncSearchScope(map);
     refreshOverlapBadges(map);
-  }
-  function syncSearchScope(instance: MapLibreMap): void {
-    const data = createSearchRadiusArea(searchScope?.kind === 'radius' ? searchScope : null);
-    let source = instance.getSource('search-radius') as GeoJSONSource | undefined;
-    if (!source) {
-      if (data.features.length) {
-        instance.addSource('search-radius', { type: 'geojson', data });
-        instance.addLayer({ id: 'search-radius-fill', type: 'fill', source: 'search-radius', paint: { 'fill-color': '#d8d6cc', 'fill-opacity': 0.08 } });
-        instance.addLayer({ id: 'search-radius-outline', type: 'line', source: 'search-radius', paint: { 'line-color': '#eeeae0', 'line-opacity': 0.85, 'line-width': 1.5 } });
-      }
-    } else source.setData(data);
-    const area = createSearchBoundsArea(searchScope?.kind === 'area' ? searchScope.bounds : null);
-    const areaSource = instance.getSource('search-area') as GeoJSONSource | undefined;
-    if (areaSource) areaSource.setData(area);
-    else if (area.features.length) {
-      instance.addSource('search-area', { type: 'geojson', data: area });
-      instance.addLayer({ id: 'search-area-fill', type: 'fill', source: 'search-area', paint: { 'fill-color': '#81c9be', 'fill-opacity': 0.055 } });
-      instance.addLayer({ id: 'search-area-halo', type: 'line', source: 'search-area', paint: { 'line-color': '#172a29', 'line-opacity': 0.85, 'line-width': 5 } });
-      instance.addLayer({ id: 'search-area-outline', type: 'line', source: 'search-area', paint: { 'line-color': '#a3e5d6', 'line-opacity': 1, 'line-width': 2.5, 'line-dasharray': [3, 2] } });
-    }
   }
   function activeApproximateAreaKey(): string | null {
     // MVT aggregate references have opaque 32-hex feature keys and are
@@ -1382,10 +1357,6 @@
     if (areaSummaryNeedsMatches && result.total !== mapMatchingIds?.length) return emptyAreaSummary('error');
     return result;
   });
-  $effect(() => {
-    const value = areaSummary;
-    untrack(() => onAreaSummary?.(value));
-  });
   function resultCameraPadding() {
     const frame = host.getBoundingClientRect();
     const workspace = host.closest('.workspace');
@@ -1395,7 +1366,7 @@
     if (toolbar?.getClientRects().length) padding.top = Math.max(32, toolbar.getBoundingClientRect().bottom - frame.top + 24);
     if (rail?.getClientRects().length) {
       const rect = rail.getBoundingClientRect();
-      if (matchMedia('(max-width:40rem)').matches) padding.bottom = Math.max(32, frame.bottom - rect.top + 24);
+      if (matchMedia('(max-width:40rem)').matches) padding.top = Math.min(Math.max(padding.top, rect.bottom - frame.top + 24), Math.max(32, frame.height - 160));
       else padding.left = Math.max(32, rect.right - frame.left + 24);
     }
     // Keep a usable projection viewport even in unusually narrow/zoomed layouts.
@@ -2129,7 +2100,6 @@
           }
           publishBounds();
           instance.resize();
-          syncSearchScope(instance);
         } catch (error) {
           if (map === instance) {
             feedStatus = "error";
@@ -2362,10 +2332,6 @@
     }
   });
   $effect(() => {
-    searchScope;
-    if (active && map?.isStyleLoaded()) syncSearchScope(map);
-  });
-  $effect(() => {
     const viewport = mapState.viewport;
     if (!active || !map) return;
     // A search selection deliberately animates away from the previous URL
@@ -2396,9 +2362,11 @@
     if (!active || !map || !target || target.id === handledJumpId) return;
     handledJumpId = target.id;
     selectionFocus = mapState.selectedId ? { id: mapState.selectedId, center: [target.longitude, target.latitude] } : null;
-    pendingSelectionFocus = [target.longitude, target.latitude];
+    pendingSelectionFocus = target.offset ? null : [target.longitude, target.latitude];
     activeFlight = true;
-    map.jumpTo({ center: [target.longitude, target.latitude], ...(target.zoom === undefined ? {} : { zoom: target.zoom }) });
+    const camera = { center: [target.longitude, target.latitude] as [number, number], ...(target.zoom === undefined ? {} : { zoom: target.zoom }) };
+    if (target.offset) map.easeTo({ ...camera, offset: target.offset, duration: 0 });
+    else map.jumpTo(camera);
   });
   $effect(() => {
     const loading = referenceLoading,

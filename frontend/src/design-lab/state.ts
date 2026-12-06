@@ -84,7 +84,7 @@ export function reduceLabState(state: LabState, action: LabAction): LabState {
     case 'close-workspace': return { ...state, selectedId: null, listOpen: false, aggregateMemberIds: null, expandedCluster: null };
     case 'explore-map': return { ...state, searchScope: null,
       selectedId: null, listOpen: false, aggregateMemberIds: null, expandedCluster: null };
-    case 'select': return { ...state, selectedId: action.value };
+    case 'select': return { ...state, selectedId: action.value, listOpen: action.listOpen ?? state.listOpen };
     case 'source': return { ...state, sourceId: action.value, selectedId: null, aggregateMemberIds: null };
     case 'cluster': return { ...state, expandedCluster: action.value };
     case 'aggregate': return { ...state, aggregateMemberIds: action.value, listOpen: action.value !== null, selectedId: null };

@@ -28,16 +28,10 @@ export type ViewportBounds = Readonly<{ west: number; south: number; east: numbe
 export type AreaSummary = Readonly<{
   status: 'loading' | 'ready' | 'error';
   total: number;
-  categories: readonly Readonly<{ key: import('../domain/taxonomy').TaxonomyPrimaryKey; count: number }>[];
-  sourceCount: number;
-  sourceReportedCount: number;
-  approximateCount: number;
   bounds: ViewportBounds | null;
 }>;
 export type SearchScope = null
-  | Readonly<{ kind: 'area'; bounds: ViewportBounds }>
-  | Readonly<{ kind: 'state'; code: string }>
-  | Readonly<{ kind: 'radius'; label: string; latitude: number; longitude: number; radiusKm: number }>;
+  | Readonly<{ kind: 'state'; code: string }>;
 export type Viewport = Readonly<{ centerLat: number; centerLon: number; zoom: number; pitch?: number; bearing?: number }>;
 export type MapDiagnostics = Readonly<{
   zoom: number; currentTiles: number; readyTiles: number; cacheEntries: number; cacheCapacity: number;
@@ -55,7 +49,7 @@ export type LabState = Readonly<{
 }>;
 export type LabAction =
   | { type: 'direction'; value: Direction } | { type: 'scenario'; value: Scenario }
-  | { type: 'query'; value: string } | { type: 'select'; value: string | null } | { type: 'source'; value: string | null }
+  | { type: 'query'; value: string } | { type: 'select'; value: string | null; listOpen?: boolean } | { type: 'source'; value: string | null }
   | { type: 'cluster'; value: string | null } | { type: 'aggregate'; value: readonly string[] | null } | { type: 'basemap'; value: Basemap }
   | { type: 'list'; value: boolean } | { type: 'viewport'; value: Viewport }
   | { type: 'filters'; value: LabFilters } | { type: 'reset-filters' }
@@ -91,8 +85,6 @@ export interface DirectionViewProps {
   mapTruncated?: boolean;
   mapMatchingIds?: readonly string[] | null;
   mapMatchesSearchKey?: string | null;
-  mapMatchesTotalCount?: number | null;
-  mapMatchesMappedCount?: number | null;
   mapMatchesStatus?: 'idle' | 'loading' | 'ready' | 'error';
   mapMatchesError?: string;
   onRetryMapMatches?(): void;

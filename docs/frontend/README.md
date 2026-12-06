@@ -150,25 +150,18 @@ API schemas own supported fields. They are not additional roadmaps.
   old FAQ links retain their section and map context. API and downloads remain
   available from Data; map search has no CSV shortcut.
   Existing informational/download routes remain compatible aliases.
-- The collapsed public map toolbar shows a compact, pill-shaped search field with a magnifier
-  and “Search names, cities, or categories.” Opening search places
-  Filters beside the matching-record count and the close action beside the
-  input. Filters replace the result list in the same panel. Back to results
-  restores the list. Opening or closing filters leaves the facility panel in place.
-  Undo restores the last search or filter change, including its prior map view.
-  Basemap and area search live in More tools.
-  Automatic basemap shows Street below zoom 9 and Satellite at zoom 9 and above. Visitors
-  can choose Street or Satellite from the same menu. Advanced holds clustering,
-  pin appearance, release selection, and diagnostics.
-  Area searches use the visible bounds or a 5–250-mile radius. They apply from
-  More tools. Panning alone does not apply an area search.
-- Resize applicable panels by dragging edges, not plus/minus width buttons.
-  Do not change panel layout without the maintainer's specific approval.
-- The map stage fills the space below the header, including when navigation
-  wraps. On desktop Search opens its anchored resizable workspace at 30% of
-  viewport width by default, with a 403px minimum where space permits. The map
-  remains full-size underneath it. Opening, closing or resizing the
-  overlay preserves the map canvas, camera and marker positions. Search results and filters use that overlay independently.
+- The public map has a floating search field and a separate rounded results
+  panel below it. The search panels have a fixed width that fits narrow screens.
+  Filters replace the list in the lower panel. Back to results restores the list.
+  Opening or closing filters leaves the facility panel in place.
+  Browser Back and Forward restore committed queries and filters while the app
+  is open. The browser history entry contains a key to an in-memory query.
+  Basemap controls live in More tools. Automatic basemap shows Street below
+  zoom 9 and Satellite at zoom 9 and above. Advanced holds clustering, pin
+  appearance, release selection, and diagnostics.
+- The map fills the space below the header, including when navigation wraps.
+  The record panel can be resized by dragging its edge on desktop. The map
+  canvas retains its size under the panels.
   Temporary record-search failures never unmount the map or replace its basemap with an
   error screen. Show a translated inline Search unavailable / Retry action,
   including above the collapsed sheet. Retry keeps camera, filters and sheet
@@ -190,13 +183,9 @@ API schemas own supported fields. They are not additional roadmaps.
   points and zoom 13 for approximate points.
   The summary title opens the release-pinned page for
   location methods and coordinates, source evidence, and connections.
-  Search results keep their existing scope and pagination. Rows with eligible
-  published points show satellite imagery as they scroll into view. Widening
-  the results panel preserves the thumbnail's map scale. The search
-  and record previews use the same raster renderer. Approximate
-  points use street maps with the red reference circle. Hover highlights the
-  result header, and the title is plain text. A pin
-  action moves the map to a published location and opens its summary. An arrow
+  Each search result shows its name, locality, activity and actions. Hover
+  highlights the row. The pin button closes the record panel, keeps the results
+  open and shows the pin summary. The arrow
   opens the full record in a resizable right-hand map panel on desktop, or
   across the workspace on phones. It also jumps the map to the record without
   opening the summary. Open full page takes the record to its URL.
@@ -227,26 +216,6 @@ API schemas own supported fields. They are not additional roadmaps.
   recently loaded summaries can render immediately. For a new record, the
   summary waits for the release-pinned detail response. The small in-memory
   display cache clears when the release, restrictions or search context changes.
-- Search this area captures fixed bounds and draws a native geographic perimeter.
-  Panning, rotation and style changes retain those bounds. There is no separate
-  Searching this area indicator. When a spatial scope is active, More tools
-  offers Clear map area. Clearing removes the spatial scope and boundary, preserving
-  query, other filters, selection, workspace position and private-camera marker.
-  A removable This map area chip shares the Filters/count row, and the same
-  checked applied filter appears inside Filters for every spatial mode.
-  Radius scopes remain distinct. Queries and spatial scopes are not persisted.
-  Scoped results start with `In this area` (or `Near you` for the device radius),
-  the complete matching mapped total and explicit radius where applicable.
-  Six clickable primary-category bars, source count and location precision live
-  in an Activity breakdown disclosure, collapsed initially so records are visible.
-  Each record counts once by its display category. Clicking a category narrows
-  both map and list; clicking the sole selected category again clears it.
-  The summary has no Explore full map action. Removing the spatial filter does
-  not restore or expose the device camera. Loading or failed matching
-  never retains a previous ready summary.
-  Your location searches a 50-mile radius by default and opens results after permission.
-  It preserves the current query and filters. Device coordinates, radius and
-  camera remain in memory and do not enter browser URLs, history, diagnostics or storage.
 - Facility icons default to 96% size. More tools and the existing debug slider
   share renderer settings for clustering, icon size and optimized dots; changes
   retain camera, filters and selection and are not persisted.
@@ -307,24 +276,12 @@ API schemas own supported fields. They are not additional roadmaps.
   list predicates and returns mapped facility IDs with manifest/restriction
   identity. Pending or failed matching requests never show unfiltered pins;
   failed requests offer Retry. Unmapped matches remain in the results.
-- Search supports removable filter chips, keyboard facet suggestions, country
-  phrases such as `slaughterhouses in Spain`, a fixed Search this area snapshot,
-  and city navigation with an explicit nearby-radius search. City navigation stays
-  separate from the nearby action, whose verb stays visible on phones. The place
-  radius picker, action and applied summary consistently display rounded miles;
-  the existing kilometre search extents and API values remain unchanged.
-  A city centre is
-  never presented as a facility location. Panning does not silently change an
-  area search. Free text and spatial scopes stay out of public URLs/history.
-  Saved searches are removed. Do not load or write old saved-search storage,
-  and do not create automatic search history. Filters wrap into multiple
-  columns when space allows, with full readable source labels.
-  Filters extend to the available viewport bottom and scroll within that space.
-  Focused phone search fills the visible viewport above the keyboard with a
-  fixed search row and one scrollable results, suggestions or filters panel.
-  Applying Search this area, nearby searches, query changes and settings reruns all open
-  results while retaining an expanded mobile sheet. Scope and category changes
-  preserve unrelated query and filter dimensions.
+- Search supports removable filter chips, keyboard facet suggestions, phrases
+  such as `slaughterhouses in Spain`, U.S. state suggestions and named city
+  searches. A city centre is never presented as a facility location.
+  Free text and state scope stay in memory. Filters show readable source names
+  and scroll inside the available panel height. On phones, focused search keeps
+  the same two panels within the visible area above the keyboard.
 - Browse-record links open the full facility page directly. Do not restore
   the intermediate database preview panel.
 - API offers full-release CSV, explicitly bounded exports, paginated JSON and
@@ -410,7 +367,8 @@ API schemas own supported fields. They are not additional roadmaps.
   general disclaimer paragraphs. No human-confirmed connection state.
 - A successful, unfiltered empty connection lookup omits the Connections section
   on the full page. The existing rail disclosure retains `None` without filters.
-  Loading, errors and empty results remain distinct.
+  The public facility view waits for the first connection page, including
+  linked facility names, before showing the record. A failed lookup offers Retry.
 - Use only public graph routes and supported entity mappings. An organization
   summary does not gain a fabricated facility page. A canvas limit or API page
   bound is not a graph storage cap.
@@ -552,8 +510,7 @@ and required public unreviewed-community context.
 Release/profile eligibility and current restrictions apply to UI, APIs, caches,
 history and exports. Never expose private routes/tokens/raw evidence in the
 public bundle. Keep community submissions separate from curated records.
-The map does not request device location. Explicit city and visible-area searches
-remain available.
+The map does not request device location. Visitors can search by city or U.S. state.
 
 Debug controls operate in memory with Reset defaults. Show current renderer,
 release identity, aggregate list/map matching state, meaningful timings and

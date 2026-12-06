@@ -11,6 +11,7 @@
   import { precisionPresentation } from '../features/locations/precisionPresentation';
   import AphisReports from './AphisReports.svelte';
   import RecordConnections from './RecordConnections.svelte';
+  import { loadInitialConnections, type InitialConnections } from './recordConnectionsData';
   import ClassificationSummary from '../features/locations/ClassificationSummary.svelte';
   import { affirmativeSourceEntries, recordCategoryIdentity } from '../features/locations/classificationSummary';
   import { recordActivityLabel } from '../features/locations/classificationExplanation';
@@ -94,6 +95,7 @@
   const activitiesHeadingId = `${instanceId}-activities`;
   let chosenTab = $state<TabId>();
   let showConnections = $state(false);
+  let initialConnections = $state.raw<InitialConnections>();
   const hasReports = $derived(isAphisRelevant(record?.sourceId, record?.sourceFacts));
   const tabs = $derived(tabItems.filter(tab => (tab.id !== 'reports' || hasReports) && (tab.id !== 'connections' || showConnections)));
   const activeTab = $derived(tabs.some(tab => tab.id === chosenTab) ? chosenTab : example ? 'source' : hasReports ? 'reports' : 'location');
@@ -113,6 +115,7 @@
     const wantedRelease = releaseId;
     const wantedContext = cacheContext;
     const cacheForRecord = cacheAllowed;
+    const pinnedConnections = wantedRelease ? loadInitialConnections(wantedId, wantedRelease, wantedProfile, controller.signal) : undefined;
     const prior = untrack(() => ({ record, currentRelease }));
     const changingRecord = prior.record && prior.record.id !== wantedId && prior.currentRelease === wantedRelease && wantedProfile === 'official';
     prefetch.useScope(cacheForRecord ? scopeFor(wantedRelease, wantedContext) : undefined);
@@ -134,13 +137,14 @@
         recordTitle?.focus({ preventScroll: true });
       });
     }
-    function show(result: Awaited<ReturnType<LocalLocationRepository['detail']>>, images?: readonly PreviewTileImage[]) {
+    function show(result: Awaited<ReturnType<LocalLocationRepository['detail']>>, connections: InitialConnections, images?: readonly PreviewTileImage[]) {
       if (controller.signal.aborted) return;
       preparedTiles = images;
       record = result.location;
       currentRelease = result.releaseId;
       chosenTab = undefined;
-      showConnections = false;
+      initialConnections = connections;
+      showConnections = 'error' in connections || Boolean(connections.page.rows.length || connections.page.nextCursor);
       if (cacheForRecord && document.visibilityState !== 'hidden') {
         prefetch.useScope(scopeFor(result.releaseId, wantedContext));
         prefetch.remember(wantedId, result);
@@ -152,24 +156,26 @@
         onrecord?.(result.location);
       });
     }
-    function display(result: Awaited<ReturnType<LocalLocationRepository['detail']>>) {
+    async function display(result: Awaited<ReturnType<LocalLocationRepository['detail']>>) {
       if (controller.signal.aborted) return;
+      const connections = pinnedConnections ?? loadInitialConnections(wantedId, result.releaseId, wantedProfile, controller.signal);
       const { lat, lon, evidence } = result.location;
-      if (example || lat === null || lon === null) { show(result); return; }
+      if (example || lat === null || lon === null) { show(result, await connections); return; }
       const displayPrecision = evidence?.displayPrecision;
       const satellite = !isApproximateLocation(displayPrecision);
       const imagery = locationTileWindow(lat, lon, locationPreviewZoom(displayPrecision, true), satellite ? 'satellite' : 'roads');
       previewTiles.useScope(cacheForRecord ? scopeFor(result.releaseId, wantedContext) : undefined);
-      if (!changingRecord) show(result);
-      void previewTiles.prepare(imagery.tiles, satellite, controller.signal).then(images => {
+      const imagesReady = previewTiles.prepare(imagery.tiles, satellite, controller.signal).then(images => images.every(Boolean) ? images : images.map(() => null));
+      const initial = await connections;
+      if (!changingRecord) show(result, initial);
+      void imagesReady.then(images => {
         if (controller.signal.aborted) return;
-        const complete = images.every(Boolean) ? images : images.map(() => null);
-        if (changingRecord) show(result, complete);
-        else preparedTiles = complete;
+        if (changingRecord) show(result, initial, images);
+        else preparedTiles = images;
       });
     }
     function fetchRecord() { return repository.detail(wantedId, wantedProfile, controller.signal, wantedRelease); }
-    if (cached?.detail) display(cached.detail);
+    if (cached?.detail) void display(cached.detail);
     else void (cached?.pending ? cached.pending.catch(cause => {
       if (controller.signal.aborted || cause?.kind === 'restricted') throw cause;
       return fetchRecord();
@@ -434,10 +440,10 @@
             </AphisReports>
           </div>
         {/if}
-        <div class="record-tab-content" class:inactive={activeTab !== 'connections'} role="tabpanel" id={panelId('connections')} aria-labelledby={showConnections ? tabId('connections') : undefined} tabindex={activeTab === 'connections' ? 0 : -1} inert={activeTab !== 'connections'} hidden={!showConnections}>
-          <RecordConnections facilityId={record.id} releaseId={currentRelease} {profile} inlineEvidence
+        {#if showConnections}<div class="record-tab-content" class:inactive={activeTab !== 'connections'} role="tabpanel" id={panelId('connections')} aria-labelledby={tabId('connections')} tabindex={activeTab === 'connections' ? 0 : -1} inert={activeTab !== 'connections'}>
+          <RecordConnections facilityId={record.id} releaseId={currentRelease} {profile} inlineEvidence {initialConnections}
             onstatechange={({ available, loading }) => { if (available || !loading) showConnections = available; }} />
-        </div>
+        </div>{/if}
         <div class="record-tab-content" class:inactive={activeTab !== 'location'} role="tabpanel" id={panelId('location')} aria-labelledby={tabId('location')} tabindex={activeTab === 'location' ? 0 : -1} inert={activeTab !== 'location'}>
           <dl class="location-details">
             <div><dt>{tr('Locality', $language)}</dt><dd>{locality || tr('Location unavailable', $language)}</dd></div>
@@ -623,7 +629,6 @@
   .record-tab-panels { display: grid; grid-template-columns: minmax(0, 1fr); }
   .record-tab-content { grid-area: 1 / 1; align-self: start; min-width: 0; padding-top: .75rem; }
   .record-tab-content.inactive { visibility: hidden; }
-  .record-tab-content[hidden] { display: none; }
   .record-tab-content:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
   .record-tab-content :global(.aphis-reports), .record-tab-content :global(.connections) { margin: 0; padding: 0; border-top: 0; }
   p { color: var(--ink-secondary); }

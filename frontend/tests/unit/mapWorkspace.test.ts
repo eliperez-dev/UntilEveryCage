@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CLUSTERING_POPULATION_THRESHOLD, clusterFilteredPopulation, maskPublicMapMatches, representedMappedCount, resizeWorkspaceMap } from '../../src/design-lab/components/mapWorkspace';
-import { createSearchRadiusArea } from '../../src/design-lab/components/mapSurfaceLayers';
 import type { JsonMapCollection } from '../../src/design-lab/components/jsonMapFallback';
 
 const feature = (id: string, weight = 1) => ({
@@ -67,19 +66,5 @@ describe('map workspace resize', () => {
     const map = { resize: vi.fn(), jumpTo: vi.fn() };
     resizeWorkspaceMap(map, [0, 51], false);
     expect(map.jumpTo).toHaveBeenCalledWith({ center: [0, 51] });
-  });
-});
-
-describe('explicit city search radius', () => {
-  it('makes a closed geographic radius and clears it without a scope', () => {
-    const area = createSearchRadiusArea({ latitude: 0, longitude: 0, radiusKm: 25 });
-    expect(area.features).toHaveLength(1);
-    const ring = area.features[0]!.geometry.coordinates[0]!;
-    expect(ring[0]![1]).toBeCloseTo(25 / 6371.0088 * 180 / Math.PI, 6);
-    expect(ring.at(-1)![0]).toBeCloseTo(ring[0]![0], 8);
-    expect(ring.at(-1)![1]).toBeCloseTo(ring[0]![1], 8);
-    expect(area.features[0]!.properties).toEqual({ scope: 'search-radius' });
-    expect(createSearchRadiusArea(null).features).toHaveLength(0);
-    expect(createSearchRadiusArea({ latitude: 100, longitude: 0, radiusKm: 25 }).features).toHaveLength(0);
   });
 });

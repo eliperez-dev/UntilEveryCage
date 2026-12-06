@@ -25,59 +25,25 @@ async function install(page:Page){
 }
 async function open(page:Page){await page.goto(`./#/map?release_id=${release}&list=closed&lat=39.2&lon=-94.5&z=5`);await expect(page.locator('.maplibregl-canvas')).toBeVisible({timeout:15_000});}
 
-test('desktop search stays anchored, shares its surface with results, and never resizes the canvas',async({page})=>{
-  await page.setViewportSize({width:1440,height:900});await install(page);await open(page);
-  const input=page.locator('#field-search'),before=await input.boundingBox(),canvas=await page.locator('.map-stage').boundingBox();
-  await page.locator('.maplibregl-canvas').evaluate(el=>{(window as any).__originalToolsCanvas=el});await input.click();
-  await expect(page.locator('[data-record-id]')).toHaveCount(3);expect(await input.boundingBox()).toMatchObject({ x: before!.x, y: before!.y });expect(await page.locator('.map-stage').boundingBox()).toEqual(canvas);
-  const rail=(await page.locator('.results').boundingBox())!,toolbar=(await page.locator('.map-toolbar').boundingBox())!;expect(toolbar.x).toBeCloseTo(0,0);expect(rail.x).toBeCloseTo(toolbar.x,0);expect(rail.y).toBeCloseTo(toolbar.y+toolbar.height-1,0);expect(rail.width).toBeCloseTo(toolbar.width,0);expect(rail.width).toBeCloseTo(432,0);
-  await expect(input).toHaveCount(1);await page.getByRole('button',{name:'Close workspace',exact:true}).click();expect(await input.boundingBox()).toEqual(before);
-  expect(await page.locator('.maplibregl-canvas').evaluate(el=>el===(window as any).__originalToolsCanvas)).toBe(true);
-});
-
-test('desktop toolbar and entire dropdown resize together while narrow layouts and camera remain stable',async({page})=>{
-  await page.setViewportSize({width:1440,height:900});await install(page);await open(page);await page.locator('#field-search').click();
-  const canvas=await page.locator('.map-stage').boundingBox(),input=page.locator('#field-search'),inputNode=await input.elementHandle();
-  const resize=page.getByRole('button',{name:'Resize search panel',exact:true});await resize.focus();await page.keyboard.press('ArrowRight');
-  let toolbar=(await page.locator('.map-toolbar').boundingBox())!,panel=(await page.locator('.results').boundingBox())!;expect(toolbar.width).toBeCloseTo(456,0);expect(panel.width).toBeCloseTo(toolbar.width,0);expect(panel.x).toBe(toolbar.x);
-  const grip=(await resize.boundingBox())!;await page.mouse.move(grip.x+grip.width/2,grip.y+grip.height/2);await page.mouse.down();await page.mouse.move(grip.x+grip.width/2+80,grip.y+grip.height/2,{steps:6});await page.mouse.up();
-  toolbar=(await page.locator('.map-toolbar').boundingBox())!;panel=(await page.locator('.results').boundingBox())!;expect(toolbar.width).toBeCloseTo(536,0);expect(panel.width).toBeCloseTo(toolbar.width,0);expect(await page.locator('.map-stage').boundingBox()).toEqual(canvas);expect(await input.evaluate((node,original)=>node===original,inputNode)).toBe(true);
-  for(const width of [641,768]){await page.setViewportSize({width,height:800});toolbar=(await page.locator('.map-toolbar').boundingBox())!;panel=(await page.locator('.results').boundingBox())!;expect(toolbar.x).toBeCloseTo(0,0);expect(toolbar.x+toolbar.width).toBeLessThanOrEqual(width);expect(panel.width).toBeCloseTo(toolbar.width,0);expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)).toBe(false);}
-});
-
-test('one style switch serves desktop and mobile, and area search opens results with compact context',async({page})=>{
-  await page.setViewportSize({width:1440,height:900});await install(page);
-  const tile=await page.evaluate(()=>{const canvas=document.createElement('canvas');canvas.width=canvas.height=256;canvas.getContext('2d')!.fillRect(0,0,256,256);return canvas.toDataURL('image/png').split(',')[1]!});
-  const raster=(route:import('@playwright/test').Route)=>route.fulfill({status:200,contentType:'image/png',body:Buffer.from(tile,'base64')});await page.route('**/World_Imagery/**',raster);await page.route('https://tile.openstreetmap.org/**',raster);await open(page);
-  const style=page.getByRole('switch',{name:'Map style: Street',exact:true});await expect(style).toBeEnabled();await expect(style).toHaveAttribute('aria-checked','false');await expect(style).toHaveAttribute('title','Street → Satellite');await expect(page.locator('.style-options button')).toHaveCount(1);await style.focus();await page.keyboard.press('Space');
-  await expect(page.getByRole('switch',{name:'Map style: Satellite',exact:true})).toHaveAttribute('aria-checked','true');
+for (const width of [320, 1440]) test(`More tools controls the basemap at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 844 });
+  await install(page);
+  const tile = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 256;
+    canvas.getContext('2d')!.fillRect(0, 0, 256, 256);
+    return canvas.toDataURL('image/png').split(',')[1]!;
+  });
+  const raster = (route: import('@playwright/test').Route) =>
+    route.fulfill({ body: Buffer.from(tile, 'base64'), contentType: 'image/png' });
+  await page.route('**/World_Imagery/**', raster);
+  await page.route('https://tile.openstreetmap.org/**', raster);
+  await open(page);
+  await page.getByRole('button', { name: 'More tools', exact: true }).click();
+  const style = page.getByRole('combobox', { name: 'Map style', exact: true });
+  await style.selectOption('satellite');
   await expect.poll(async () => (await page.evaluate(visibleBasemap)).tiles[0]).toContain('World_Imagery');
-  await page.getByRole('switch',{name:'Map style: Satellite',exact:true}).click();await expect(style).toHaveAttribute('aria-checked','false');
+  await style.selectOption('vector');
   await expect.poll(async () => (await page.evaluate(visibleBasemap)).tiles[0]).toContain('tile.openstreetmap.org');
-  const area=page.getByRole('button',{name:'Search this area',exact:true});await expect(area).toBeEnabled();await area.click();await expect(page.locator('.results')).toBeVisible();await expect(page.locator('.area-indicator')).toHaveCount(0);await expect(page.getByText('Searching this area',{exact:true})).toHaveCount(0);await expect(page.getByRole('button',{name:'Clear map area',exact:true})).toHaveClass(/area-clear/);
-  await page.locator('#field-search').click();await expect(page.locator('.area-summary')).toContainText('In this area');await page.getByRole('button',{name:'Clear map area',exact:true}).click();await expect(area).toBeVisible();await expect(page.locator('.results')).toBeVisible();await expect(page.locator('.scope-chip')).toHaveCount(0);await page.getByRole('button',{name:'Close workspace',exact:true}).click();
-  await page.setViewportSize({width:320,height:844});await expect(style).toBeVisible();await expect(page.locator('.style-options button')).toHaveCount(1);await expect(page.locator('.mobile-sheet-handle')).toHaveAttribute('data-sheet-state','collapsed');const bounds=(await style.boundingBox())!;expect(bounds.height).toBeGreaterThanOrEqual(44);
-});
-
-test('compact filters preserve multi-selection, Mapped uses existing precisions, and the footer docks to the panel',async({page})=>{
-  await page.setViewportSize({width:1440,height:900});const calls=await install(page);await open(page);await page.locator('#field-search').click();await page.locator('.filters > summary').click();
-  const panel=page.locator('.filter-sheet');await expect(panel.getByRole('checkbox',{name:'Processing',exact:true})).toBeVisible();await expect(panel.getByRole('checkbox',{name:'Unclassified',exact:true})).toBeVisible();
-  await panel.getByRole('checkbox',{name:'Source-reported',exact:true}).check();await expect(panel.getByRole('checkbox',{name:'Mapped',exact:true})).toHaveJSProperty('indeterminate',true);
-  await panel.getByRole('checkbox',{name:'Mapped',exact:true}).check();await expect(panel.getByRole('checkbox',{name:'Mapped',exact:true})).toBeChecked();
-  await expect.poll(()=>calls.filter(u=>u.pathname==='/api/v2/locations').at(-1)?.searchParams.get('display_precision')?.split(',').sort()).toEqual(['approximate','exact','source_reported']);
-  await panel.getByRole('button',{name:'Clear filters',exact:true}).click();
-  await panel.locator('.filter-choice > summary').filter({hasText:'Country'}).click();await panel.getByRole('checkbox',{name:/United States/}).check();await panel.getByRole('checkbox',{name:/Germany/}).check();
-  await expect(panel.locator('.filter-choice > summary').filter({hasText:'Country'})).toContainText('United States, Germany');
-  const bottom=(await panel.boundingBox())!,rail=(await page.locator('.results').boundingBox())!;expect(bottom.y+bottom.height).toBeCloseTo(rail.y+rail.height,0);
-  await expect(panel.getByRole('button',{name:'Show results',exact:true})).toBeInViewport();await panel.getByRole('button',{name:'Show results',exact:true}).click();await expect(panel).toBeHidden();
-});
-
-for(const width of [320,390])test(`mobile tools and three sheet positions keep selection and physical drags at ${width}px`,async({page})=>{
-  await page.setViewportSize({width,height:844});await install(page);await open(page);const handle=page.locator('.mobile-sheet-handle');
-  await expect(page.locator('#field-search')).toBeHidden();await expect(handle).toHaveAttribute('data-sheet-state','collapsed');
-  const toolbar=(await page.locator('.map-toolbar').boundingBox())!;expect(toolbar.x+toolbar.width/2).toBeCloseTo(width/2,0);
-  for(const button of await page.locator('.map-navigation .navigation-stack button:visible').all()){const box=(await button.boundingBox())!;expect(box.width).toBeGreaterThanOrEqual(44);expect(box.height).toBeGreaterThanOrEqual(44)}
-  const canvas=await page.locator('.map-stage').boundingBox();await handle.click();await handle.focus();await page.keyboard.press('End');await page.locator('[data-record-id]').first().locator('.show-on-map').click();await expect(handle).toHaveAttribute('data-sheet-state','expanded');await expect(page.locator('.show-on-map svg')).toBeVisible();
-  const grip=(await handle.boundingBox())!;await page.mouse.move(width/2,grip.y+9);await page.mouse.down();await page.mouse.move(width/2,825,{steps:12});await page.mouse.up();await expect(handle).toHaveAttribute('data-sheet-state','collapsed');
-  expect(await page.locator('.map-stage').boundingBox()).toEqual(canvas);await handle.click();await expect(handle).toHaveAttribute('data-sheet-state','middle');expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)).toBe(false);
+  await expect(page.getByRole('button', { name: 'Search this area', exact: true })).toHaveCount(0);
 });

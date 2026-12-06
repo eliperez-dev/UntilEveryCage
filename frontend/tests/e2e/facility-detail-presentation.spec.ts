@@ -339,15 +339,23 @@ test('unmapped public records do not create a location map', async ({ page }) =>
 for(const state of ['empty','populated','error'] as const) test(`facility Connections tab reflects for ${state} data`,async({page})=>{
   await page.setViewportSize({ width: 375, height: 760 });
   await mockPublicRecord(page, state === 'populated' ? { provenance_source_id: 'us.aphis' } : {});
-  await page.route('**/api/v2/graph/**',route=>{
+  let finishLookup!: () => void;
+  const pendingLookup = new Promise<void>(resolve => { finishLookup = resolve; });
+  let graphCalls = 0;
+  await page.route('**/api/v2/graph/**',async route=>{
+    graphCalls += 1;
+    await pendingLookup;
     if(state==='error')return route.fulfill({status:503,json:{}});
     const endpoint=(entity_type:string,entity_id:string,display_name:string)=>({entity_type,entity_id,display_name,source_id:'synthetic-source',identifier_type:'synthetic',source_identifier:entity_id});
     const edge={connection_edge_id:'550e8400-e29b-41d4-a716-446655440009',from:endpoint('facility',id,'Synthetic facility'),to:endpoint('organization','550e8400-e29b-41d4-a716-446655440008','Synthetic research organization'),relationship_type:'source_assertion',connection_type:'exact',confidence:1,confidence_band:'exact',match_method:'exact_source_identifier',signals:{},contradictions:[],provenance:{source_ids:['synthetic-source'],observed_at:observed,release_id:release},source_references:[{source_id:'synthetic-source'}],observed_at:observed,computed_at:observed,ruleset:'synthetic-rules',conflicting:false,publication_warning:'Synthetic connection fixture',disclaimer:'Synthetic evidence only'};
     return route.fulfill({json:{api_version:'v2-graph-v1',data:state==='populated'?[edge]:[],meta:{...meta,limit:20,page_max:100,next_cursor:null,public_projection:true}}});
   });
-  const lookup = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v2/graph/connections');
   await page.goto(`./#/records/${id}?profile=official&release_id=${release}`);
-  await lookup;
+  await expect.poll(() => graphCalls).toBe(1);
+  const heading = page.getByRole('heading', { name: row.canonical_name, exact: true });
+  await expect(heading).toHaveCount(0);
+  finishLookup();
+  await expect(heading).toBeVisible();
   const tab = page.getByRole('tab', { name: 'Connections', exact: true });
   if (state === 'empty') { await expect(tab).toHaveCount(0); return; }
   await tab.click();
@@ -362,6 +370,7 @@ for(const state of ['empty','populated','error'] as const) test(`facility Connec
     await expect(panel.getByRole('heading', { name: 'Method and evidence', exact: true })).toBeVisible();
     await expect(panel.getByText('Exact source identifier', { exact: true })).toBeVisible();
   } else await expect(panel.getByRole('button', { name: 'Retry', exact: true })).toBeVisible();
+  expect(graphCalls).toBe(1);
 });
 
 test('a failed map image leaves the facility record readable and announces the map limitation', async ({ page }) => {

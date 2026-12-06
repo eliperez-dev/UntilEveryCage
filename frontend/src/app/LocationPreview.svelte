@@ -6,7 +6,7 @@
   import { locationTileWindow } from '../map/satelliteTiles';
   import { previewTileReferrerPolicy, type PreviewTileImage } from '../map/previewTileImages';
 
-  let { latitude, longitude, precision, category, href, onclick, satellite = false, thumbnail = false, compactPin = false, preparedTiles }: {
+  let { latitude, longitude, precision, category, href, onclick, satellite = false, compactPin = false, preparedTiles }: {
     latitude: number;
     longitude: number;
     precision: string;
@@ -14,7 +14,6 @@
     href?: string;
     onclick?: (event: MouseEvent) => void;
     satellite?: boolean;
-    thumbnail?: boolean;
     compactPin?: boolean;
     preparedTiles?: readonly PreviewTileImage[] | undefined;
   } = $props();
@@ -38,7 +37,7 @@
   }
 </script>
 
-<svelte:element this={thumbnail ? 'figure' : 'section'} class="location-preview" class:linked={href} class:thumbnail class:result-satellite-preview={thumbnail} class:compact-pin={compactPin}
+<section class="location-preview" class:linked={href} class:compact-pin={compactPin}
   aria-label={tr(showSatellite ? 'Satellite location preview' : 'Approximate road map preview', $language)}>
   <div class="map" aria-hidden="true" data-pin-loaded={pinLoaded}>
     <span class="satellite-tiles" style:--tile-columns={imagery.columns} style:--tile-x={`${imagery.offsetX}%`} style:--tile-y={`${imagery.offsetY}%`}>
@@ -60,24 +59,22 @@
     {/key}
   </div>
   {#if href}<a class="preview-link" {href} {onclick}><span>{tr('Open in Map', $language)} <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M8 6h10v10" /></svg></span></a>{/if}
-  <svelte:element this={thumbnail ? 'figcaption' : 'div'} class="attribution">
+  <div class="attribution">
     {#if showSatellite}Tiles © Esri{:else}<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>{/if}
-  </svelte:element>
-  {#if !thumbnail && (pinFailed || noTilesAvailable)}<p class="map-error" role="status">{tr('Location map unavailable.', $language)}</p>{/if}
-  {#if !thumbnail && !exact}<p class="approx">{tr('Approximate location', $language)}</p>{/if}
-</svelte:element>
+  </div>
+  {#if pinFailed || noTilesAvailable}<p class="map-error" role="status">{tr('Location map unavailable.', $language)}</p>{/if}
+  {#if !exact}<p class="approx">{tr('Approximate location', $language)}</p>{/if}
+</section>
 
 <style>
   .location-preview { position: relative; isolation: isolate; overflow: hidden; height: 13rem; margin: 1rem 0; border: 1px solid var(--line); background: #202421; }
   .linked { height: 12rem; }
-  .thumbnail { max-width: 24rem; height: clamp(8.3rem, 27vw, 9.9rem); margin: 0 .72rem .675rem; }
   .map { width: 100%; height: 100%; }
   .satellite-tiles {
     position: absolute; top: 50%; left: 50%; width: max(150%, 18rem); aspect-ratio: 1;
     transform: translate(var(--tile-x), var(--tile-y)); display: grid;
     grid-template: repeat(var(--tile-columns), minmax(0, 1fr)) / repeat(var(--tile-columns), minmax(0, 1fr));
   }
-  .thumbnail .satellite-tiles { width: 36rem; }
   .satellite-tile, .prepared-tile > :global(img) { display: block; width: 100%; height: 100%; }
   .satellite-area {
     position: absolute; left: calc(-1 * var(--tile-x)); top: calc(-1 * var(--tile-y));
@@ -86,8 +83,6 @@
   }
   .satellite-pin { position: absolute; top: 50%; left: 50%; width: 56.25px; height: auto; transform: translate(-50%, -100%); }
   .compact-pin .satellite-pin { width: 28px; }
-  .thumbnail .satellite-pin { width: 40px; }
-  .thumbnail.compact-pin .satellite-pin { width: 20px; }
   .approx, .map-error, .attribution { position: absolute; z-index: 2; margin: 0; padding: .25rem .45rem; background: #171a18; color: #f1efe8; font: .75rem var(--ui-font); }
   .approx, .map-error { left: .5rem; max-width: 48%; pointer-events: none; }
   .approx { top: .5rem; }

@@ -89,27 +89,6 @@ function geodesicReferenceArea(
   };
 }
 
-/** An explicitly chosen city radius, separate from location uncertainty. */
-export function createSearchRadiusArea(scope: Readonly<{ latitude: number; longitude: number; radiusKm: number }> | null) {
-  if (!scope) return emptyReferenceAreas();
-  const area = geodesicReferenceArea('search-radius', 'scope', scope.longitude, scope.latitude, scope.radiusKm);
-  return area ? { type: 'FeatureCollection' as const, features: [area] } : emptyReferenceAreas();
-}
-
-/** A query's saved geographic extent, independent of the live camera bounds. */
-export function createSearchBoundsArea(bounds: import('../contract').ViewportBounds | null) {
-  if (!bounds || ![bounds.west, bounds.south, bounds.east, bounds.north].every(Number.isFinite)
-    || bounds.west < -180 || bounds.east > 180 || bounds.south < -90 || bounds.north > 90
-    || bounds.west >= bounds.east || bounds.south >= bounds.north) return emptyReferenceAreas();
-  const ring: [number, number][] = [
-    [bounds.west, bounds.south], [bounds.east, bounds.south],
-    [bounds.east, bounds.north], [bounds.west, bounds.north], [bounds.west, bounds.south],
-  ];
-  return { type: 'FeatureCollection' as const, features: [{ type: 'Feature' as const,
-    properties: { scope: 'search-area' }, geometry: { type: 'Polygon' as const, coordinates: [ring] },
-  }] };
-}
-
 /** Return at most one fixed-radius area, only for the selected public approximate point. */
 export function createSelectedApproximateReferenceArea(
   features: readonly any[],

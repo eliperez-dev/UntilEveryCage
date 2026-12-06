@@ -120,7 +120,7 @@ for (const width of [320, 390, 1440]) {
     await query.press('ArrowDown');
     await query.press('Enter');
     await expect(results).toBeVisible();
-    await expect(results.getByRole('button', { name: /Clear map area: Ohio/ })).toBeVisible();
+    await expect(results.getByRole('button', { name: /Remove filter: Ohio/ })).toBeVisible();
     await expect.poll(() => calls.filter(call => call.params.us_state === 'US-OH').map(call => call.path).sort())
       .toEqual(['/api/v2/locations', '/api/v2/map/matches']);
     expect(calls.filter(call => call.params.us_state === 'US-OH').every(call => call.params.category_keys === 'slaughter' && !call.params.q)).toBe(true);
@@ -130,7 +130,7 @@ for (const width of [320, 390, 1440]) {
     await expect(page.getByRole('option', { name: 'France Country' })).toBeVisible();
     await page.getByRole('option', { name: 'France Country' }).click();
     await expect.poll(() => calls.some(call => call.params.country_code === 'FR')).toBe(true);
-    await expect(results.getByRole('button', { name: /Clear map area: Ohio/ })).toBeHidden();
+    await expect(results.getByRole('button', { name: /Remove filter: Ohio/ })).toBeHidden();
     await results.getByRole('button', { name: 'Remove filter: France' }).click();
     await results.getByRole('button', { name: 'Remove filter: Slaughter' }).click();
 
@@ -159,7 +159,7 @@ test.describe('touch search', () => {
   test.use({ viewport: { width: 390, height: 812 }, hasTouch: true, isMobile: true });
   test.skip(({ browserName }) => browserName === 'firefox', 'Firefox does not support Playwright mobile emulation.');
 
-  test('a phone city suggestion searches nearby and returns to the map', async ({ page }) => {
+  test('a phone city suggestion searches the city by name and returns to the map', async ({ page }) => {
     const calls = await install(page);
     await open(page);
     const query = page.getByRole('combobox', { name: 'Search across public release records' });
@@ -170,10 +170,10 @@ test.describe('touch search', () => {
     expect(calls.some(call => call.params.q || call.params.radius_km)).toBe(false);
     await suggestion.tap();
     await expect(page.locator('.phone-search')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Clear map area: San Diego, California, United States · 16 miles' })).toBeVisible();
-    await expect.poll(() => calls.filter(call => call.params.radius_km === '25').map(call => call.path).sort())
+    await expect(page.locator('.results')).toBeVisible();
+    await expect.poll(() => calls.filter(call => call.params.q === 'San Diego').map(call => call.path).sort())
       .toEqual(['/api/v2/locations', '/api/v2/map/matches']);
-    expect(calls.some(call => call.params.q)).toBe(false);
+    expect(calls.some(call => call.params.radius_km || call.params.min_lat)).toBe(false);
   });
 
   test('filtered phone results scroll under the search row when the keyboard shrinks the viewport', async ({ page }) => {
@@ -211,8 +211,8 @@ test.describe('touch search', () => {
     expect(await overlay.getByRole('search').boundingBox()).toEqual(row);
     expect(await overlay.evaluate(node => {
       const backdrop = getComputedStyle(node, '::before');
-      return { position: backdrop.position, top: backdrop.top, bottom: backdrop.bottom, matchesPanel: backdrop.backgroundColor === getComputedStyle(node).backgroundColor };
-    })).toEqual({ position: 'fixed', top: '0px', bottom: '0px', matchesPanel: true });
+      return { position: backdrop.position, top: backdrop.top, bottom: backdrop.bottom, coversMap: backdrop.backgroundColor === 'rgba(20, 20, 20, 0.8)' };
+    })).toEqual({ position: 'fixed', top: '0px', bottom: '0px', coversMap: true });
     await overlay.getByRole('button', { name: 'Close workspace' }).tap();
     await expect(overlay).toHaveCount(0);
     await expect(filters).toHaveCount(0);

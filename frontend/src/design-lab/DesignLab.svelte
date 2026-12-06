@@ -37,7 +37,12 @@
 
   const initialState = decodeLabHash(typeof location === 'undefined' ? '' : location.hash);
   let labState = $state<LabState>({ ...initialState, query: untrack(() => initialQuery) ?? initialState.query });
-  let undoSearchState = $state<Pick<LabState, 'query' | 'filters' | 'sourceId' | 'searchScope' | 'viewport'> | null>(null);
+  // Only an opaque entry ID reaches browser history. Search text and place scope
+  // stay in this session's memory, even when Back and Forward restore them.
+  const searchHistory = new Map<string, Pick<LabState, 'query' | 'searchScope'>>();
+  const searchHistoryPrefix = crypto.randomUUID();
+  let searchHistorySequence = 0;
+  let currentSearchEntry: string | undefined;
   const overlapFromHash = () => location.hash.startsWith('#/map?') ? new URLSearchParams(location.hash.split('?')[1]).get('overlap') : null;
   let restoreOverlapId = $state(typeof location === 'undefined' ? null : overlapFromHash());
   let pendingSelectionDismissalCamera: Pick<LabState, 'viewport' | 'basemap' | 'listOpen' | 'filters'> | null = null;
@@ -60,8 +65,6 @@
   let mapMatchesStatus = $state<'idle' | 'loading' | 'ready' | 'error'>('idle');
   let mapMatchesError = $state('');
   let mapMatchesSearchKey = $state<string | null>(null);
-  let mapMatchesTotalCount = $state<number | null>(null);
-  let mapMatchesMappedCount = $state<number | null>(null);
   let mapMatchesAttempt = $state(0);
   let matchesAbort: AbortController | undefined;
   let matchesTimer: ReturnType<typeof setTimeout> | undefined;
@@ -120,7 +123,6 @@
   ]);
   const resumeMapHref = $derived(`${encodeLabHash(labState, false, true)}${$pinnedPublicReleaseId ? `&release_id=${encodeURIComponent($pinnedPublicReleaseId)}` : ''}`);
   function selectPublicRelease(releaseId: string) {
-    undoSearchState = null;
     const hash = new URL(location.href).hash;
     const [path, rawQuery = ''] = hash.split('?');
     const query = new URLSearchParams(rawQuery); query.set('release_id', releaseId);
@@ -218,7 +220,7 @@
   // This is intentionally memory-only. Private preview rows and credentials never reach
   // browser persistence; the repository continues to issue no-store network requests.
 
-  function dispatch(action: LabAction, rememberSearch = true) {
+  function dispatch(action: LabAction) {
     // The map can emit a final viewport event while a link is navigating away.
     // Never let that event replace the landing or another destination route.
     if (location.hash.split('?')[0] !== '#/map') return;
@@ -228,16 +230,22 @@
       ? { viewport: labState.viewport, basemap: labState.basemap, listOpen: action.type === 'results' ? true : action.type === 'close-workspace' ? false : labState.listOpen, filters: labState.filters }
       : null;
     const previous = labState;
-    labState = reduceLabState(previous, action);
-    if (rememberSearch && mode === 'public-release' && (
-      previous.query !== labState.query || previous.sourceId !== labState.sourceId || previous.searchScope !== labState.searchScope
-      || (previous.filters !== labState.filters && JSON.stringify(previous.filters) !== JSON.stringify(labState.filters))
-    )) {
-      const { query, filters, sourceId, searchScope, viewport } = previous;
-      undoSearchState = { query, filters, sourceId, searchScope, viewport };
+    const next = reduceLabState(previous, action);
+    const newSearch = mode === 'public-release' && (
+      previous.query !== next.query || previous.sourceId !== next.sourceId
+      || previous.searchScope?.code !== next.searchScope?.code
+      || (previous.filters !== next.filters && JSON.stringify(previous.filters) !== JSON.stringify(next.filters))
+    );
+    if (newSearch) {
+      const before = currentSearchEntry ?? rememberSearch(previous);
+      history.replaceState({ ...history.state, uecSearchEntry: before }, '');
+      currentSearchEntry = rememberSearch(next);
     }
+    labState = next;
     const nextHash = `${encodeLabHash(labState, mode !== 'public-release', mode === 'public-release')}${$pinnedPublicReleaseId ? `&release_id=${encodeURIComponent($pinnedPublicReleaseId)}` : ''}`;
-    if (action.type === 'select' && action.value && !wasSelected) {
+    if (newSearch) {
+      history.pushState({ ...history.state, uecSearchEntry: currentSearchEntry, uecMapSelection: false }, '', nextHash);
+    } else if (action.type === 'select' && action.value && !wasSelected) {
       // Selection is a navigable map state: Back dismisses the dossier. Other
       // frequent map updates (especially viewport movement) stay replace-only.
       history.pushState({ ...history.state, uecMapSelection: true }, '', nextHash);
@@ -251,12 +259,10 @@
     }
   }
 
-  function undoSearch() {
-    if (!undoSearchState) return;
-    const { query, filters, sourceId, searchScope, viewport } = undoSearchState;
-    undoSearchState = null;
-    dispatch({ type: 'search', value: { query, filters, sourceId, scope: searchScope } }, false);
-    dispatch({ type: 'viewport', value: viewport }, false);
+  function rememberSearch({ query, searchScope }: LabState): string {
+    const key = `${searchHistoryPrefix}:${++searchHistorySequence}`;
+    searchHistory.set(key, { query, searchScope });
+    return key;
   }
 
   function errorState(error: unknown): 'error' | 'unauthorized' {
@@ -388,14 +394,14 @@
     const required = mode === 'public-release' && (canSearchRecords(labState.query) || labState.searchScope !== null);
     const identity = $publicReleaseManifestIdentity;
     if (!required) {
-      mapMatchesSearchKey = null; mapMatchesTotalCount = null; mapMatchesMappedCount = null;
+      mapMatchesSearchKey = null;
       if (matchesTimer) clearTimeout(matchesTimer);
       matchesAbort?.abort(); observedMatchKey = undefined;
       mapMatchingIds = null; mapMatchesStatus = 'idle'; mapMatchesError = '';
       return;
     }
     if (!identity) {
-      mapMatchesSearchKey = null; mapMatchesTotalCount = null; mapMatchesMappedCount = null;
+      mapMatchesSearchKey = null;
       if (matchesTimer) clearTimeout(matchesTimer);
       matchesAbort?.abort(); observedMatchKey = undefined;
       mapMatchingIds = []; mapMatchesStatus = 'loading'; mapMatchesError = '';
@@ -404,7 +410,7 @@
     let filters: import('../api/LocalLocationRepository').LocationFilters;
     try { filters = publicSearchFilters(labState); }
     catch {
-      mapMatchesSearchKey = null; mapMatchesTotalCount = null; mapMatchesMappedCount = null;
+      mapMatchesSearchKey = null;
       if (matchesTimer) clearTimeout(matchesTimer);
       matchesAbort?.abort(); observedMatchKey = undefined;
       mapMatchingIds = []; mapMatchesStatus = 'error'; mapMatchesError = 'The selected search area is invalid.';
@@ -413,7 +419,7 @@
     // This comparison is transient request coordination, never a search cache.
     const requestKey = JSON.stringify([identity.releaseId, identity.manifestSha256, identity.suppressionGeneration, filters, mapMatchesAttempt]);
     if (requestKey === observedMatchKey) return;
-    mapMatchesSearchKey = null; mapMatchesTotalCount = null; mapMatchesMappedCount = null;
+    mapMatchesSearchKey = null;
     if (matchesTimer) clearTimeout(matchesTimer);
     matchesAbort?.abort();
     mapMatchingIds = []; mapMatchesStatus = 'loading'; mapMatchesError = '';
@@ -431,8 +437,6 @@
         if (controller.signal.aborted || matchesAbort !== controller || $publicReleaseManifestIdentity?.releaseId !== identity.releaseId || $publicReleaseManifestIdentity.manifestSha256 !== identity.manifestSha256 || $publicReleaseManifestIdentity.suppressionGeneration !== identity.suppressionGeneration) return;
         mapMatchingIds = matches.facilityIds;
         mapMatchesSearchKey = JSON.stringify([identity.releaseId, identity.manifestSha256, identity.suppressionGeneration, filters]);
-        mapMatchesTotalCount = matches.totalCount;
-        mapMatchesMappedCount = matches.mappedCount;
         mapMatchesStatus = 'ready';
       }).catch(() => {
         if (controller.signal.aborted || matchesAbort !== controller) return;
@@ -491,11 +495,18 @@
       if (location.hash.startsWith('#/map')) {
         restoreOverlapId = overlapFromHash();
         const decodedHash = decodeLabHash(location.hash);
-        const decoded = { ...decodedHash, query: new URLSearchParams(location.hash.split('?')[1] ?? '').has('q') ? decodedHash.query : labState.query, searchScope: labState.searchScope };
+        const entry = typeof history.state?.uecSearchEntry === 'string' ? history.state.uecSearchEntry as string : undefined;
+        const search = entry ? searchHistory.get(entry) : undefined;
+        const changedSearch = Boolean(search && entry !== currentSearchEntry);
+        currentSearchEntry = search ? entry : undefined;
+        const decoded = { ...decodedHash, ...(search ?? {
+          query: new URLSearchParams(location.hash.split('?')[1] ?? '').has('q') ? decodedHash.query : labState.query,
+          searchScope: labState.searchScope,
+        }) };
         // Browser Back and the dossier close button both leave a selected
         // history entry. Preserve its final camera/style over the older URL.
         const camera = pendingSelectionDismissalCamera
-          ?? (labState.selectedId && !decoded.selectedId
+          ?? (!changedSearch && labState.selectedId && !decoded.selectedId
             ? { viewport: labState.viewport, basemap: labState.basemap }
             : null);
         pendingSelectionDismissalCamera = null;
@@ -589,7 +600,6 @@
     if (active) {
       untrack(() => refreshPinnedPublicRelease?.());
     } else {
-      undoSearchState = null;
       resumeGuard.pause(); verifiedActivation = -1;
       if (searchTimer) clearTimeout(searchTimer);
       if (matchesTimer) clearTimeout(matchesTimer);
@@ -609,8 +619,8 @@
     <div class="retained-map-content" hidden={!mapReadyToShow} inert={!mapReadyToShow}>
     {#if mode !== 'public-release' || resumeStatus !== 'error'}
     <Field active={dataActive} state={labState} {coverageOpen} records={mode !== 'synthetic' ? apiRecords : model.listRecords} mapRecords={mode !== 'synthetic' ? [] : model.mapRecords} {mode} publicReleaseId={$publicReleaseId} selectedPublicReleaseId={$publicReleaseId ?? $pinnedPublicReleaseId ?? null} publicReleaseIdentity={$publicReleaseIdentity} publicReleaseManifestIdentity={$publicReleaseManifestIdentity} publicMapMeta={$publicMapMeta} releaseOptions={publicReleaseOptions} onreleasechange={selectPublicRelease} onMapFeedMeta={(meta) => { $publicMapMeta = meta; }}
-      onStartupSettled={(settled) => { mapStartupSettled = settled; }} onUndoSearch={undoSearchState ? undoSearch : undefined}
-      dataStatus={$dataStatus} dataError={$dataError} {listRefreshing} {mapMatchingIds} {mapMatchesStatus} {mapMatchesError} {mapMatchesSearchKey} {mapMatchesTotalCount} {mapMatchesMappedCount} onRetryMapMatches={() => mapMatchesAttempt += 1} onRetrySearch={() => { listRefreshing = true; if (mapMatchesStatus === 'error') mapMatchesAttempt += 1; void loadPage(labState.query, true); }}
+      onStartupSettled={(settled) => { mapStartupSettled = settled; }}
+      dataStatus={$dataStatus} dataError={$dataError} {listRefreshing} {mapMatchingIds} {mapMatchesStatus} {mapMatchesError} {mapMatchesSearchKey} onRetryMapMatches={() => mapMatchesAttempt += 1} onRetrySearch={() => { listRefreshing = true; if (mapMatchesStatus === 'error') mapMatchesAttempt += 1; void loadPage(labState.query, true); }}
       {detailRecord} {detailStatus} {detailError} {nextCursor} {pageLoading} {resolvePinSummary} {selectedPinSummary}
       {restoreOverlapId} onOverlapRestored={() => { restoreOverlapId = null; }}
       {facets} {facetsStatus} {candidateFacets} {candidateTotalCount} {mapDiagnostics} {aggregateMemberRecords} {aggregateNextCursor} {aggregateLoading} {aggregateError} onMapTiming={timing=>{sourceMaterializeMs=timing.sourceMaterializeMs;clusterReadyMs=timing.clusterReadyMs;if(timing.zoomSettleMs!==undefined)zoomSettleMs=timing.zoomSettleMs;}} onLoadMore={() => loadPage(labState.query, false)} onMapReference={(key, refSourceId) => void loadReference(key, true, refSourceId)} onLoadMoreAggregate={() => { if (aggregateReferenceKey) void loadReference(aggregateReferenceKey, false); }} {dispatch}/>
