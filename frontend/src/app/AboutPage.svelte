@@ -81,31 +81,22 @@
         <div><dt>{tr('Inspection report', $language)}</dt><dd>{tr('A USDA inspector’s findings from a visit, including any animal welfare requirements the inspector found were unmet.', $language)}</dd></div>
         <div>
           <dt>{tr('Column E narrative', $language)}</dt>
-          <dd>
-            <p>{tr('An attachment explaining what caused pain or distress and why appropriate pain relief would have affected the research or its results. It can also describe when animals died or were euthanized.', $language)}</p>
-            <div class="column-e-example">
-              <div>
-                <p>{tr('The 2016 narrative for registration 22-R-0036 describes animals that died before euthanasia was possible and dogs that were euthanized after complications in a study.', $language)}</p>
-                <p><a href={columnERecord}>{tr('Open the Merck Sharp and Dohme facility record', $language)}</a></p>
-                <p>{tr('In Reports, select Load more annual reports until FY2016 appears, then select Column E narrative.', $language)}</p>
-                <p class="guide-credit">{tr('Public archive copy from Rise for Animals.', $language)}</p>
-              </div>
-              <img class="report-excerpt" src={columnEExample} alt={tr('Excerpt from the redacted FY2016 Column E explanation for registration 22-R-0036', $language)} width="960" height="560" loading="lazy" decoding="async" />
+          <dd class="column-e-example">
+            <div>
+              <p>{tr('An attachment explaining what caused pain or distress and why appropriate pain relief would have affected the research or its results. It can also describe when animals died or were euthanized.', $language)}</p>
+              <p>{tr('The 2016 narrative for the Merck Sharp and Dohme facility describes animals that died before euthanasia was possible and dogs that were euthanized after complications in a study.', $language)}</p>
+              <p>{tr('In Reports, select Load more annual reports until FY2016 appears, then select Column E narrative.', $language)}</p>
+              <p><a href={columnERecord}>{tr('Open the Merck Sharp and Dohme facility record', $language)}</a></p>
             </div>
+            <img class="report-excerpt" src={columnEExample} alt={tr('Excerpt from the redacted FY2016 Column E narrative for the Merck Sharp and Dohme facility', $language)} width="960" height="560" loading="lazy" decoding="async" />
           </dd>
         </div>
       </dl>
       <p><a href="https://www.aphis.usda.gov/awa/annual-inspection-reports" target="_blank" rel="noreferrer">{tr('USDA guide to annual and inspection reports', $language)}</a> · <a href="https://www.aphis.usda.gov/sites/default/files/ar-guidance.pdf" target="_blank" rel="noreferrer">{tr('USDA Column E guidance', $language)}</a></p>
     </section>
-    <p class="guide-credit">
-      <a href="https://www.esri.com/" target="_blank" rel="noreferrer">Map imagery © Esri</a> ·
-      <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a> ·
-      <a href="https://www.naturalearthdata.com/" target="_blank" rel="noreferrer">Natural Earth</a> ·
-      <a href="https://protomaps.com/" target="_blank" rel="noreferrer">Protomaps</a>
-    </p>
   </div>
 
-  <FaqPage embedded {returnMapHref} section={faqSection} />
+  <FaqPage {returnMapHref} section={faqSection} />
 
 </article>
 
@@ -126,13 +117,13 @@
   .about-intro .about-principles { margin-top: .45rem; }
   .about-principles strong { color: var(--ink); font-weight: 650; }
   a { color: var(--link); text-underline-offset: .2em; overflow-wrap: anywhere; }
-  .about-guide { display: grid; gap: 1.35rem; padding: 1rem 0; border-block: 1px solid var(--line); }
+  .about-guide { display: grid; gap: 1.35rem; padding-top: 1rem; border-top: 1px solid var(--line); }
   .about-guide > section { display: grid; gap: .6rem; align-items: start; }
   .about-guide h2 { margin: 0; }
   .guide-pair, .column-e-example { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
   .aphis-guide > .guide-figure { width: min(100%, 35rem); }
-  .column-e-example { align-items: start; margin-top: .6rem; }
-  .column-e-example p { margin-bottom: .4rem; }
+  .column-e-example { align-items: start; }
+  .column-e-example p + p { margin-top: .45rem; }
   dl { display: grid; gap: .55rem; margin: 0; }
   dt { font-weight: 600; }
   dd { margin: .15rem 0 0; }
@@ -143,8 +134,7 @@
   .focus-search img { width: 120%; max-width: none; }
   .report-excerpt { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: .45rem; }
   .inline-action { --record-action-icon-size: .95em; display: inline-flex; padding: .16em; vertical-align: -.22em; color: var(--ink); border: 1px solid var(--line); border-radius: .2em; }
-  .guide-figure figcaption, .guide-credit { margin-top: .35rem; color: var(--ink-muted); font-size: .75rem; }
-  .guide-credit a { color: inherit; }
+  .guide-figure figcaption { margin-top: .35rem; color: var(--ink-muted); font-size: .75rem; }
   @media (max-width: 43rem) {
     .about-page { width: calc(100% - 1.5rem); padding-top: 1rem; }
     .guide-pair, .column-e-example { grid-template-columns: minmax(0, 1fr); }

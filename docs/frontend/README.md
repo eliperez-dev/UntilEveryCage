@@ -644,13 +644,10 @@ and required public unreviewed-community context.
   Credit `Counter Adapted from ADAPTT.`, linking ADAPTT to
   `https://www.adaptt.org/`. Retain project/support/code links and distinct
   software/data licences; do not restore obsolete country/version claims.
-- About's questions section explains the data path, contributions and support. Its current
-  data-path paragraph is: "Government datasets are collected, cleaned and
-  standardized, with links back to their sources. Address lookups add
-  coordinates, and matching connects related records. Dated releases supply
-  the map, search and downloads through a Rust API."
-- Keep one questions section on About, without a duplicate Common questions
-  block or tutorial video in Help.
+- About has one FAQ with Contributions, Technology, and Help, support and
+  connect, in that order. Contributions explains the Community form,
+  moderation, and private tracking. Technology explains source preservation,
+  normalization, location precision, and dated releases.
 
 ## Boundaries and acceptance
 

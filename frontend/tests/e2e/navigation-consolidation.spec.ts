@@ -18,14 +18,16 @@ test('FAQ bookmarks become About sections and retain useful links and map contex
   await page.goto('./#/faq?section=contributions&map=' + encodeURIComponent(map));
   await expect.poll(() => new URL(page.url()).hash).toBe('#/about?section=contributions&map=' + encodeURIComponent(map));
   await expect(page.getByRole('heading', { level:1, name:'About Until Every Cage is Empty' })).toBeVisible();
-  await expect(page.getByRole('heading', { name:'Frequently asked questions', exact:true })).toBeVisible();
-  await expect(page.getByRole('heading', { name:'How the data reaches the map', exact:true })).toBeVisible();
+  const faq = page.getByRole('region', { name:'FAQ', exact:true });
+  await expect(faq.getByRole('heading', { level:2, name:'FAQ', exact:true })).toBeVisible();
+  await expect(faq.getByRole('heading', { level:3 })).toHaveText(['Contributions', 'Technology', 'Help, support and connect']);
   await expect(page.getByRole('heading', { name:'APHIS research reports', exact:true })).toBeVisible();
   await expect(page.getByRole('heading', { name:'Animals Killed Since You Opened This Page', exact:true })).toHaveCount(0);
   await expect(page.getByRole('main')).toHaveCount(1);
   await expect(page.getByRole('navigation', { name:'Primary' }).getByRole('link')).toHaveText(['Map','Data','Community','About']);
   await expect(page.getByRole('navigation', { name:'Primary' }).getByRole('link', { name:'About', exact:true })).toHaveAttribute('aria-current','page');
-  await expect(page.getByRole('link', { name:'Contribute to the project', exact:true })).toHaveAttribute('href','#/contribute?map=' + encodeURIComponent(map));
+  await expect(faq.getByRole('link', { name:'Contribute to the project', exact:true })).toHaveCount(0);
+  await expect(faq.getByRole('link', { name:'report a bug', exact:true })).toHaveAttribute('href','#/contribute/bug?map=' + encodeURIComponent(map));
 });
 
 test('legacy methodology and Help aliases land in their corresponding About sections', async ({ page }) => {

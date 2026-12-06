@@ -75,16 +75,16 @@ test('About and FAQ pages keep legacy routes without obsolete source/method cont
   await expect.poll(() => new URL(page.url()).hash).toBe('#/about?section=sources');
   await expect(page.getByRole('heading', { level: 1, name: 'About Until Every Cage is Empty' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Sources and methods' })).toHaveCount(0);
-  await expect(page.getByRole('article', { name: 'About Until Every Cage', exact: true }).getByRole('link', { name: 'Contact', exact: true })).toHaveAttribute('href', 'mailto:untileverycageproject@protonmail.com');
+  await expect(page.locator('#help').getByRole('link', { name: 'contact the project', exact: true })).toHaveAttribute('href', 'mailto:untileverycageproject@protonmail.com');
   await page.goto('./#/about/faq');
-  await expect(page.getByRole('heading', { level: 2, name: 'Frequently asked questions' })).toBeVisible();
-  await expect(page.getByRole('heading', { level: 2, name: 'How the data reaches the map' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'FAQ' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 3, name: 'Technology' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Sources and methods' })).toHaveCount(0);
   await expect(page.getByText(/sources and method are shown with the counter/i)).toHaveCount(0);
   await page.goto('./#/about/help');
-  await expect(page.getByRole('heading', { level: 2, name: 'Help, support, and contact' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 3, name: 'Help, support and connect' })).toBeVisible();
   await page.goto('./#/methodology');
-  await expect(page.getByRole('heading', { level: 2, name: 'How the data reaches the map' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 3, name: 'Technology' })).toBeVisible();
   await page.goBack();
 });
 
