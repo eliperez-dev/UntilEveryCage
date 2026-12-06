@@ -72,10 +72,12 @@ test('Swagger is local and lazy, renders real GET operations and executes only o
   expect(new URL(page.url()).hash).toMatch(/^#\/(?:about|database)\/api$/);
   const download = page.getByRole('link', { name: 'Download complete CSV' });
   await expect(download).toHaveAttribute('href', '/api/v2/locations.csv?profile=official&release_id=synthetic-release');
+  await expect(page.getByLabel('Dataset').getByRole('option', { name: 'Community submissions' })).toHaveCount(0);
   expect([...requestedReleaseIds].filter(id => id !== 'synthetic-release')).toEqual([]);
 
   await page.goto('./#/database/api?map=' + encodeURIComponent('#/map?release_id=' + historicalRelease));
   await expect(download).toHaveAttribute('href', '/api/v2/locations.csv?profile=official&release_id=' + historicalRelease);
+  await expect(page.getByText('API release ID:', { exact: false })).toContainText(historicalRelease);
   expect(requestedReleaseIds.has(historicalRelease)).toBe(true);
 });
 

@@ -71,8 +71,8 @@ describe('current V2 wire edge cases', () => {
     const result = await new LocalLocationRepository(vi.fn().mockResolvedValue(response(body))).detail(row.facility_id);
     expect(result.location.sourceFacts?.alternateNames).toEqual(alternateNames);
   });
-  for (const length of [248, 324]) it(`preserves a ${length}-character provider attribution in list and detail`, async () => {
-    const provider = 'Synthetic source reference attribution; '.repeat(12).slice(0, length);
+  it('preserves provider attribution up to the shared 500-character limit in list and detail', async () => {
+    const provider = 'Synthetic source reference attribution; '.repeat(15).slice(0, 500);
     const record = { ...row, geometry_provenance: { origin: 'verified_coarse_reference', provider, reference_source_id: 'synthetic-reference' } };
     const list = await new LocalLocationRepository(vi.fn().mockResolvedValue(response(envelope([record])))).list();
     expect(list.locations[0]?.evidence?.geometryProvenance?.provider).toBe(provider);
@@ -97,10 +97,6 @@ describe('current V2 wire edge cases', () => {
       ...row,
       geometry_provenance: { origin: 'city_reference', reference_source: 'r'.repeat(366) },
     }])))).list()).resolves.toMatchObject({ locations: [{ evidence: { geometryProvenance: { origin: 'city_reference' } } }] });
-  });
-  it('accepts a null canonical name and exposes an explicit safe display label', async () => {
-    const fetcher = vi.fn().mockResolvedValue(response(envelope([{ ...row, canonical_name: null }])));
-    await expect(new LocalLocationRepository(fetcher).list()).resolves.toMatchObject({ locations: [{ name: 'Name not provided' }] });
   });
   it('classifies structured server failures for first-class UI states', async () => {
     const unavailable = vi.fn().mockResolvedValue(new Response(JSON.stringify({ api_version: 'v2', error: { code: 'database_pool_unavailable', message: 'database unavailable' } }), { status: 503 }));

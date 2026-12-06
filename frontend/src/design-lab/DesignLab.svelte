@@ -2,7 +2,8 @@
   import { onMount, untrack } from 'svelte';
   import { language, tr } from '../app/language';
   import { writable } from 'svelte/store';
-  import type { LabAction, LabRecord, LabState, MapDiagnostics, NearbySearchCommand, PublicPinSummary, PublicPinSummaryResolver } from './contract';
+  import { recordActivityLabel } from '../features/locations/classificationExplanation';
+  import type { LabAction, LabRecord, LabState, MapDiagnostics, PublicPinSummary, PublicPinSummaryResolver } from './contract';
   import { decodeLabHash, encodeLabHash, reduceLabState } from './state';
   import { createLabViewModel } from './viewModel';
   import { createRealPreviewRepository, mapRealPreviewCandidate, RealPreviewError, type RealPreviewCounts, type RealPreviewFacet } from '../api/RealPreviewRepository';
@@ -25,10 +26,10 @@
   import { createMapResumeGuard, releaseIdentityKey } from './mapResume';
   import { createPublicPinSummaries } from './publicPinSummaries';
 
-  let { active = true, activationId = 0, initialQuery, nearbyCommand = null, onnearbyconsumed }: {
-    active?: boolean; activationId?: number; initialQuery?: string | undefined; nearbyCommand?: NearbySearchCommand | null; onnearbyconsumed?(id: number): void;
+  let { active = true, activationId = 0, initialQuery, onStartupSettled }: {
+    active?: boolean; activationId?: number; initialQuery?: string | undefined;
+    onStartupSettled?: (settled: boolean) => void;
   } = $props();
-  let handledNearbyCommand = -1;
   let mounted = $state(false);
   let verifiedActivation = $state(-1);
   let resumeStatus = $state<'checking' | 'ready' | 'error'>('checking');
@@ -36,9 +37,15 @@
 
   const initialState = decodeLabHash(typeof location === 'undefined' ? '' : location.hash);
   let labState = $state<LabState>({ ...initialState, query: untrack(() => initialQuery) ?? initialState.query });
+  // Only an opaque entry ID reaches browser history. Search text and place scope
+  // stay in this session's memory, even when Back and Forward restore them.
+  const searchHistory = new Map<string, Pick<LabState, 'query' | 'searchScope'>>();
+  const searchHistoryPrefix = crypto.randomUUID();
+  let searchHistorySequence = 0;
+  let currentSearchEntry: string | undefined;
   const overlapFromHash = () => location.hash.startsWith('#/map?') ? new URLSearchParams(location.hash.split('?')[1]).get('overlap') : null;
   let restoreOverlapId = $state(typeof location === 'undefined' ? null : overlapFromHash());
-  let pendingSelectionDismissalCamera: Pick<LabState, 'viewport' | 'navigationViewport' | 'basemap' | 'listOpen' | 'filters'> | null = null;
+  let pendingSelectionDismissalCamera: Pick<LabState, 'viewport' | 'basemap' | 'listOpen' | 'filters'> | null = null;
   const serverMode = typeof document === 'undefined' ? null : document.querySelector<HTMLMetaElement>('meta[name="uec-local-data-mode"]')?.content ?? null;
   // A configured candidate server is itself the explicit local preview
   // boundary. Requiring an extra hash flag here accidentally sent the map to
@@ -58,8 +65,6 @@
   let mapMatchesStatus = $state<'idle' | 'loading' | 'ready' | 'error'>('idle');
   let mapMatchesError = $state('');
   let mapMatchesSearchKey = $state<string | null>(null);
-  let mapMatchesTotalCount = $state<number | null>(null);
-  let mapMatchesMappedCount = $state<number | null>(null);
   let mapMatchesAttempt = $state(0);
   let matchesAbort: AbortController | undefined;
   let matchesTimer: ReturnType<typeof setTimeout> | undefined;
@@ -82,6 +87,7 @@
     name: record.name,
     ...(record.nameProvided === undefined ? {} : { nameProvided: record.nameProvided }),
     categoryKey: record.taxonomy?.displayCategory ?? 'unclassified',
+    activityLabel: recordActivityLabel(record),
     ...(record.locality ? { locality: record.locality } : {}),
     ...(record.country ? { country: record.country } : {}),
   });
@@ -207,6 +213,10 @@
   let aggregateError = $state('');
   let mapDiagnostics = $state<MapDiagnostics>({ zoom: 0, currentTiles: 0, readyTiles: 0, cacheEntries: 0, cacheCapacity: 0, cacheHits: 0, cacheMisses: 0, inFlight: 0, lastFetchMs: null, renderedRecords: 0, sourceId: null, truncated: false, sourceMaterializeMs: null, clusterReadyMs: null, zoomSettleMs: null });
   const mapReadyToShow = $derived(mode !== 'public-release' || dataActive);
+  let mapStartupSettled = $state(false);
+  $effect(() => {
+    if (active) onStartupSettled?.(mode !== 'public-release' || resumeStatus === 'error' || (dataActive && mapStartupSettled));
+  });
   // This is intentionally memory-only. Private preview rows and credentials never reach
   // browser persistence; the repository continues to issue no-store network requests.
 
@@ -217,11 +227,25 @@
     const wasSelected = labState.selectedId !== null;
     const dismissSelection = wasSelected && ((action.type === 'select' && !action.value) || action.type === 'results' || action.type === 'close-workspace');
     const dismissalCamera = dismissSelection && history.state?.uecMapSelection
-      ? { viewport: labState.viewport, ...(labState.navigationViewport ? { navigationViewport: labState.navigationViewport } : {}), basemap: labState.basemap, listOpen: action.type === 'results' ? true : action.type === 'close-workspace' ? false : labState.listOpen, filters: labState.filters }
+      ? { viewport: labState.viewport, basemap: labState.basemap, listOpen: action.type === 'results' ? true : action.type === 'close-workspace' ? false : labState.listOpen, filters: labState.filters }
       : null;
-    labState = reduceLabState(labState, action);
+    const previous = labState;
+    const next = reduceLabState(previous, action);
+    const newSearch = mode === 'public-release' && (
+      previous.query !== next.query || previous.sourceId !== next.sourceId
+      || previous.searchScope?.code !== next.searchScope?.code
+      || (previous.filters !== next.filters && JSON.stringify(previous.filters) !== JSON.stringify(next.filters))
+    );
+    if (newSearch) {
+      const before = currentSearchEntry ?? rememberSearch(previous);
+      history.replaceState({ ...history.state, uecSearchEntry: before }, '');
+      currentSearchEntry = rememberSearch(next);
+    }
+    labState = next;
     const nextHash = `${encodeLabHash(labState, mode !== 'public-release', mode === 'public-release')}${$pinnedPublicReleaseId ? `&release_id=${encodeURIComponent($pinnedPublicReleaseId)}` : ''}`;
-    if (action.type === 'select' && action.value && !wasSelected) {
+    if (newSearch) {
+      history.pushState({ ...history.state, uecSearchEntry: currentSearchEntry, uecMapSelection: false }, '', nextHash);
+    } else if (action.type === 'select' && action.value && !wasSelected) {
       // Selection is a navigable map state: Back dismisses the dossier. Other
       // frequent map updates (especially viewport movement) stay replace-only.
       history.pushState({ ...history.state, uecMapSelection: true }, '', nextHash);
@@ -235,13 +259,11 @@
     }
   }
 
-  $effect(() => {
-    const command = nearbyCommand;
-    if (!active || mode !== 'public-release' || !command || command.id === handledNearbyCommand) return;
-    handledNearbyCommand = command.id;
-    dispatch({ type: 'near-device', value: { latitude: command.latitude, longitude: command.longitude } });
-    onnearbyconsumed?.(command.id);
-  });
+  function rememberSearch({ query, searchScope }: LabState): string {
+    const key = `${searchHistoryPrefix}:${++searchHistorySequence}`;
+    searchHistory.set(key, { query, searchScope });
+    return key;
+  }
 
   function errorState(error: unknown): 'error' | 'unauthorized' {
     return error instanceof RealPreviewError && error.kind === 'unauthorized' ? 'unauthorized' : 'error';
@@ -250,6 +272,7 @@
   async function loadPage(query: string, reset: boolean) {
     if (!dataActive) return;
     if (mode === 'public-release' && !$publicReleaseId) return;
+    if (!reset && (!nextCursor || pageLoading || listRefreshing)) return;
     listAbort?.abort();
     const controller = new AbortController();
     listAbort = controller;
@@ -371,14 +394,14 @@
     const required = mode === 'public-release' && (canSearchRecords(labState.query) || labState.searchScope !== null);
     const identity = $publicReleaseManifestIdentity;
     if (!required) {
-      mapMatchesSearchKey = null; mapMatchesTotalCount = null; mapMatchesMappedCount = null;
+      mapMatchesSearchKey = null;
       if (matchesTimer) clearTimeout(matchesTimer);
       matchesAbort?.abort(); observedMatchKey = undefined;
       mapMatchingIds = null; mapMatchesStatus = 'idle'; mapMatchesError = '';
       return;
     }
     if (!identity) {
-      mapMatchesSearchKey = null; mapMatchesTotalCount = null; mapMatchesMappedCount = null;
+      mapMatchesSearchKey = null;
       if (matchesTimer) clearTimeout(matchesTimer);
       matchesAbort?.abort(); observedMatchKey = undefined;
       mapMatchingIds = []; mapMatchesStatus = 'loading'; mapMatchesError = '';
@@ -387,7 +410,7 @@
     let filters: import('../api/LocalLocationRepository').LocationFilters;
     try { filters = publicSearchFilters(labState); }
     catch {
-      mapMatchesSearchKey = null; mapMatchesTotalCount = null; mapMatchesMappedCount = null;
+      mapMatchesSearchKey = null;
       if (matchesTimer) clearTimeout(matchesTimer);
       matchesAbort?.abort(); observedMatchKey = undefined;
       mapMatchingIds = []; mapMatchesStatus = 'error'; mapMatchesError = 'The selected search area is invalid.';
@@ -396,7 +419,7 @@
     // This comparison is transient request coordination, never a search cache.
     const requestKey = JSON.stringify([identity.releaseId, identity.manifestSha256, identity.suppressionGeneration, filters, mapMatchesAttempt]);
     if (requestKey === observedMatchKey) return;
-    mapMatchesSearchKey = null; mapMatchesTotalCount = null; mapMatchesMappedCount = null;
+    mapMatchesSearchKey = null;
     if (matchesTimer) clearTimeout(matchesTimer);
     matchesAbort?.abort();
     mapMatchingIds = []; mapMatchesStatus = 'loading'; mapMatchesError = '';
@@ -414,8 +437,6 @@
         if (controller.signal.aborted || matchesAbort !== controller || $publicReleaseManifestIdentity?.releaseId !== identity.releaseId || $publicReleaseManifestIdentity.manifestSha256 !== identity.manifestSha256 || $publicReleaseManifestIdentity.suppressionGeneration !== identity.suppressionGeneration) return;
         mapMatchingIds = matches.facilityIds;
         mapMatchesSearchKey = JSON.stringify([identity.releaseId, identity.manifestSha256, identity.suppressionGeneration, filters]);
-        mapMatchesTotalCount = matches.totalCount;
-        mapMatchesMappedCount = matches.mappedCount;
         mapMatchesStatus = 'ready';
       }).catch(() => {
         if (controller.signal.aborted || matchesAbort !== controller) return;
@@ -474,12 +495,19 @@
       if (location.hash.startsWith('#/map')) {
         restoreOverlapId = overlapFromHash();
         const decodedHash = decodeLabHash(location.hash);
-        const decoded = { ...decodedHash, query: new URLSearchParams(location.hash.split('?')[1] ?? '').has('q') ? decodedHash.query : labState.query, searchScope: labState.searchScope, ...(labState.navigationViewport ? { navigationViewport: labState.navigationViewport, viewport: labState.viewport } : {}) };
+        const entry = typeof history.state?.uecSearchEntry === 'string' ? history.state.uecSearchEntry as string : undefined;
+        const search = entry ? searchHistory.get(entry) : undefined;
+        const changedSearch = Boolean(search && entry !== currentSearchEntry);
+        currentSearchEntry = search ? entry : undefined;
+        const decoded = { ...decodedHash, ...(search ?? {
+          query: new URLSearchParams(location.hash.split('?')[1] ?? '').has('q') ? decodedHash.query : labState.query,
+          searchScope: labState.searchScope,
+        }) };
         // Browser Back and the dossier close button both leave a selected
         // history entry. Preserve its final camera/style over the older URL.
         const camera = pendingSelectionDismissalCamera
-          ?? (labState.selectedId && !decoded.selectedId
-            ? { viewport: labState.viewport, ...(labState.navigationViewport ? { navigationViewport: labState.navigationViewport } : {}), basemap: labState.basemap }
+          ?? (!changedSearch && labState.selectedId && !decoded.selectedId
+            ? { viewport: labState.viewport, basemap: labState.basemap }
             : null);
         pendingSelectionDismissalCamera = null;
         labState = camera ? { ...decoded, ...camera } : decoded;
@@ -587,14 +615,15 @@
 <div class="lab" data-review-sentinel={mode === 'synthetic' ? labSentinel : undefined} data-direction="field" data-scenario={labState.scenario} data-data-mode={mode}>
   <div class="map-preview"><h1 class="sr-only">Investigative map</h1>
     {#if active && !mapReadyToShow}<div class="resume-error-header"><PreviewMasthead current="map" mapHref={resumeMapHref} /></div>{/if}
-    {#if active && !mapReadyToShow}<main class="resume-status" aria-live="polite">{#if resumeStatus === 'error'}<p role="alert">{tr('The public release could not be checked.', $language)}</p><button type="button" onclick={() => refreshPinnedPublicRelease?.()}>{tr('Retry', $language)}</button>{:else}<p role="status">{tr('Loading map…', $language)}</p>{/if}</main>{/if}
+    {#if active && !mapReadyToShow && resumeStatus === 'error'}<main class="resume-status"><p role="alert">{tr('The public release could not be checked.', $language)}</p><button type="button" onclick={() => refreshPinnedPublicRelease?.()}>{tr('Retry', $language)}</button></main>{/if}
     <div class="retained-map-content" hidden={!mapReadyToShow} inert={!mapReadyToShow}>
     {#if mode !== 'public-release' || resumeStatus !== 'error'}
     <Field active={dataActive} state={labState} {coverageOpen} records={mode !== 'synthetic' ? apiRecords : model.listRecords} mapRecords={mode !== 'synthetic' ? [] : model.mapRecords} {mode} publicReleaseId={$publicReleaseId} selectedPublicReleaseId={$publicReleaseId ?? $pinnedPublicReleaseId ?? null} publicReleaseIdentity={$publicReleaseIdentity} publicReleaseManifestIdentity={$publicReleaseManifestIdentity} publicMapMeta={$publicMapMeta} releaseOptions={publicReleaseOptions} onreleasechange={selectPublicRelease} onMapFeedMeta={(meta) => { $publicMapMeta = meta; }}
-      dataStatus={$dataStatus} dataError={$dataError} {listRefreshing} {mapMatchingIds} {mapMatchesStatus} {mapMatchesError} {mapMatchesSearchKey} {mapMatchesTotalCount} {mapMatchesMappedCount} onRetryMapMatches={() => mapMatchesAttempt += 1} onRetrySearch={() => { listRefreshing = true; if (mapMatchesStatus === 'error') mapMatchesAttempt += 1; void loadPage(labState.query, true); }}
+      onStartupSettled={(settled) => { mapStartupSettled = settled; }}
+      dataStatus={$dataStatus} dataError={$dataError} {listRefreshing} {mapMatchingIds} {mapMatchesStatus} {mapMatchesError} {mapMatchesSearchKey} onRetryMapMatches={() => mapMatchesAttempt += 1} onRetrySearch={() => { listRefreshing = true; if (mapMatchesStatus === 'error') mapMatchesAttempt += 1; void loadPage(labState.query, true); }}
       {detailRecord} {detailStatus} {detailError} {nextCursor} {pageLoading} {resolvePinSummary} {selectedPinSummary}
       {restoreOverlapId} onOverlapRestored={() => { restoreOverlapId = null; }}
-      {facets} {facetsStatus} {candidateFacets} {candidateTotalCount} {mapDiagnostics} {aggregateMemberRecords} {aggregateNextCursor} {aggregateLoading} {aggregateError} onMapTiming={timing=>{sourceMaterializeMs=timing.sourceMaterializeMs;clusterReadyMs=timing.clusterReadyMs;if(timing.zoomSettleMs!==undefined)zoomSettleMs=timing.zoomSettleMs;}} onLoadMore={() => void loadPage(labState.query, false)} onMapReference={(key, refSourceId) => void loadReference(key, true, refSourceId)} onLoadMoreAggregate={() => { if (aggregateReferenceKey) void loadReference(aggregateReferenceKey, false); }} {dispatch}/>
+      {facets} {facetsStatus} {candidateFacets} {candidateTotalCount} {mapDiagnostics} {aggregateMemberRecords} {aggregateNextCursor} {aggregateLoading} {aggregateError} onMapTiming={timing=>{sourceMaterializeMs=timing.sourceMaterializeMs;clusterReadyMs=timing.clusterReadyMs;if(timing.zoomSettleMs!==undefined)zoomSettleMs=timing.zoomSettleMs;}} onLoadMore={() => loadPage(labState.query, false)} onMapReference={(key, refSourceId) => void loadReference(key, true, refSourceId)} onLoadMoreAggregate={() => { if (aggregateReferenceKey) void loadReference(aggregateReferenceKey, false); }} {dispatch}/>
     {/if}
     </div>
     {#if mode === 'real-preview' && counts}

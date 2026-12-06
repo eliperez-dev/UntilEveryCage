@@ -21,6 +21,9 @@
     <p>{tr('You can suggest a facility, add evidence, suggest a correction, report a possible duplicate, or request a privacy review. Submissions are reviewed separately from the project dataset and do not automatically change a release.', $language)}</p>
     <p>{tr('After submitting, keep the private tracking link shown with your receipt to check its status.', $language)}</p>
     <p><a href={route('contribute')}>{tr('Contribute to the project', $language)}</a></p>
+    <h3>{tr('Public evidence', $language)}</h3>
+    <p>{tr('The planned public feed brings together approved community posts. With the contributor’s permission, reviewers can publish a version with its sources and review notes and link it to the relevant facility. Private notes stay with the review team.', $language)}</p>
+    <p><a href={route('contribute/evidence')}>{tr('Add evidence', $language)}</a></p>
   </section>
   <section id="help" aria-labelledby="help-title">
     <h2 id="help-title">{tr('Help, support, and contact', $language)}</h2>
@@ -30,5 +33,5 @@
 </section>
 <style>
   .faq-page.embedded{width:100%;margin:2rem 0 0;padding:2rem 0 0;border-top:1px solid var(--ui-line)}.faq-heading{margin:0 0 1.2rem;font:500 1.7rem/1.2 var(--ui-font);letter-spacing:-.02em}
-  .faq-page{width:min(100% - 3rem,48rem);margin:auto;padding:1.5rem 0 2.5rem}section{scroll-margin-top:1rem;margin:0 0 1.6rem}h1{margin:0 0 1.2rem}h2{margin:0 0 .55rem}p{margin:0 0 .7rem;color:var(--ink-muted)}a{color:var(--link);text-underline-offset:.2em;overflow-wrap:anywhere}@media(max-width:40rem){.faq-page{width:calc(100% - 2rem);padding-top:1.2rem}}
+  .faq-page{width:min(100% - 3rem,48rem);margin:auto;padding:1.5rem 0 2.5rem}section{scroll-margin-top:1rem;margin:0 0 1.6rem}h1{margin:0 0 1.2rem}h2{margin:0 0 .55rem}h3{margin:1rem 0 .4rem;font-size:1rem;font-weight:650}p{margin:0 0 .7rem;color:var(--ink-muted)}a{color:var(--link);text-underline-offset:.2em;overflow-wrap:anywhere}@media(max-width:40rem){.faq-page{width:calc(100% - 2rem);padding-top:1.2rem}}
 </style>

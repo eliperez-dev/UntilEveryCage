@@ -20,19 +20,17 @@ async function setup(page:Page){
   await page.addInitScript(()=>{(window as unknown as {SwaggerUIBundle:unknown}).SwaggerUIBundle=Object.assign((options:{onComplete?:()=>void})=>{queueMicrotask(()=>options.onComplete?.());return{unmount(){}};},{presets:{apis:{}}});});
 }
 
-test('all six languages translate About paragraphs, FAQ and outreach copy',async({page})=>{
+test('all six languages render localized About, FAQ and landing pages',async({page})=>{
   test.setTimeout(90_000);await setup(page);await page.goto('./#/about');
-  const project="is an instrument of exposure. We aggregate public government data to map the global infrastructure of animal exploitation. From slaughterhouses and vivisection labs to commercial breeders, we bring the industry's hidden network into a single, searchable interface.";
   const faq='Government datasets are collected, cleaned and standardized, with links back to their sources. Address lookups add coordinates, and matching connects related records. Dated releases supply the map, search and downloads through a Rust API.';
   for(const locale of locales){
     await page.goto('./#/about');await select(page,locale.name);await expect(page.locator('html')).toHaveAttribute('lang',locale.code);
-    await expect(page.locator('.manifesto>p').first()).toContainText(text(locale,project));
-    await expect(page.locator('.manifesto>ul').first().locator('li').first()).toContainText(text(locale,'Piglets are castrated and tails are docked without anesthesia. Cows are dehorned with burning irons. Chickens are debeaked with hot blades.'));
-    await expect(page.locator('.manifesto')).toContainText(text(locale,'By mapping this concealed infrastructure, we aim to:'));
+    await expect(page.getByRole('heading', { level: 1, name: text(locale,'About Until Every Cage is Empty') })).toBeVisible();
     await expect(page.locator('#technology>p')).toHaveText(text(locale,faq));
     await expect(page.locator('#contributions>p').first()).toHaveText(text(locale,'You can suggest a facility, add evidence, suggest a correction, report a possible duplicate, or request a privacy review. Submissions are reviewed separately from the project dataset and do not automatically change a release.'));
-    await page.goto('./#/');await expect(page.locator('.hero-copy>p')).toHaveText(text(locale,'Behind closed doors, animals are bred, confined, experimented on and killed. Until Every Cage maps the industries responsible.'));
-    await expect(page.locator('.discovery-heading>p')).toHaveText(text(locale,'Explore farms, slaughterhouses, laboratories and the businesses around them.'));
+    await page.goto('./#/');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(text(locale,'Find facilities.'));
+    await expect(page.getByRole('heading', { name: text(locale,'What the map covers') })).toBeVisible();
   }
 });
 

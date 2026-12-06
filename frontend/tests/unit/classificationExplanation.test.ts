@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AphisAnnualReport, DerivedSourceVolumeRange } from '../../src/domain/location';
 import type { TaxonomyAssignment, TaxonomyClassification, TaxonomyPrimaryKey } from '../../src/domain/taxonomy';
-import { CLASSIFICATION_EXPLANATIONS, classificationExplanation } from '../../src/features/locations/classificationExplanation';
+import { CLASSIFICATION_EXPLANATIONS, classificationExplanation, recordActivityLabel } from '../../src/features/locations/classificationExplanation';
 import { classificationSummary } from '../../src/features/locations/classificationSummary';
 import { es } from '../../src/app/locales/es';
 import fr from '../../src/app/locales/fr';
@@ -16,6 +16,15 @@ const assignment = (leafKey: string, status: TaxonomyAssignment['status'] = 'map
 const namedReport = (speciesCounts: AphisAnnualReport['speciesCounts']): AphisAnnualReport => ({...report(),speciesCounts});
 
 describe('classification explanations', () => {
+  it('labels Other premises from supported activity and otherwise leaves the broad category in place', () => {
+    const other = taxonomy('other_regulated_premises', ['logistics_and_storage']);
+    expect(recordActivityLabel({ taxonomy: other })).toBe('Logistics and storage');
+    expect(recordActivityLabel({ taxonomy: { ...other, assignments: [assignment('logistics_and_storage', 'ambiguous', 'other_regulated_premises')] } })).toBeUndefined();
+    expect(recordActivityLabel({ category: 'other_regulated_premises' })).toBeUndefined();
+    expect(recordActivityLabel({ taxonomy: other, sourceId: 'us.aphis', sourceFacts: { nativeActivityCode: 'Class T' } })).toBe('Carrier');
+    expect(recordActivityLabel({ taxonomy: taxonomy('processing_and_preparation', ['fish_processing']) })).toBeUndefined();
+  });
+
   it('covers every broad category with a bounded definition and source references', () => {
     for(const category of ['animal_keeping_and_production','slaughter','processing_and_preparation','research_and_animal_use','other_regulated_premises','unclassified'] as const) {
       const result = classificationExplanation({category});

@@ -88,7 +88,5 @@ test('More tools display controls fit a 320px phone in all six languages', async
 
 test('map display controls are absent away from the map', async ({ page }) => {
   await page.goto('./#/about');
-  await page.getByRole('button', { name: 'More tools', exact: true }).click();
-  await expect(page.locator('#shared-tools-menu .map-display-tools')).toHaveCount(0);
-  await expect(page.getByLabel('Current release', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'More tools', exact: true })).toHaveCount(0);
 });

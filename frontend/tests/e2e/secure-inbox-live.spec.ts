@@ -82,7 +82,6 @@ test('real encrypted UI journey: submit, reviewer reply, fresh recovery, contrib
     await expect(review.getByText('Synthetic browser reviewer question', { exact: true })).toBeVisible();
     await review.getByRole('button', { name: 'More information needed', exact: true }).click();
     await expect(review.locator('.processing-status')).toContainText('More information needed');
-    await review.getByRole('switch', { name: 'Dark theme' }).count().then(async count => { if (count) await review.getByRole('switch', { name: 'Dark theme' }).uncheck(); });
     await fits(review); await review.screenshot({ path: resolve(screenshots, 'secure-review-1024.png'), fullPage: true });
     await storageHasNoSecrets(review, [bootstrap.operator_token, reviewer.recoverySecret, recoverySecret]);
     await contributorContext.close();

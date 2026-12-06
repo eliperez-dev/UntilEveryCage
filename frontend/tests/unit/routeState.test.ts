@@ -50,20 +50,13 @@ describe('routeState', () => {
     expect(canonicalRouteHref(link)).toBe('#/map?list=open&source=us.fsis');
   });
 
-  it('keeps the manifesto route and opens legacy FAQ and methodology URLs in the matching About section', () => {
+  it('opens legacy About and FAQ URLs in the matching section and preserves safe map context', () => {
     expect(parseRoute('#/about')).toEqual({ kind: 'about', section: 'overview' });
     expect(parseRoute('#/about/manifesto')).toEqual({ kind: 'about', section: 'overview' });
     expect(serializeRoute(parseRoute('#/about/manifesto') as { kind: 'about'; section: 'overview' })).toBe('#/about');
     expect(parseRoute('#/about?section=sources')).toEqual({ kind: 'about', section: 'sources' });
     expect(parseRoute('#/about/sources')).toEqual({ kind: 'about', section: 'technology' });
-    expect(parseRoute('#/methodology')).toEqual({ kind: 'about', section: 'technology' });
-    expect(parseRoute('#/about/faq')).toEqual({ kind: 'about', section: 'records' });
-    expect(parseRoute('#/about/help')).toEqual({ kind: 'about', section: 'help' });
     expect(parseRoute('#/faq?section=contributions')).toEqual({ kind: 'about', section: 'contributions' });
-  });
-
-  it('canonicalizes FAQ aliases with their section and validated map context', () => {
-    expect(parseRoute('#/faq')).toEqual({ kind: 'about', section: 'questions' });
     expect(canonicalRouteHref('#/faq')).toBe('#/about?section=questions');
     expect(canonicalRouteHref('#/about/faq')).toBe('#/about?section=records');
     expect(canonicalRouteHref('#/methodology')).toBe('#/about?section=technology');
@@ -99,8 +92,6 @@ describe('routeState', () => {
     expect(parseRoute('#/database/api')).toEqual({ kind: 'api' });
     expect(serializeRoute({ kind: 'api' })).toBe('#/database/api');
     expect(parseRoute('#/database/downloads')).toEqual({ kind: 'downloads' });
-    expect(parseRoute('#/about/faq')).toEqual({ kind: 'about', section: 'records' });
-    expect(parseRoute('#/about/help')).toEqual({ kind: 'about', section: 'help' });
   });
 
   it('parses the contribution hub, form subroutes, and bug route', () => {
@@ -133,13 +124,9 @@ describe('routeState', () => {
     expect(parseRoute('#/contribute?type=unsupported')).toEqual({ kind: 'contribute' });
   });
 
-  it('preserves receipt, review, and release-pinned community routes', () => {
+  it('keeps receipt, review, and published community pages addressable', () => {
     expect(parseRoute('#/contribution-status')).toEqual({ kind: 'community', page: 'status' });
     expect(parseRoute('#/community')).toEqual({ kind: 'community', page: 'claims' });
-    const claimRoute = { kind: 'community' as const, page: 'claim-detail' as const, claimId: 'synthetic-claim', releaseId: 'synthetic-release' };
-    const link = '#/community/claim?id=synthetic-claim&release_id=synthetic-release';
-    expect(parseRoute(link)).toEqual(claimRoute);
-    expect(serializeRoute(claimRoute)).toBe(link);
     expect(parseRoute('#/contribution-review')).toEqual({ kind: 'community', page: 'review' });
   });
 

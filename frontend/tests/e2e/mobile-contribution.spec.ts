@@ -90,17 +90,16 @@ test('mobile disabled intake can retry while bug reports remain usable', async (
   await expect(page.locator('input[name=label]')).toBeVisible();
 });
 
-test('mobile task and optional field layouts remain readable in both themes and languages', async ({ page }) => {
+test('mobile task and optional field layouts remain readable in English and Spanish', async ({ page }) => {
   test.setTimeout(120_000);
   await setup(page);
   for (const viewport of [{ width: 320, height: 720 }, { width: 390, height: 844 }, { width: 720, height: 960 }, { width: 844, height: 390 }]) {
-    for (const theme of ['dark', 'light']) for (const language of ['en', 'es']) {
+    for (const language of ['en', 'es']) {
       await page.setViewportSize(viewport);
       await page.goto('#/contribute');
-      await page.evaluate(({ theme, language }) => { localStorage.setItem('uec-theme', theme); localStorage.setItem('uec-language', language); }, { theme, language });
+      await page.evaluate(language => localStorage.setItem('uec-language', language), language);
       await page.reload();
       await expect(page.locator('html')).toHaveAttribute('lang', language);
-      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       await expect(page.locator('input[name=label]')).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       expect(await page.locator('input[name=label]').evaluate(node => parseFloat(getComputedStyle(node).fontSize))).toBeGreaterThanOrEqual(16);
@@ -128,7 +127,6 @@ test('render mobile and desktop contribution states with synthetic records', asy
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.screenshot({ path: join(output, 'contribution-desktop.png'), fullPage: true });
     await page.setViewportSize({ width: 320, height: 720 });
-    await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
-    await page.screenshot({ path: join(output, 'contribution-mobile-light.png'), fullPage: true });
+    await page.screenshot({ path: join(output, 'contribution-mobile-narrow.png'), fullPage: true });
   }
 });

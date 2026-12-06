@@ -6,6 +6,7 @@
 
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { baseRasterPaint, createBaseStyle, type BasemapKind } from '../../map/baseMapStyle';
+import { APPROXIMATE_LOCATION_FILL, APPROXIMATE_LOCATION_OUTLINE, locationCircleRing } from '../../map/approximateLocation';
 import { DEFAULT_FACILITY_PIN_SCALE } from './facilityPinScale';
 import { CATEGORY_PRESENTATIONS, CATEGORY_PRIMARY_BY_SOURCE_KEY, CATEGORY_PIN_IMAGES } from '../../features/locations/categoryPresentation';
 export { baseRasterPaint, createBaseStyle };
@@ -78,51 +79,14 @@ function geodesicReferenceArea(
   latitude: number,
   radiusKm: number,
 ): ReferenceAreaFeature | null {
-  if (!key || !Number.isFinite(longitude) || longitude < -180 || longitude > 180
-    || !Number.isFinite(latitude) || latitude < -90 || latitude > 90
-    || !Number.isFinite(radiusKm) || radiusKm <= 0) return null;
-
-  const earthRadiusKm = 6371.0088;
-  const angular = radiusKm / earthRadiusKm;
-  const lat1 = latitude * Math.PI / 180;
-  const lon1 = longitude * Math.PI / 180;
-  const ring: [number, number][] = [];
-  for (let bearing = 0; bearing <= 360; bearing += 15) {
-    const bearingRad = bearing * Math.PI / 180;
-    const lat2 = Math.asin(Math.sin(lat1) * Math.cos(angular)
-      + Math.cos(lat1) * Math.sin(angular) * Math.cos(bearingRad));
-    const lon2 = lon1 + Math.atan2(
-      Math.sin(bearingRad) * Math.sin(angular) * Math.cos(lat1),
-      Math.cos(angular) - Math.sin(lat1) * Math.sin(lat2),
-    );
-    ring.push([((lon2 * 180 / Math.PI + 540) % 360) - 180, lat2 * 180 / Math.PI]);
-  }
+  if (!key) return null;
+  const ring = locationCircleRing(longitude, latitude, radiusKm);
+  if (!ring) return null;
   return {
     type: 'Feature',
     properties: { [keyProperty]: key },
     geometry: { type: 'Polygon', coordinates: [ring] },
   };
-}
-
-/** An explicitly chosen city radius, separate from location uncertainty. */
-export function createSearchRadiusArea(scope: Readonly<{ latitude: number; longitude: number; radiusKm: number }> | null) {
-  if (!scope) return emptyReferenceAreas();
-  const area = geodesicReferenceArea('search-radius', 'scope', scope.longitude, scope.latitude, scope.radiusKm);
-  return area ? { type: 'FeatureCollection' as const, features: [area] } : emptyReferenceAreas();
-}
-
-/** A query's saved geographic extent, independent of the live camera bounds. */
-export function createSearchBoundsArea(bounds: import('../contract').ViewportBounds | null) {
-  if (!bounds || ![bounds.west, bounds.south, bounds.east, bounds.north].every(Number.isFinite)
-    || bounds.west < -180 || bounds.east > 180 || bounds.south < -90 || bounds.north > 90
-    || bounds.west >= bounds.east || bounds.south >= bounds.north) return emptyReferenceAreas();
-  const ring: [number, number][] = [
-    [bounds.west, bounds.south], [bounds.east, bounds.south],
-    [bounds.east, bounds.north], [bounds.west, bounds.north], [bounds.west, bounds.south],
-  ];
-  return { type: 'FeatureCollection' as const, features: [{ type: 'Feature' as const,
-    properties: { scope: 'search-area' }, geometry: { type: 'Polygon' as const, coordinates: [ring] },
-  }] };
 }
 
 /** Return at most one fixed-radius area, only for the selected public approximate point. */
@@ -205,11 +169,11 @@ export function addMvtLocationLayers(map: MapLike, sourceId?: string): void {
 
   map.addLayer({
     id: 'mvt-approx-reference-area', type: 'fill', source: 'mvt-reference-areas',
-    paint: { 'fill-color': '#d8473f', 'fill-opacity': 0 },
+    paint: { 'fill-color': APPROXIMATE_LOCATION_FILL, 'fill-opacity': 0 },
   });
   map.addLayer({
     id: 'mvt-approx-reference-outline', type: 'line', source: 'mvt-reference-areas',
-    paint: { 'line-color': '#ff695c', 'line-opacity': 0, 'line-width': 2 },
+    paint: { 'line-color': APPROXIMATE_LOCATION_OUTLINE, 'line-opacity': 0, 'line-width': 2 },
   });
   map.addLayer({
     id: 'mvt-clusters', type: 'symbol', source, 'source-layer': sourceLayer,
@@ -217,7 +181,7 @@ export function addMvtLocationLayers(map: MapLike, sourceId?: string): void {
     layout: {
       'icon-image': ['step', count, 'cluster-low', 10, 'cluster-mid', 100, 'cluster-high'],
       'icon-size': 1, 'icon-allow-overlap': true, 'icon-ignore-placement': true,
-      'text-field': ['to-string', count], 'text-font': ['Open Sans Bold'], 'text-size': 12,
+      'text-field': ['to-string', count], 'text-font': ['Open Sans Bold'], 'text-size': 12, 'text-offset': [0, -.125],
       'text-allow-overlap': true, 'text-ignore-placement': true,
     },
     paint: { 'text-color': '#172019', 'icon-opacity': 1, 'text-opacity': 1 },
