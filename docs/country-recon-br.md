@@ -1,20 +1,240 @@
 # Brazil source reconnaissance
 
-Status: reconnaissance and private artifact/schema validation only. No adapter, candidate import, release, publication, or public API exposure was created. Raw files and row-level samples are retained only under the ignored local path `data/raw/brazil/`.
+[source-status.json](source-status.json) owns readiness and release membership.
+This page owns source research and methods; it does not approve publication.
 
-Last checked: 2026-09-16 UTC, against `docs/ETHICS.md` version 1.0 (last reviewed 2026-09-12), on baseline `87fde1136f09be22e6d65ef1e741298544746a1f`. This report is source-status evidence, not a publication approval or healthy-pipeline claim.
+## Current research observations — 2026-12-06 UTC
 
-## Decision summary
+The selected SIF registered cohort is already published. This investigation
+analyzed a separate upstream snapshot and bounded public API samples, then built
+a local-only municipality-reference pilot, followed by the full-cohort reference
+candidate on a verified disposable v0 copy.
+It made no fresh-source import, external geocoder request or release change.
+The existing registered adapter retains private address components,
+supplies no coordinates, and has no active private address-geocoding profile.
 
-| Source family | Current finding | Integration decision |
-| --- | --- | --- |
-| MAPA SIF registered establishments | Official CKAN CSV is live and retrievable. The capture has 24,174 rows but only 3,147 distinct `NR_SIF`; 1,025 SIF numbers repeat, so rows are not facility counts. It contains CNPJ, names, SIF, registration dates, situation, full address, contacts, area/category/class, and occurrence text, but no coordinates. | Conditional go for restricted acquisition and schema validation. Keep establishment identity separate from export/product observations; privacy, terms, and release gates remain blocked. |
-| MAPA SIF export-authorized establishments | Official CKAN CSV is live and retrievable. The capture has 37,508 country/product rows and 2,912 distinct SIF numbers across 55 countries. | Conditional go for a separate capability-observation feed. Never use row count as facility count or infer current operation from export presence alone. |
-| MAPA SIF establishment report | Official CKAN route and current data dictionary are documented. The dictionary describes area, category, class, SIF, legal name, address, municipality, and UF; it is a supplemental classification report, not a replacement for the registered-establishment file. | Keep separate until a current CSV snapshot and relation semantics are verified. |
-| e-SISBI public | MAPA documents public access to service, establishment, and product registrations. The live client exposes JSON routes for establishments, products, capacities, and a GIS address route. Earlier bounded reconnaissance returned 10,541 from the establishment count endpoint and 10 records by default; a later count endpoint returned 10,728. | Reference-only: bounded subsequent-page probes using standard limit/skip, limit/offset, and the observed client's JSON-filter style repeated page one. Pagination/count integrity is not established; no full capture or adapter is available. |
-| Trase Brazil facilities | Current 2026 dataset page says it covers 2025 and compiles federal, state, and municipal inspection registries. The private GeoJSON capture has 18,090 feature rows from `SIF database`, `SISBI`, and `SIE database`, with 15,119 source-local facility IDs and 13 repeated `unique_id` groups. It is a high-quality secondary compilation, not MAPA-origin data. | Use as a separately labeled corroboration/coverage benchmark. Do not silently merge it into MAPA or treat its geocodes, status, categories, or constructed IDs as government source facts. |
+Row-free metadata, hashes, headers and diagnostics are in the existing
+[Brazil crosswalk](countries/br/v1-field-crosswalk.json), under `latest_research`.
+Raw evidence remains ignored in
+`data/raw/brazil/research-20261206T083253Z/`. Earlier crosswalk fields and route
+observations below retain their historical dates.
 
-## Official routes and observed schemas
+### SIF address and municipal reference evidence
+
+MAPA's CKAN API and three CSV downloads returned HTTP 200. Their Last-Modified
+date is 2026-12-02. The catalogue declares `cc-by` / Creative Commons Attribution
+without specifying a version in the observed licence metadata.
+
+The registered file contains 38,157 activity/occurrence rows under 3,140 SIF
+numbers. The existing 19-column schema is unchanged; no malformed rows were
+observed. Every group has one consistent normalized street/CEP/municipality/UF
+context with nonempty street, municipality and UF; 3,135 have a non-placeholder
+eight-digit CEP shape. There are 3,120 distinct address contexts across groups.
+These are source identities, not independently verified operating premises.
+
+Rural-road, kilometre, farm or no-number tokens occur in 1,630 groups. A separate
+urban-street-plus-numeric-token heuristic matches 1,215. These flags are neither
+complementary classes nor geocoder/privacy acceptance decisions.
+
+The [IBGE municipality API](https://servicodados.ibge.gov.br/api/v1/localidades/municipios)
+returned 5,571 records. Exact case/accent/punctuation-normalized municipality+UF
+matching resolves 3,127 SIF groups; 13 remain unresolved.
+
+The [IBGE 2022 locality reference](https://geoftp.ibge.gov.br/organizacao_do_territorio/estrutura_territorial/localidades/Localidades_do_Brasil/2022/)
+has 5,596 `Cidade` rows representing 5,570 municipality codes; duplicate city
+rows within a code have identical point pairs. Using only these city records,
+3,130 SIF groups match unambiguous references and ten remain unmatched. Other
+locality categories are excluded. The source CRS is SIRGAS 2000 (EPSG:4674);
+the initial grouping analysis used native coordinates. The local pilot below
+transforms the reference points to WGS84 without assigning facility coordinates.
+
+This supports investigating labelled coarse municipal-city display. These
+points are not facility positions or new live pins. Exact native-SIF comparison
+with the retained October 31 public projection found 3,120 shared keys,
+23 published-only and 20 fresh-only. Shared keys have no changed normalized
+municipality/UF. The internal grouped `source_identifier` is not the native
+SIF number: compare `normalized.establishment_id` with `NR_SIF`. This resolves
+membership differences, not every changed observation/version or operating
+status. Disappearance does not establish closure.
+
+### Export and supplemental-report relationships
+
+The export CSV has 37,567 observations, 2,905 SIF keys and 55 destination
+countries. Exactly 2,897 keys match the same-date registered file; eight do not.
+There are 241 rows with suspension dates and 1,719 with validity dates, with no
+exact duplicate rows observed. Preserve dated country/product authorization
+observations; date presence alone does not establish current authorization,
+expiry, suspension or operation.
+
+The establishment report has 3,191 rows under 3,146 SIF keys: 3,138 shared with
+the registered file, eight absent from it, and two registered keys absent from
+the report. It is classification evidence, not a master-list replacement.
+Child observations and unmatched keys must not multiply facility counts.
+
+### SISBI pagination, registration states and GIS
+
+The captured public client is dated 2026-12-03. Its establishment service uses
+`listar(filters,page,count=100)`, sending `page` and `count`; the visible page
+selector passes displayed page minus one. Earlier limit/offset/JSON-filter
+probes did not use this contract.
+
+Bounded public GETs used pages 0, 1, 2 and 1094 with `count=10`, the separate
+`/sisbi_api/estabelecimentos-sisbi/count`, and a first-page replay. The first
+three pages have ten rows and pairwise-disjoint IDs; the last has one row,
+matching stable before/after count 10,941. Replay returns the same ordered IDs.
+The parameter blocker is resolved; all-page coverage, stable ordering during
+a complete capture and recurring reliability remain unverified.
+
+The client labels registration A/P/R as active/pending/draft. The 30-row sample
+has 19 A, nine P and two R records. The public `csSituacaoEstabelecimento=A`
+count is 4,808; a ten-row filtered sample contains only A. Registration status
+is separate from inspection-service state, SISBI equivalence, product scope,
+suspension and current operation. Neither count is a publishable plant total.
+
+All 30 sampled records have top-level `idEndereco` and municipality/UF. Three
+native `/gis_api/gis/genderecos/{idEndereco}` convenience-sample lookups returned
+one finite coordinate pair within a broad Brazil extent and two empty HTTP-200
+bodies. This does not establish coordinate coverage, precision or an operating
+site; no points were transferred to SIF. Preserve source-native identity and
+address lineage.
+
+### Municipality-pin grouping analysis
+
+On the fresh December 2 snapshot, the 3,130 exactly matched SIF groups would
+form 1,481 municipality pins keyed by IBGE municipality code. There are 844
+one-record pins and 637 multi-record pins. The mean is 2.11 records per pin,
+the median one, the 95th percentile six and the maximum 56. Ten SIF groups in
+seven unmatched municipality labels remain outside these proposed pins.
+
+The largest groups are Santa Maria de Jetiba/ES (56), Sao Paulo/SP (42),
+Bastos/SP (40), Itajai/SC (25) and Santo Antonio do Monte/MG (24). These are
+source-qualified SIF registration counts across source activities, not a
+slaughterhouse-only count or globally deduplicated premises.
+
+The existing frontend's numbered shared-point pin/member list can inform a
+distinct municipality-reference pin. Its stable group is the municipality,
+while ordinary zoom clusters may combine neighboring pins. A municipality-wide
+highlight needs actual municipality boundaries; the current reference path
+creates a fixed 250m-radius area. A one-record municipality still needs the
+proposed municipality presentation: the current shared-point list requires at
+least two members. Category/source filters must update represented counts.
+
+Detailed distribution, top groups and the ignored full municipality-count
+artifact's path/hash are in the crosswalk's
+`latest_research.municipality_pin_analysis`. That initial distribution describes
+the fresh upstream snapshot, not the published cohort.
+
+### Initial municipality-reference pilot (superseded)
+
+The retained published cohort resolves 3,133 records to 1,482 municipalities:
+845 single-record and 637 multi-record pins, with ten unresolved records.
+The mean is 2.11 and maximum 56. Its São Paulo group has 44 records, compared
+with 42 in the fresh snapshot. The pilot uses existing release membership;
+it does not silently substitute the upstream refresh.
+
+Five representative municipalities contain 142 registrations: Santa Maria de
+Jetibá/ES (56), São Paulo/SP (44), Bastos/SP (40), Corumbá/MS (1), and Alfredo
+Chaves/ES (1). Boundaries were captured from the
+[IBGE municipal mesh API](https://servicodados.ibge.gov.br/api/docs/malhas?versao=3),
+using period 2022 and intermediate quality. Each response contains one matching
+municipal code and Polygon/MultiPolygon geometry. The crosswalk retains URLs,
+retrieval times, byte counts and SHA-256 hashes. GeoJSON uses WGS84; city points
+are transformed from EPSG:4674 to EPSG:4326 with `pyproj`, longitude first and
+no ballpark operation, then checked inside the corresponding boundary.
+These are administrative municipalities, including rural territory, rather
+than urban footprints or facility uncertainty radii.
+
+`pipeline/sources/brazil/municipality_pilot.py` builds an ignored local asset
+from retained evidence. It verifies identical native-SIF membership and
+municipality/UF between the published projection and the disposable v0 copy,
+then uses that copy's record IDs. `public_projection.py` captures the actual
+live-gated public view and current taxonomy in a read-only repeatable-read
+transaction, with release/digest/restriction identity and a byte-bound proof.
+The builder rejects stale identity, changed bytes and a non-public projection.
+The migrated copy passed
+`python scripts/dev.py baseline`: 63,601 public records, 48,756 mapped,
+14,845 unmapped and 13 sources, with the approved manifest digest. The frozen
+reference was read only; migrations and planner-statistics maintenance used
+the disposable copy.
+
+That five-municipality implementation used a development-only asset route.
+The retained private asset and aggregate evidence describe that initial check;
+the normal API-backed implementation below replaces its serving path.
+
+### Full-cohort municipality reference candidate
+
+The candidate represents all 3,133 matched registrations in 1,482 municipalities,
+including 845 single-record groups and 637 multi-record groups. The ten
+unresolved registrations remain searchable and unmapped. These are SIF
+registrations across source activities, not independently deduplicated premises
+or a slaughterhouse-only count. No fresh SIF registrations were imported.
+
+One bounded national IBGE request captured 5,570 municipal features for period
+2022. Five city references were outside or absent from its simplified polygons.
+Four validated against separately captured maximum-detail 2022 boundaries.
+Code `5101837` required the separately published
+[2025 Mato Grosso municipal mesh](https://geoftp.ibge.gov.br/organizacao_do_territorio/malhas_territoriais/malhas_municipais/municipio_2025/UFs/MT/).
+The builder selects that polygon by exact `CD_MUN`, verifies its EPSG:4674 CRS,
+transforms to WGS84 with longitude first and no ballpark operation, and verifies
+containment of the unchanged IBGE city reference. It does not simplify that
+shapefile geometry. The mixed boundary vintages and all capture hashes are
+explicit in `latest_research.full_municipality_reference_candidate` in the
+crosswalk. No reference point was guessed, moved or assigned to a facility.
+
+`pipeline/sources/brazil/municipality_references.py` builds an immutable private
+artifact and a row-free review descriptor. Every member is bound to its facility,
+source record and already public locality. The normal
+`/api/v2/map/municipality-references` route rechecks the live public projection
+in a repeatable-read transaction, current taxonomy and text filters. It drops
+unavailable or locality-suppressed members and records that already have an
+eligible mapped location. Public members contain IDs and category keys only;
+the shared list resolves visible names through the existing public detail API.
+
+The normal frontend places coarse member records in the same native `locations`
+source as ordinary mapped records. Geographic clusters, expansion and the
+existing teal shared-point count pin are shared; singletons keep their normal
+category pin. Selection retains actual municipality highlights in approximation
+red with a 3px border, below pins. Display anchors use the largest polygon's
+centroid with an inside-polygon fallback for concavity/holes; the retained IBGE
+city point is unchanged and neither position becomes a facility coordinate.
+The record satellite preview fits and highlights the full municipality through
+a bounded, live-eligibility-checked member lookup. The heading
+uses `6 Records in Manaus AM` and omits the former reference/attribution caption;
+geography attribution remains in the API and artifact evidence. Camera
+movement neither refetches the references nor replaces their native source.
+Desktop/mobile lists and record/back restoration preserve map context.
+Area/radius searches hide references; a municipality point cannot establish
+exact facility membership in a search area.
+
+This is a private reference candidate based on unchanged approved v0 membership,
+not a new published dataset. Normal public requests receive no unapproved groups.
+The loopback proxy uses a server-only preview token. Promotion accepts an
+optional reference descriptor only after explicit privacy, reuse-rights and
+geometry decisions with actor, method and evidence references; preparation
+leaves all three pending and publication ineligible. The component participates
+in immutable manifest verification and must be prepared for an intended new
+release, never added to the frozen historical v0 manifest. Current source
+readiness and next actions remain owned by `docs/source-status.json`.
+
+### Implementation sequence supported by the research
+
+1. Compare exact SIF identities/versions with the released cohort, then assess
+   shared coarse-locality enrichment from the pinned IBGE reference. Keep
+   unresolved groups unmapped and document CRS, precision, attribution and review.
+2. Build bounded SISBI acquisition with page/count, beginning/end count and
+   first-page rechecks, all-ID coverage/uniqueness checks and explicit source
+   states. Preserve product/capacity observations and exact source-key links.
+3. Add exports as a separate dated observation lane after resolving unmatched
+   keys and authoritative validity/suspension semantics.
+4. Assess a small street-address pilot only after a source profile, permitted
+   provider transfer and query/privacy screening exist; handle rural/no-number
+   and mixed-use uncertainty separately.
+
+Current runtime health, source acquisition defaults and named release decisions
+remain separate. Detailed response metadata and aggregate evidence are in the
+crosswalk; the source inventory owns current next actions.
+
+## Historical routes and schema observations — September 2026
 
 ### MAPA / SIF
 

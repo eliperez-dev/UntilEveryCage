@@ -52,7 +52,9 @@ class V2MvpContractTests(unittest.TestCase):
 
     def test_freeze_endpoint_inventory_matches_source_contract(self):
         frozen = set(self.freeze["public_endpoints"] + self.freeze["development_only_endpoints"] + self.freeze["operator_surfaces"])
-        self.assertEqual(frozen, set(self.source_contract["endpoints"]))
+        extensions = set(self.source_contract.get('post_freeze_endpoints', []))
+        self.assertFalse(frozen & extensions)
+        self.assertEqual(frozen | extensions, set(self.source_contract["endpoints"]))
         self.assertEqual(self.freeze["api_version"], self.source_contract["version"])
         self.assertEqual(self.freeze["location_schema"], "docs/api/v2-location.schema.json")
 

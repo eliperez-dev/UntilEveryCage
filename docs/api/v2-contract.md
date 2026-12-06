@@ -213,6 +213,34 @@ successful page.
 
 `GET /api/v2/map/feed?profile=official&release_id=...` returns a compact GeoJSON FeatureCollection for one currently eligible promoted release. It reads the live-gated public discovery projection in a repeatable-read snapshot and fails with `413` if the mapped point count exceeds 75,000. Features contain only facility ID, source ID, taxonomy display/category keys, precision, weight, and point coordinates; names, addresses, and raw source fields are excluded. Exact, source-reported, approximate, and city precision remain distinct. Metadata carries the immutable manifest's dataset version/label, its digest, the current suppression generation, and current public/mapped/unmapped counts. The endpoint supports ETag revalidation; clients must discard stale map data when the release or suppression generation changes.
 
+The current machine contract lists implemented additions in
+`post_freeze_endpoints`; the dated MVP freeze remains unchanged. Its existing
+endpoint inventory plus those explicit additions must exactly match the current
+contract and registered API.
+
+`GET /api/v2/map/municipality-references` returns administrative reference groups
+for the pinned official release, separately from facility coordinates. Each
+group has an IBGE municipality code, name/UF, city-reference point, actual
+Polygon/MultiPolygon boundary and public member IDs/category keys. Names and
+private source-record/locality bindings are not member fields. The response
+identifies the release, canonical manifest, current suppression generation and
+artifact digest, with `Cache-Control: no-store`.
+
+The artifact must have explicit privacy, rights and geometry review in the
+immutable release manifest; absent approval returns no public groups. Existing
+loopback authenticated development preview may inspect an unpublished candidate.
+Every data request rechecks the public projection, exact source-record and
+currently public locality, omits records with eligible mapped geometry, and
+applies source/country/current-taxonomy/literal-text filters. Empty groups are
+removed. The complete response is bounded to 5,000 members and 6,000 groups.
+An optional `facility_id` UUID narrows the read to that member's municipality
+for record previews. If the requested member is no longer eligible, no group is
+returned even when other members of that municipality remain eligible.
+Spatial search parameters are rejected: these administrative references do not
+establish exact facility membership in a bbox or radius. Clients also hide them
+while a spatial search is active. A busy/unverifiable query returns `503`; a
+withdrawn release returns `410`, and the usual public rate limit returns `429`.
+
 For reproducible bulk snapshots, use `pipeline/scripts/stages/export-release.py` with an explicit release ID and profile. It emits deterministic CSV and GeoJSON, a schema/data dictionary, `manifest.json`, and `SHA256SUMS.json`; it fails closed on test-only, unapproved, privacy-failed, suppressed, profile-mismatched, or unclear-rights rows. See [the data-product contract](../data-product.md) and [the machine-readable dictionary](../data-dictionary.json). The package is the citation artifact; the API export is a convenience view of the same public projection.
 
 Clients can discover the current controlled vocabularies at `GET /api/v2/discovery/filters`. Category/source/profile/precision/lifecycle values are allowlisted and versioned; `country_code` is validated as an uppercase ISO alpha-2 code and `region` is a bounded release-backed city/region value. The bounded `q` parameter searches the release-built canonical name and approved alternate business names (DBAs), plus city, country, category, and source name where available. Bbox (`min_lon`, `min_lat`, `max_lon`, `max_lat`) and radius (`latitude`, `longitude`, `radius_km`) are mutually exclusive and validated before release access. New country adapters should register capabilities and vocabularies in the contract before becoming public.

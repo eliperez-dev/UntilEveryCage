@@ -1,6 +1,6 @@
 {
   "schema_version": "br-v1-recon-crosswalk-1",
-  "status": "reconnaissance_only_private_artifacts_no_adapter",
+  "status": "historical_field_crosswalk_with_current_research_observations",
   "checked_at_utc": "2026-09-16T06:36:11.5283352Z",
   "country_code": "BR",
   "policy": "docs/ETHICS.md",
@@ -18,7 +18,10 @@
       "observed_unique_sif": 3147,
       "identity": {
         "primary_source_key": "NR_SIF",
-        "supporting_keys": ["CPF_CNPJ", "NUMERO_PROCESSO"],
+        "supporting_keys": [
+          "CPF_CNPJ",
+          "NUMERO_PROCESSO"
+        ],
         "warning": "Rows repeat by source activity/category/occurrence; row count is not facility count."
       },
       "fields": {
@@ -58,7 +61,13 @@
       "observed_unique_countries": 55,
       "identity": {
         "source_establishment_key": "SIF",
-        "observation_key": ["PAIS", "SIF", "PRODUTO", "DT_OCORRENCIA", "DT_SUSPENSAO"],
+        "observation_key": [
+          "PAIS",
+          "SIF",
+          "PRODUTO",
+          "DT_OCORRENCIA",
+          "DT_SUSPENSAO"
+        ],
         "warning": "One establishment has many country/product authorization rows."
       },
       "fields": {
@@ -93,19 +102,63 @@
       },
       "identity": {
         "establishment_primary": "idEstabSisbi",
-        "supporting_keys": ["idServicoInspecao", "nrRegistro", "nrCnpj", "idEndereco"],
+        "supporting_keys": [
+          "idServicoInspecao",
+          "nrRegistro",
+          "nrCnpj",
+          "idEndereco"
+        ],
         "warning": "Lifecycle/stability and cross-service uniqueness remain unverified."
       },
       "establishment_fields": [
-        "idEstabSisbi", "nrProcesso", "nrRegistro", "csEstabelecimento", "csSituacaoEstabelecimento",
-        "situacaoExclusao", "dtRegistro", "idEndereco", "sgUf", "nmMunicipio", "nome",
-        "tipoEstabelecimento", "servicoInspecao", "pessoa"
+        "idEstabSisbi",
+        "nrProcesso",
+        "nrRegistro",
+        "csEstabelecimento",
+        "csSituacaoEstabelecimento",
+        "situacaoExclusao",
+        "dtRegistro",
+        "idEndereco",
+        "sgUf",
+        "nmMunicipio",
+        "nome",
+        "tipoEstabelecimento",
+        "servicoInspecao",
+        "pessoa"
       ],
       "nested_fields": {
-        "pessoa.pessoaJuridica": ["nrCnpj", "nmRazaoSocial", "nmFantasia"],
-        "servicoInspecao": ["idServicoInspecao", "ufs", "nmServico", "csSituacao", "stSuspenso", "enderecos"],
-        "capacity": ["idEstabCapacidade", "categEstabEspecie", "estabSisbiClassificacao", "tipoCapacProducao", "qtCapacidade"],
-        "product": ["idProdutoSisbi", "nmVenda", "csComercio", "csSisbi", "nrRegistro", "estabelecimentoSisbi", "csAtivoSisbi", "csSuspensaoSisbi", "seloSisbi", "situacaoEscopo"]
+        "pessoa.pessoaJuridica": [
+          "nrCnpj",
+          "nmRazaoSocial",
+          "nmFantasia"
+        ],
+        "servicoInspecao": [
+          "idServicoInspecao",
+          "ufs",
+          "nmServico",
+          "csSituacao",
+          "stSuspenso",
+          "enderecos"
+        ],
+        "capacity": [
+          "idEstabCapacidade",
+          "categEstabEspecie",
+          "estabSisbiClassificacao",
+          "tipoCapacProducao",
+          "qtCapacidade"
+        ],
+        "product": [
+          "idProdutoSisbi",
+          "nmVenda",
+          "csComercio",
+          "csSisbi",
+          "nrRegistro",
+          "estabelecimentoSisbi",
+          "csAtivoSisbi",
+          "csSuspensaoSisbi",
+          "seloSisbi",
+          "situacaoEscopo"
+        ]
       },
       "coordinates": "GIS lookup by idEndereco returns longitude/latitude; provider is MAPA GIS, not a project geocoder",
       "publication": "blocked_pending_api_contract_terms_privacy_review_project_approval"
@@ -123,12 +176,34 @@
       "observed_features": 18090,
       "observed_unique_facility_id": 15119,
       "observed_unique_id": 18077,
-      "sources_observed": ["SISBI", "SIF database", "SIE database"],
+      "sources_observed": [
+        "SISBI",
+        "SIF database",
+        "SIE database"
+      ],
       "fields": [
-        "approved_export_countries", "capacity_units_english", "capacity_units_portuguese", "capacity_value_num",
-        "capacity_value_text", "cnpj", "commodity", "company", "facility_id", "inspection_level", "inspection_num",
-        "lat", "long", "municipality", "source", "state", "status", "type_detailed_english",
-        "type_detailed_portuguese", "type_english", "type_portuguese", "unique_id"
+        "approved_export_countries",
+        "capacity_units_english",
+        "capacity_units_portuguese",
+        "capacity_value_num",
+        "capacity_value_text",
+        "cnpj",
+        "commodity",
+        "company",
+        "facility_id",
+        "inspection_level",
+        "inspection_num",
+        "lat",
+        "long",
+        "municipality",
+        "source",
+        "state",
+        "status",
+        "type_detailed_english",
+        "type_detailed_portuguese",
+        "type_english",
+        "type_portuguese",
+        "unique_id"
       ],
       "identity": {
         "source_local_key": "unique_id",
@@ -138,8 +213,960 @@
       "publication": "blocked_pending_trase_terms_privacy_review_project_approval"
     }
   },
+  "latest_research": {
+    "checked_at_utc": "2026-12-06T08:43:58.979237+00:00",
+    "scope": "Bounded upstream research, exact retained published-cohort comparison, initial pilot and full-cohort private municipality reference candidate. No upstream SIF refresh import, external geocoder or publication.",
+    "private_capture_root": "data/raw/brazil/research-20261206T083253Z",
+    "raw_files_tracked": false,
+    "catalogue": {
+      "url": "https://dados.agricultura.gov.br/api/3/action/package_show?id=servico-de-inspecao-federal-sif",
+      "sha256": "4c2f9aa6119789af37c23a69fca438c4bc8e4986402c9bb4fc5d654f2fc977c6",
+      "license_id": "cc-by",
+      "license_title": "Creative Commons Attribution",
+      "license_version": "not specified by the observed catalogue",
+      "metadata_modified": "2026-12-02T15:02:49.541014"
+    },
+    "csv_captures": {
+      "sif-registered": {
+        "url": "https://dados.agricultura.gov.br/dataset/062166e3-b515-4274-8e7d-68aadd64b820/resource/97277e92-264a-4dc0-9aea-f87b8ea93798/download/sigsifestabelecimentosregistradosnosif.csv",
+        "final_url": "https://dados.agricultura.gov.br/dataset/062166e3-b515-4274-8e7d-68aadd64b820/resource/97277e92-264a-4dc0-9aea-f87b8ea93798/download/sigsifestabelecimentosregistradosnosif.csv",
+        "retrieved_at_utc": "2026-12-06T08:34:32.450681+00:00",
+        "http": 200,
+        "content_type": "text/csv",
+        "etag": "\"1796191365.47-17918783\"",
+        "last_modified": "Wed, 02 Dec 2026 06:02:45 GMT",
+        "bytes": 17918783,
+        "sha256": "37879061cb83e36bb86f2b551aeaeafffba658f922b7dd26efb5c65fec9567db",
+        "header": [
+          "CPF_CNPJ",
+          "RAZAO_SOCIAL",
+          "NOME_FANTASIA",
+          "NR_SIF",
+          "DATA_RESERVA",
+          "DT_REGISTRO",
+          "NUMERO_PROCESSO",
+          "SITUACAO",
+          "LOGRADOURO",
+          "BAIRRO",
+          "CEP",
+          "MUNICIPIO",
+          "UF",
+          "TELEFONE",
+          "EMAIL",
+          "AREA_CATEGORIA",
+          "CATEGORIA_CLASSE",
+          "DATA_OCORRENCIA",
+          "DESCRICAO_OCORRENCIA"
+        ],
+        "rows": 38157,
+        "malformed_rows": 0
+      },
+      "sif-export": {
+        "url": "https://dados.agricultura.gov.br/dataset/062166e3-b515-4274-8e7d-68aadd64b820/resource/fcb7f87d-0092-4a52-a44b-b3550747b4c2/download/sigsifestabelecimentosnacionais.csv",
+        "final_url": "https://dados.agricultura.gov.br/dataset/062166e3-b515-4274-8e7d-68aadd64b820/resource/fcb7f87d-0092-4a52-a44b-b3550747b4c2/download/sigsifestabelecimentosnacionais.csv",
+        "retrieved_at_utc": "2026-12-06T08:34:47.353818+00:00",
+        "http": 200,
+        "content_type": "text/csv",
+        "etag": "\"1796191274.34-4871219\"",
+        "last_modified": "Wed, 02 Dec 2026 06:01:14 GMT",
+        "bytes": 4871219,
+        "sha256": "227a31f03cf93bd5b26351e0d1e0114021ad59da73a4f1295a07812b3a8f3cd6",
+        "header": [
+          "PAIS",
+          "AREA",
+          "ESTABELECIMENTO",
+          "SIF",
+          "UF",
+          "MUNICIPIO",
+          "PRODUTO",
+          "DT_VALIDADE",
+          "DT_OCORRENCIA",
+          "DT_SUSPENSAO"
+        ],
+        "rows": 37567,
+        "malformed_rows": 0
+      },
+      "sif-report": {
+        "url": "https://dados.agricultura.gov.br/dataset/062166e3-b515-4274-8e7d-68aadd64b820/resource/7d02af92-e3cf-4ae4-af8a-0dad334ffdfa/download/sigsifrelatorioestabelecimentos.csv",
+        "final_url": "https://dados.agricultura.gov.br/dataset/062166e3-b515-4274-8e7d-68aadd64b820/resource/7d02af92-e3cf-4ae4-af8a-0dad334ffdfa/download/sigsifrelatorioestabelecimentos.csv",
+        "retrieved_at_utc": "2026-12-06T08:34:54.882977+00:00",
+        "http": 200,
+        "content_type": "text/csv",
+        "etag": "\"1796191224.44-494282\"",
+        "last_modified": "Wed, 02 Dec 2026 06:00:24 GMT",
+        "bytes": 494282,
+        "sha256": "83288fd0075d9727da556588de982a149cce80bee042b559368f01c27ea7811b",
+        "header": [
+          "AREA",
+          "CATEGORIA",
+          "CLASSE",
+          "SIF",
+          "RAZAO_SOCIAL",
+          "LOGRADOURO",
+          "MUNICIPIO",
+          "UF"
+        ],
+        "rows": 3191,
+        "malformed_rows": 0
+      },
+      "sisbi-count": {
+        "url": "https://sistemasweb.agricultura.gov.br/sisbi_api/estabelecimentos-sisbi/count",
+        "final_url": "https://sistemasweb.agricultura.gov.br/sisbi_api/estabelecimentos-sisbi/count",
+        "retrieved_at_utc": "2026-12-06T08:34:56.086577+00:00",
+        "http": 200,
+        "content_type": "application/json;charset=UTF-8",
+        "etag": null,
+        "last_modified": null,
+        "bytes": 5,
+        "sha256": "2d4bb122893037ed15212bd31d4ee53ff61b2799729757c44c49c3d087fa48d9",
+        "shape": "int",
+        "count": 10941
+      },
+      "sisbi-first": {
+        "url": "https://sistemasweb.agricultura.gov.br/sisbi_api/estabelecimentos-sisbi",
+        "final_url": "https://sistemasweb.agricultura.gov.br/sisbi_api/estabelecimentos-sisbi",
+        "retrieved_at_utc": "2026-12-06T08:34:56.869430+00:00",
+        "http": 200,
+        "content_type": "application/json;charset=UTF-8",
+        "etag": null,
+        "last_modified": null,
+        "bytes": 25069,
+        "sha256": "7b63a293283ff9cedf03aac364cb0c9448325f263d446c06103418f21f0c162b",
+        "shape": "list",
+        "rows": 10,
+        "first_row_keys": [
+          "idEstabSisbi",
+          "idTipoSituacaoEscopo",
+          "idTipoSuspensaoEscopo",
+          "nrProcesso",
+          "nrRegistro",
+          "csEstabelecimento",
+          "csSituacaoEstabelecimento",
+          "situacaoExclusao",
+          "dtRegistro",
+          "idEndereco",
+          "dsJustificativa",
+          "sgUf",
+          "nmMunicipio",
+          "servicoInspecao",
+          "pessoa",
+          "nome",
+          "tipoEstabelecimento"
+        ]
+      },
+      "ibge-municipios": {
+        "url": "https://servicodados.ibge.gov.br/api/v1/localidades/municipios",
+        "final_url": "https://servicodados.ibge.gov.br/api/v1/localidades/municipios",
+        "retrieved_at_utc": "2026-12-06T08:35:22.361707+00:00",
+        "http": 200,
+        "content_type": "application/json; charset=utf-8",
+        "etag": null,
+        "last_modified": null,
+        "bytes": 2470039,
+        "sha256": "cf005d0277172793bc3c3409a926aeae307dff6a3468d75c7edf8ffb7b49cf7a",
+        "shape": "list",
+        "rows": 5571,
+        "first_row_keys": [
+          "id",
+          "nome",
+          "microrregiao",
+          "regiao-imediata"
+        ]
+      }
+    },
+    "registered_address_and_export_analysis": {
+      "registered": {
+        "rows": 38157,
+        "source_sif_groups": 3140,
+        "blank_sif_rows": 0,
+        "distinct_address_contexts_in_single_context_groups": 3120,
+        "address_screening": {
+          "single_address_context_groups": 3140,
+          "single_context_with_street_municipality_uf": 3140,
+          "single_context_with_valid_shape_cep": 3135,
+          "single_context_rural_road_or_no_number_heuristic": 1630,
+          "single_municipality_uf_groups": 3140,
+          "unique_exact_normalized_ibge_municipality_uf_match_groups": 3127,
+          "single_context_urban_street_and_numeric_token_heuristic": 1215,
+          "unmatched_ibge_municipality_uf_groups": 13
+        },
+        "source_status_rows": {
+          "A": 38157
+        },
+        "native_coordinate_columns": []
+      },
+      "export": {
+        "rows": 37567,
+        "sif_groups": 2905,
+        "destination_countries": 55,
+        "exact_sif_matches_to_registered": 2897,
+        "sif_absent_from_registered": 8,
+        "rows_with_suspension_date": 241,
+        "rows_with_validity_date": 1719,
+        "exact_duplicate_rows": 0
+      },
+      "establishment_report": {
+        "rows": 3191,
+        "sif_groups": 3146,
+        "exact_sif_matches_to_registered": 3138,
+        "sif_absent_from_registered": 8,
+        "registered_absent_from_report": 2
+      },
+      "method": "Local-only counts of source SIF groups; no record values emitted. Address normalization is accent/case/punctuation folding, not correction. Street-number/rural flags are heuristics, not privacy clearance or geocoder eligibility. IBGE name+UF exact normalized matches only; no fuzzy recovery. No provider requests, candidate handoff or import."
+    },
+    "ibge_city_reference": {
+      "capture": {
+        "url": "https://geoftp.ibge.gov.br/organizacao_do_territorio/estrutura_territorial/localidades/Localidades_do_Brasil/2022/Localidades_Brasil_gpkg.zip",
+        "final_url": "https://geoftp.ibge.gov.br/organizacao_do_territorio/estrutura_territorial/localidades/Localidades_do_Brasil/2022/Localidades_Brasil_gpkg.zip",
+        "retrieved_at_utc": "2026-12-06T08:38:23.814390+00:00",
+        "http": 200,
+        "content_type": "application/zip",
+        "etag": "\"62d6e4-643f75d25b7c0\"",
+        "last_modified": "Wed, 19 Nov 2025 19:12:39 GMT",
+        "bytes": 6477540,
+        "sha256": "1d96d5f0b379972a506d4b18c3696af974fbe59f8f6680557cb3a6dd38a0eb57"
+      },
+      "analysis": {
+        "reference_year": 2022,
+        "srs_id": 4674,
+        "coordinate_system": "SIRGAS 2000 geographic; no WGS84 transformation performed",
+        "city_rows": 5596,
+        "municipality_codes_with_valid_city_points": 5570,
+        "municipality_codes_with_multiple_distinct_city_points": 0,
+        "invalid_or_out_of_extent_city_rows": 0,
+        "exact_normalized_name_uf_join_counts": {
+          "unambiguous_municipal_city_reference_groups": 3130,
+          "no_exact_municipality_uf_city_reference_groups": 10
+        },
+        "scope": "Local reference feasibility only: no facility points assigned, no geocoder requests, no database import or release. Only Cidade records used; other locality categories excluded."
+      },
+      "method": "Use only CT_LOCALIDADE=Cidade; exact case/accent/punctuation-normalized municipality+UF. Identical point duplicates within a municipality collapse locally; conflicting points stay unresolved. No fuzzy matching, facility-coordinate assignment or CRS conversion."
+    },
+    "sisbi_pagination": {
+      "count_before": 10941,
+      "count_after": 10941,
+      "page_parameter": "page (zero-based); count (page size)",
+      "client_evidence": {
+        "url": "https://sistemasweb.agricultura.gov.br/sgsi/55.adc2b82d0dff63592131.js",
+        "sha256": "ef94183b57d32fcbfa4643ec5d467b75d274fb9e34f5a1a8b24f1edaea7be0fb",
+        "implementation": "listar(filters,page,count=100) -> query {page,count}; page click passes displayed_page - 1"
+      },
+      "page_rows": {
+        "p0": 10,
+        "p1": 10,
+        "p2": 10,
+        "last": 1,
+        "p0-replay": 10
+      },
+      "first_three_pages_pairwise_disjoint": true,
+      "first_page_replay_same_ordered_ids": true,
+      "last_page_expected_rows": 1,
+      "all_sample_ids_present_and_unique": true,
+      "complete_capture_performed": false,
+      "adapter_or_import_performed": false,
+      "sample": {
+        "rows": 30,
+        "top_level_address_ids_present": 30,
+        "municipality_and_uf_present": 30,
+        "source_registration_statuses": {
+          "P": 9,
+          "A": 19,
+          "R": 2
+        },
+        "native_establishment_keys": [
+          "csEstabelecimento",
+          "csSituacaoEstabelecimento",
+          "dsJustificativa",
+          "dtRegistro",
+          "idEndereco",
+          "idEstabSisbi",
+          "idTipoSituacaoEscopo",
+          "idTipoSuspensaoEscopo",
+          "nmMunicipio",
+          "nome",
+          "nrProcesso",
+          "nrRegistro",
+          "pessoa",
+          "servicoInspecao",
+          "sgUf",
+          "situacaoExclusao",
+          "tipoEstabelecimento"
+        ]
+      }
+    },
+    "sisbi_active_filter": {
+      "query": "csSituacaoEstabelecimento=A",
+      "source_count": 4808,
+      "sample_rows": 10,
+      "sample_all_requested_status_A": true,
+      "count_capture": {
+        "url": "https://sistemasweb.agricultura.gov.br/sisbi_api/estabelecimentos-sisbi/count?csSituacaoEstabelecimento=A",
+        "final_url": "https://sistemasweb.agricultura.gov.br/sisbi_api/estabelecimentos-sisbi/count?csSituacaoEstabelecimento=A",
+        "retrieved_at_utc": "2026-12-06T08:39:43.612191+00:00",
+        "http": 200,
+        "content_type": "application/json;charset=UTF-8",
+        "etag": null,
+        "last_modified": null,
+        "bytes": 4,
+        "sha256": "e919459e6234a3df3ead3841407d029640c4b85bc0353cb3a8a2ad31b90266c5"
+      },
+      "page_capture": {
+        "url": "https://sistemasweb.agricultura.gov.br/sisbi_api/estabelecimentos-sisbi?page=0&count=10&csSituacaoEstabelecimento=A",
+        "final_url": "https://sistemasweb.agricultura.gov.br/sisbi_api/estabelecimentos-sisbi?page=0&count=10&csSituacaoEstabelecimento=A",
+        "retrieved_at_utc": "2026-12-06T08:39:44.492753+00:00",
+        "http": 200,
+        "content_type": "application/json;charset=UTF-8",
+        "etag": null,
+        "last_modified": null,
+        "bytes": 24935,
+        "sha256": "5c651d3d41f54942b02246bb495e367c40d59827874cd7f181067528625a001c"
+      },
+      "interpretation": "Source registration status A filter only; not proof of operating plants or independent active SISBI equivalence."
+    },
+    "sisbi_gis_sample": {
+      "requests": 3,
+      "http_200": 3,
+      "finite_pairs_inside_brazil_broad_extent": 1,
+      "empty_response_bodies": 2,
+      "route_template": "https://sistemasweb.agricultura.gov.br/gis_api/gis/genderecos/{idEndereco}",
+      "limits": "Convenience sample only; no coverage, operating-site or precision verification; no cross-source coordinate transfer."
+    },
+    "sisbi_pagination_capture_metadata": [
+      {
+        "url": "https://sistemasweb.agricultura.gov.br/sisbi_api/estabelecimentos-sisbi?page=0&count=10",
+        "final_url": "https://sistemasweb.agricultura.gov.br/sisbi_api/estabelecimentos-sisbi?page=0&count=10",
+        "retrieved_at_utc": "2026-12-06T08:37:09.612007+00:00",
+        "http": 200,
+        "content_type": "application/json;charset=UTF-8",
+        "etag": null,
+        "last_modified": null,
+        "bytes": 25069,
+        "sha256": "7b63a293283ff9cedf03aac364cb0c9448325f263d446c06103418f21f0c162b"
+      },
+      {
+        "url": "https://sistemasweb.agricultura.gov.br/sisbi_api/estabelecimentos-sisbi?page=1&count=10",
+        "final_url": "https://sistemasweb.agricultura.gov.br/sisbi_api/estabelecimentos-sisbi?page=1&count=10",
+        "retrieved_at_utc": "2026-12-06T08:37:33.307181+00:00",
+        "http": 200,
+        "content_type": "application/json;charset=UTF-8",
+        "etag": null,
+        "last_modified": null,
+        "bytes": 24330,
+        "sha256": "cf2006eab946e5726335addb942321fa97bd211945e82a7775f71ac158bd345a"
+      },
+      {
+        "url": "https://sistemasweb.agricultura.gov.br/sisbi_api/estabelecimentos-sisbi?page=2&count=10",
+        "final_url": "https://sistemasweb.agricultura.gov.br/sisbi_api/estabelecimentos-sisbi?page=2&count=10",
+        "retrieved_at_utc": "2026-12-06T08:37:57.265002+00:00",
+        "http": 200,
+        "content_type": "application/json;charset=UTF-8",
+        "etag": null,
+        "last_modified": null,
+        "bytes": 23607,
+        "sha256": "9793833343910ae02362ef3779c9802728ca2ebdb8dc8e8693fe0cceba1906ba"
+      },
+      {
+        "url": "https://sistemasweb.agricultura.gov.br/sisbi_api/estabelecimentos-sisbi?page=1094&count=10",
+        "final_url": "https://sistemasweb.agricultura.gov.br/sisbi_api/estabelecimentos-sisbi?page=1094&count=10",
+        "retrieved_at_utc": "2026-12-06T08:38:21.641317+00:00",
+        "http": 200,
+        "content_type": "application/json;charset=UTF-8",
+        "etag": null,
+        "last_modified": null,
+        "bytes": 2100,
+        "sha256": "d2828f3836430379fc965a3b519f6cf44f66998e0c1e8be3df6beb02d0d0a069"
+      },
+      {
+        "url": "https://sistemasweb.agricultura.gov.br/sisbi_api/estabelecimentos-sisbi?page=0&count=10",
+        "final_url": "https://sistemasweb.agricultura.gov.br/sisbi_api/estabelecimentos-sisbi?page=0&count=10",
+        "retrieved_at_utc": "2026-12-06T08:38:45.844396+00:00",
+        "http": 200,
+        "content_type": "application/json;charset=UTF-8",
+        "etag": null,
+        "last_modified": null,
+        "bytes": 25069,
+        "sha256": "7b63a293283ff9cedf03aac364cb0c9448325f263d446c06103418f21f0c162b"
+      },
+      {
+        "url": "https://sistemasweb.agricultura.gov.br/sisbi_api/estabelecimentos-sisbi/count",
+        "final_url": "https://sistemasweb.agricultura.gov.br/sisbi_api/estabelecimentos-sisbi/count",
+        "retrieved_at_utc": "2026-12-06T08:39:09.898516+00:00",
+        "http": 200,
+        "content_type": "application/json;charset=UTF-8",
+        "etag": null,
+        "last_modified": null,
+        "bytes": 5,
+        "sha256": "2d4bb122893037ed15212bd31d4ee53ff61b2799729757c44c49c3d087fa48d9"
+      }
+    ],
+    "limits": [
+      "Fresh 3,140 groups versus 3,143 released records does not identify additions or closures; exact released-record identifier/version comparison is still required.",
+      "Address completeness or rural/urban flags are not operating-site suitability, privacy clearance or geocoder eligibility.",
+      "The current municipality API matches 3,127 groups; the IBGE 2022 city reference matches 3,130. Keep reference versions and unresolved matches explicit.",
+      "Bounded page/count/filter probes passed; no all-page count/ID/order reconciliation, child-data integration or recurring reliability claim.",
+      "Export date fields remain source strings pending authoritative validity/suspension semantics.",
+      "Licence metadata is source evidence, not a new artifact/release-scoped redistribution or precise-location-publication decision."
+    ],
+    "municipality_pin_analysis": {
+      "checked_at_utc": "2026-12-06T08:58:55.473074+00:00",
+      "scope": "Fresh December 2 upstream registered-SIF snapshot, not the unchanged 3,143-record live cohort. One SIF source key per member, grouped by exact normalized municipality+UF to a unique IBGE 2022 Cidade municipality code/point. No fuzzy recovery, geocoding or map changes.",
+      "registered_source_groups": 3140,
+      "represented_source_groups": 3130,
+      "unresolved_source_groups": 10,
+      "unresolved_municipality_labels": 7,
+      "municipality_pins": 1481,
+      "single_record_pins": 844,
+      "multiple_record_pins": 637,
+      "mean_records_per_pin": 2.113436866981769,
+      "median_records_per_pin": 1,
+      "p90_records_per_pin": 4,
+      "p95_records_per_pin": 6,
+      "p99_records_per_pin": 12,
+      "max_records_per_pin": 56,
+      "top10_represented_records": 264,
+      "distribution": [
+        {
+          "records_per_pin": "1",
+          "municipality_pins": 844,
+          "represented_records": 844
+        },
+        {
+          "records_per_pin": "2",
+          "municipality_pins": 325,
+          "represented_records": 650
+        },
+        {
+          "records_per_pin": "3",
+          "municipality_pins": 123,
+          "represented_records": 369
+        },
+        {
+          "records_per_pin": "4",
+          "municipality_pins": 72,
+          "represented_records": 288
+        },
+        {
+          "records_per_pin": "5",
+          "municipality_pins": 42,
+          "represented_records": 210
+        },
+        {
+          "records_per_pin": "6–10",
+          "municipality_pins": 59,
+          "represented_records": 431
+        },
+        {
+          "records_per_pin": "11–20",
+          "municipality_pins": 11,
+          "represented_records": 151
+        },
+        {
+          "records_per_pin": "21–50",
+          "municipality_pins": 4,
+          "represented_records": 131
+        },
+        {
+          "records_per_pin": "51+",
+          "municipality_pins": 1,
+          "represented_records": 56
+        }
+      ],
+      "method_limits": [
+        "Counts represent source-qualified SIF groups across all source activities, not slaughterhouses alone or globally deduplicated premises.",
+        "Normal geographic zoom clusters may combine neighboring municipality markers; these numbers describe persistent municipality group pins before that zoom-dependent aggregation.",
+        "Use administrative municipality boundaries for the area; IBGE Cidade point does not supply a citywide extent. No municipality polygons captured or applied in this analysis.",
+        "Counts change with category/source filters; no actual source-point positions were assigned."
+      ],
+      "top_municipalities": [
+        {
+          "municipality_code": "3204559",
+          "municipality": "Santa Maria de Jetibá",
+          "uf": "ES",
+          "record_count": 56,
+          "raw_observation_count": 71
+        },
+        {
+          "municipality_code": "3550308",
+          "municipality": "São Paulo",
+          "uf": "SP",
+          "record_count": 42,
+          "raw_observation_count": 122
+        },
+        {
+          "municipality_code": "3505807",
+          "municipality": "Bastos",
+          "uf": "SP",
+          "record_count": 40,
+          "raw_observation_count": 42
+        },
+        {
+          "municipality_code": "4208203",
+          "municipality": "Itajaí",
+          "uf": "SC",
+          "record_count": 25,
+          "raw_observation_count": 286
+        },
+        {
+          "municipality_code": "3160405",
+          "municipality": "Santo Antônio do Monte",
+          "uf": "MG",
+          "record_count": 24,
+          "raw_observation_count": 26
+        },
+        {
+          "municipality_code": "5300108",
+          "municipality": "Brasília",
+          "uf": "DF",
+          "record_count": 16,
+          "raw_observation_count": 230
+        },
+        {
+          "municipality_code": "5002704",
+          "municipality": "Campo Grande",
+          "uf": "MS",
+          "record_count": 16,
+          "raw_observation_count": 332
+        },
+        {
+          "municipality_code": "4101507",
+          "municipality": "Arapongas",
+          "uf": "PR",
+          "record_count": 16,
+          "raw_observation_count": 59
+        },
+        {
+          "municipality_code": "3118601",
+          "municipality": "Contagem",
+          "uf": "MG",
+          "record_count": 15,
+          "raw_observation_count": 125
+        },
+        {
+          "municipality_code": "3170206",
+          "municipality": "Uberlândia",
+          "uf": "MG",
+          "record_count": 14,
+          "raw_observation_count": 272
+        }
+      ],
+      "full_municipality_counts_path": "data/raw/brazil/research-20261206T083253Z/municipality-pin-analysis.json",
+      "full_municipality_counts_sha256": "12f205a955bcdc5924921e9f218ed4ece4ce2f07fc66e2bf48ae364e98c13039",
+      "frontend_feasibility": "Reuse numbered-pin shape and member-list interaction with a distinct municipality-reference presentation; group by IBGE municipality code rather than screen-space proximity. Municipality polygons and a selection-area path are required to replace the fixed 250m-radius reference display. Support one-member municipality pins, since current shared-point lists require at least two members. No UI change made."
+    },
+    "exact_published_reconciliation": {
+      "published_keys": 3143,
+      "fresh_keys": 3140,
+      "shared_keys": 3120,
+      "published_only": 23,
+      "fresh_only": 20,
+      "shared_keys_changed_municipality_or_uf": 0,
+      "comparison_key": "Exact normalized.establishment_id / NR_SIF strings; internal source_identifier is not the native SIF number.",
+      "closure_inferred": false,
+      "published_projection_release_id": "release-2026-10-31",
+      "lineage_limit": "Exact native SIF membership and municipality/UF compared; changed source observations and status semantics are not independently reviewed."
+    },
+    "published_municipality_pin_analysis": {
+      "published_records": 3143,
+      "represented_records": 3133,
+      "unresolved_records": 10,
+      "municipality_pins": 1482,
+      "single_record_pins": 845,
+      "multiple_record_pins": 637,
+      "maximum_records_per_pin": 56,
+      "mean_records_per_pin": 2.1140350877192984,
+      "median_records_per_pin": 1.0
+    },
+    "local_municipality_pilot": {
+      "scope": "Historical five-municipality local pilot; serving path superseded by the normal API-backed full-cohort candidate. Original private asset retained.",
+      "method": "Exact normalized municipality+UF to unique IBGE 2022 Cidade code. Reference point transformed EPSG:4674 to EPSG:4326 using pyproj, always_xy, no ballpark; verified inside the corresponding municipal boundary.",
+      "geography_unit": "Administrative municipality, including rural territory; not an urban footprint or a facility uncertainty radius.",
+      "boundary_provenance": {
+        "3204559": {
+          "url": "https://servicodados.ibge.gov.br/api/v3/malhas/municipios/3204559?formato=application%2Fvnd.geo%2Bjson&qualidade=intermediaria&periodo=2022",
+          "final_url": "https://servicodados.ibge.gov.br/api/v3/malhas/municipios/3204559?formato=application%2Fvnd.geo%2Bjson&qualidade=intermediaria&periodo=2022",
+          "retrieved_at_utc": "2026-12-06T09:35:38.555282+00:00",
+          "http": 200,
+          "content_type": "application/vnd.geo+json",
+          "etag": null,
+          "last_modified": null,
+          "bytes": 2724,
+          "sha256": "447a43b61f9dc78310827a68b9a2f36c11d8ef2de6dd5bb476eaf7df458b8d69",
+          "type": "FeatureCollection",
+          "crs": null,
+          "feature_count": 1,
+          "property_keys": [
+            "codarea"
+          ]
+        },
+        "3550308": {
+          "url": "https://servicodados.ibge.gov.br/api/v3/malhas/municipios/3550308?formato=application%2Fvnd.geo%2Bjson&qualidade=intermediaria&periodo=2022",
+          "final_url": "https://servicodados.ibge.gov.br/api/v3/malhas/municipios/3550308?formato=application%2Fvnd.geo%2Bjson&qualidade=intermediaria&periodo=2022",
+          "retrieved_at_utc": "2026-12-06T09:35:39.435219+00:00",
+          "http": 200,
+          "content_type": "application/vnd.geo+json",
+          "etag": null,
+          "last_modified": null,
+          "bytes": 4562,
+          "sha256": "9c151362ab216bce217ed68873416abf3649f2be033581b090afee4a21afd728",
+          "type": "FeatureCollection",
+          "crs": null,
+          "feature_count": 1,
+          "property_keys": [
+            "codarea"
+          ]
+        },
+        "3505807": {
+          "url": "https://servicodados.ibge.gov.br/api/v3/malhas/municipios/3505807?formato=application%2Fvnd.geo%2Bjson&qualidade=intermediaria&periodo=2022",
+          "final_url": "https://servicodados.ibge.gov.br/api/v3/malhas/municipios/3505807?formato=application%2Fvnd.geo%2Bjson&qualidade=intermediaria&periodo=2022",
+          "retrieved_at_utc": "2026-12-06T09:35:39.646441+00:00",
+          "http": 200,
+          "content_type": "application/vnd.geo+json",
+          "etag": null,
+          "last_modified": null,
+          "bytes": 969,
+          "sha256": "0a5c7692b265b0975bed002ee2a43868a0ef9c2ae067c90902ec4ab8827a95a9",
+          "type": "FeatureCollection",
+          "crs": null,
+          "feature_count": 1,
+          "property_keys": [
+            "codarea"
+          ]
+        },
+        "5003207": {
+          "url": "https://servicodados.ibge.gov.br/api/v3/malhas/municipios/5003207?formato=application%2Fvnd.geo%2Bjson&qualidade=intermediaria&periodo=2022",
+          "final_url": "https://servicodados.ibge.gov.br/api/v3/malhas/municipios/5003207?formato=application%2Fvnd.geo%2Bjson&qualidade=intermediaria&periodo=2022",
+          "retrieved_at_utc": "2026-12-06T09:35:39.871635+00:00",
+          "http": 200,
+          "content_type": "application/vnd.geo+json",
+          "etag": null,
+          "last_modified": null,
+          "bytes": 17703,
+          "sha256": "730aa46f21a9715b068c666344e57bc4c5f136915a48e29fcaad97028b4e1161",
+          "type": "FeatureCollection",
+          "crs": null,
+          "feature_count": 1,
+          "property_keys": [
+            "codarea"
+          ]
+        },
+        "3200300": {
+          "url": "https://servicodados.ibge.gov.br/api/v3/malhas/municipios/3200300?formato=application%2Fvnd.geo%2Bjson&qualidade=intermediaria&periodo=2022",
+          "final_url": "https://servicodados.ibge.gov.br/api/v3/malhas/municipios/3200300?formato=application%2Fvnd.geo%2Bjson&qualidade=intermediaria&periodo=2022",
+          "retrieved_at_utc": "2026-12-06T09:35:40.119081+00:00",
+          "http": 200,
+          "content_type": "application/vnd.geo+json",
+          "etag": null,
+          "last_modified": null,
+          "bytes": 2597,
+          "sha256": "943f6db599eb3000567b58593c8ec494a225ee719a6bf42ce3d6a581dc362040",
+          "type": "FeatureCollection",
+          "crs": null,
+          "feature_count": 1,
+          "property_keys": [
+            "codarea"
+          ]
+        }
+      },
+      "municipalities": [
+        {
+          "municipality_code": "3204559",
+          "municipality": "Santa Maria de Jetibá",
+          "uf": "ES",
+          "record_count": 56
+        },
+        {
+          "municipality_code": "3550308",
+          "municipality": "São Paulo",
+          "uf": "SP",
+          "record_count": 44
+        },
+        {
+          "municipality_code": "3505807",
+          "municipality": "Bastos",
+          "uf": "SP",
+          "record_count": 40
+        },
+        {
+          "municipality_code": "5003207",
+          "municipality": "Corumbá",
+          "uf": "MS",
+          "record_count": 1
+        },
+        {
+          "municipality_code": "3200300",
+          "municipality": "Alfredo Chaves",
+          "uf": "ES",
+          "record_count": 1
+        }
+      ],
+      "baseline": {
+        "release_id": "v0-candidate-2026-10-04-r3",
+        "manifest_sha256": "8c961c0e11902cf916e9242875610f66fbfd4103d8e761b3dd00e5e4a804cdd1",
+        "public_rows": 63601,
+        "mapped_rows": 48756,
+        "unmapped_rows": 14845,
+        "source_count": 13,
+        "verification": "python scripts/dev.py baseline passed on migrated disposable copy; native SIF membership and municipality/UF match the retained published projection",
+        "suppression_generation": 126339
+      },
+      "builder": "pipeline/sources/brazil/municipality_pilot.py",
+      "renderer": "frontend/src/design-lab/components/MunicipalityReferenceLayer.svelte",
+      "private_asset_path": "data/staging/brazil-municipality-pilot/pilot.json",
+      "asset_sha256": "284fd736a796da55c957729ac4597be62f06b934c699a136dfd4a35cf7c8898b",
+      "represented_records": 142,
+      "membership_validation": "Prepared members come from a byte-bound public-projection proof at the pinned release/digest/restriction generation. Every display waits for a fresh matching no-store manifest. Country/source/category filters use this verified immutable snapshot; text queries additionally intersect the authoritative public list in bounded 250-row pages (maximum 5,000 records) and recheck the manifest. Failures, changed identity and spatial scopes hide markers.",
+      "facility_coordinates_assigned": 0,
+      "new_source_rows_imported": 0,
+      "publication_changed": false,
+      "verification": "25 focused Python tests and 11 frontend unit tests passed; Svelte/TypeScript checks, lint, import boundaries and production build passed. v0 baseline verified on the disposable copy. Browser checks covered desktop/mobile layout, 56-member and singleton lists, record/back restoration, category filtering, 40-member Bastos text query, selected IBGE polygon, camera preservation and unavailable-asset hiding. No hosted CI or deployment run.",
+      "retained_projection_inputs": [
+        {
+          "private_path": "data/raw/brazil/research-20261206T083253Z/published-sif-local-projection.json",
+          "bytes": 4539625,
+          "sha256": "78e1d3c501c1838ab254866f1e00445c6ba6652ab93d7ee568463e325cf6b182"
+        },
+        {
+          "private_path": "data/raw/brazil/research-20261206T083253Z/baseline-sif-public-projection.json",
+          "bytes": 4458566,
+          "sha256": "82ab0ef313f36bd056c146fa279d6f2f71b90ac54bf428c74d9e88fecd257f9e"
+        },
+        {
+          "private_path": "data/raw/brazil/research-20261206T083253Z/baseline-sif-public-projection.eligibility.json",
+          "bytes": 453,
+          "sha256": "bea2ce3576fec77075c779057c0b668dc41df7679e8677b5420c9e58d1b66f6a"
+        },
+        {
+          "private_path": "data/raw/brazil/research-20261206T083253Z/pilot-release-identity.json",
+          "bytes": 4103,
+          "sha256": "9178a40ecd2f490ae43d06914980a6c73431ff2f63fdc17ce258024ed7d16510"
+        }
+      ],
+      "capture_method": "pipeline/sources/brazil/public_projection.py; read-only repeatable-read capture of actual live-gated public API view and current taxonomy"
+    },
+    "full_municipality_reference_candidate": {
+      "scope": "Full-cohort private reference candidate on the verified disposable v0 copy; normal API and renderer; no release, source import or facility coordinate changes.",
+      "candidate_directory": "data/staging/brazil-municipality-reference-v1-candidate",
+      "artifact_sha256": "4e49f321cbbd0e5af12aa1165cdad2b7a4533901062b6a3f7d6e6bd4372b6d2f",
+      "artifact_bytes": 3962776,
+      "base_release_id": "v0-candidate-2026-10-04-r3",
+      "candidate_release_id": "v0-candidate-2026-10-04-r3",
+      "base_manifest_sha256": "8c961c0e11902cf916e9242875610f66fbfd4103d8e761b3dd00e5e4a804cdd1",
+      "base_suppression_generation": 126339,
+      "counts": {
+        "database_writes": false,
+        "eligible_source_records": 3143,
+        "excluded_records": {
+          "unresolved_locality": 10
+        },
+        "facility_coordinates_assigned": 0,
+        "maximum_records_per_pin": 56,
+        "municipality_pins": 1482,
+        "publication_changed": false,
+        "represented_records": 3133,
+        "singleton_pins": 845
+      },
+      "geography_provenance": [
+        {
+          "bytes": 12307459,
+          "retrieved_at_utc": "2026-12-06T16:06:08.156155+00:00",
+          "sha256": "4bae3d8d9c8dd5ec520c94a35dadf0d273f5f661a63cf0b5e95e9efdb3047588",
+          "url": "https://servicodados.ibge.gov.br/api/v3/malhas/paises/BR?intrarregiao=municipio&formato=application%2Fvnd.geo%2Bjson&qualidade=intermediaria&periodo=2022",
+          "vintage": "2022"
+        },
+        {
+          "bytes": 29070,
+          "retrieved_at_utc": "2026-12-06T16:08:35.373323+00:00",
+          "sha256": "4c16236aaf715029db32607b8de4e71c6d45ee5cd411499e2f1364a583a53ef3",
+          "url": "https://servicodados.ibge.gov.br/api/v3/malhas/municipios/1200104?formato=application%2Fvnd.geo%2Bjson&qualidade=maxima&periodo=2022",
+          "vintage": "2022"
+        },
+        {
+          "bytes": 5542,
+          "retrieved_at_utc": "2026-12-06T16:08:35.118864+00:00",
+          "sha256": "c1955c9bd6d52924e7bb5dc313689a9841b6979d95436d99a846c0f6fdb94b17",
+          "url": "https://servicodados.ibge.gov.br/api/v3/malhas/municipios/3201100?formato=application%2Fvnd.geo%2Bjson&qualidade=maxima&periodo=2022",
+          "vintage": "2022"
+        },
+        {
+          "bytes": 4003,
+          "retrieved_at_utc": "2026-12-06T16:08:34.815954+00:00",
+          "sha256": "0fa4aa75dcb908c15a017ff2d3e883ae0b9729d3bda72a303c0e23417ec61f29",
+          "url": "https://servicodados.ibge.gov.br/api/v3/malhas/municipios/3300951?formato=application%2Fvnd.geo%2Bjson&qualidade=maxima&periodo=2022",
+          "vintage": "2022"
+        },
+        {
+          "bytes": 10509,
+          "retrieved_at_utc": "2026-12-06T16:08:35.814609+00:00",
+          "sha256": "26932b9bcd56fe22996d31f31b080dce60e4f0d74678bf331c0f1926749dfa42",
+          "url": "https://servicodados.ibge.gov.br/api/v3/malhas/municipios/4205001?formato=application%2Fvnd.geo%2Bjson&qualidade=maxima&periodo=2022",
+          "vintage": "2022"
+        },
+        {
+          "bytes": 9476597,
+          "method": "Exact CD_MUN selection from IBGE shapefile; EPSG:4674 to EPSG:4326, always_xy, no ballpark; no geometry simplification",
+          "retrieved_at_utc": "2026-12-06T16:18:53.841287+00:00",
+          "sha256": "86f3cc662ff63c9742f095ba60fa201721f8faf1d9dc4cd3f59c20028cc9b7a0",
+          "url": "https://geoftp.ibge.gov.br/organizacao_do_territorio/malhas_territoriais/malhas_municipais/municipio_2025/UFs/MT/MT_Municipios_2025.zip",
+          "vintage": "2025"
+        },
+        {
+          "sha256": "d057a1638b16257f17338ea2b8a4fc1e0b4b4b93012c5a7fa294f44e401e2704",
+          "source": "IBGE Cidade 2022, EPSG:4674 to EPSG:4326; always_xy; no ballpark"
+        }
+      ],
+      "boundary_vintages": "2022 national intermediate mesh, four 2022 maximum-detail refinements, and one explicitly attributed unsimplified 2025 MT shapefile polygon for code 5101837.",
+      "city_reference_method": "Exact unambiguous normalized municipality+UF to IBGE Cidade code; source point unchanged; EPSG:4674 to EPSG:4326; containment required.",
+      "publication_review": {
+        "actor": "",
+        "evidence_references": [],
+        "geometry": "pending",
+        "method_references": [],
+        "privacy": "pending",
+        "publication_eligible": false,
+        "rights": "pending"
+      },
+      "pipeline": "pipeline/sources/brazil/municipality_references.py",
+      "api": "/api/v2/map/municipality-references",
+      "privacy": "Current public-view eligibility, exact source-record/public-locality binding and no current mapped geometry. API exposes only member UUID/category keys; names resolve through existing public detail. Changed restrictions are checked per transaction and frontend identity bookend.",
+      "filter_semantics": "Current taxonomy OR within categories, country/source dimensions, shared literal public text search; no inferred area/radius membership.",
+      "clustering": "Coarse members join ordinary mapped records in the same native locations source and geographic hierarchy. Higher zoom reuses the existing teal shared-point count pin/member list; singletons use the normal category pin. Camera movement does not reload source or index. Candidate indexes are not persisted.",
+      "measured_api": {
+        "full_candidate_status": 200,
+        "groups": 1482,
+        "members": 3133,
+        "observed_full_read_ms": 5276,
+        "unauthenticated_unapproved_groups": 0,
+        "invalid_candidate_token_status": 401
+      },
+      "acceptance": {
+        "v0_baseline": "verified; 63601 public / 48756 mapped / 14845 unmapped / 13 sources",
+        "real_v0_api_tests": 2,
+        "full_reference_api_tests": 5,
+        "focused_frontend_tests": 38,
+        "desktop_and_mobile": "Shared cyan pin opens 6 Records in Manaus AM without camera movement; selected municipality polygon, 390x844 bottom layout and normal record/back restoration verified. Singleton uses the same category image expression as ordinary pins; normal pointer selection highlights its municipality boundary. Native-engine synthetic test confirms nearby ordinary/coarse records share one geographic cluster and separate correctly above cutoff.",
+        "release_bindings": "3133 verified read-only; changed source-record and public-city bindings rejected",
+        "standard_gate": "Passed isolated uec-standard-br-references run: Rust tests; 1072 pipeline tests (70 skipped), 100 graph tests (5 skipped), 77 country-adapter tests and 49 Germany/Spain tests (1 skipped).",
+        "geometry_preview_frontend_tests": 22,
+        "geometry_browser": "Manaus: 3px red outline below every pin layer, changed display anchor, one bounded lookup group and six-record heading verified. Satellite preview visually checked with complete locality highlight and representative pin.",
+        "all_real_display_anchors": {
+          "municipalities": 1482,
+          "inside_boundary": 1482,
+          "moved_from_source_city_reference": 1482,
+          "represented_members": 3133,
+          "method": "Browser-only in-memory containment check on the verified v0 candidate; aggregate output only."
+        }
+      },
+      "initial_separate_renderer_national_view": {
+        "municipality_source_features": 1482,
+        "represented_registrations": 3133,
+        "visible_markers": 23,
+        "geographic_clusters": 20,
+        "camera_triggered_reference_requests": 0,
+        "native_source_preserved": true
+      },
+      "measured_browser_shared_renderer": {
+        "native_source_records": 51889,
+        "existing_mapped_records": 48756,
+        "coarse_member_records": 3133,
+        "municipalities": 1482,
+        "separate_reference_point_source": false,
+        "custom_reference_pin_elements": 0,
+        "heading": "6 Records in Manaus AM",
+        "selected_members": 6,
+        "highlighted_municipalities": 1,
+        "extra_attribution_caption": false,
+        "mobile_viewport": [
+          390,
+          844
+        ],
+        "mobile_panel_bottom": 844,
+        "camera_triggered_reference_requests": 0,
+        "native_source_preserved_during_camera": true
+      },
+      "existing_baseline_precision": {
+        "source_reported": 45356,
+        "approximate": 3400,
+        "unmapped": 14845,
+        "city_or_coarse_rows": 0,
+        "scope": "Read-only approved v0 projection; approximate point records have no attached municipality polygon in the public map feed. Municipality references do not change these database counts."
+      },
+      "display_geometry": {
+        "source_city_point_changed": false,
+        "facility_coordinates_assigned": 0,
+        "anchor_method": "Area centroid of largest polygon component; bounded interior search for concavity/holes; original city reference fallback only if needed. Frontend display only; original artifact and digest unchanged.",
+        "fill_color": "#d8473f",
+        "outline_color": "#ff695c",
+        "outline_width_px": 3,
+        "layer_order": "Below every native location/cluster/shared-point symbol",
+        "record_satellite_preview": "Street-map preview fits the complete municipality polygon, uses the red highlight and representative anchor; bounded facility_id lookup requires requested member eligibility and current release bookends."
+      }
+    },
+    "october_release_supplement": {
+      "target_release_id": "release-2026-10-31",
+      "base_manifest_sha256": "2013988b0ec78d829ae74fb27fad82946812d5cfd660fba377cf2bc6fc28be18",
+      "artifact_sha256": "b7c5ca3c3e4e39ca8ccb603e81b2d7f89061c894694f01ed0ca7f9cadb34ad15",
+      "artifact_bytes": 3962768,
+      "prepared_against_suppression_generation": 910617,
+      "eligible_source_records": 3143,
+      "represented_records": 3133,
+      "municipalities": 1482,
+      "unresolved_records": 10,
+      "method": "Append-only reviewed display supplement; base manifest, membership, graph and facility coordinates unchanged.",
+      "descriptor": "data/staging/brazil-october-release-approved-20261206/municipality-reference-artifact.json",
+      "activation": "python -m pipeline.sources.brazil.release_component; read-only preflight by default; explicit attributable apply and append-only withdrawal",
+      "preflight": "Migration 130 rehearsed on owned October copy; all 3133 current-public source-record/locality bindings verified; original 149091 rows and 83067 graph edges unchanged.",
+      "publication_review": "Maintainer explicitly approved privacy, IBGE reuse rights and municipality geometry in the current chat on 2026-12-06; approved for the existing October release.",
+      "publication_changed": false,
+      "rights_evidence_limit": "Retained IBGE Malha Municipal Digital 2022 technical note (liv101998.pdf), SHA256 419c8e5eccb74db35e4ac80e723db8a12968b693c582f26a8cfefeca5bb0a8b3; no explicit reproduction permission identified in extracted text. Reproduction notices on separate IBGE map products do not by themselves establish terms for these mesh and city-reference inputs.",
+      "verification": {
+        "standard_gate": "Passed dedicated uec-standard-br-release stack; all 132 migrations; Rust 171 unit + 27 integration passed, one ignored; 1088 pipeline tests (71 allowed skips), 100 graph (5 skips), 77 country adapter, 49 Germany/Spain (1 skip), 10 Brazil tests.",
+        "final_focused_contracts": "40 passed after strengthening reviewer-attribution validation.",
+        "frontend": "Production build/type checks and lint passed; 25 focused geometry, municipality, shared-pin and record-preview tests passed.",
+        "real_v0": "Approved baseline counts/digest verified on disposable copy; 7 real-v0 and municipality API acceptance tests passed against rebuilt API.",
+        "exact_october_private_api": "1482 groups / 3133 members; exact October base digest and generation; facility lookup, country filter and 40-member literal locality search passed. Unauthenticated endpoint returned zero unapproved groups. No database writes.",
+        "synthetic_public_component_api": "Without private-preview authentication: database-backed activation, no-store, public member allowlist, current restriction and withdrawal passed; unchanged base manifest. Newly created synthetic database removed after test.",
+        "browser": "Shared cyan six-record Manaus pin, 6 Records in Manaus AM heading, red municipality layer, popup persistence through wheel-origin zoom, explicit close and street-map preview with full outline/representative pin verified after eli/v2 merge.",
+        "live_database_changed": false,
+        "deployment_performed": false,
+        "scope_limit": "Maintainer publication approval is recorded separately from automated checks. Live activation and deployment still require the guarded target preflight and current eligibility checks.",
+        "live_read_only_preflight": "Certificate-verified Render TLS; all 3133 member bindings verified; exact October digest/generation, 149091 records and 83067 graph edges; current serving role remains read-only and PITR is AVAILABLE."
+      },
+      "maintainer_review": {
+        "actor": "maintainer:requesting-user",
+        "evidence_references": [
+          "chat:01a24a6c-6250-7c10-a20f-429acde552d8:2026-12-06:brazil-october-approval",
+          "sha256:b7c5ca3c3e4e39ca8ccb603e81b2d7f89061c894694f01ed0ca7f9cadb34ad15",
+          "docs/countries/br/v1-field-crosswalk.json#latest_research.october_release_supplement"
+        ],
+        "geometry": "approved",
+        "method_references": [
+          "pipeline/sources/brazil/municipality_references.py",
+          "docs/architecture/release-manifest-verification.md",
+          "docs/ETHICS.md"
+        ],
+        "privacy": "passed",
+        "publication_eligible": true,
+        "rights": "cleared"
+      },
+      "live_activation": {
+        "state": "activated_in_live_serving_database",
+        "release_id": "release-2026-10-31",
+        "artifact_sha256": "b7c5ca3c3e4e39ca8ccb603e81b2d7f89061c894694f01ed0ca7f9cadb34ad15",
+        "represented_records": 3133,
+        "municipalities": 1482,
+        "unresolved_records": 10,
+        "activated_at_utc": "2026-12-06T20:35:11.751Z",
+        "base_manifest_changed": false,
+        "facility_coordinates_assigned": 0,
+        "graph_edges_unchanged": 83067,
+        "decision_reference": "chat:01a24a6c-6250-7c10-a20f-429acde552d8:2026-12-06:brazil-october-approval",
+        "evidence": "data/staging/brazil-october-release-approved-20261206/live-apply.json",
+        "website_delivery": "Managed eli/v2 Render deployment; website verification is separate from the database activation receipt."
+      }
+    }
+  },
   "implementation_gates": [
-    "confirm e-SISBI pagination/query contract and code lists with authorized operator",
+    "complete all-page count/ID/order reconciliation using observed zero-based page/count; verify code lists and status/identity semantics",
     "confirm dataset-specific MAPA reuse and attribution terms",
     "preserve raw/parsed/normalized/quarantine/review layers",
     "screen full addresses, contacts, CNPJ/legal-person fields, and precise coordinates",

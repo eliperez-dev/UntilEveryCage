@@ -58,6 +58,8 @@ class ReleasePromotionTests(unittest.TestCase):
         self.assertFalse(MODULE._same_immutable_manifest(original, proposed))
         proposed = {**original, "distributed_artifacts": [{"name": "data.csv", "sha256": "0" * 64, "byte_size": 1}]}
         self.assertFalse(MODULE._same_immutable_manifest(original, proposed))
+        proposed = {**original, 'municipality_reference_artifact': {'artifact_sha256': 'a' * 64}}
+        self.assertFalse(MODULE._same_immutable_manifest(original, proposed))
 
     def test_optional_dataset_release_metadata_is_projected_and_immutable(self):
         metadata = {"version": "v0", "label": "v0 — Early Access", "channel": "early-access",

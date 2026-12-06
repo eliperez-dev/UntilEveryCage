@@ -54,6 +54,8 @@ class SourceRightsPostgresTests(unittest.TestCase):
             raise unittest.SkipTest("set UEC_RUN_RIGHTS_DB=1 for disposable PostGIS source-rights proof")
         cls.project = f"uec-rights-{uuid.uuid4().hex[:8]}"
         cls.port = _free_port()
+        # Match the IPv4-only Docker port binding; localhost may try an
+        # unreachable IPv6 address first on Windows for every connection.
         cls.database_url = f"postgresql://uec:uec-e2e@127.0.0.1:{cls.port}/uec"
         cls.compose_env = {**os.environ, "UEC_E2E_DB_PORT": str(cls.port)}
         try:

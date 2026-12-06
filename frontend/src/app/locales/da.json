@@ -1143,5 +1143,18 @@
   "Your thread title": "Din tråds titel",
   "Your post text will appear here as you write.": "Din indlægstekst vises her, mens du skriver.",
   "Draft": "Kladde",
-  "Facility details": "Oplysninger om anlægget"
+  "Facility details": "Oplysninger om anlægget",
+  "Search this area": "Søg i dette område",
+  "Search nearby": "Søg i nærheden",
+  "Until Every Cage home": "Until Every Cage startside",
+  "More tools": "Flere værktøjer",
+  "Close more tools": "Luk flere værktøjer",
+  "Open in Google Maps": "Åbn i Google Maps",
+  "Municipality reference": "Kommunereference",
+  "registration": "registrering",
+  "registrations": "registreringer",
+  "Record in": "Post i",
+  "Records in": "Poster i",
+  "municipalities": "kommuner",
+  "Municipality references unavailable.": "Kommunereferencer er ikke tilgængelige."
 }

@@ -723,6 +723,13 @@ export const es = {
   "State": "Estado",
   "City": "Ciudad",
   "Enter at least 3 letters or numbers.": "Escribe al menos 3 letras o números.",
+  "Municipality reference": "Referencia municipal",
+  "registration": "registro",
+  "registrations": "registros",
+  "Record in": "Registro en",
+  "Records in": "Registros en",
+  "municipalities": "municipios",
+  "Municipality references unavailable.": "Las referencias municipales no están disponibles.",
   "Community Contributions": "Contribuciones de la comunidad",
   "Evidence and findings reviewed by project moderators.": "Pruebas y hallazgos revisados por los moderadores del proyecto.",
   "Newest published first": "Publicaciones más recientes primero",
@@ -825,6 +832,12 @@ export const es = {
   "Your post text will appear here as you write.": "El texto de tu publicación aparecerá aquí mientras escribes.",
   "Draft": "Borrador",
   "Facility details": "Datos de la instalación",
+  "Search this area": "Buscar en esta zona",
+  "Search nearby": "Buscar cerca",
+  "Until Every Cage home": "Inicio de Until Every Cage",
+  "More tools": "Más herramientas",
+  "Close more tools": "Cerrar herramientas adicionales",
+  "Open in Google Maps": "Abrir en Google Maps",
 } satisfies Record<string, string>;
 export type TranslationKey = keyof typeof es;
 export type LocaleMessages = Record<TranslationKey, string>;

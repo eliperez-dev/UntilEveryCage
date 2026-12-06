@@ -71,6 +71,22 @@ snapshot to public CI or Git.
 The older fixture/legacy workflows below remain diagnostic tools, not the
 default data-backed product development environment.
 
+Municipality reference candidates are prepared with
+`python -m pipeline.sources.brazil.municipality_references --help` from retained
+government geometry and the read-only `public_projection` capture. All artifacts
+stay under ignored `data/`; the builder never changes facility geometry or
+release membership. `UEC_MUNICIPALITY_REFERENCE_DIR` selects the private server
+artifact directory, containing `<release-id>.json`. Normal public reads require
+the reviewed descriptor in the immutable release manifest. For a private local
+candidate, configure the API's existing loopback `UEC_DEV_PREVIEW` token and the
+Vite server's unprefixed `UEC_MUNICIPALITY_REFERENCE_CANDIDATE=true` with that same
+server-only token. Vite must bind explicitly to `127.0.0.1`; the token never enters
+browser code. `UEC_MUNICIPALITY_PILOT_PATH` and its development asset route were
+replaced by the normal API. Run the explicit aggregate-only
+`pipeline.tests.e2e.brazil_municipality_reference_acceptance` with
+`UEC_API_ORIGIN` and `UEC_MUNICIPALITY_PREVIEW_ORIGIN` pointing to that verified v0
+copy and its local proxy.
+
 ### Integrated public-data frontend
 
 The ordinary `/v2-preview/#/map` and `#/database` routes use the approved
@@ -180,6 +196,11 @@ The test guards its target and seeds fixtures. Never use source, frozen,
 community-production or serving databases as disposable targets.
 
 ## First checkout
+
+Concurrent standard pipeline gates can use a unique `-ProjectName
+uec-standard-<task>` and unused `-DatabasePort` with `pipeline/tests/run-standard.ps1`.
+Its default project and port remain unchanged. Never use the real-data stack as
+the standard fixture database.
 
 Install the pinned root dependencies before running the root JavaScript suite:
 

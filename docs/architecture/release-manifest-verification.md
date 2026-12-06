@@ -31,3 +31,41 @@ Apply appends `uec.release_cohort_review_documents` and source/artifact scope ro
 The recorded statuses are attributable operator decisions, not proof that a factual review, privacy check, legal determination, or geometry assessment actually occurred. Each is kept separate and requires its own explicit method/evidence reference. Factually unreviewed status is preserved; it does not imply privacy eligibility or project approval. Existing smaller release workflows can still use migration 022's release-scoped publication events. Validation reports `publication_not_approved` until the current event for each record is scoped to that release and passes its gates; validation and promotion never create approval events.
 
 Checksums detect alteration relative to a trusted reference; they do not prove factual accuracy, privacy eligibility, or government-source correctness. Withdrawn or sanitized artifacts must remain marked and must not be silently replaced. Signing is not claimed until key custody, distribution, rotation, revocation, and compromised-release handling are separately reviewed and tested.
+
+Municipality reference artifacts are a separate optional component, supplied
+with `--municipality-reference-manifest`. The promotion gate verifies the private
+artifact bytes, release/profile, current suppression generation, complete member
+and municipality counts, member-binding structure and boundary containment.
+After rebuilding discovery in the same transaction, it verifies every member's
+exact source-record/public-locality binding against the target release and
+rejects members with an eligible mapped location.
+It requires an attributable privacy, rights and geometry decision with method
+and evidence references; preparation leaves these pending and publication
+ineligible. The descriptor becomes `manifest.municipality_reference_artifact`
+and participates in immutable-manifest comparison. The private raw artifact is
+not a bulk public download. Its API rechecks current public eligibility and
+locality, removes members with mapped locations, and returns only public member
+IDs/category keys with administrative geometry. Never rewrite an already frozen
+historical manifest. A loopback private candidate does not grant publication approval.
+The Brazil builder accepts `--target-release-id` for that intended release;
+`prepared_source_release_id` and the preparation manifest digest retain the
+approved source cohort's identity separately.
+
+For an explicitly approved display supplement to an existing promoted release,
+migration 130 provides a separate append-only municipality artifact/event ledger.
+`python -m pipeline.sources.brazil.release_component` defaults to a serializable,
+read-only preflight against an explicitly named database. It verifies the exact
+base-manifest digest, current restriction generation, artifact bytes, complete
+member bindings and independent privacy/rights/geometry review. `--apply` requires
+an attributable activation decision and appends the bytes, reviewed descriptor
+and event atomically; exact replay is idempotent. Withdrawal appends an event and
+takes precedence over any file-backed component. Neither operation rewrites the
+base manifest, release membership, facility coordinates, graph, or restriction
+generation. Advancing that generation for a display-only change would invalidate
+unchanged graph projections. The no-store reference endpoint loads the latest
+decision on each request and the frontend fetches it on map hydration/filter
+changes; existing open clients need to reload after an operational supplement
+change. Current source/review/privacy restrictions still apply on every read.
+Selected serving packages retain the selected releases' supplement bytes and
+decision history, while the API role receives only SELECT on the bounded view.
+The deployment and withdrawal procedure is in the production operations runbook.

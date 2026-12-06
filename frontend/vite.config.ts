@@ -61,7 +61,18 @@ export default defineConfig(({ command }) => {
   // candidate route and optional community override ahead of the generic API.
   // Hosted HTTPS APIs need their own Host header; loopback API behavior stays the same.
   const apiChangeOrigin = new URL(apiOrigin).protocol === 'https:';
-  const localApiProxy = { ...secureProxy, ...candidatePreviewProxy, ...realPreviewProxy, ...communityProxy, '/api': { target: apiOrigin, changeOrigin: apiChangeOrigin }, '/health': { target: apiOrigin, changeOrigin: apiChangeOrigin } };
+  const referenceCandidate = command === 'serve' && process.env.UEC_MUNICIPALITY_REFERENCE_CANDIDATE === 'true';
+  const referenceProxy: Record<string, ProxyOptions> = {};
+  if (referenceCandidate) {
+    const origin = new URL(apiOrigin);
+    if (!previewToken || previewToken.length < 32 || origin.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(origin.hostname)) throw new Error('Reference candidate requires a loopback API and a server-only preview token.');
+    referenceProxy['/api/v2/map/municipality-references'] = { target: apiOrigin, changeOrigin: false,
+      configure(proxy) { proxy.on('proxyReq', request => request.setHeader('x-uec-dev-preview-token', previewToken)); } };
+  }
+  const referenceBoundary = { name: 'uec-reference-candidate-boundary', configureServer(server: { config: { server: { host?: string | boolean } } }) {
+    if (referenceCandidate && server.config.server.host !== '127.0.0.1') throw new Error('Reference candidate requires a loopback Vite server.');
+  } };
+  const localApiProxy = { ...secureProxy, ...candidatePreviewProxy, ...realPreviewProxy, ...communityProxy, ...referenceProxy, '/api': { target: apiOrigin, changeOrigin: apiChangeOrigin }, '/health': { target: apiOrigin, changeOrigin: apiChangeOrigin } };
   const previewModeMeta = {
     name: 'uec-local-data-mode',
     transformIndexHtml(html: string) {
@@ -75,7 +86,7 @@ export default defineConfig(({ command }) => {
       ? '/'
       : '/v2-preview/',
     publicDir: 'public',
-    plugins: [svelte(), previewModeMeta, publicReferenceAssets()],
+    plugins: [svelte(), previewModeMeta, publicReferenceAssets(), referenceBoundary],
     // This lazy worker dependency must be optimized before the first map visit;
     // discovering it later forces a full page reload and discards UI state.
     optimizeDeps: { include: ['maplibre-gl/dist/maplibre-gl-worker.mjs'] },

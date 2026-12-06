@@ -1,12 +1,14 @@
 <script lang="ts">
   import { language, tr } from './language';
+  import CoarseLocationPreview from './CoarseLocationPreview.svelte';
+  import type { CoarseBoundary } from '../features/locations/coarseArea';
   import { CATEGORY_PRIMARY_BY_SOURCE_KEY } from '../features/locations/categoryPresentation';
   import { locationPreviewMode, locationPreviewPinFile, locationPreviewZoom } from '../features/locations/locationPreview';
   import { approximateLocationDiameterPercent, APPROXIMATE_LOCATION_FILL, APPROXIMATE_LOCATION_OUTLINE, isApproximateLocation } from '../map/approximateLocation';
   import { locationTileWindow } from '../map/satelliteTiles';
   import { previewTileReferrerPolicy, type PreviewTileImage } from '../map/previewTileImages';
 
-  let { latitude, longitude, precision, category, href, onclick, satellite = false, compactPin = false, preparedTiles }: {
+  let { latitude, longitude, precision, category, href, onclick, satellite = false, compactPin = false, preparedTiles, boundary }: {
     latitude: number;
     longitude: number;
     precision: string;
@@ -16,6 +18,7 @@
     satellite?: boolean;
     compactPin?: boolean;
     preparedTiles?: readonly PreviewTileImage[] | undefined;
+    boundary?: CoarseBoundary;
   } = $props();
 
   const exact = $derived(locationPreviewMode(precision) === 'satellite');
@@ -37,6 +40,9 @@
   }
 </script>
 
+{#if boundary}
+  <CoarseLocationPreview {latitude} {longitude} {precision} {category} {boundary} {...(href ? { href } : {})} {...(onclick ? { onclick } : {})} />
+{:else}
 <section class="location-preview" class:linked={href} class:compact-pin={compactPin}
   aria-label={tr(showSatellite ? 'Satellite location preview' : 'Approximate road map preview', $language)}>
   <div class="map" aria-hidden="true" data-pin-loaded={pinLoaded}>
@@ -65,6 +71,7 @@
   {#if pinFailed || noTilesAvailable}<p class="map-error" role="status">{tr('Location map unavailable.', $language)}</p>{/if}
   {#if !exact}<p class="approx">{tr('Approximate location', $language)}</p>{/if}
 </section>
+{/if}
 
 <style>
   .location-preview { position: relative; isolation: isolate; overflow: hidden; height: 13rem; margin: 1rem 0; border: 1px solid var(--line); background: #202421; }

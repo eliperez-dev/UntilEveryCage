@@ -8,6 +8,15 @@ from pipeline.common import release_serving as serving
 
 
 class ReleaseServingPackageTests(unittest.TestCase):
+    def test_municipality_supplement_has_selected_release_backup_closure(self):
+        specs = {spec.relation: spec for spec in serving.export_specs()}
+        for name in ('uec.release_municipality_artifacts', 'uec.release_municipality_events'):
+            self.assertIn('JOIN selected', specs[name].query)
+            self.assertNotIn(name, serving.API_RELATIONS)
+        self.assertIn('uec.public_municipality_reference_components', serving.API_RELATIONS)
+        self.assertIn('payload', specs['uec.release_municipality_artifacts'].columns)
+        self.assertIn('decision', specs['uec.release_municipality_events'].columns)
+
     def test_explicit_column_closure_excludes_private_payload_relations(self):
         specs = serving.export_specs()
         relations = {spec.relation for spec in specs}

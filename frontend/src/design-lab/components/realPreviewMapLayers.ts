@@ -144,7 +144,7 @@ export function addRealPreviewMapLayers(
   const reference = ['all', unclustered, referenceKind];
   const aggregateReference = ['all', unclustered, referenceKind];
   const approximateReference = ['all', ...aggregateReference.slice(1), ['==', ['get', 'precision'], 'approximate']];
-  const cityReferenceArea = ['all', ...reference.slice(1), cityReference];
+  const cityReferenceArea = ['all', ...reference.slice(1), cityReference, ['!', ['has', 'municipality_code']]];
   const weight = ['get', 'weight'];
   map.addLayer({
     id: 'approximate-reference-area-fill', type: 'fill', source: 'approximate-reference-area',

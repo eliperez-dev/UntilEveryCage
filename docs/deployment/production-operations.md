@@ -341,6 +341,59 @@ the supporting binary and its separate-role checks pass again.
    decision in the restricted change record. These identifiers are operational
    metadata; they do not establish factual accuracy or legal compliance.
 
+### Municipality display supplement for October 31
+
+Brazil's existing `release-2026-10-31` cohort contains 3,143 registrations.
+The staged display supplement represents 3,133 of them in 1,482 municipalities;
+the ten unresolved records remain unmapped. It adds no facility coordinates or
+release members. Its private descriptor and payload are in
+`data/staging/brazil-october-release-approved-20261206/`; those files are not committed.
+The base manifest digest is
+`2013988b0ec78d829ae74fb27fad82946812d5cfd660fba377cf2bc6fc28be18`.
+The supplement artifact digest is
+`b7c5ca3c3e4e39ca8ccb603e81b2d7f89061c894694f01ed0ca7f9cadb34ad15`.
+Preparation is not a privacy, rights, geometry or publication approval. The
+descriptor must contain the authorized reviewer's scoped decisions and method/
+evidence references before activation; the default template is ineligible.
+
+Use the normal deployment gates above and a verified disposable rehearsal first.
+Apply only `130_release_municipality_components` on an existing serving database
+after checking its recorded migration history. This is independent of the
+community database's 123–129 migration scope. Grant the actual read-only serving
+role SELECT on `uec.public_municipality_reference_components`; do not grant it
+access to either underlying ledger table. The approved payload lives in Postgres,
+so Render needs no municipality artifact mount or candidate-preview setting.
+
+With the target credential supplied privately through `UEC_DATABASE_URL`, run:
+
+```powershell
+python -m pipeline.sources.brazil.release_component `
+  --descriptor data/staging/brazil-october-release-approved-20261206/municipality-reference-artifact.json `
+  --expected-database <actual-serving-database-name>
+```
+
+Stop on a changed manifest, restriction generation, member binding or review.
+If current restrictions changed since preparation, regenerate/review the
+supplement against the current eligible projection; do not edit the generation
+field alone. After a successful preflight and deployment authorization, repeat
+with `--apply --actor <authorized-operator> --decision-reference <private-change-id>`.
+Deploy the tested merged application revision in the same maintenance window,
+reload clients, and verify readiness, the unchanged manifest/cohort/graph totals,
+the reference endpoint's 1,482 groups/3,133 members, ordinary shared clustering,
+red boundary layering, street-map preview and close-button persistence. Check
+current restrictions again; a changed eligible cohort may reduce these counts.
+The original release manifest secret file and trusted digest stay unchanged.
+
+For display rollback, the same command accepts
+`--withdraw-release release-2026-10-31 --expected-artifact-sha256 <supplement-sha256>
+--expected-database <actual-serving-database-name> --actor <authorized-operator>
+--decision-reference <private-change-id>` instead of `--descriptor`. Dry-run is
+still the default; `--apply` appends withdrawal. Reload clients and confirm zero
+municipality groups. Do not drop tables, erase events, disable append-only
+triggers, or rewrite the October manifest. Selected serving-package backups now
+include these two release-scoped ledgers; older packages without them remain
+readable and do not implicitly activate a supplement after restore.
+
 ## Normal stop and graceful drain
 
 Remove the instance from the load balancer, wait for in-flight requests to

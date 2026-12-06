@@ -124,6 +124,10 @@ pub fn app(state: uec_api::ApiState, proxy: private_environment::ProxyConfig) ->
             get(uec_api::get_v2_release_manifest_handler),
         )
         .route(
+            "/api/v2/map/municipality-references",
+            get(uec_api::municipality_references::get),
+        )
+        .route(
             "/api/v2/map/feed",
             get(uec_api::get_v2_public_map_feed_handler),
         )
@@ -589,6 +593,7 @@ fn request_route_class(path: &str) -> &'static str {
         "/api/v2/locations" => "v2_locations_list",
         "/api/v2/locations.csv" => "v2_locations_export",
         "/api/v2/map/feed" => "v2_map_feed",
+        "/api/v2/map/municipality-references" => "v2_municipality_references",
         "/api/v2/map/matches" => "v2_map_matches",
         "/api/v2/discovery/filters" => "v2_discovery_filters",
         "/api/v2/discovery/facets" => "v2_discovery_facets",

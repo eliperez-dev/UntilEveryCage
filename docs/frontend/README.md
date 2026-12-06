@@ -256,6 +256,41 @@ API schemas own supported fields. They are not additional roadmaps.
   Satellite options. Local preview retains separate camera controls and lazy
   terrain. Terrain failures leave a usable flat map. Keep provider attribution
   and preserve the facility data and geographic focus when changing map style.
+- Municipality references join ordinary records in the same native `locations`
+  source, geographic clusters and existing teal shared-point pin renderer.
+  Co-located records use that renderer's count pin and shared member list;
+  singletons use the existing category pin. Selection highlights the IBGE administrative boundary, including
+  rural territory, with the approximation fill/red outline and a 3px border below
+  every pin and cluster. The display anchor uses the largest polygon component's
+  centroid, falling back to an interior point for holes/concavity. The original
+  IBGE city reference remains unchanged in the artifact. The display point represents the municipality; it does not assign
+  facility coordinates or change the record's unmapped location state.
+  `/api/v2/map/municipality-references` checks live public eligibility, exact
+  source-record/public-locality binding, current taxonomy and literal text
+  search. Records with an eligible mapped location are omitted. Visible list
+  rows resolve names through the existing public detail projection.
+  The member heading reads `6 Records in Manaus AM`, without an extra attribution
+  caption. Geography attribution stays in the API/artifact evidence.
+  Coarse member lists and their boundary stay open through scrolling, zooming,
+  panning, background clicks and Escape; the popup's X dismisses them. Its desktop
+  anchor follows the area point and stays within the viewport. Release/filter
+  changes still invalidate stale membership and geometry.
+  Native geographic clusters combine these records with nearby ordinary pins,
+  expand normally and preserve municipality membership at higher zoom. Camera movement does not
+  refetch the source or rebuild its index. The existing clustering settings and
+  cutoff apply; automatic clustering uses the combined represented record count.
+  Area/radius scopes hide references because their points cannot establish
+  exact facility membership. Identity changes and failed checks hide these pins.
+  Public data requires a reviewed artifact in the immutable release manifest.
+  An unpublished candidate is available only through the authenticated loopback
+  development proxy; the renderer and API are part of the normal application.
+  Candidate reference indexes are not persisted. Existing approximate points
+  without administrative-boundary evidence retain their current selection area;
+  do not infer a municipality or country polygon from a point alone.
+  A coarse record's street-map preview fits the whole verified locality and
+  highlights that same red polygon beneath its representative pin. A bounded
+  `facility_id` reference lookup requires the requested member to remain public
+  and eligible, with manifest/restriction checks before and after the read.
 - Clicking a real pin, PNG, cluster or search result must work on cold load.
   Pin selection, detail opening and camera focus must work with Search map
   collapsed as well as expanded, using the same existing selection behavior.

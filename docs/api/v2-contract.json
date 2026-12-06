@@ -529,6 +529,52 @@
         "animal counts"
       ],
       "not_found_without_promoted_release": 404
+    },
+    "GET /api/v2/map/municipality-references": {
+      "query": [
+        "profile (official only)",
+        "release_id (required)",
+        "facility_id (optional public UUID; eligible member required)",
+        "q",
+        "country_code",
+        "source_id",
+        "category_keys",
+        "display_precision"
+      ],
+      "success_content_type": "application/json",
+      "success": {
+        "api_version": "v2",
+        "data": {
+          "schemaVersion": "uec-municipality-references-v1",
+          "releaseId": "string",
+          "manifestSha256": "sha256",
+          "suppressionGeneration": "integer",
+          "artifactSha256": "sha256 or null",
+          "candidate": "boolean; authenticated loopback preview only",
+          "attribution": "string",
+          "municipalities": "bounded administrative reference groups"
+        }
+      },
+      "municipality_fields": [
+        "code",
+        "name",
+        "uf",
+        "point",
+        "boundary",
+        "members"
+      ],
+      "member_fields": [
+        "id",
+        "categoryKeys"
+      ],
+      "geometry": "Municipal city-reference point and actual Polygon/MultiPolygon boundary; not facility coordinates or an uncertainty radius.",
+      "eligibility": "Reviewed artifact bound to immutable release manifest; current public-view source-record and locality binding; exclude records with eligible mapped geometry. Current taxonomy and literal text search apply in a repeatable-read snapshot.",
+      "unapproved_artifact": "No public groups. Private candidate access requires the existing authenticated loopback development boundary.",
+      "cache_control": "no-store",
+      "max_members": 5000,
+      "max_municipalities": 6000,
+      "spatial_queries": 400,
+      "unavailable_after_withdrawal": 410
     }
   },
   "error": {
@@ -897,5 +943,8 @@
       "scheduler": "not installed or verified; explicit and intake cleanup timestamps remain separate"
     }
   },
-  "privacy": "Public responses contain eligible released projection fields; screened unreviewed community claims carry persistent warnings. Restricted records and raw intake are never returned."
+  "privacy": "Public responses contain eligible released projection fields; screened unreviewed community claims carry persistent warnings. Restricted records and raw intake are never returned.",
+  "post_freeze_endpoints": [
+    "GET /api/v2/map/municipality-references"
+  ]
 }
