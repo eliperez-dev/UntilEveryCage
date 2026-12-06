@@ -37,8 +37,16 @@ try {
 
   Remove-Item Env:UEC_RUN_E2E -ErrorAction SilentlyContinue
   $phase = 'Rust tests'
-  cargo test --locked
-  if ($LASTEXITCODE -ne 0) { throw "Rust tests failed (exit $LASTEXITCODE)." }
+  cargo test --locked | Tee-Object -Variable rustOutput
+  if ($LASTEXITCODE -ne 0) {
+    $rustExitCode = $LASTEXITCODE
+    $rustOutput | ForEach-Object {
+      if ($_ -match '^test ([A-Za-z0-9_:]{1,180}) \.{3} FAILED$') {
+        Write-Output "::error title=Rust test failed::$($Matches[1])"
+      }
+    }
+    throw "Rust tests failed (exit $rustExitCode)."
+  }
 
   $phase = 'synthetic fixture seeding'
   Get-Content (Join-Path $root 'pipeline\tests\standard_contract_seed.sql') -Raw |

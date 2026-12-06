@@ -37,10 +37,10 @@ test('GPU failure leaves public search, records and navigation usable', async ({
   await search.fill('synthetic');
   await search.press('Enter');
   expect((await response).ok()).toBe(true);
-  await page.getByRole('region', { name: 'Records', exact: true }).getByRole('button', { name: /Synthetic GPU-independent record/ }).click();
-  const selected = page.locator('.map-summary');
-  await expect(selected).toContainText(row.canonical_name);
-  await selected.getByRole('link', { name: 'Open full record', exact: true }).click();
+  await page.getByRole('region', { name: 'Records', exact: true }).getByRole('link', { name: `Open full record: ${row.canonical_name}` }).click();
+  const preview = page.getByRole('region', { name: 'Facility record', exact: true });
+  await expect(preview.getByRole('heading', { name: row.canonical_name, exact: true })).toBeVisible();
+  await preview.getByRole('link', { name: 'Open full page', exact: true }).click();
   await expect(page.locator('.public-record h1')).toHaveText(row.canonical_name);
   await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'About', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'About Until Every Cage is Empty' })).toBeVisible();
