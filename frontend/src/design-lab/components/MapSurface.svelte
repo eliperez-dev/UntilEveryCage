@@ -133,8 +133,10 @@
     automaticBasemap = false,
     popupLocation = null,
     onPopupAnchor,
+    onStartupSettled,
   }: {
     active?: boolean;
+    onStartupSettled?: ((settled: boolean) => void) | undefined;
     records: readonly LabRecord[];
     state: LabState;
     mode?: "synthetic" | "real-preview" | "candidate-preview" | "public-release";
@@ -489,6 +491,7 @@
   let feedStatus = $state<"loading" | "ready" | "error">("loading");
   // These are milestones, not a guessed byte or worker percentage.
   let startupStage = $state<"initializing" | "fetching" | "indexing" | "rendering" | "ready">("initializing");
+  $effect(() => { onStartupSettled?.(startupStage === 'ready' || feedStatus === 'error' || rendererUnavailable); });
   let pendingReference = $state<
     | Readonly<{ key: string; count: number; observedLoading: boolean }>
     | undefined
@@ -2456,10 +2459,10 @@
       class="map-status reference-status"
       role="status"
       >Loading {pendingReference.count || "represented"} reference records…</small
-    >{:else if isNativeMap() && startupStage !== "ready" && feedStatus !== "error"}<div
+    >{:else if mode !== 'public-release' && isNativeMap() && startupStage !== "ready" && feedStatus !== "error"}<div
       class="map-status startup-status"
       role="status" aria-live="polite">
-        <span>{mode === 'public-release' ? tr('Loading map…', $language) : startupStage === "initializing" ? "Preparing map · step 1 of 4" : startupStage === "fetching" ? "Fetching map projection · step 2 of 4" : startupStage === "indexing" ? "Preparing map marks · step 3 of 4" : "Drawing map marks · step 4 of 4"}</span>
+        <span>{startupStage === "initializing" ? "Preparing map · step 1 of 4" : startupStage === "fetching" ? "Fetching map projection · step 2 of 4" : startupStage === "indexing" ? "Preparing map marks · step 3 of 4" : "Drawing map marks · step 4 of 4"}</span>
         <div class="startup-track" role="progressbar" aria-label="Map preparation in progress"><i class:fetching={startupStage === "fetching"} class:indexing={startupStage === "indexing"} class:rendering={startupStage === "rendering"}></i></div>
       </div
     >{:else if mode === "real-preview" && mapTruncated && !usingMvt}<small

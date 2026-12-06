@@ -148,6 +148,7 @@
     gap: .5625rem;
     min-width: 0;
     color: inherit;
+    font-family: var(--ui-font);
     font-size: 1.25rem;
     font-weight: 500;
     line-height: 1.1;

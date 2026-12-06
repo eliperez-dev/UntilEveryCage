@@ -445,6 +445,10 @@ export const es = {
   "VA hospital": "Hospital de veteranos",
 
   'Back to results': 'Volver a los resultados',
+  'Undo': 'Deshacer',
+  'Undo last search or filter change': 'Deshacer la última búsqueda o el último cambio de filtro',
+  'Next (Random Record)': 'Siguiente (registro al azar)',
+  'Another record could not be opened. Try again.': 'No se pudo abrir otro registro. Inténtalo de nuevo.',
   'Close workspace': 'Cerrar el panel',
   'Search this area': 'Buscar en esta zona',
   'Within': 'Dentro de',

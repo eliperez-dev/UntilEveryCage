@@ -77,7 +77,7 @@
           </div>
         </div>
         {#if href && mapped && record.latitude !== null && record.longitude !== null && (isApproximateLocation(record.precision) || externalMapLink(record))}
-          <LocationPreview thumbnail latitude={record.latitude} longitude={record.longitude} precision={record.precision} category={category.key} />
+          <LocationPreview thumbnail compactPin latitude={record.latitude} longitude={record.longitude} precision={record.precision} category={category.key} />
         {/if}
       </li>
     {/each}

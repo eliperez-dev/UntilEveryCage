@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { language, tr } from './language';
   import { LocalLocationRepository, type LocalProfile } from '../api/LocalLocationRepository';
   import { isAphisRelevant } from '../api/AphisReportsRepository';
   import type { DerivedSourceVolumeRange, Location } from '../domain/location';
-  import { mapHrefFromParams, parseRoute, safeMapHref } from './routeState';
+  import { mapHrefFromParams, safeMapHref } from './routeState';
+  import { resultRecordHref } from './recordResultBrowse';
   import { createRecordDetailPrefetch } from './recordDetailPrefetch';
   import { precisionPresentation } from '../features/locations/precisionPresentation';
   import AphisReports from './AphisReports.svelte';
@@ -13,14 +14,17 @@
   import { affirmativeSourceEntries, recordCategoryIdentity } from '../features/locations/classificationSummary';
   import { recordActivityLabel } from '../features/locations/classificationExplanation';
   import LocationPreview from './LocationPreview.svelte';
-  import { facilityMapZoom } from '../features/locations/locationPreview';
+  import { facilityMapZoom, locationPreviewZoom } from '../features/locations/locationPreview';
+  import { isApproximateLocation } from '../map/approximateLocation';
+  import { createPreviewTileCache, type PreviewTileImage } from '../map/previewTileImages';
+  import { locationTileWindow } from '../map/satelliteTiles';
   import { recordNamePresentation } from '../features/locations/recordNamePresentation';
   import { externalMapLink } from '../features/locations/externalMapLink';
   let {
     id, profile = 'official', releaseId, returnMapHref = '#/map',
     previousResultHref, nextResultHref, returnResultsHref, onresultstep, onreturnresults,
     onnextpage, nextPageBusy = false, nextPageError = false,
-    embedded = false, standaloneHref, onopenstandalone, onopenmap, onrecord, cacheContext, onrelease,
+    embedded = false, standaloneHref, onopenstandalone, onopenmap, onrecord, cacheContext, onrelease, neighborIds = [],
   }: {
     id: string;
     profile?: LocalProfile;
@@ -40,17 +44,21 @@
     onopenmap?: ((location: Location) => void) | undefined;
     onrecord?: ((location: Location) => void) | undefined;
     cacheContext?: string | null;
+    neighborIds?: readonly string[];
     onrelease?: (label: string | null) => void;
   } = $props();
   const instanceId = $props.id();
   const repository = new LocalLocationRepository();
   const prefetch = createRecordDetailPrefetch(repository);
+  const previewTiles = createPreviewTileCache();
   onMount(() => {
-    const onVisibilityChange = () => { if (document.visibilityState === 'hidden') prefetch.clear(); };
+    const clearCaches = () => { prefetch.clear(); previewTiles.clear(); };
+    const onVisibilityChange = () => { if (document.visibilityState === 'hidden') clearCaches(); };
     document.addEventListener('visibilitychange', onVisibilityChange);
-    return () => { document.removeEventListener('visibilitychange', onVisibilityChange); prefetch.clear(); };
+    return () => { document.removeEventListener('visibilitychange', onVisibilityChange); clearCaches(); };
   });
   let record = $state<Location | null>(null);
+  let preparedTiles = $state.raw<readonly PreviewTileImage[] | undefined>();
   let currentRelease = $state('');
   let busy = $state(true);
   let error = $state('');
@@ -59,6 +67,14 @@
   let focusAfterResultStep = false;
   let copyAttempt = 0;
   let copyFeedback = $state<'copied' | 'failed' | undefined>();
+  let randomLoading = $state(false);
+  let randomError = $state(false);
+  let randomCount: { release: string; count: number } | undefined;
+  let requestRandom: (() => Promise<string | null>) | undefined;
+  const detached = $derived(!embedded && profile === 'official' && !returnResultsHref && !previousResultHref && !nextResultHref);
+  const recordImageReady = $derived(record !== null && (record.lat === null || record.lon === null || preparedTiles !== undefined));
+  const cacheAllowed = $derived(profile === 'official' && (!embedded || Boolean(cacheContext)));
+  const scopeFor = (release: string | undefined, context: string | null | undefined) => release ? JSON.stringify([release, context]) : undefined;
   const tabItems = [
     { id: 'reports', label: 'Reports' },
     { id: 'connections', label: 'Connections' },
@@ -89,21 +105,19 @@
     const wantedId = id;
     const wantedProfile = profile;
     const wantedRelease = releaseId;
-    const neighbors = [previousResultHref, nextResultHref].flatMap(href => {
-      const route = href ? parseRoute(href) : null;
-      return route?.kind === 'record' && route.profile === 'official' && route.releaseId === wantedRelease ? [route.facilityId] : [];
-    });
-    const cacheAllowed = wantedProfile === 'official' && Boolean(wantedRelease) && (embedded ? Boolean(cacheContext) : true);
-    prefetch.useScope(cacheAllowed ? JSON.stringify([wantedRelease, cacheContext]) : undefined);
+    const wantedContext = cacheContext;
+    const cacheForRecord = cacheAllowed;
+    const prior = untrack(() => ({ record, currentRelease }));
+    const changingRecord = prior.record && prior.record.id !== wantedId && prior.currentRelease === wantedRelease && wantedProfile === 'official';
+    prefetch.useScope(cacheForRecord ? scopeFor(wantedRelease, wantedContext) : undefined);
     const cached = cacheAllowed ? prefetch.read(wantedId) : undefined;
-    record = null;
+    if (!changingRecord) { record = null; preparedTiles = undefined; currentRelease = ''; }
     busy = true;
     error = '';
-    chosenTab = undefined;
     copyAttempt += 1;
     copyFeedback = undefined;
-    showConnections = false;
-    currentRelease = '';
+    randomLoading = false;
+    randomError = false;
     function finish() {
       busy = false;
       if (!focusAfterResultStep) return;
@@ -114,25 +128,48 @@
         recordTitle?.focus({ preventScroll: true });
       });
     }
-    function show(result: Awaited<ReturnType<LocalLocationRepository['detail']>>) {
+    function show(result: Awaited<ReturnType<LocalLocationRepository['detail']>>, images?: readonly PreviewTileImage[]) {
       if (controller.signal.aborted) return;
+      preparedTiles = images;
       record = result.location;
       currentRelease = result.releaseId;
-      onrelease?.(result.releaseId);
-      onrecord?.(result.location);
-      if (cacheAllowed && wantedRelease && document.visibilityState !== 'hidden') {
+      chosenTab = undefined;
+      showConnections = false;
+      if (cacheForRecord && document.visibilityState !== 'hidden') {
+        prefetch.useScope(scopeFor(result.releaseId, wantedContext));
         prefetch.remember(wantedId, result);
-        prefetch.warm(wantedRelease, wantedId, neighbors);
       }
       finish();
+      untrack(() => {
+        onrelease?.(result.releaseId);
+        onrecord?.(result.location);
+      });
+    }
+    function display(result: Awaited<ReturnType<LocalLocationRepository['detail']>>) {
+      if (controller.signal.aborted) return;
+      const { lat, lon, evidence } = result.location;
+      if (lat === null || lon === null) { show(result); return; }
+      const displayPrecision = evidence?.displayPrecision;
+      const satellite = !isApproximateLocation(displayPrecision);
+      const imagery = locationTileWindow(lat, lon, locationPreviewZoom(displayPrecision, true), satellite ? 'satellite' : 'roads');
+      previewTiles.useScope(cacheForRecord ? scopeFor(result.releaseId, wantedContext) : undefined);
+      if (!changingRecord) show(result);
+      void previewTiles.prepare(imagery.tiles, satellite, controller.signal).then(images => {
+        if (controller.signal.aborted) return;
+        const complete = images.every(Boolean) ? images : images.map(() => null);
+        if (changingRecord) show(result, complete);
+        else preparedTiles = complete;
+      });
     }
     function fetchRecord() { return repository.detail(wantedId, wantedProfile, controller.signal, wantedRelease); }
-    if (cached?.detail) show(cached.detail);
+    if (cached?.detail) display(cached.detail);
     else void (cached?.pending ? cached.pending.catch(cause => {
       if (controller.signal.aborted || cause?.kind === 'restricted') throw cause;
       return fetchRecord();
-    }) : fetchRecord()).then(show, cause => {
+    }) : fetchRecord()).then(display, cause => {
       if (controller.signal.aborted) return;
+      record = null;
+      preparedTiles = undefined;
       error = cause && typeof cause === 'object' && 'kind' in cause && cause.kind === 'restricted'
         ? 'This record is unavailable in the selected public release.'
         : 'This record could not be loaded. Try again.';
@@ -140,6 +177,64 @@
     });
     return () => controller.abort();
   });
+  $effect(() => {
+    if (!cacheAllowed || busy || !recordImageReady || record?.id !== id || !currentRelease || detached) return;
+    prefetch.warm(currentRelease, id, neighborIds);
+  });
+  $effect(() => {
+    const release = currentRelease;
+    const from = id;
+    if (!detached || busy || !recordImageReady || record?.id !== from || !release) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let pending: Promise<string | null> | undefined;
+    async function prepare() {
+      const first = randomCount?.release === release ? undefined : await repository.list('official', { limit: 1 }, signal, release);
+      const count = Math.min((first ? first.totalCount : randomCount?.count) ?? 0, 1_000_001);
+      if (signal.aborted) return null;
+      randomCount = { release, count };
+      if (count < 2) return null;
+      const offset = Math.floor(Math.random() * count);
+      const pick = async (position: number) => (await repository.list('official', { limit: 1, offset: position }, signal, release)).locations[0]?.id;
+      const candidate = (offset === 0 ? first?.locations[0]?.id : undefined) ?? await pick(offset);
+      const target = candidate === from ? await pick((offset + 1) % count) : candidate;
+      if (signal.aborted) return null;
+      if (!target || target === from) { randomCount = undefined; return null; }
+      prefetch.warm(release, from, [target]);
+      return target;
+    }
+    const request = () => pending ??= prepare().then(target => {
+      if (!target) pending = undefined;
+      return target;
+    }, error => { pending = undefined; throw error; });
+    requestRandom = request;
+    const background = setTimeout(() => {
+      if (document.visibilityState !== 'hidden') void request().catch(() => {});
+    }, 200);
+    return () => {
+      controller.abort();
+      clearTimeout(background);
+      if (requestRandom === request) requestRandom = undefined;
+    };
+  });
+  async function openRandomRecord() {
+    const request = requestRandom;
+    const release = currentRelease;
+    if (!request || randomLoading) return;
+    randomLoading = true;
+    randomError = false;
+    try {
+      const target = await request();
+      if (request !== requestRandom) return;
+      if (!target) { randomError = true; return; }
+      focusAfterResultStep = true;
+      window.location.hash = resultRecordHref(target, release, returnMapHref);
+    } catch {
+      if (request === requestRandom) randomError = true;
+    } finally {
+      if (request === requestRandom) randomLoading = false;
+    }
+  }
   async function copyRecordLink() {
     const attempt = ++copyAttempt;
     copyFeedback = undefined;
@@ -153,6 +248,7 @@
   }
   function handleResultStep(event: MouseEvent, href: string | undefined) {
     if (!href || !isPlainLinkClick(event)) return;
+    if (busy && record) { event.preventDefault(); return; }
     focusAfterResultStep = true;
     if (!onresultstep) return;
     event.preventDefault();
@@ -251,21 +347,24 @@
       <a class="record-action" href={standaloneHref} onclick={event => { if (isPlainLinkClick(event)) onopenstandalone?.(event); }}>{tr('Open full page', $language)}</a>
     {/if}
     {#if record}
-      <button class="record-action record-copy" type="button" onclick={copyRecordLink}>{tr(copyFeedback === 'copied' ? 'Copied' : 'Copy link', $language)}</button>
+      <button class="record-action record-copy" type="button" disabled={busy} onclick={copyRecordLink}>{tr(copyFeedback === 'copied' ? 'Copied' : 'Copy link', $language)}</button>
       <span role="status" class:sr-only={copyFeedback !== 'failed'}>{copyFeedback ? tr(copyFeedback === 'copied' ? 'Link copied' : 'Could not copy facility link', $language) : ''}</span>
     {/if}
     {#if previousResultHref || nextResultHref || onnextpage}
       <div class="result-steps">
-        {#if previousResultHref}<a class="record-action" href={previousResultHref} rel="prev" onclick={event => handleResultStep(event, previousResultHref)}>{tr('Previous', $language)}</a>{/if}
-        {#if nextResultHref}<a class="record-action" href={nextResultHref} rel="next" onclick={event => handleResultStep(event, nextResultHref)}>{tr('Next', $language)}</a>{/if}
-        {#if !nextResultHref && onnextpage}<button class="record-action" type="button" aria-busy={nextPageBusy} disabled={nextPageBusy} onclick={() => { focusAfterResultStep = true; onnextpage?.(); }}>{tr('Next', $language)}</button>{/if}
+        {#if previousResultHref}<a class="record-action" href={previousResultHref} rel="prev" aria-disabled={busy && Boolean(record)} onclick={event => handleResultStep(event, previousResultHref)}>{tr('Previous', $language)}</a>{/if}
+        {#if nextResultHref}<a class="record-action" href={nextResultHref} rel="next" aria-disabled={busy && Boolean(record)} onclick={event => handleResultStep(event, nextResultHref)}>{tr('Next', $language)}</a>{/if}
+        {#if !nextResultHref && onnextpage}<button class="record-action" type="button" aria-busy={nextPageBusy} disabled={busy || nextPageBusy} onclick={() => { focusAfterResultStep = true; onnextpage?.(); }}>{tr('Next', $language)}</button>{/if}
       </div>
+    {:else if detached && record}
+      <button type="button" class="record-action random-record" disabled={randomLoading || !recordImageReady} aria-busy={randomLoading} onclick={openRandomRecord}>{tr('Next (Random Record)', $language)}</button>
     {/if}
     {#if nextPageError}<span class="next-page-error" role="alert">{tr('Search unavailable', $language)}</span>{/if}
+    {#if randomError}<span class="next-page-error" role="alert">{tr('Another record could not be opened. Try again.', $language)}</span>{/if}
   </nav>
-  <section class="public-record" class:paper-surface={profile === 'official'} aria-label={tr('Public record', $language)}>
+  <section class="public-record" class:paper-surface={profile === 'official'} aria-label={tr('Public record', $language)} aria-busy={busy}>
     {#if profile === 'community'}<p class="warning"><strong>{tr("Unreviewed community claim: not verified by Until Every Cage.", $language)}</strong> {tr("Privacy screening is not factual review or project approval. Community counts are separate.", $language)}</p>{/if}
-    {#if busy}<p role="status">{tr('Loading record…', $language)}</p>{:else if error}<h1 tabindex="-1" bind:this={recordTitle}>{tr("Record unavailable", $language)}</h1><p role="alert">{tr(error, $language)}</p><button class="record-action" type="button" onclick={() => retry += 1}>{tr("Retry", $language)}</button><p><a href="#/database">{tr("Browse records", $language)}</a></p>{:else if record}
+    {#if busy && !record}<p role="status">{tr('Loading record…', $language)}</p>{:else if error}<h1 tabindex="-1" bind:this={recordTitle}>{tr("Record unavailable", $language)}</h1><p role="alert">{tr(error, $language)}</p><button class="record-action" type="button" onclick={() => retry += 1}>{tr("Retry", $language)}</button><p><a href="#/database">{tr("Browse records", $language)}</a></p>{:else if record}
       {@const method = locationMethod(record)}
       {@const confidence = geocodingConfidence(record)}
       {@const geometry = record.evidence?.geometryProvenance}
@@ -279,7 +378,10 @@
         {#if slaughterRangeText}<p class="slaughter-estimate">{tr('Estimated animals slaughtered (last 360 days)', $language)} · {slaughterRangeText}</p>{/if}
         {#if processingRangeText}<p class="processing-estimate">{tr('Estimated product volume (pounds/month)', $language)} · {processingRangeText}</p>{/if}
       </section>
-      {#if openMapHref && record.lat !== null && record.lon !== null}<LocationPreview latitude={record.lat} longitude={record.lon} precision={record.evidence?.displayPrecision ?? 'unmapped'} category={record.taxonomy?.primaryCategories[0] ?? record.category} href={openMapHref} onclick={handleOpenMap} satellite compactPin />{/if}
+      {#if openMapHref && record.lat !== null && record.lon !== null}
+        {#if preparedTiles}<LocationPreview latitude={record.lat} longitude={record.lon} precision={record.evidence?.displayPrecision ?? 'unmapped'} category={record.taxonomy?.primaryCategories[0] ?? record.category} href={openMapHref} onclick={handleOpenMap} satellite compactPin {preparedTiles} />
+        {:else}<div class="waiting-preview" aria-hidden="true"></div>{/if}
+      {/if}
 
       <div class="record-tabs" class:many-tabs={tabs.length > 3} role="tablist" aria-label={tr('Record sections', $language)}>
         {#each tabs as tab, index (tab.id)}
@@ -406,9 +508,12 @@
     position: sticky;
     inset-block-start: 0;
     z-index: 2;
-    gap: .315rem;
+    min-height: var(--map-search-height, 40px);
+    box-sizing: border-box;
+    align-items: center;
+    gap: .2rem;
     margin: 0;
-    padding: .4rem var(--record-inset);
+    padding: .2rem .35rem;
     border-block-end: 1px solid var(--line);
     background: var(--panel);
   }
@@ -446,13 +551,18 @@
     overflow-wrap: anywhere;
   }
   .result-steps .record-action { justify-content: center; text-align: center; }
-  .embedded .result-steps { grid-auto-columns: minmax(0, 4.5rem); gap: .315rem; }
+  .result-steps .record-action[aria-disabled="true"] { opacity: .65; cursor: wait; }
+  .embedded .result-steps { grid-auto-columns: minmax(0, 1fr); gap: .2rem; }
   .embedded .record-navigation .record-action {
-    padding: .3rem .55rem;
+    min-height: 1.875rem;
+    gap: .25rem;
+    padding: .2rem .4rem;
     border-color: var(--line);
     color: var(--ink);
     font-size: .75rem;
   }
+  .embedded .record-navigation .record-action svg { width: .75rem; height: .75rem; }
+  .random-record { margin-inline-start: auto; }
   .next-page-error { flex-basis: 100%; font-size: .75rem; }
   .record-action:hover,
   .public-record :global(.location-preview .preview-link:hover > span),
@@ -470,6 +580,7 @@
     overflow-x: auto;
   }
   .record-copy { cursor: pointer; }
+  .waiting-preview { height: 12rem; margin: 1rem 0; background: #202421; }
   .record-locality { margin: .15rem 0 .85rem; font-size: 1rem; }
   .classification-overview { margin: 0 0 1rem; }
   .record-tabs { display: flex; border-bottom: 1px solid var(--line); }

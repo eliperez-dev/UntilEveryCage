@@ -26,8 +26,9 @@
   import { createMapResumeGuard, releaseIdentityKey } from './mapResume';
   import { createPublicPinSummaries } from './publicPinSummaries';
 
-  let { active = true, activationId = 0, initialQuery }: {
+  let { active = true, activationId = 0, initialQuery, onStartupSettled }: {
     active?: boolean; activationId?: number; initialQuery?: string | undefined;
+    onStartupSettled?: (settled: boolean) => void;
   } = $props();
   let mounted = $state(false);
   let verifiedActivation = $state(-1);
@@ -36,6 +37,7 @@
 
   const initialState = decodeLabHash(typeof location === 'undefined' ? '' : location.hash);
   let labState = $state<LabState>({ ...initialState, query: untrack(() => initialQuery) ?? initialState.query });
+  let undoSearchState = $state<Pick<LabState, 'query' | 'filters' | 'sourceId' | 'searchScope' | 'viewport'> | null>(null);
   const overlapFromHash = () => location.hash.startsWith('#/map?') ? new URLSearchParams(location.hash.split('?')[1]).get('overlap') : null;
   let restoreOverlapId = $state(typeof location === 'undefined' ? null : overlapFromHash());
   let pendingSelectionDismissalCamera: Pick<LabState, 'viewport' | 'basemap' | 'listOpen' | 'filters'> | null = null;
@@ -118,6 +120,7 @@
   ]);
   const resumeMapHref = $derived(`${encodeLabHash(labState, false, true)}${$pinnedPublicReleaseId ? `&release_id=${encodeURIComponent($pinnedPublicReleaseId)}` : ''}`);
   function selectPublicRelease(releaseId: string) {
+    undoSearchState = null;
     const hash = new URL(location.href).hash;
     const [path, rawQuery = ''] = hash.split('?');
     const query = new URLSearchParams(rawQuery); query.set('release_id', releaseId);
@@ -208,10 +211,14 @@
   let aggregateError = $state('');
   let mapDiagnostics = $state<MapDiagnostics>({ zoom: 0, currentTiles: 0, readyTiles: 0, cacheEntries: 0, cacheCapacity: 0, cacheHits: 0, cacheMisses: 0, inFlight: 0, lastFetchMs: null, renderedRecords: 0, sourceId: null, truncated: false, sourceMaterializeMs: null, clusterReadyMs: null, zoomSettleMs: null });
   const mapReadyToShow = $derived(mode !== 'public-release' || dataActive);
+  let mapStartupSettled = $state(false);
+  $effect(() => {
+    if (active) onStartupSettled?.(mode !== 'public-release' || resumeStatus === 'error' || (dataActive && mapStartupSettled));
+  });
   // This is intentionally memory-only. Private preview rows and credentials never reach
   // browser persistence; the repository continues to issue no-store network requests.
 
-  function dispatch(action: LabAction) {
+  function dispatch(action: LabAction, rememberSearch = true) {
     // The map can emit a final viewport event while a link is navigating away.
     // Never let that event replace the landing or another destination route.
     if (location.hash.split('?')[0] !== '#/map') return;
@@ -220,7 +227,15 @@
     const dismissalCamera = dismissSelection && history.state?.uecMapSelection
       ? { viewport: labState.viewport, basemap: labState.basemap, listOpen: action.type === 'results' ? true : action.type === 'close-workspace' ? false : labState.listOpen, filters: labState.filters }
       : null;
-    labState = reduceLabState(labState, action);
+    const previous = labState;
+    labState = reduceLabState(previous, action);
+    if (rememberSearch && mode === 'public-release' && (
+      previous.query !== labState.query || previous.sourceId !== labState.sourceId || previous.searchScope !== labState.searchScope
+      || (previous.filters !== labState.filters && JSON.stringify(previous.filters) !== JSON.stringify(labState.filters))
+    )) {
+      const { query, filters, sourceId, searchScope, viewport } = previous;
+      undoSearchState = { query, filters, sourceId, searchScope, viewport };
+    }
     const nextHash = `${encodeLabHash(labState, mode !== 'public-release', mode === 'public-release')}${$pinnedPublicReleaseId ? `&release_id=${encodeURIComponent($pinnedPublicReleaseId)}` : ''}`;
     if (action.type === 'select' && action.value && !wasSelected) {
       // Selection is a navigable map state: Back dismisses the dossier. Other
@@ -234,6 +249,14 @@
     } else {
       history.replaceState(wasSelected && !labState.selectedId ? { ...history.state, uecMapSelection: false } : history.state, '', nextHash);
     }
+  }
+
+  function undoSearch() {
+    if (!undoSearchState) return;
+    const { query, filters, sourceId, searchScope, viewport } = undoSearchState;
+    undoSearchState = null;
+    dispatch({ type: 'search', value: { query, filters, sourceId, scope: searchScope } }, false);
+    dispatch({ type: 'viewport', value: viewport }, false);
   }
 
   function errorState(error: unknown): 'error' | 'unauthorized' {
@@ -566,6 +589,7 @@
     if (active) {
       untrack(() => refreshPinnedPublicRelease?.());
     } else {
+      undoSearchState = null;
       resumeGuard.pause(); verifiedActivation = -1;
       if (searchTimer) clearTimeout(searchTimer);
       if (matchesTimer) clearTimeout(matchesTimer);
@@ -581,10 +605,11 @@
 <div class="lab" data-review-sentinel={mode === 'synthetic' ? labSentinel : undefined} data-direction="field" data-scenario={labState.scenario} data-data-mode={mode}>
   <div class="map-preview"><h1 class="sr-only">Investigative map</h1>
     {#if active && !mapReadyToShow}<div class="resume-error-header"><PreviewMasthead current="map" mapHref={resumeMapHref} /></div>{/if}
-    {#if active && !mapReadyToShow}<main class="resume-status" aria-live="polite">{#if resumeStatus === 'error'}<p role="alert">{tr('The public release could not be checked.', $language)}</p><button type="button" onclick={() => refreshPinnedPublicRelease?.()}>{tr('Retry', $language)}</button>{:else}<p role="status">{tr('Loading map…', $language)}</p>{/if}</main>{/if}
+    {#if active && !mapReadyToShow && resumeStatus === 'error'}<main class="resume-status"><p role="alert">{tr('The public release could not be checked.', $language)}</p><button type="button" onclick={() => refreshPinnedPublicRelease?.()}>{tr('Retry', $language)}</button></main>{/if}
     <div class="retained-map-content" hidden={!mapReadyToShow} inert={!mapReadyToShow}>
     {#if mode !== 'public-release' || resumeStatus !== 'error'}
     <Field active={dataActive} state={labState} {coverageOpen} records={mode !== 'synthetic' ? apiRecords : model.listRecords} mapRecords={mode !== 'synthetic' ? [] : model.mapRecords} {mode} publicReleaseId={$publicReleaseId} selectedPublicReleaseId={$publicReleaseId ?? $pinnedPublicReleaseId ?? null} publicReleaseIdentity={$publicReleaseIdentity} publicReleaseManifestIdentity={$publicReleaseManifestIdentity} publicMapMeta={$publicMapMeta} releaseOptions={publicReleaseOptions} onreleasechange={selectPublicRelease} onMapFeedMeta={(meta) => { $publicMapMeta = meta; }}
+      onStartupSettled={(settled) => { mapStartupSettled = settled; }} onUndoSearch={undoSearchState ? undoSearch : undefined}
       dataStatus={$dataStatus} dataError={$dataError} {listRefreshing} {mapMatchingIds} {mapMatchesStatus} {mapMatchesError} {mapMatchesSearchKey} {mapMatchesTotalCount} {mapMatchesMappedCount} onRetryMapMatches={() => mapMatchesAttempt += 1} onRetrySearch={() => { listRefreshing = true; if (mapMatchesStatus === 'error') mapMatchesAttempt += 1; void loadPage(labState.query, true); }}
       {detailRecord} {detailStatus} {detailError} {nextCursor} {pageLoading} {resolvePinSummary} {selectedPinSummary}
       {restoreOverlapId} onOverlapRestored={() => { restoreOverlapId = null; }}

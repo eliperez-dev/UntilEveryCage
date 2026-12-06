@@ -13,6 +13,17 @@ type RecordResultBrowse = Readonly<{
 // Keep the result sequence and scroll position only for this in-app visit.
 export const recordResultBrowse = writable<RecordResultBrowse | null>(null);
 
+export function neighboringRecordIds(ids: readonly string[], index: number): string[] {
+  const nearby: string[] = [];
+  if (index < 0) return nearby;
+  for (let distance = 1; distance <= 5; distance++) {
+    const next = ids[index + distance], previous = ids[index - distance];
+    if (next) nearby.push(next);
+    if (previous) nearby.push(previous);
+  }
+  return nearby;
+}
+
 export function resultRecordHref(id: string, releaseId: string, returnMapHref: string): string {
   return serializeRoute({ kind: 'record', facilityId: id, profile: 'official', releaseId, returnMapHref });
 }

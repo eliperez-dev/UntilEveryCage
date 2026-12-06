@@ -184,7 +184,7 @@ test.describe('touch search', () => {
     await filters.tap();
     const panel = page.getByRole('region', { name: 'Filters', exact: true });
     await panel.getByRole('checkbox', { name: 'Research', exact: true }).check();
-    await page.getByRole('button', { name: 'Close filters', exact: true }).tap();
+    await page.getByRole('button', { name: 'Back to results', exact: true }).tap();
 
     const input = page.getByRole('combobox', { name: 'Search across public release records' });
     await input.tap();
@@ -229,7 +229,7 @@ test('filters apply immediately and use readable activity and source labels', as
   await expect.poll(count).toBeGreaterThan(0);
   await page.getByRole('button', { name: 'Search map', exact: true }).click();
   const filters = page.getByRole('button', { name: /^Filters/ });
-  const closeFilters = page.getByRole('button', { name: 'Close filters', exact: true });
+  const closeFilters = page.getByRole('button', { name: 'Back to results', exact: true });
   const panel = page.getByRole('region', { name: 'Filters', exact: true });
   const slaughter = panel.getByRole('checkbox', { name: 'Slaughter', exact: true });
   const before = count();
@@ -237,6 +237,7 @@ test('filters apply immediately and use readable activity and source labels', as
   expect(filterBox!.x + filterBox!.width).toBeCloseTo(headingBox!.x + headingBox!.width);
   await filters.click();
   await expect(panel).toBeVisible();
+  await expect(panel.locator('details[open]')).toHaveCount(3);
   await expect(slaughter.locator('..')).toHaveCSS('font-size', '12px');
   await expect(slaughter.locator('..').locator('.swatch')).toHaveCSS('width', '12px');
   const title = panel.getByText('Activity category', { exact: true });
@@ -245,6 +246,9 @@ test('filters apply immediately and use readable activity and source labels', as
     await expect(summary).toHaveCSS('color', titleStyle.color);
     await expect(summary).toHaveCSS('font-size', titleStyle.size);
   }
+  await title.click();
+  await expect(slaughter).toBeHidden();
+  await title.click();
   await slaughter.check();
   await expect(panel.getByText('Location precision', { exact: true })).toHaveCount(0);
   await expect.poll(count).toBe(before + 1);
@@ -264,7 +268,6 @@ test('filters apply immediately and use readable activity and source labels', as
   await filters.click();
   await panel.getByRole('button', { name: 'Clear filters' }).click();
   await expect(slaughter).not.toBeChecked();
-  await panel.locator('summary').filter({ hasText: /^Source/ }).click();
   const french = panel.getByRole('checkbox', { name: /^Géorisques ICPE — Animal facilities/ });
   await expect(french).toBeVisible();
   await expect(panel.getByText(frenchSource, { exact: true })).toHaveCount(0);

@@ -4,8 +4,9 @@
   import { locationPreviewMode, locationPreviewPinFile, locationPreviewZoom } from '../features/locations/locationPreview';
   import { approximateLocationDiameterPercent, APPROXIMATE_LOCATION_FILL, APPROXIMATE_LOCATION_OUTLINE, isApproximateLocation } from '../map/approximateLocation';
   import { locationTileWindow } from '../map/satelliteTiles';
+  import { previewTileReferrerPolicy, type PreviewTileImage } from '../map/previewTileImages';
 
-  let { latitude, longitude, precision, category, href, onclick, satellite = false, thumbnail = false, compactPin = false }: {
+  let { latitude, longitude, precision, category, href, onclick, satellite = false, thumbnail = false, compactPin = false, preparedTiles }: {
     latitude: number;
     longitude: number;
     precision: string;
@@ -15,6 +16,7 @@
     satellite?: boolean;
     thumbnail?: boolean;
     compactPin?: boolean;
+    preparedTiles?: readonly PreviewTileImage[] | undefined;
   } = $props();
 
   const exact = $derived(locationPreviewMode(precision) === 'satellite');
@@ -26,18 +28,28 @@
   let pinLoaded = $state(false);
   let pinFailed = $state(false);
   let failedTiles = $state(0);
+  const noTilesAvailable = $derived(preparedTiles ? preparedTiles.every(tile => !tile) : failedTiles >= imagery.tiles.length);
   $effect(() => { void pinUrl; pinLoaded = false; pinFailed = false; });
   $effect(() => { void imagery; failedTiles = 0; });
+  function showPreparedTile(node: HTMLSpanElement, image: PreviewTileImage | undefined) {
+    function update(next: PreviewTileImage | undefined) { node.replaceChildren(...(next ? [next] : [])); }
+    update(image);
+    return { update };
+  }
 </script>
 
 <svelte:element this={thumbnail ? 'figure' : 'section'} class="location-preview" class:linked={href} class:thumbnail class:result-satellite-preview={thumbnail} class:compact-pin={compactPin}
   aria-label={tr(showSatellite ? 'Satellite location preview' : 'Approximate road map preview', $language)}>
   <div class="map" aria-hidden="true" data-pin-loaded={pinLoaded}>
     <span class="satellite-tiles" style:--tile-columns={imagery.columns} style:--tile-x={`${imagery.offsetX}%`} style:--tile-y={`${imagery.offsetY}%`}>
-      {#each imagery.tiles as tile (tile)}
-        <img class="satellite-tile" src={tile} alt="" width="256" height="256" loading="lazy" decoding="async"
-          referrerpolicy={showSatellite ? 'no-referrer' : 'strict-origin-when-cross-origin'}
-          onerror={event => { (event.currentTarget as HTMLImageElement).style.visibility = 'hidden'; failedTiles += 1; }} />
+      {#each imagery.tiles as tile, index (tile)}
+        {#if preparedTiles}
+          <span class="prepared-tile" use:showPreparedTile={preparedTiles[index]}></span>
+        {:else}
+          <img class="satellite-tile" src={tile} alt="" width="256" height="256" loading="lazy" decoding="async"
+            referrerpolicy={previewTileReferrerPolicy(showSatellite)}
+            onerror={event => { (event.currentTarget as HTMLImageElement).style.visibility = 'hidden'; failedTiles += 1; }} />
+        {/if}
       {/each}
       {#if areaDiameter}
         <span class="satellite-area" style:--area-diameter={`${areaDiameter}%`} style:--area-fill={APPROXIMATE_LOCATION_FILL} style:--area-outline={APPROXIMATE_LOCATION_OUTLINE}></span>
@@ -51,7 +63,7 @@
   <svelte:element this={thumbnail ? 'figcaption' : 'div'} class="attribution">
     {#if showSatellite}Tiles © Esri{:else}<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>{/if}
   </svelte:element>
-  {#if !thumbnail && (pinFailed || failedTiles >= imagery.tiles.length)}<p class="map-error" role="status">{tr('Location map unavailable.', $language)}</p>{/if}
+  {#if !thumbnail && (pinFailed || noTilesAvailable)}<p class="map-error" role="status">{tr('Location map unavailable.', $language)}</p>{/if}
   {#if !thumbnail && !exact}<p class="approx">{tr('Approximate location', $language)}</p>{/if}
 </svelte:element>
 
@@ -65,7 +77,7 @@
     transform: translate(var(--tile-x), var(--tile-y)); display: grid;
     grid-template: repeat(var(--tile-columns), minmax(0, 1fr)) / repeat(var(--tile-columns), minmax(0, 1fr));
   }
-  .satellite-tile { display: block; width: 100%; height: 100%; }
+  .satellite-tile, .prepared-tile > :global(img) { display: block; width: 100%; height: 100%; }
   .satellite-area {
     position: absolute; left: calc(-1 * var(--tile-x)); top: calc(-1 * var(--tile-y));
     width: var(--area-diameter); aspect-ratio: 1; transform: translate(-50%, -50%);
@@ -74,6 +86,7 @@
   .satellite-pin { position: absolute; top: 50%; left: 50%; width: 56.25px; height: auto; transform: translate(-50%, -100%); }
   .compact-pin .satellite-pin { width: 28px; }
   .thumbnail .satellite-pin { width: 40px; }
+  .thumbnail.compact-pin .satellite-pin { width: 20px; }
   .approx, .map-error, .attribution { position: absolute; z-index: 2; margin: 0; padding: .25rem .45rem; background: #171a18; color: #f1efe8; font: .75rem var(--ui-font); }
   .approx, .map-error { left: .5rem; max-width: 48%; pointer-events: none; }
   .approx { top: .5rem; }

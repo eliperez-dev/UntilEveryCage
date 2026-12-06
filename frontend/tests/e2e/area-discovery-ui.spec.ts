@@ -35,7 +35,10 @@ async function install(page:Page, pageSize = 100) {
       (!params.radius_km || row.latitude !== null));
     let body:unknown;
     if(path === '/api/v2/releases/manifest') body = {api_version:'v2',data:{...identity,manifest:{}}};
-    else if(path === '/api/v2/locations') body = {api_version:'v2',data:filtered.slice(params.cursor ? pageSize : 0,params.cursor ? pageSize * 2 : pageSize),meta:{...meta,total_count:filtered.length,next_cursor:filtered.length > pageSize && !params.cursor ? 'synthetic-page-two' : null,coverage_note:'Synthetic interface checks.'}};
+    else if(path === '/api/v2/locations') {
+      const start = params.cursor ? pageSize : Number(params.offset ?? 0);
+      body = {api_version:'v2',data:filtered.slice(start, start + Math.min(Number(params.limit ?? pageSize), pageSize)),meta:{...meta,total_count:filtered.length,next_cursor:filtered.length > pageSize && !params.cursor ? 'synthetic-page-two' : null,coverage_note:'Synthetic interface checks.'}};
+    }
     else if(path.startsWith('/api/v2/locations/')) body = {api_version:'v2',data:rows.find(row => row.facility_id === path.split('/').pop()),meta};
     else if(path === '/api/v2/map/feed') body = {api_version:'v2',data:{type:'FeatureCollection',features:rows.filter(row => row.latitude !== null).map(row => ({type:'Feature',id:row.facility_id,geometry:{type:'Point',coordinates:[row.longitude,row.latitude]},properties:{facility_id:row.facility_id,source_id:row.provenance_source_id,category_key:row.category,category_keys:[row.category],precision:row.display_precision,weight:1}}))},meta:{...identity,feature_count:130,public_record_count:132,unmapped_count:2,release_label:'Synthetic area fixture',dataset_version:'synthetic'}};
     else if(path === '/api/v2/map/matches') body = {api_version:'v2',data:{facility_ids:filtered.filter(row => row.latitude !== null).map(row => row.facility_id)},meta:{...identity,total_count:filtered.length,mapped_count:filtered.filter(row => row.latitude !== null).length}};
@@ -61,7 +64,8 @@ test('filters replace desktop search results while the facility panel stays open
   const close = toolbar.getByRole('button', { name: /Close search|Close workspace/ });
   await expect(page.getByRole('button', { name: 'Filters', exact: true })).toHaveCount(0);
   await expect(close).toHaveCount(0);
-  await toolbar.getByRole('combobox').click();
+  expect((await toolbar.boundingBox())!.width).toBeLessThan(50);
+  await toolbar.getByRole('button', { name: 'Search map', exact: true }).click();
   await expect(close).toBeVisible();
   await expect(toolbar.getByRole('button', { name: 'Filters', exact: true })).toHaveCount(0);
   await expect(results).toContainText(/Search Results:?\s*132 matching records/);
@@ -87,6 +91,17 @@ test('filters replace desktop search results while the facility panel stays open
   await page.mouse.move(gripX - 25, gripY);
   await page.mouse.up();
   await expect.poll(async () => (await record.boundingBox())!.width).toBeGreaterThan(narrowWidth);
+  await resize.focus();
+  await page.keyboard.press('End');
+  await expect.poll(async () => (await record.boundingBox())!.width).toBeGreaterThan(1000);
+  const railResize = results.getByRole('button', { name: 'Resize search panel' });
+  await railResize.focus();
+  await page.keyboard.press('End');
+  await expect.poll(async () => (await results.boundingBox())!.width).toBeGreaterThan(850);
+  await resize.focus();
+  await page.keyboard.press('End');
+  await expect.poll(async () => (await record.boundingBox())!.width).toBeGreaterThan(1000);
+  expect((await record.getByRole('navigation').boundingBox())!.height).toBeCloseTo((await toolbar.boundingBox())!.height - 2, 0);
   expect(await canvas.boundingBox()).toEqual(canvasBox);
 
   await filterButton.click();
@@ -100,7 +115,7 @@ test('filters replace desktop search results while the facility panel stays open
   await expect(heading).toBeVisible();
   await filters.getByRole('checkbox', { name: 'Slaughter', exact: true }).check();
   await expect(heading).toBeVisible();
-  const closeFilters = results.getByRole('button', { name: 'Close filters', exact: true });
+  const closeFilters = results.getByRole('button', { name: 'Back to results', exact: true });
   await closeFilters.click();
   await expect(filters).toBeHidden();
   await expect(results.locator('.list-content')).toBeVisible();
@@ -109,6 +124,8 @@ test('filters replace desktop search results while the facility panel stays open
   await page.keyboard.press('Escape');
   await expect(filters).toBeHidden();
   await expect(heading).toBeVisible();
+  await results.getByRole('button', { name: 'Undo last search or filter change', exact: true }).click();
+  await expect(results).toContainText('132 matching records');
   await close.click();
   await expect(close).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Filters/ })).toHaveCount(0);
@@ -161,7 +178,7 @@ for (const width of [390, 1440]) test(`satellite preview and record browsing pre
   await image.scrollIntoViewIfNeeded();
   await expect.poll(() => image.locator('img.satellite-tile').first().evaluate(node => node.naturalWidth)).toBeGreaterThan(0);
   await expect(image.locator('img[loading="lazy"]')).toHaveCount(9);
-  await expect(image.locator('.satellite-pin')).toHaveCSS('width', '40px');
+  await expect(image.locator('.satellite-pin')).toHaveCSS('width', '20px');
   const open = eligible.getByRole('link', { name: 'Open full record: Synthetic facility 009', exact: true });
   const pin = eligible.getByRole('button', { name: 'Show on map: Synthetic facility 009', exact: true });
   const [pinBox, arrowBox] = await Promise.all([pin.boundingBox(), open.boundingBox()]);
@@ -217,6 +234,8 @@ for (const width of [390, 1440]) test(`satellite preview and record browsing pre
   await expect(popup).toHaveCount(0);
   const detailRequests = (index: number) => calls.filter(call => call.path === `/api/v2/locations/${rows[index]!.facility_id}`).length;
   await expect.poll(() => [detailRequests(7), detailRequests(9)]).toEqual([1, 1]);
+  const order = [8, 9, 7, 10, 6, 11, 5, 12, 4, 13, 3].map(index => `/api/v2/locations/${rows[index]!.facility_id}`);
+  await expect.poll(() => calls.filter(call => order.includes(call.path)).map(call => call.path)).toEqual(order);
   await panel.getByRole('link', { name: 'Next', exact: true }).click();
   await expect(panel.getByRole('heading', { name: 'Synthetic facility 010', exact: true })).toBeVisible();
   await expect.poll(position).toEqual(expectedPosition(9));
@@ -273,6 +292,54 @@ for (const width of [390, 1440]) test(`satellite preview and record browsing pre
   await expect(page).toHaveURL(new RegExp(`selected=${rows[8]!.facility_id}`));
 });
 
+test('record steps wait for imagery and reuse the decoded tiles when returning', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await install(page, 20);
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/F2sAAAAASUVORK5CYII=', 'base64');
+  let held = false;
+  let releaseTile!: () => void;
+  const gate = new Promise<void>(resolve => { releaseTile = resolve; });
+  await page.route('**/World_Imagery/**', route => route.fulfill({ contentType: 'image/png', body: png }));
+  await page.route('https://tile.openstreetmap.org/13/**', async route => {
+    held = true;
+    await gate;
+    await route.fulfill({ contentType: 'image/png', body: png }).catch(() => {});
+  });
+  try {
+    await page.goto(`./#/map?release_id=${release}&list=open`);
+    await page.getByRole('link', { name: 'Open full record: Synthetic facility 001', exact: true }).click();
+    const panel = page.locator('.map-record-panel');
+    const tiles = panel.locator('.prepared-tile img');
+    await expect(tiles).toHaveCount(9);
+    await tiles.first().evaluate(node => { (node as HTMLElement).dataset.reusedTile = 'yes'; });
+    await panel.getByRole('link', { name: 'Next', exact: true }).click();
+    await expect.poll(() => held).toBe(true);
+    await expect(panel.getByRole('heading', { name: 'Synthetic facility 001', exact: true })).toBeVisible();
+    await expect(panel.locator('.public-record')).toHaveAttribute('aria-busy', 'true');
+    releaseTile();
+    await expect(panel.getByRole('heading', { name: 'Synthetic facility 002', exact: true })).toBeVisible();
+    await expect(tiles).toHaveCount(9);
+    await panel.getByRole('link', { name: 'Previous', exact: true }).click();
+    await expect(panel.getByRole('heading', { name: 'Synthetic facility 001', exact: true })).toBeVisible();
+    await expect(tiles.first()).toHaveAttribute('data-reused-tile', 'yes');
+  } finally { releaseTile(); }
+});
+
+test('a detached record warms the next random record from its release', async ({ page }) => {
+  const calls = await install(page, 20);
+  await page.addInitScript(() => { Math.random = () => .02; });
+  await page.goto(`./#/records/${rows[0]!.facility_id}?profile=official&release_id=${release}`);
+  const navigation = page.getByRole('navigation', { name: 'Record navigation' });
+  await expect(navigation.getByRole('link', { name: 'Back to map', exact: true })).toBeVisible();
+  const nextDetail = `/api/v2/locations/${rows[2]!.facility_id}`;
+  await expect.poll(() => calls.filter(call => call.path === nextDetail)).toHaveLength(1);
+  expect(calls.filter(call => call.path === nextDetail)[0]?.params.release_id).toBe(release);
+  await navigation.getByRole('button', { name: 'Next (Random Record)', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Synthetic facility 003', exact: true })).toBeVisible();
+  expect(calls.filter(call => call.path === nextDetail)).toHaveLength(1);
+  await expect(navigation.getByRole('link', { name: 'Back to results', exact: true })).toHaveCount(0);
+});
+
 for (const width of [390, 1440]) test(`Next loads a further results page at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 844 });
   const calls = await install(page, 20);
@@ -326,6 +393,10 @@ test('a direct approximate pin animates and only shows its popup above the visib
   expect(await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getZoom())).toBe(14);
   const popup = page.locator('.map-summary');
   await expect(popup.getByRole('button', { name: 'Close record detail' })).toHaveCSS('width', '48px');
+  await expect(popup).toHaveCSS('font-family', 'system-ui, sans-serif');
+  await expect(popup.locator('.summary-category')).toHaveCSS('font-weight', '700');
+  await expect(popup.getByRole('link', { name: 'View full record', exact: true })).toHaveText(target.canonical_name);
+  await expect(popup.locator('.popup-description')).toBeVisible();
   const pinY = await page.evaluate(({ longitude, latitude }) => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
     return map.getCanvas().getBoundingClientRect().top + map.project([longitude, latitude]).y;

@@ -70,12 +70,14 @@ test('a reloaded public map reports its cached projection and uses one loading m
   await page.addInitScript(() => {
     const samples: string[] = []; (window as any).__syntheticLoadingLabels = samples;
     new MutationObserver(() => {
-      const label = document.querySelector('.shell-content > .state[role="status"], .resume-status [role="status"], .startup-status > span')?.textContent;
+      const label = document.querySelector('.map-startup[role="status"], .resume-status [role="status"], .startup-status > span')?.textContent;
       if (label && samples.at(-1) !== label) samples.push(label);
     }).observe(document, { childList: true, subtree: true, characterData: true });
   });
   await page.goto('./#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=13');
   await page.waitForFunction(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__?.isSourceLoaded('locations'));
+  await expect(page.locator('.map-startup')).toHaveCount(0);
+  await expect(page.locator('.wordmark')).toHaveCSS('font-family', 'system-ui, sans-serif');
   await page.getByRole('button', { name: 'More tools', exact: true }).click();
   await page.getByText('Advanced', { exact: true }).click();
   await page.getByRole('checkbox', { name: 'Enable debug menu', exact: true }).check();

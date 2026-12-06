@@ -145,10 +145,11 @@ API schemas own supported fields. They are not additional roadmaps.
   old FAQ links retain their section and map context. API and downloads remain
   available from Data; map search has no CSV shortcut.
   Existing informational/download routes remain compatible aliases.
-- The collapsed public map toolbar contains Search map. Opening search places
+- The collapsed public map toolbar shows a Search map magnifier. Opening search places
   Filters beside the matching-record count and the close action beside the
-  input. Filters replace the result list in the same panel and close from the
-  same control. Opening or closing filters leaves the facility panel in place.
+  input. Filters replace the result list in the same panel. Back to results
+  restores the list. Opening or closing filters leaves the facility panel in place.
+  Undo restores the last search or filter change, including its prior map view.
   Basemap and area search live in More tools.
   Automatic basemap shows Street below zoom 9 and Satellite at zoom 9 and above. Visitors
   can choose Street or Satellite from the same menu. Advanced holds clustering,
@@ -181,7 +182,7 @@ API schemas own supported fields. They are not additional roadmaps.
   activity and generated description using the public record data. Map pin
   clicks animate at the current zoom. Facility jumps use zoom 16 for precise
   points and zoom 13 for approximate points.
-  View full record opens the release-pinned page for
+  The summary title opens the release-pinned page for
   location methods and coordinates, source evidence, and connections.
   Search results keep their existing scope and pagination. Rows with eligible
   published points show satellite imagery as they scroll into view. The search
@@ -193,14 +194,18 @@ API schemas own supported fields. They are not additional roadmaps.
   across the workspace on phones. It also jumps the map to the record without
   opening the summary. Open full page takes the record to its URL.
   Both offer Back to results and Previous or Next among the loaded records.
-  Previous and Next align the search list and jump the map to the selected record.
-  Next can load a further results page from the map panel. The current
-  record and its two neighbors can be held briefly in the open view's memory.
+  Previous and Next align the search list and jump the map after the record
+  and its imagery have been shown together. Next can load a further results
+  page from the map panel. After the current record loads, the view warms up
+  to five records in either direction, nearest first. The view retains decoded
+  tiles for imagery it opens so returning to a record can reuse them directly.
+  A standalone curated record offers Next (Random Record) from the same release.
   Search text, result order and list position stay in memory. Search and the
   record panel sit flush against the map workspace edges.
   Show a specific activity for Other premises summaries where one is available.
   The broad category still governs pin colors and filtering. Filters include
-  Activity category, Country, and Source. Each checkbox applies immediately.
+  Activity category, Country, and Source. Each section starts expanded and can
+  be collapsed. Each checkbox applies immediately.
   Clear filters resets the selections, and closing keeps the applied filters.
   Opening search shows the current filters and a paginated first set of records,
   even without search text. Eligible search text runs after a 1.5-second pause.

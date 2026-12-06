@@ -30,8 +30,9 @@
 <section class="mobile-filter-view" aria-label={tr('Filters',$language)}>
   <div class="mobile-filter-scroll">
     {#if facetsStatus==='loading'}<p role="status">{tr('Loading filters…',$language)}</p>{:else if facetsStatus==='error'||facetsStatus==='unauthorized'}<p role="status">{tr('Filters are unavailable. Search remains available.',$language)}</p>{/if}
-    <fieldset>
-      <legend>{tr('Activity category', $language)}</legend>
+    <details open>
+      <summary>{tr('Activity category', $language)}</summary>
+      <fieldset>
       {#each Object.entries(CATEGORY_PRESENTATIONS) as [key, presentation]}
         <label>
           <input type="checkbox" checked={filters.categories.includes(key)} onchange={event => toggle('categories', key, event.currentTarget.checked)} />
@@ -39,8 +40,9 @@
           <span>{tr(names[key] ?? presentation.label, $language)}</span>
         </label>
       {/each}
-    </fieldset>
-    <details>
+      </fieldset>
+    </details>
+    <details open>
       <summary>{tr('Country', $language)}<span>{filters.countries.length ? filters.countries.map(country).join(', ') : tr('All countries', $language)}</span></summary>
       <fieldset class="one-column">
         {#each countryChoices as facet (facet.value)}
@@ -51,7 +53,7 @@
         {/each}
       </fieldset>
     </details>
-    <details>
+    <details open>
       <summary>{tr('Source', $language)}<span>{selectedSources.length ? selectedSources.map(sourceName).join(', ') : tr('All sources', $language)}</span></summary>
       <fieldset class="one-column">
         {#each sourceChoices as facet (facet.value)}
@@ -70,8 +72,7 @@
   button{min-height:44px;border:0;background:none;color:var(--ink);font:inherit;font-size:.8125rem;cursor:pointer}
   .mobile-filter-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 .85rem .4rem; }
   fieldset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .65rem; margin: .4rem 0; padding: 0; border: 0; min-width: 0; }
-  legend, summary { color: var(--ink); font-size: .9375rem; font-weight: 600; }
-  legend { padding: .3rem 0; }
+  summary { color: var(--ink); font-size: .9375rem; font-weight: 600; }
   label { display: flex; align-items: center; gap: .4rem; min-height: 2rem; padding-block: .15rem; min-width: 0; font-size: .75rem; line-height: 1.25; }
   label > span { min-width: 0; overflow-wrap: anywhere; }
   input { width: 16px; height: 16px; flex: none; margin: 0; accent-color: var(--ink); }
@@ -79,8 +80,11 @@
   .one-column { grid-template-columns: minmax(0, 1fr); margin: 0 0 .25rem; }
   .one-column small { flex: none; margin-left: auto; color: var(--muted); white-space: nowrap; font-size: inherit; font-variant-numeric: tabular-nums; }
   details { border-top: 1px solid var(--line); }
+  details:first-of-type { border-top: 0; }
   summary { display: flex; align-items: center; gap: .65rem; min-height: 2.5rem; cursor: pointer; list-style: none; }
-  summary::after { content: '⌄'; color: var(--muted); flex: none; }
+  summary::after { content: '⌄'; margin-inline-start: auto; color: var(--muted); flex: none; }
+  summary:has(> span)::after { margin-inline-start: 0; }
+  details[open] > summary::after { transform: rotate(180deg); }
   summary > span { max-width: 65%; min-width: 0; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: .75rem; font-weight: 400; }
   summary::-webkit-details-marker { display: none; }
   p { font-size: .75rem; line-height: 1.5; color: var(--muted); }
