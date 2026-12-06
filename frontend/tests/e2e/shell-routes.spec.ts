@@ -239,7 +239,9 @@ test('public contribution contacts and code help are easy to find', async ({ pag
   await page.goto('./#/contribute');
   await expect(page.getByRole('heading', { level: 1, name: 'Contribute' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Contribute menu' })).toHaveCount(0);
-  await expect(page.getByRole('navigation', { name: 'Contribution type', exact: true }).getByRole('link')).toHaveCount(2);
+  const contributionTypes = page.getByRole('navigation', { name: 'Contribution type', exact: true });
+  await expect(contributionTypes.getByRole('link')).toHaveCount(3);
+  await expect(contributionTypes.getByRole('link', { name: 'General post', exact: true })).toBeVisible();
   const tasks = page.getByRole('navigation', { name: 'Contribution categories' });
   await expect(tasks.getByRole('link')).toHaveCount(2);
   await expect(page.getByRole('link', { name: 'Check status', exact: true })).toHaveCount(0);
