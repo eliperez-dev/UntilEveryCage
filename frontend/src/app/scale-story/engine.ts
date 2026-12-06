@@ -74,7 +74,7 @@ export function funnelLayout(rate: number, width: number, height: number): Funne
   const queueSeconds = Math.min(FUNNEL_QUEUE_SECONDS, (front - top) / feedSpeed + pullSeconds);
   const exitSpeed = (throat - front) / pullSeconds;
   const redSeconds = Math.min(FUNNEL_RED_SECONDS, (height + 3 - throat) * 1.5 / exitSpeed);
-  const throatHalfWidth = columns > 1 ? Math.min(gridWidth / 2, Math.max(14, Math.min(28, width * .028))) : 0;
+  const throatHalfWidth = columns > 1 ? Math.min(gridWidth / 2, Math.max(28, Math.min(56, width * .056))) : 0;
   let step = Math.max(1, Math.floor(columns * .618));
   while (gcd(step, columns) !== 1) step++;
   return { width, height, columns, step, spacing, left: (width - gridWidth) / 2,

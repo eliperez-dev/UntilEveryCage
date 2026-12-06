@@ -55,7 +55,7 @@
       } else { circles(whites, whiteCount, '#f2f0e8'); circles(reds, redCount, '#d74749'); }
       {
         const center = width / 2, distance = layout.throat - layout.front;
-        const guideHalfWidth = layout.columns > 1 ? Math.min((layout.right - layout.left) / 2, layout.throatHalfWidth + 8) : 0;
+        const guideHalfWidth = layout.columns > 1 ? Math.min((layout.right - layout.left) / 2, layout.throatHalfWidth + 16) : 0;
         context!.strokeStyle = '#f2f0e82e'; context!.lineWidth = .75; context!.beginPath();
         for (const side of [-1, 1]) {
           const edge = side < 0 ? layout.left - 10 : layout.right + 10;
