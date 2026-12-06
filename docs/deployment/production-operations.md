@@ -132,6 +132,8 @@ access to contributor intake/contact tables. Create a separate
 GRANT SELECT, INSERT, UPDATE ON uec.community_submissions TO uec_community_runtime;
 GRANT SELECT, INSERT, DELETE ON uec.community_submission_contacts TO uec_community_runtime;
 GRANT SELECT, INSERT ON uec.community_submission_events TO uec_community_runtime;
+GRANT SELECT, INSERT, UPDATE ON uec.community_contributions TO uec_community_runtime;
+GRANT SELECT, INSERT, DELETE ON uec.community_contribution_versions TO uec_community_runtime;
 GRANT SELECT ON uec.map_facilities_public_discovery_read_model,
   uec.releases, uec.public_discovery_read_models, uec.release_manifests
   TO uec_community_runtime;
@@ -140,9 +142,23 @@ GRANT SELECT ON uec.map_facilities_public_discovery_read_model,
 Do not grant this role `CREATE`, migration/schema ownership, sequence access,
 or access to source records, observations, raw artifacts, geocoder tables,
 curated release writes, or unrelated tables. It needs the four read-model
-relations only to verify that an operator-linked community claim already
-belongs to a currently promoted, privacy-passed community release. It never
+relations to verify eligible facility/source anchors for reviewed contributions
+and that an operator-linked unreviewed claim already belongs to a currently
+promoted, privacy-passed community release. It never
 creates a source record, release member, graph edge, or map pin.
+
+Migration 123 adds the separate reviewed-evidence publication tables. Grant
+them only to the restricted community runtime role, never the public serving
+role. The version table deliberately has no UPDATE grant: ordinary edits
+append versions, while explicit removal deletes retained public payloads.
+The intake restriction/removal trigger needs the grants above so withdrawal
+and version erasure commit together. Public contribution reads use this
+restricted service connection and return only the approved version allowlist.
+`UEC_COMMUNITY_PUBLIC_ENABLED=true` enables these reads as well as the legacy
+community claim endpoints. Enabling intake alone does not publish submissions.
+Before cutover, verify screened-consent checks, operator publication, tracking,
+source suppression and withdrawal using a disposable v0 copy. Feature
+development does not apply migrations or change permissions on hosting.
 
 Use independent secret-store values for the community database URL and
 operator token. The operator token authenticates the private maintainer queue;

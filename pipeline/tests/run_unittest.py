@@ -227,6 +227,15 @@ ALLOWED_SKIPPED_TESTS.update(
 )
 
 
+# Reviewed-publication acceptance uses a verified disposable v0 copy, which
+# public CI must not contain. It is run explicitly as a separate local gate.
+ALLOWED_SKIPPED_TESTS.update(
+    (f"setUpClass ({prefix}e2e.test_reviewed_contributions.ReviewedContributionAcceptance)",
+     "requires an explicitly assigned disposable v0 copy and built API")
+    for prefix in ("", "pipeline.tests.")
+)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--start-directory", default="pipeline/tests")

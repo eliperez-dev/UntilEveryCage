@@ -66,7 +66,7 @@ describe('normal shell content', () => {
   });
 
   it('loads published community browsing independently of intake and stops retrying after one failed lookup', () => {
-    expect(contributions).toContain("page !== 'claims' && page !== 'claim-detail'");
+    expect(contributions).toContain("page !== 'review'");
     expect(contributions).toContain("page === 'claims' && !claimsAttempted && !claims && !busy");
     expect(contributions).toContain('claimsAttempted = true');
     expect(contributions).toContain("communityRelease.trim() || releaseId.trim() || await repository.currentCommunityReleaseId()");

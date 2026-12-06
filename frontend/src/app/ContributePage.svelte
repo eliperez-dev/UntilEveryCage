@@ -176,7 +176,7 @@
     .mobile-task-chooser {
       display: grid;
       gap: .35rem;
-      margin-bottom: 1.3rem;
+      margin-bottom: .65rem;
       padding-bottom: 1rem;
       border-bottom: 1px solid var(--line);
     }

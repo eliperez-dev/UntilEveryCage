@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Reviewed public community contribution",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "title",
+    "body",
+    "review_summary",
+    "release_id",
+    "facility_name",
+    "country_code",
+    "locality",
+    "contribution_id",
+    "facility_id",
+    "published_at",
+    "reviewed_at",
+    "version",
+    "observed_on",
+    "source_urls",
+    "review_outcome",
+    "reviewer_role",
+    "origin",
+    "publication_status",
+    "factual_review_status",
+    "dataset_approval"
+  ],
+  "properties": {
+    "title": {
+      "type": "string"
+    },
+    "body": {
+      "type": "string"
+    },
+    "review_summary": {
+      "type": "string"
+    },
+    "release_id": {
+      "type": "string"
+    },
+    "facility_name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "country_code": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "locality": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "contribution_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "facility_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "published_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "reviewed_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "observed_on": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "source_urls": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "string",
+        "format": "uri",
+        "pattern": "^https?://"
+      }
+    },
+    "review_outcome": {
+      "enum": [
+        "corroborated",
+        "inconclusive",
+        "disputed"
+      ]
+    },
+    "reviewer_role": {
+      "const": "project_reviewer"
+    },
+    "origin": {
+      "const": "community-submitted"
+    },
+    "publication_status": {
+      "const": "moderator-approved"
+    },
+    "factual_review_status": {
+      "const": "project-reviewed"
+    },
+    "dataset_approval": {
+      "const": "separate"
+    }
+  }
+}

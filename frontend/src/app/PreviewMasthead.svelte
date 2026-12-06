@@ -39,7 +39,7 @@
   const logo = `${import.meta.env.BASE_URL}assets/icon.png`;
   const context = $derived(mapHref === '#/map' ? '' : `map=${encodeURIComponent(mapHref)}`);
   const aboutHref = $derived(`#/about${context ? `?${context}` : ''}`);
-  const contributeHref = $derived(`#/contribute${context ? `?${context}` : ''}`);
+  const contributeHref = $derived(`#/community${context ? `?${context}` : ''}`);
   const menuHref = (path: string) => `#/${path}${context ? `?${context}` : ''}`;
   let toolsOpen = $state(false);
   let languageOpen = $state(false);
@@ -91,7 +91,7 @@
     <a href={mapHref} aria-current={current === "map" ? "page" : undefined}>{tr('Map', $language)}</a>
     <a href={menuHref('database/api')} aria-current={current === 'api' ? 'page' : undefined}>{tr('Data', $language)}</a>
     <span class="nav-separator" aria-hidden="true"></span>
-    <a href={contributeHref} aria-current={current === "contribute" ? "page" : undefined}>{tr('Contribute', $language)}</a>
+    <a href={contributeHref} aria-current={current === "contribute" ? "page" : undefined}>{tr('Community Contributions', $language)}</a>
     <a href={aboutHref} aria-current={current === 'about' || current === 'methodology' ? 'page' : undefined}>{tr('About', $language)}</a>
   </nav>
   <div class="masthead-actions" bind:this={actionArea}>
@@ -220,7 +220,7 @@
     .wordmark { font-size:.875rem; gap:.375rem; }
     .wordmark img { width:1.375rem; height:1.375rem; }
     .masthead-actions { gap:0; }
-    nav { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:0 .375rem; }
+    nav { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,2.5fr) minmax(0,1.2fr); gap:0 .375rem; }
     nav a { justify-content:center; text-align:center; white-space:normal; }
   }
 </style>

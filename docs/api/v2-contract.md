@@ -1,5 +1,33 @@
 # V2 API contract
 
+Reviewed contributions use `GET /api/community/contributions` and
+`GET /api/community/contributions/{contribution_id}`. Lists accept optional
+`facility_id`, `release_id`, uppercase two-letter `country`, `limit` (1–50;
+default 20), and opaque `before`. They return `contributions` and nullable
+`next_cursor`, newest publication first. Detail returns one approved version.
+Both use no-store and current source suppression; unavailable direct links
+return 404. Public access requires enabled intake and public-community access.
+
+Versions contain `contribution_id`, `version`, `title`, `body`, `source_urls`,
+nullable `observed_on`, `published_at`, `reviewed_at`, `review_outcome`,
+`review_summary`, `reviewer_role`, facility ID/name/country/locality, and an
+eligible `release_id`. Independent labels are `origin=community-submitted`,
+`publication_status=moderator-approved`, `factual_review_status=project-reviewed`
+and `dataset_approval=separate`. Raw intake, submission IDs, private supporting
+notes, contact and receipt credentials are never returned.
+
+`POST /api/private/community/submissions/{submission_id}/publish` requires the
+operator bearer token, screened evidence and explicit publication permission.
+Its allowlisted body is `title` (160 bytes), `body` (8000), up to eight
+`source_urls`, optional `observed_on`/`target_release_id`, `review_outcome`
+(`corroborated`, `inconclusive`, `disputed`) and `review_summary` (2000).
+It returns the stable `contribution_id`, `version` and public fragment URL.
+Existing disposition endpoints handle screening, re-review and withdrawal.
+Intake optionally accepts `title`, `source_urls`, `publication_consent`, and
+`private_note`; omitted publication permission means private-only. Tracking
+may return `public_contribution_url` after current public eligibility checks.
+No public submission-to-publication or reply endpoint is provided.
+
 The machine-readable contract is [v2-contract.json](v2-contract.json). The
 [public OpenAPI document](public-openapi.json) describes the implemented public
 data GET routes for the dedicated API page. It

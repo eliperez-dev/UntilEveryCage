@@ -7,6 +7,7 @@
   import { precisionPresentation } from '../features/locations/precisionPresentation';
   import AphisReports from './AphisReports.svelte';
   import RecordConnections from './RecordConnections.svelte';
+  import ContributionFeed from './contributions/ContributionFeed.svelte';
   import ClassificationSummary from '../features/locations/ClassificationSummary.svelte';
   import { affirmativeSourceEntries, recordCategoryIdentity } from '../features/locations/classificationSummary';
   import LocationPreview from './LocationPreview.svelte';
@@ -26,12 +27,13 @@
     { id: 'location', label: 'Location' },
     { id: 'classification', label: 'Classification' },
     { id: 'source', label: 'Source' },
+    { id: 'contributions', label: 'Contributions' },
   ] as const;
   type TabId = typeof tabItems[number]['id'];
   let chosenTab = $state<TabId>();
   let showConnections = $state(false);
   const hasReports = $derived(isAphisRelevant(record?.sourceId, record?.sourceFacts));
-  const tabs = $derived(tabItems.filter(tab => (tab.id !== 'reports' || hasReports) && (tab.id !== 'connections' || showConnections)));
+  const tabs = $derived(tabItems.filter(tab => (tab.id !== 'reports' || hasReports) && (tab.id !== 'connections' || showConnections) && (tab.id !== 'contributions' || profile === 'official')));
   const activeTab = $derived(tabs.some(tab => tab.id === chosenTab) ? chosenTab : hasReports ? 'reports' : 'location');
   const countryNames = $derived(new Intl.DisplayNames($language, { type: 'region' }));
   const locality = $derived.by(() => {
@@ -221,7 +223,16 @@
         </dl>
       </details>
     </div>
-    <nav aria-label={tr('Record contribution actions', $language)}>{#each [['evidence','Add evidence'],['correction','Suggest a correction'],['privacy-removal','Privacy or removal']] as [type,label]}<a href={`#/contribute/${type}?target=${encodeURIComponent(record.id)}`}>{tr(label ?? '', $language)}</a>{/each}</nav>
+    {#if profile === 'official'}
+      <div class="record-tab-content" role="tabpanel" id="record-panel-contributions" aria-labelledby="record-tab-contributions" tabindex="0" hidden={activeTab !== 'contributions'}>
+        {#if activeTab === 'contributions'}
+          <p>{tr('Community evidence reviewed and approved for publication.', $language)}</p>
+          <p><a href={`#/contribute/evidence?target=${encodeURIComponent(record.id)}&map=${encodeURIComponent(returnMapHref)}`}>{tr('Add a contribution', $language)}</a> · <a href="#/community">{tr('Browse all contributions', $language)}</a></p>
+          <ContributionFeed facilityId={record.id} releaseId={currentRelease} />
+        {/if}
+      </div>
+    {/if}
+    <nav aria-label={tr('Record contribution actions', $language)}>{#each [['evidence','Add evidence'],['correction','Suggest a correction'],['privacy-removal','Privacy or removal']] as [type,label]}<a href={`#/contribute/${type}?target=${encodeURIComponent(record.id)}&map=${encodeURIComponent(returnMapHref)}`}>{tr(label ?? '', $language)}</a>{/each}</nav>
   {/if}
 </section>
 <style>

@@ -36,7 +36,7 @@ API schemas own supported fields. They are not additional roadmaps.
   restrained surfaces: neutral near-black (`#141414`) in Dark and warm cream
   (`#f2f0e8`) in Light. Keep category pins, clusters and map imagery independent
   of interface theme. Preserve all existing controls and workflow behavior.
-- One centered navigation group: `Map Data | Contribute About`.
+- One centered navigation group: `Map Data | Community Contributions About`.
   Brand/logo left, More tools right; all four destinations remain usable on mobile.
   No old hover-subpage navigation, disabled account placeholder or extra header strip.
 - Release selection/history and diagnostics belong in More tools, not a separate
@@ -390,6 +390,21 @@ API schemas own supported fields. They are not additional roadmaps.
 
 ## Contribution behavior
 
+Community Contributions opens `#/community`: newest published evidence first,
+country filtering, contribution detail links, tracking and a Contribute action
+to the existing forms. Approved contributions also appear in the full
+facility page's Contributions tab, scoped to that record and dataset. No public
+replies or posting controls appear in this version. Each shareable contribution
+shows sources, observation/publication dates, review outcome, reviewer role
+and scoped summary. Publication approval and facility-database approval remain
+separate. Empty, loading and retry states must be explicit.
+
+Evidence intake adds a title, additional source links and explicit permission
+to publish a reviewed version. Optional private supporting notes stay outside
+the public payload. Moderators prepare a public version after privacy screening
+and must preview it before approval. Preserve old private-only submissions;
+permission cannot be inferred from the original sharing checkbox.
+
 Contribute opens Add a facility. Three main tasks are Add a facility, Update a
 record and Report a problem; Update groups correction, evidence and duplicate.
 Keep Privacy/removal directly accessible and Track submission near the page
@@ -424,8 +439,9 @@ not implemented. The follow-up email field is visible at the bottom of every
 intake form. With email delivery enabled, entering an address opts the
 contributor into a confirmation with their private tracking link, status
 updates and reviewer replies. The private review queue offers Reply only for a
-currently opted-in contact. Public community browsing is offered only for an
-eligible published community release; intake never automatically changes the
+currently opted-in contact. The legacy unreviewed community browser requires an
+eligible published community release; reviewed evidence browsing uses separately
+approved public versions. Intake never automatically changes the
 curated map, graph or counts. The [contribution contract](../governance/user-submitted-data.md)
 and [production runbook](../deployment/production-operations.md) own operational details.
 Maintainers access `#/contribution-review` with the contribution service's

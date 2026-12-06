@@ -10,6 +10,7 @@ export type IntakeDraft = {
   sourceUrl: string; observedOn: string; description: string; expectedBehavior: string;
   reproductionSteps: string; pageUrl: string; contactEmail: string; consent: boolean;
   detailsOpen: boolean; locationOpen: boolean;
+  title: string; additionalSources: string; publicationConsent: boolean; privateNote: string;
 };
 export type IntakeErrors = Partial<Record<keyof IntakeDraft | 'form', string>>;
 export const intakeKinds: readonly SubmissionKind[] = ['facility', 'correction', 'evidence', 'duplicate', 'privacy_removal', 'bug'];
@@ -21,7 +22,8 @@ export function emptyIntakeDraft(): IntakeDraft {
   return { targetReference: '', duplicateReference: '', label: '', countryCode: '', locality: '', claimedActivity: '',
     locationText: '', latitude: undefined, longitude: undefined, precision: 'unknown', locationInputMethod: undefined,
     sourceUrl: '', observedOn: '', description: '', expectedBehavior: '', reproductionSteps: '', pageUrl: '',
-    contactEmail: '', consent: false, detailsOpen: false, locationOpen: false };
+    contactEmail: '', consent: false, detailsOpen: false, locationOpen: false,
+    title: '', additionalSources: '', publicationConsent: false, privateNote: '' };
 }
 export function createIntakeDrafts(): Record<SubmissionKind, IntakeDraft> {
   return Object.fromEntries(intakeKinds.map(kind => [kind, emptyIntakeDraft()])) as Record<SubmissionKind, IntakeDraft>;
@@ -32,6 +34,12 @@ const httpUrl = (value: string): boolean => {
 };
 export function validateIntakeDraft(kind: SubmissionKind, draft: IntakeDraft): IntakeErrors {
   const errors: IntakeErrors = {};
+  if (kind === 'evidence') {
+    if (draft.publicationConsent && !draft.title.trim()) errors.title = 'Add a short title for the public contribution.';
+    if (draft.publicationConsent && !draft.description.trim()) errors.description = 'Explain what this contribution adds to the record.';
+    const sources = draft.additionalSources.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
+    if (sources.length > 7 || sources.some(value => !httpUrl(value))) errors.additionalSources = 'Use up to seven additional web links, one per line.';
+  }
   const target = parseRecordReference(draft.targetReference);
   const duplicate = parseRecordReference(draft.duplicateReference);
   if (kind !== 'facility' && kind !== 'bug' && !target) errors.targetReference = 'Choose a facility or paste its record link.';
@@ -59,6 +67,10 @@ export function buildIntakePayload(kind: SubmissionKind, draft: IntakeDraft, ema
   const hasPoint = locationKind && draft.precision !== 'unmapped' && draft.latitude !== undefined && draft.longitude !== undefined;
   const payload: ContributionDraft = {
     kind, consent: true,
+    ...(kind === 'evidence' && text(draft.title) ? { title: draft.title.trim() } : {}),
+    ...(kind === 'evidence' && draft.publicationConsent ? { publication_consent: true as const } : {}),
+    ...(kind === 'evidence' && text(draft.privateNote) ? { private_note: draft.privateNote.trim() } : {}),
+    ...(kind === 'evidence' && text(draft.additionalSources) ? { source_urls: [...new Set(draft.additionalSources.split(/\r?\n/).map(value => value.trim()).filter(Boolean))] } : {}),
     ...(kind !== 'bug' && target ? { target_record_id: target } : {}),
     ...(kind === 'duplicate' && duplicate ? { duplicate_record_id: duplicate } : {}),
     ...(kind === 'facility' && text(draft.label) ? { label: draft.label.trim() } : {}),

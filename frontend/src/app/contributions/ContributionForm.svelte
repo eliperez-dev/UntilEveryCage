@@ -17,7 +17,7 @@
   const countryNames = $derived(new Intl.DisplayNames([$language], { type: 'region' }));
   const releaseId = $derived(new URLSearchParams(returnMapHref.split('?')[1] ?? '').get('release_id') ?? undefined);
   const coordinateKind = $derived(kind === 'facility' || kind === 'correction');
-  const descriptionLabel = $derived(kind === 'correction' ? 'What should be corrected?' : kind === 'privacy_removal' ? 'What should we review?' : kind === 'evidence' ? 'What did you find? (optional if you added a source link)' : kind === 'duplicate' ? 'Why do these records look like duplicates? (optional)' : kind === 'bug' ? 'What happened?' : 'Additional context (optional)');
+  const descriptionLabel = $derived(kind === 'correction' ? 'What should be corrected?' : kind === 'privacy_removal' ? 'What should we review?' : kind === 'evidence' ? draft.publicationConsent ? 'What did you find?' : 'What did you find? (optional if you added a source link)' : kind === 'duplicate' ? 'Why do these records look like duplicates? (optional)' : kind === 'bug' ? 'What happened?' : 'Additional context (optional)');
   $effect(() => { kind; targetRecordId; untrack(() => { errors = {}; submitError = ''; if (targetRecordId && !draft.targetReference) draft.targetReference = targetRecordId; }); });
   $effect(() => { if (draft.locationOpen && coordinateKind && !PinPicker && !pickerError) void loadPicker(); });
   async function loadPicker() {
@@ -49,12 +49,24 @@
   <form bind:this={form} onsubmit={submit} novalidate>
     {#if kind !== 'facility' && kind !== 'bug'}<ContributionRecordPicker id="intake-target" label="Facility" bind:value={draft.targetReference} error={errors.targetReference ?? ''} {releaseId} />{/if}
     {#if kind === 'duplicate'}<ContributionRecordPicker id="intake-duplicate" label="Possible duplicate" bind:value={draft.duplicateReference} error={errors.duplicateReference ?? ''} {releaseId} />{/if}
+    {#if kind === 'evidence'}
+      <label>{tr('Contribution title', $language)}{#if draft.publicationConsent} *{/if}<input name="title" bind:value={draft.title} maxlength="160" aria-invalid={errors.title ? 'true' : undefined} aria-describedby={errors.title ? 'title-error' : undefined} />{#if errors.title}<span id="title-error" class="field-error" role="alert">{tr(errors.title, $language)}</span>{/if}</label>
+      <p class="field-help">{tr('Approved contributions can appear on the facility record and in Community Contributions.', $language)}</p>
+    {/if}
     {#if kind === 'facility'}
       <label>{tr('Facility name', $language)} *<input name="label" bind:value={draft.label} maxlength="160" required aria-invalid={errors.label ? 'true' : undefined} aria-describedby={errors.label ? 'label-error' : undefined} />{#if errors.label}<span class="field-error" id="label-error" role="alert">{tr(errors.label, $language)}</span>{/if}</label>
       <div class="field-row"><label>{tr('Country (optional)', $language)}<select name="country_code" bind:value={draft.countryCode}><option value="">{tr('Unknown / not sure', $language)}</option>{#each countryOptions as country (country.code)}<option value={country.code}>{countryNames.of(country.code) ?? country.name}</option>{/each}</select></label><label>{tr('Locality (optional)', $language)}<input name="locality" bind:value={draft.locality} maxlength="160" /></label></div>
     {/if}
     {#if kind !== 'bug'}<label>{tr('Source link (optional)', $language)}<input name="source_url" bind:value={draft.sourceUrl} type="url" maxlength="2048" placeholder="https://…" aria-invalid={errors.sourceUrl ? 'true' : undefined} aria-describedby={errors.sourceUrl ? 'source-error' : undefined} />{#if errors.sourceUrl}<span class="field-error" id="source-error" role="alert">{tr(errors.sourceUrl, $language)}</span>{/if}</label>{/if}
-    <label>{tr(descriptionLabel, $language)}{#if ['correction','privacy_removal','bug'].includes(kind)} *{/if}<textarea name="description" bind:value={draft.description} maxlength="2000" rows="3" required={['correction','privacy_removal','bug'].includes(kind)} aria-invalid={errors.description ? 'true' : undefined} aria-describedby={errors.description ? 'description-error' : undefined}></textarea>{#if errors.description}<span class="field-error" id="description-error" role="alert">{tr(errors.description, $language)}</span>{/if}</label>
+    <label>{tr(descriptionLabel, $language)}{#if ['correction','privacy_removal','bug'].includes(kind)} *{/if}<textarea name="description" bind:value={draft.description} maxlength="2000" rows="3" required={['correction','privacy_removal','bug'].includes(kind) || (kind === 'evidence' && draft.publicationConsent)} aria-invalid={errors.description ? 'true' : undefined} aria-describedby={errors.description ? 'description-error' : undefined}></textarea>{#if errors.description}<span class="field-error" id="description-error" role="alert">{tr(errors.description, $language)}</span>{/if}</label>
+    {#if kind === 'evidence'}
+      <details><summary>{tr('Additional sources and private information', $language)}</summary><div class="details-fields">
+        <label>{tr('Additional source links (one per line)', $language)}<textarea name="additional_sources" bind:value={draft.additionalSources} rows="3" maxlength="14336" aria-invalid={errors.additionalSources ? 'true' : undefined}></textarea>{#if errors.additionalSources}<span class="field-error" role="alert">{tr(errors.additionalSources, $language)}</span>{/if}</label>
+        <label>{tr('For moderators only (optional)', $language)}<textarea name="private_note" bind:value={draft.privateNote} maxlength="2000" rows="3"></textarea></label>
+        <p class="field-help">{tr('This private note and your email are excluded from the public contribution.', $language)}</p>
+      </div></details>
+      <label class="consent"><input type="checkbox" bind:checked={draft.publicationConsent} /><span>{tr('I agree that a moderator-approved version of my title, explanation and source links may be published publicly.', $language)}</span></label>
+    {/if}
     {#if kind === 'bug'}
       <label>{tr('Steps to reproduce', $language)} *<textarea name="steps" bind:value={draft.reproductionSteps} required maxlength="2000" rows="3" aria-invalid={errors.reproductionSteps ? 'true' : undefined} aria-describedby={errors.reproductionSteps ? 'steps-error' : undefined}></textarea>{#if errors.reproductionSteps}<span class="field-error" id="steps-error" role="alert">{tr(errors.reproductionSteps, $language)}</span>{/if}</label>
       <label>{tr('Page link (optional)', $language)}<input name="page_url" bind:value={draft.pageUrl} type="url" maxlength="1000" placeholder="https://…" aria-invalid={errors.pageUrl ? 'true' : undefined} />{#if errors.pageUrl}<span class="field-error" role="alert">{tr(errors.pageUrl, $language)}</span>{/if}</label>

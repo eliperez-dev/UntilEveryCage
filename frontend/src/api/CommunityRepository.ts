@@ -17,6 +17,10 @@ export type ContributionDraft = Readonly<{
   claimed_precision?: ClaimedPrecision;
   location_input_method?: 'manual_pin' | 'text' | 'unknown';
   source_url?: string;
+  title?: string;
+  source_urls?: readonly string[];
+  publication_consent?: true;
+  private_note?: string;
   observed_on?: string;
   description?: string;
   expected_behavior?: string;
@@ -27,7 +31,7 @@ export type ContributionDraft = Readonly<{
   consent: true;
 }>;
 export type Receipt = Readonly<{ submission_id: string; receipt_secret: string; status: 'received' }>;
-export type StatusResult = Readonly<{ submission_id: string; status: ContributionStatus; public_record_url?: string }>;
+export type StatusResult = Readonly<{ submission_id: string; status: ContributionStatus; public_record_url?: string; public_contribution_url?: string }>;
 export type ReviewRow = Readonly<{
   submission_id: string; kind: SubmissionKind; status: ContributionStatus; created_at: string;
   target_record_id?: string; duplicate_record_id?: string; label?: string; country_code?: string;
@@ -37,6 +41,8 @@ export type ReviewRow = Readonly<{
   source_url?: string; observed_on?: string; description?: string;
   expected_behavior?: string; reproduction_steps?: string; page_url?: string;
   email_reply_available?: true;
+  title?: string; source_urls?: readonly string[]; publication_consent?: true; private_note?: string;
+  published_contribution_id?: string;
 }>;
 export type ReviewQueue = Readonly<{ submissions: readonly ReviewRow[]; pending_count: number }>;
 export type ReviewQueueFilter = 'pending' | ContributionStatus;
@@ -154,6 +160,11 @@ function parseReviewRow(value: unknown): ReviewRow {
   if (targetRecordId && !UUID.test(targetRecordId) || duplicateRecordId && !UUID.test(duplicateRecordId)) throw new CommunityError('invalid', 'The community service returned an invalid response.');
   return {
     submission_id, kind: row.kind === 'bug' ? 'bug' : kind(row.kind), status: status(row.status), created_at,
+    ...(row.title ? { title: string(row, 'title', 160)! } : {}),
+    ...(Array.isArray(row.source_urls) ? { source_urls: row.source_urls.map(value => safeHttpUrl(value, 2048)) } : {}),
+    ...(row.publication_consent === true ? { publication_consent: true } : {}),
+    ...(row.private_note ? { private_note: string(row, 'private_note', 2000)! } : {}),
+    ...(typeof row.published_contribution_id === 'string' && UUID.test(row.published_contribution_id) ? { published_contribution_id: row.published_contribution_id } : {}),
     ...(targetRecordId !== undefined ? { target_record_id: targetRecordId } : {}),
     ...(duplicateRecordId !== undefined ? { duplicate_record_id: duplicateRecordId } : {}),
     ...(label !== undefined ? { label } : {}),
@@ -209,6 +220,9 @@ async function request<T>(fetcher: FetchLike, path: string, init: RequestInit, p
   try { return parse(await response.json()); } catch (error) { if (error instanceof CommunityError) throw error; throw new CommunityError('invalid', 'The community service returned an invalid response.'); }
 }
 export function validateContributionDraft(draft: ContributionDraft): void {
+  if (draft.publication_consent && (draft.kind !== 'evidence' || !draft.title?.trim() || !draft.description?.trim())) throw new CommunityError('invalid', 'Public evidence needs a title and explanation.');
+  if ((draft.title?.length ?? 0) > 160 || (draft.private_note?.length ?? 0) > 2000 || (draft.source_urls?.length ?? 0) > 8) throw new CommunityError('invalid', 'Shorten the contribution details or source list.');
+  draft.source_urls?.forEach(value => safeHttpUrl(value, 2048));
   if (!draft.consent || (draft.kind !== 'bug' && !KINDS.has(draft.kind))) throw new CommunityError('invalid', 'Consent is required.');
   if (draft.kind === 'bug' && (!draft.description?.trim() || !draft.reproduction_steps?.trim())) throw new CommunityError('invalid', 'Describe the issue and how to reproduce it.');
   if (draft.kind !== 'bug' && (draft.expected_behavior !== undefined || draft.reproduction_steps !== undefined || draft.page_url !== undefined)) throw new CommunityError('invalid', 'Bug report fields require a bug report.');
@@ -246,7 +260,9 @@ export function createCommunityRepository(fetcher: FetchLike = fetch) {
       return request(fetcher, '/api/community/status', { method: 'POST', body: JSON.stringify({ submission_id: submissionId, receipt_secret: receiptSecret }) }, body => {
         const row = record(body); const id = string(row, 'submission_id', 36)!;
         if (!UUID.test(id)) throw new CommunityError('invalid', 'The community service returned an invalid response.');
-        return { submission_id: id, status: status(row.status), ...(row.public_record_url === undefined ? {} : { public_record_url: safeCommunityPublicUrl(row.public_record_url, 2048) }) } satisfies StatusResult;
+        const publicContributionUrl = row.public_contribution_url;
+        if (publicContributionUrl !== undefined && (typeof publicContributionUrl !== 'string' || !/^#\/community\/contributions\/[0-9a-f-]{36}$/i.test(publicContributionUrl))) throw new CommunityError('invalid', 'The service returned an invalid contribution link.');
+        return { submission_id: id, status: status(row.status), ...(row.public_record_url === undefined ? {} : { public_record_url: safeCommunityPublicUrl(row.public_record_url, 2048) }), ...(typeof publicContributionUrl === 'string' ? { public_contribution_url: publicContributionUrl } : {}) } satisfies StatusResult;
       });
     },
     async queue(token: string, limit = 50, filter: ReviewQueueFilter = 'pending') {

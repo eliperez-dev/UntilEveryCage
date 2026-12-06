@@ -247,7 +247,7 @@ test('task, status and receipt layouts fit desktop/mobile in both themes',async(
 });
 
 test('community claims are opt-in, scoped to the current profile, and prominently warned', async ({ page }) => {
-  await page.goto('#/community');
+  await page.goto('#/community/unreviewed');
   const profileWarning = page.locator('.community-page > .review-warning strong');
   await expect(profileWarning).toHaveText(claimWarning);
   await expect(profileWarning).toBeVisible();

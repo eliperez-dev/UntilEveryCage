@@ -3,6 +3,7 @@
 //! projection, which rechecks the current privacy and publication gates.
 mod email;
 mod secure;
+mod publications;
 
 use crate::{v2_error, ApiState};
 use axum::{
@@ -186,6 +187,7 @@ impl CommunityConfig {
 pub fn routes(config: CommunityConfig) -> Router<ApiState> {
     Router::new()
         .merge(secure::routes())
+        .merge(publications::routes())
         .route("/api/community/capabilities", get(capabilities))
         .route("/api/community/submissions", post(create_submission))
         .route("/api/community/status", post(submission_status))
@@ -236,6 +238,12 @@ pub struct SubmissionInput {
     pub claimed_precision: Option<String>,
     pub location_input_method: Option<String>,
     pub source_url: Option<String>,
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub source_urls: Vec<String>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub publication_consent: bool,
+    pub private_note: Option<String>,
     pub observed_on: Option<String>,
     pub description: Option<String>,
     pub expected_behavior: Option<String>,
@@ -247,6 +255,7 @@ pub struct SubmissionInput {
     pub consent: bool,
 }
 
+fn is_false(value: &bool) -> bool { !value }
 fn nonblank(value: &Option<String>, max: usize) -> bool {
     value
         .as_ref()
@@ -280,6 +289,14 @@ fn valid_email(value: &str) -> bool {
         })
 }
 fn validate(input: &SubmissionInput) -> Result<(), &'static str> {
+    if input.title.as_ref().is_some_and(|s| s.len() > 160 || s.trim().is_empty())
+        || input.private_note.as_ref().is_some_and(|s| s.len() > 2000)
+        || input.source_urls.len() > 8 || input.source_urls.iter().any(|s| !valid_url(s)) {
+        return Err("contribution title, private note or source links are invalid");
+    }
+    if input.publication_consent && (input.kind != "evidence" || !nonblank(&input.title, 160) || !nonblank(&input.description, 2000)) {
+        return Err("public evidence requires a title and explanation");
+    }
     if input.email_updates && input.contact_email.is_none() {
         return Err("email_updates requires contact_email");
     }
@@ -516,7 +533,7 @@ async fn expire_retained_data(
     .map_err(|_| ())?;
     let submissions = tx
         .execute(
-            "UPDATE uec.community_submissions SET status='removed',claim='{}'::jsonb,receipt_secret_sha256=NULL,linked_source_record_id=NULL,linked_release_id=NULL,updated_at=now() WHERE created_at<now()-($1::bigint*interval '1 day') AND claim<>'{}'::jsonb",
+            "UPDATE uec.community_submissions s SET status=CASE WHEN s.status='published' AND EXISTS(SELECT 1 FROM uec.community_contributions c WHERE c.submission_id=s.submission_id AND c.state='published') THEN 'published' ELSE 'removed' END,claim='{}'::jsonb,receipt_secret_sha256=NULL,linked_source_record_id=NULL,linked_release_id=NULL,updated_at=now() WHERE created_at<now()-($1::bigint*interval '1 day') AND claim<>'{}'::jsonb",
             &[&retention_days],
         )
         .await
@@ -681,6 +698,10 @@ async fn submission_status(
     }
     let mut body = json!({"submission_id":req.submission_id,"status":status});
     if cs.config.public_enabled && status == "published" {
+        if let Ok(Some(publication)) = client.query_opt("SELECT c.contribution_id FROM uec.community_contributions c WHERE c.submission_id=$1 AND c.state='published' AND EXISTS(SELECT 1 FROM uec.map_facilities_public_discovery_read_model p JOIN uec.releases r USING(release_id) WHERE p.facility_id=c.target_facility_id AND p.source_record_id=c.target_source_record_id AND r.profile='official')", &[&req.submission_id]).await {
+            // This link still opens through the public endpoint's live eligibility check.
+            body["public_contribution_url"] = json!(format!("#/community/contributions/{}", publication.get::<_,Uuid>(0)));
+        }
         let source: Option<Uuid> = row.get(3);
         let release: Option<String> = row.get(4);
         if let (Some(source), Some(release)) = (source, release) {
@@ -744,7 +765,7 @@ async fn queue(
             WHERE c.submission_id=s.submission_id AND c.email_updates AND c.expires_at > now())"
     } else { "false" };
     let rows = client.query(&format!(
-        "SELECT submission_id,kind,status,claim::text,created_at,updated_at,{contact_available}
+        "SELECT submission_id,kind,status,claim::text,created_at,updated_at,{contact_available},(SELECT contribution_id FROM uec.community_contributions c WHERE c.submission_id=s.submission_id AND c.state='published')
          FROM uec.community_submissions s WHERE (($1::text IS NOT NULL AND status=$1)
          OR ($1::text IS NULL AND status IN ('received','held'))) ORDER BY created_at,submission_id LIMIT $2"
     ), &[&q.status,&limit]).await;
@@ -757,7 +778,7 @@ async fn queue(
         .await
         .map(|r| r.get(0))
         .unwrap_or(0);
-    let submissions:Vec<Value>=rows.iter().map(|r|{let text:String=r.get(3);let claim:Value=serde_json::from_str(&text).unwrap_or_else(|_|json!({}));let mut item=json!({"submission_id":r.get::<_,Uuid>(0),"kind":r.get::<_,String>(1),"status":r.get::<_,String>(2),"created_at":r.get::<_,chrono::DateTime<Utc>>(4),"updated_at":r.get::<_,chrono::DateTime<Utc>>(5)});if let (Some(fields),Value::Object(claim_fields))=(item.as_object_mut(),claim){fields.extend(claim_fields);}if r.get::<_,bool>(6) { item["email_reply_available"] = json!(true); }item}).collect();
+    let submissions:Vec<Value>=rows.iter().map(|r|{let text:String=r.get(3);let claim:Value=serde_json::from_str(&text).unwrap_or_else(|_|json!({}));let mut item=json!({"submission_id":r.get::<_,Uuid>(0),"kind":r.get::<_,String>(1),"status":r.get::<_,String>(2),"created_at":r.get::<_,chrono::DateTime<Utc>>(4),"updated_at":r.get::<_,chrono::DateTime<Utc>>(5)});if let (Some(fields),Value::Object(claim_fields))=(item.as_object_mut(),claim){fields.extend(claim_fields);}if r.get::<_,bool>(6) { item["email_reply_available"] = json!(true); }if let Some(id) = r.get::<_,Option<Uuid>>(7) { item["published_contribution_id"] = json!(id); }item}).collect();
     Json(json!({"submissions":submissions,"pending_count":pending})).into_response()
 }
 
@@ -1074,6 +1095,10 @@ mod tests {
             claimed_precision: None,
             location_input_method: None,
             source_url: None,
+            title: None,
+            source_urls: Vec::new(),
+            publication_consent: false,
+            private_note: None,
             observed_on: None,
             description: None,
             expected_behavior: None,
