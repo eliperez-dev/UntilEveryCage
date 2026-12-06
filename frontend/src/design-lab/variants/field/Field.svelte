@@ -21,6 +21,7 @@
   import type { LayoutTuning } from "../../components/mapDebug";
   import RecordDetail from "../../../app/RecordDetail.svelte";
   import PublicRecord from "../../../app/PublicRecord.svelte";
+  import FloatingRecordViewer from "./FloatingRecordViewer.svelte";
   import PreviewMasthead from "../../../app/PreviewMasthead.svelte";
   import { encodeMapNavigationHash } from "../../state";
   import type { PlaceSuggestion } from "../../../features/placeSearch/placeSearch";
@@ -206,13 +207,6 @@
     : Math.min(Math.max(448, $railWidth ?? mapWidth * searchWidthPercent / 100), mapWidth));
   let recordPanel = $state<HTMLElement>();
   let recordOpener: HTMLAnchorElement | null = null;
-  const minRecordWidth = 346;
-  const availableRecordWidth = $derived(Math.max(0, mapWidth - searchDockWidth - 24));
-  const maxRecordWidth = $derived(availableRecordWidth);
-  let preferredRecordWidth = $state<number | null>(null);
-  const visibleRecordWidth = $derived(Math.min(availableRecordWidth, preferredRecordWidth ?? 605));
-  const recordCoversWorkspace = $derived(Boolean(recordDrawer) && availableRecordWidth < minRecordWidth);
-  let recordDrag: { pointerId: number; startX: number; startWidth: number } | null = null;
   const drawerResultIndex = $derived(recordDrawer?.ids.indexOf(recordDrawer.id) ?? -1);
   let drawerPageRequest = $state<symbol | null>(null);
   let drawerPageError = $state(false);
@@ -311,36 +305,6 @@
     if (width === null) return;
     event.preventDefault();
     railWidth.set(boundedRailWidth(width));
-  }
-  function setRecordWidth(width: number) {
-    preferredRecordWidth = Math.round(Math.min(maxRecordWidth, Math.max(minRecordWidth, width)));
-  }
-  function resizeRecordKey(event: KeyboardEvent) {
-    const width = event.key === 'ArrowLeft' ? visibleRecordWidth + 24
-      : event.key === 'ArrowRight' ? visibleRecordWidth - 24
-      : event.key === 'Home' ? minRecordWidth
-      : event.key === 'End' ? maxRecordWidth : null;
-    if (width === null) return;
-    event.preventDefault();
-    setRecordWidth(width);
-  }
-  function startRecordResize(event: PointerEvent) {
-    const handle = event.currentTarget;
-    if (!(handle instanceof HTMLElement) || event.button !== 0 || !event.isPrimary) return;
-    event.preventDefault();
-    handle.focus({ preventScroll: true });
-    handle.setPointerCapture(event.pointerId);
-    recordDrag = { pointerId: event.pointerId, startX: event.clientX, startWidth: visibleRecordWidth };
-  }
-  function moveRecordResize(event: PointerEvent) {
-    if (recordDrag?.pointerId !== event.pointerId) return;
-    setRecordWidth(recordDrag.startWidth + recordDrag.startX - event.clientX);
-  }
-  function stopRecordResize(event: PointerEvent) {
-    if (recordDrag?.pointerId !== event.pointerId) return;
-    recordDrag = null;
-    const handle = event.currentTarget;
-    if (handle instanceof HTMLElement && handle.hasPointerCapture(event.pointerId)) handle.releasePointerCapture(event.pointerId);
   }
   const activeFilters = $derived(
     (mapState.query.trim() ? 1 : 0) +
@@ -691,13 +655,13 @@
     if($mobileFiltersOpen)return;
     const target = event.target;
     const editing = target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
-    if (recordDrawer && event.key === 'Escape') {
+    if (recordDrawer && event.key === 'Escape' && !phoneSearchOpen
+      && (!searchExpanded || (target instanceof Node && recordPanel?.contains(target)))) {
       if (editing || event.isComposing) return;
       event.preventDefault();
       closeRecordPanel();
       return;
     }
-    if (recordCoversWorkspace) return;
     if (event.key === "/" && !editing && !event.ctrlKey && !event.metaKey && !event.altKey) {
       event.preventDefault();
       if (!publicMap) openMobileSearch();
@@ -801,19 +765,22 @@
     event.preventDefault();
     recordOpener = event.currentTarget instanceof HTMLAnchorElement ? event.currentTarget : null;
     autocompleteOpen.set(false);
-    searchInputElement()?.blur();
+    if (fromPhone) {
+      closePhoneSearch();
+      dispatch({ type: 'list', value: true });
+    } else searchInputElement()?.blur();
     pendingRecordScroll = null;
     recordDrawer = { ...context, id, searchKey: browseSearchKey };
     void tick().then(() => {
       if (recordDrawer?.id !== id || !recordPanel) return;
-      recordPanel.scrollTop = 0;
-      (recordPanel.querySelector<HTMLElement>('.record-navigation > a') ?? recordPanel).focus({ preventScroll: true });
+      resetRecordScroll();
+      if (fromPhone && listContent) listContent.scrollTop = context.scrollTop;
+      recordPanel.querySelector<HTMLElement>('[data-close-record]')?.focus({ preventScroll: true });
     });
   }
   function clearRecordPanel() {
     recordDrawer = null;
     recordOpener = null;
-    recordDrag = null;
     pendingRecordScroll = null;
     cancelAnimationFrame(drawerCameraFrame);
     drawerPageRequest = null;
@@ -823,11 +790,12 @@
     const context = recordDrawer;
     const opener = recordOpener;
     clearRecordPanel();
-    if (!searchExpanded && !mapState.selectedId) openSearchResults();
     void tick().then(() => {
       const scroller = context?.phoneSearch && phoneSearchOpen ? phoneResults : listContent;
       if (scroller && context) scroller.scrollTop = context.scrollTop;
-      const target = opener?.isConnected && opener.getClientRects().length ? opener : get(searchToggle);
+      const row = context && scroller?.querySelector<HTMLElement>(`[data-record-id="${CSS.escape(context.id)}"] a`);
+      const resultLink = opener?.isConnected ? opener : row;
+      const target = searchExpanded && resultLink?.getClientRects().length ? resultLink : get(searchToggle);
       target?.focus({ preventScroll: true });
     });
   }
@@ -856,11 +824,14 @@
     if (!recordDrawer || route.kind !== 'record' || !recordDrawer.ids.includes(route.facilityId)) return;
     showDrawerResult(route.facilityId);
   }
+  function resetRecordScroll() {
+    recordPanel?.querySelector('.map-record-scroll')?.scrollTo({ top: 0, left: 0 });
+  }
   function showDrawerResult(id: string) {
     if (!recordDrawer) return;
     drawerPageError = false;
     recordDrawer.id = id;
-    if (recordPanel) recordPanel.scrollTop = 0;
+    resetRecordScroll();
     pendingRecordScroll = id;
     void tick().then(snapToRecord);
   }
@@ -1047,7 +1018,6 @@
     dispatch({ type: 'results' });
   }
   function closeWorkspace() {
-    clearRecordPanel();
     mobileFiltersOpen.set(false);
     autocompleteOpen.set(false);
     shortQuery = false;
@@ -1124,7 +1094,7 @@
 {/snippet}
 {#snippet publicResultsHeading(showCount: boolean, canExpand = false)}
   <div class="public-results-heading">
-    <p><strong>{tr('Search Results', $language)}</strong>{#if showCount}<span role="status">: {publicResultsStatus}</span>{/if}</p>
+    {#if showCount && !$mobileFiltersOpen}<p role="status">{publicResultsStatus}</p>{/if}
     <div class="results-actions">
       {#if canExpand}
         <button class="results-expand" type="button" aria-label={tr($resultsSheetSnap === 'expanded' ? 'Show fewer results' : 'Expand search panel', $language)} onclick={() => resultsSheetSnap.set($resultsSheetSnap === 'expanded' ? 'middle' : 'expanded')}>
@@ -1184,9 +1154,9 @@
   {/if}
 {/snippet}
 <section class="field-view" bind:this={fieldElement}>
-  {#if active}<div class="field-masthead" inert={phoneSearchOpen && !recordCoversWorkspace}><PreviewMasthead privateTools={mode === "real-preview" || mode === "candidate-preview"} publicReleaseLabel={mode === "candidate-preview" ? $candidatePreviewLabel : publicReleaseLabel(publicMapMeta?.releaseId, publicMapMeta?.releaseLabel)} releaseDescription={mode === "candidate-preview" && $candidatePreviewLabel ? 'Configured private candidate release.' : null} {releaseOptions} selectedReleaseId={mode === "public-release" ? selectedPublicReleaseId : null} {...(onreleasechange ? { onreleasechange } : {})} current="map" {mapHref} {databaseHref} debugEnabled={$debugEnabled} ondebugchange={(enabled) => { debugEnabled.set(enabled); if (!enabled) debugOpen.set(false); }} mapControlsReady={$mapControlsReady} mapDisplaySettings={$mapDisplaySettings} onmapdisplaychange={changeMapDisplay} {mapTools} /></div>{/if}
-  <div class="workspace" use:measureWorkspace class:public-map={publicMap} class:workspace-open={workspaceOpen && !detailCollapsed} class:selection-with-results={publicMap && searchExpanded && Boolean(mapState.selectedId)} class:detail-active={showingDetail} class:debug-active={$debugOpen} class:mobile-discovery={$mobileLayout&&mode==='public-release'} class:record-covers-workspace={recordCoversWorkspace} style:--mobile-sheet-height={`${$sheetHeight}px`} style:--visual-workspace-height={`${$workspaceHeight}px`} style:--workspace-width={$railWidth === null ? `${searchWidthPercent}vw` : `${$railWidth}px`} style:--search-dock-width={`${searchDockWidth}px`} style:--result-row-padding={`${$layoutTuning.rowPadding}px`} style:--result-type-scale={$layoutTuning.typeScale}>
-    <main class="map-stage" inert={phoneSearchOpen || recordCoversWorkspace} aria-label={tr('Investigative map field', $language)}>
+  {#if active}<div class="field-masthead" inert={phoneSearchOpen}><PreviewMasthead privateTools={mode === "real-preview" || mode === "candidate-preview"} publicReleaseLabel={mode === "candidate-preview" ? $candidatePreviewLabel : publicReleaseLabel(publicMapMeta?.releaseId, publicMapMeta?.releaseLabel)} releaseDescription={mode === "candidate-preview" && $candidatePreviewLabel ? 'Configured private candidate release.' : null} {releaseOptions} selectedReleaseId={mode === "public-release" ? selectedPublicReleaseId : null} {...(onreleasechange ? { onreleasechange } : {})} current="map" {mapHref} {databaseHref} debugEnabled={$debugEnabled} ondebugchange={(enabled) => { debugEnabled.set(enabled); if (!enabled) debugOpen.set(false); }} mapControlsReady={$mapControlsReady} mapDisplaySettings={$mapDisplaySettings} onmapdisplaychange={changeMapDisplay} {mapTools} /></div>{/if}
+  <div class="workspace" use:measureWorkspace class:public-map={publicMap} class:workspace-open={workspaceOpen && !detailCollapsed} class:selection-with-results={publicMap && searchExpanded && Boolean(mapState.selectedId)} class:detail-active={showingDetail} class:debug-active={$debugOpen} class:mobile-discovery={$mobileLayout&&mode==='public-release'} style:--mobile-sheet-height={`${$sheetHeight}px`} style:--visual-workspace-height={`${$workspaceHeight}px`} style:--workspace-width={$railWidth === null ? `${searchWidthPercent}vw` : `${$railWidth}px`} style:--search-dock-width={`${searchDockWidth}px`} style:--result-row-padding={`${$layoutTuning.rowPadding}px`} style:--result-type-scale={$layoutTuning.typeScale}>
+    <main class="map-stage" inert={phoneSearchOpen} aria-label={tr('Investigative map field', $language)}>
     {#if mode === "synthetic" && mapState.scenario === "loading"}<div class="status" role="status">
         {tr('Loading records…', $language)}
       </div>{:else if mode === "synthetic" && mapState.scenario === "error"}<div
@@ -1283,7 +1253,7 @@
       </section>
     {/if}
     </main>
-    <div class="map-tool-shell" inert={recordCoversWorkspace}>
+    <div class="map-tool-shell">
       <div class="map-toolbar" class:collapsed-search={publicMap && !searchExpanded} class:phone-search={phoneSearchOpen} class:toolbar-hidden={!publicMap && $mobileLayout && $workspaceHeight - $sheetHeight < 100}
         style:--search-top={phoneSearchOpen ? `${visualViewport.top}px` : undefined}
         style:--search-height={phoneSearchOpen ? `${visualViewport.height}px` : undefined}>
@@ -1501,26 +1471,22 @@
     </aside>
     </div>
     {#if recordDrawer}
-      {@const previousId = recordDrawer.ids[drawerResultIndex - 1]}
-      {@const nextId = recordDrawer.ids[drawerResultIndex + 1]}
-      <section class="map-record-panel" style:--record-width={`${visibleRecordWidth}px`} aria-label={tr('Facility record', $language)}>
-        {#if !recordCoversWorkspace && maxRecordWidth > minRecordWidth}
-          <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (A focusable separator is the ARIA window splitter.) -->
-          <div class="record-resize" role="separator" tabindex="0" aria-orientation="vertical" aria-label={tr('Resize facility panel', $language)} title={tr('Resize facility panel', $language)}
-            aria-controls="map-record-content" aria-valuemin={minRecordWidth} aria-valuemax={maxRecordWidth} aria-valuenow={visibleRecordWidth}
-            onkeydown={resizeRecordKey} onpointerdown={startRecordResize} onpointermove={moveRecordResize} onpointerup={stopRecordResize} onpointercancel={stopRecordResize} onlostpointercapture={stopRecordResize}></div>
-        {/if}
-        <div class="map-record-scroll" id="map-record-content" bind:this={recordPanel} tabindex="-1">
-          <PublicRecord embedded id={recordDrawer.id} profile="official" releaseId={recordDrawer.releaseId}
-            neighborIds={neighboringRecordIds(recordDrawer.ids, drawerResultIndex)}
-            returnMapHref={recordDrawer.returnMapHref} returnResultsHref={recordDrawer.returnMapHref} onreturnresults={closeRecordPanel}
-            previousResultHref={previousId ? resultRecordHref(previousId, recordDrawer.releaseId, recordDrawer.returnMapHref) : undefined}
-            nextResultHref={nextId ? resultRecordHref(nextId, recordDrawer.releaseId, recordDrawer.returnMapHref) : undefined}
+      {@const viewerRecord = recordDrawer}
+      {@const previousId = viewerRecord.ids[drawerResultIndex - 1]}
+      {@const nextId = viewerRecord.ids[drawerResultIndex + 1]}
+      <FloatingRecordViewer width={mapWidth} height={$workspaceHeight} searchWidth={searchDockWidth}
+        hidden={phoneSearchOpen} bind:element={recordPanel} onclose={closeRecordPanel}>
+        {#snippet children(zoom)}
+          <PublicRecord embedded documentZoom={zoom} id={viewerRecord.id} profile="official" releaseId={viewerRecord.releaseId}
+            neighborIds={neighboringRecordIds(viewerRecord.ids, drawerResultIndex)}
+            returnMapHref={viewerRecord.returnMapHref}
+            previousResultHref={previousId ? resultRecordHref(previousId, viewerRecord.releaseId, viewerRecord.returnMapHref) : undefined}
+            nextResultHref={nextId ? resultRecordHref(nextId, viewerRecord.releaseId, viewerRecord.returnMapHref) : undefined}
             onnextpage={!nextId && canExtendDrawer ? loadNextDrawerResult : undefined} nextPageBusy={Boolean(drawerPageRequest) || pageLoading} nextPageError={drawerPageError}
-            onresultstep={stepRecordPanel} standaloneHref={resultRecordHref(recordDrawer.id, recordDrawer.releaseId, recordDrawer.returnMapHref)}
+            onresultstep={stepRecordPanel} standaloneHref={resultRecordHref(viewerRecord.id, viewerRecord.releaseId, viewerRecord.returnMapHref)}
             onopenstandalone={rememberStandaloneRecord} onopenmap={showDrawerRecordOnMap} onrecord={centerLoadedDrawerRecord} cacheContext={publicReleaseIdentity} />
-        </div>
-      </section>
+        {/snippet}
+      </FloatingRecordViewer>
     {/if}
   </div>
 </section>
@@ -1551,14 +1517,6 @@
   .public-filter-button span { color: var(--muted); }
   .public-filter-button svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
   .public-filter-panel { display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0; }
-  .map-record-panel { position: absolute; z-index: 11; inset: 0 0 0 auto; display: flex; width: var(--record-width); background: var(--panel); border: 1px solid var(--line); }
-  .map-record-scroll { flex: 1; min-width: 0; overflow: auto; overscroll-behavior: contain; }
-  .record-resize { position: absolute; z-index: 3; inset: 0 auto 0 0; width: .8rem; cursor: ew-resize; touch-action: none; }
-  .record-resize::after { content: ''; position: absolute; left: .25rem; top: 50%; transform: translateY(-50%); width: 2px; height: 2.5rem; background: var(--line-strong); }
-  .record-resize:hover::after, .record-resize:focus-visible::after { background: var(--ink); }
-  .record-resize:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-  .record-covers-workspace .map-tool-shell { visibility: hidden; }
-  .record-covers-workspace .map-record-panel { inset: 0; width: 100%; border: 0; }
   .workspace.public-map .map-tool-shell .results {
     inset: calc(var(--map-search-height) + 2px + var(--search-gap)) 0 auto;
     width: 100%; height: auto;
@@ -1569,8 +1527,8 @@
   .selection-with-results .map-summary { z-index: 6; }
   .public-results-heading { display: flex; align-items: center; justify-content: space-between; gap: .35rem; min-height: 44px; flex: none; padding-inline-start: .8rem; border-bottom: 1px solid var(--line); }
   .public-results-heading p { min-width: 0; margin: 0; font-size: .8125rem; line-height: 1.35; }
-  .public-results-heading p span { color: var(--ink-secondary); font-variant-numeric: tabular-nums; }
-  .results-actions { display: flex; align-items: center; flex: none; }
+  .public-results-heading p { color: var(--ink-secondary); font-variant-numeric: tabular-nums; }
+  .results-actions { display: flex; align-items: center; flex: none; margin-inline-start: auto; }
   .results-actions button { font-size: .8125rem; }
   .results-expand { display: inline-flex; align-items: center; gap: .25rem; max-width: 6.5rem; color: var(--muted); }
   .results-expand svg { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; }

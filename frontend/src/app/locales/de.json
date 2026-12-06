@@ -1,7 +1,5 @@
 {
-  "Search Results": "Suchergebnisse",
   "Close filters": "Filter schließen",
-  "Resize facility panel": "Größe des Betriebsfensters ändern",
   "{count} matching record": "{count} passender Eintrag",
   "{count} matching records": "{count} passende Einträge",
   "Clear": "Leeren",
@@ -323,6 +321,10 @@
   "Reset north": "Nach Norden ausrichten",
   "Zoom in": "Vergrößern",
   "Zoom out": "Verkleinern",
+  "Close Record": "Eintrag schließen",
+  "Move record window": "Eintragsfenster verschieben",
+  "Resize record window": "Größe des Eintragsfensters ändern",
+  "Reset record zoom": "Zoom des Eintrags zurücksetzen",
   "Your location": "Dein Standort",
   "Finding your location…": "Dein Standort wird ermittelt…",
   "Location permission was denied.": "Standortzugriff wurde verweigert.",

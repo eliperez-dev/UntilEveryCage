@@ -1,7 +1,5 @@
 {
-  "Search Results": "搜索结果",
   "Close filters": "关闭筛选",
-  "Resize facility panel": "调整设施面板大小",
   "{count} matching record": "{count} 条匹配记录",
   "{count} matching records": "{count} 条匹配记录",
   "Clear": "清除",
@@ -323,6 +321,10 @@
   "Reset north": "恢复朝北",
   "Zoom in": "放大",
   "Zoom out": "缩小",
+  "Close Record": "关闭记录",
+  "Move record window": "移动记录窗口",
+  "Resize record window": "调整记录窗口大小",
+  "Reset record zoom": "重置记录缩放",
   "Your location": "您的位置",
   "Finding your location…": "正在定位…",
   "Location permission was denied.": "定位权限被拒绝。",

@@ -1,7 +1,5 @@
 {
-  "Search Results": "Søgeresultater",
   "Close filters": "Luk filtre",
-  "Resize facility panel": "Tilpas anlægspanelets størrelse",
   "{count} matching record": "{count} matchende post",
   "{count} matching records": "{count} matchende poster",
   "Clear": "Ryd",
@@ -323,6 +321,10 @@
   "Reset north": "Ret mod nord",
   "Zoom in": "Zoom ind",
   "Zoom out": "Zoom ud",
+  "Close Record": "Luk registrering",
+  "Move record window": "Flyt registreringsvinduet",
+  "Resize record window": "Tilpas registreringsvinduets størrelse",
+  "Reset record zoom": "Nulstil registreringens zoom",
   "Your location": "Din placering",
   "Finding your location…": "Finder din placering…",
   "Location permission was denied.": "Tilladelse til placering blev afvist.",

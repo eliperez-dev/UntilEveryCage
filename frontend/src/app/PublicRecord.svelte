@@ -24,9 +24,9 @@
   import { externalMapLink } from '../features/locations/externalMapLink';
   let {
     id, profile = 'official', releaseId, returnMapHref = '#/map',
-    previousResultHref, nextResultHref, returnResultsHref, onresultstep, onreturnresults,
+    previousResultHref, nextResultHref, returnResultsHref, onresultstep,
     onnextpage, nextPageBusy = false, nextPageError = false,
-    embedded = false, example = false, standaloneHref, onopenstandalone, onopenmap, onrecord, cacheContext, onrelease, neighborIds = [],
+    embedded = false, example = false, documentZoom = 100, standaloneHref, onopenstandalone, onopenmap, onrecord, cacheContext, onrelease, neighborIds = [],
   }: {
     id: string;
     profile?: LocalProfile;
@@ -36,11 +36,11 @@
     nextResultHref?: string | undefined;
     returnResultsHref?: string | undefined;
     onresultstep?: ((href: string) => void) | undefined;
-    onreturnresults?: (() => void) | undefined;
     onnextpage?: (() => void) | undefined;
     nextPageBusy?: boolean;
     nextPageError?: boolean;
     embedded?: boolean;
+    documentZoom?: number;
     example?: boolean;
     standaloneHref?: string | undefined;
     onopenstandalone?: ((event: MouseEvent) => void) | undefined;
@@ -279,11 +279,6 @@
     event.preventDefault();
     onresultstep(href);
   }
-  function handleReturnResults(event: MouseEvent) {
-    if (!returnResultsHref || !onreturnresults || !isPlainLinkClick(event)) return;
-    event.preventDefault();
-    onreturnresults();
-  }
   function handleOpenMap(event: MouseEvent) {
     if (!record || !onopenmap || !isPlainLinkClick(event)) return;
     event.preventDefault();
@@ -365,10 +360,12 @@
 <div class="record-layout" class:embedded class:example>
   {#if !example}
   <nav class="record-navigation" aria-label={tr('Record navigation', $language)}>
-    <a class="record-action" href={returnResultsHref ?? backMapHref} onclick={handleReturnResults}>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7" /></svg>
-      {tr(returnResultsHref ? 'Back to results' : 'Back to map', $language)}
-    </a>
+    {#if !embedded}
+      <a class="record-action" href={returnResultsHref ?? backMapHref}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7" /></svg>
+        {tr(returnResultsHref ? 'Back to results' : 'Back to map', $language)}
+      </a>
+    {/if}
     {#if standaloneHref}
       <a class="record-action" href={standaloneHref} onclick={event => { if (isPlainLinkClick(event)) onopenstandalone?.(event); }}>{tr('Open full page', $language)}</a>
     {/if}
@@ -392,7 +389,8 @@
     {#if randomError}<span class="next-page-error" role="alert">{tr('Another record could not be opened. Try again.', $language)}</span>{/if}
   </nav>
   {/if}
-  <section class="public-record" class:paper-surface={profile === 'official'} aria-label={tr('Public record', $language)} aria-busy={busy}>
+  <div class="record-document" class:map-record-scroll={embedded}>
+  <section class="public-record" class:paper-surface={profile === 'official'} aria-label={tr('Public record', $language)} aria-busy={busy} style:zoom={embedded ? documentZoom / 100 : undefined}>
     {#if profile === 'community'}<p class="warning"><strong>{tr("Unreviewed community claim: not verified by Until Every Cage.", $language)}</strong> {tr("Privacy screening is not factual review or project approval. Community counts are separate.", $language)}</p>{/if}
     {#if busy && !record}<p role="status">{tr('Loading record…', $language)}</p>{:else if error}<svelte:element this={example ? 'h3' : 'h1'} class="record-title" tabindex="-1" bind:this={recordTitle}>{tr("Record unavailable", $language)}</svelte:element><p role="alert">{tr(error, $language)}</p><button class="record-action" type="button" onclick={() => retry += 1}>{tr("Retry", $language)}</button><p><a href="#/database">{tr("Browse records", $language)}</a></p>{:else if record}
       {@const method = locationMethod(record)}
@@ -499,6 +497,7 @@
       </div>
     {/if}
   </section>
+  </div>
 </div>
 <style>
   .slaughter-estimate, .processing-estimate { margin: .3rem 0 .5rem; line-height: 1.55; }
@@ -528,26 +527,44 @@
   }
   .record-layout.embedded {
     --record-inset: clamp(.75rem, 3cqi, 1.25rem);
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-block-size: 0;
     width: 100%;
     margin: 0;
-    background: var(--panel);
+  }
+  .record-document { display: contents; }
+  .map-record-scroll {
+    display: block;
+    flex: 1;
+    min-block-size: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    background: var(--page-sunken);
   }
   .embedded .record-navigation {
     --record-action: var(--panel);
     --record-action-hover: var(--panel-hover);
-    position: sticky;
-    inset-block-start: 0;
-    z-index: 2;
+    flex: none;
     min-height: var(--map-search-height, 40px);
     box-sizing: border-box;
     align-items: center;
-    gap: .2rem;
+    gap: .25rem;
     margin: 0;
-    padding: .2rem .35rem;
+    padding: .25rem .5rem;
     border-block-end: 1px solid var(--line);
     background: var(--panel);
   }
-  .embedded .public-record { --record-padding: clamp(.9rem, 3.6vw, 2.25rem); margin: var(--record-inset); font-size: .84375rem; }
+  .embedded .public-record {
+    --record-padding: clamp(.75rem, 3cqi, 1.75rem);
+    box-sizing: border-box;
+    width: var(--record-paper-width);
+    min-height: calc(var(--record-paper-width) * 297 / 210);
+    margin: var(--record-inset) auto;
+    font-size: .84375rem;
+    box-shadow: 0 2px 14px #0003;
+  }
   .embedded .record-title { font-size: clamp(1.35rem, 3.6vw, 1.6875rem); }
   .embedded .record-tabs button { font-size: .9em; }
   .result-steps {
@@ -591,6 +608,7 @@
     color: var(--ink);
     font-size: .75rem;
   }
+  .embedded .record-navigation .record-action { border-radius: .35rem; }
   .embedded .record-navigation .record-action svg { width: .75rem; height: .75rem; }
   .random-record { grid-auto-columns: max-content; }
   .next-page-error { flex-basis: 100%; font-size: .75rem; }

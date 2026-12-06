@@ -1,8 +1,6 @@
 // English source labels are the stable interface keys.
 export const es = {
-  "Search Results": "Resultados de búsqueda",
   "Close filters": "Cerrar filtros",
-  "Resize facility panel": "Cambiar el tamaño del panel de la instalación",
   "{count} matching record": "{count} registro coincidente",
   "{count} matching records": "{count} registros coincidentes",
   "Clear": "Borrar",
@@ -414,6 +412,10 @@ export const es = {
   "Reset north": "Orientar al norte",
   "Zoom in": "Acercar",
   "Zoom out": "Alejar",
+  "Close Record": "Cerrar ficha",
+  "Move record window": "Mover la ventana de la ficha",
+  "Resize record window": "Cambiar el tamaño de la ventana de la ficha",
+  "Reset record zoom": "Restablecer el zoom de la ficha",
   "Your location": "Tu ubicación",
   "Finding your location…": "Buscando tu ubicación…",
   "Location permission was denied.": "Se denegó el permiso de ubicación.",

@@ -1,7 +1,5 @@
 {
-  "Search Results": "Zoekresultaten",
   "Close filters": "Filters sluiten",
-  "Resize facility panel": "Formaat van locatiepaneel aanpassen",
   "{count} matching record": "{count} overeenkomend dossier",
   "{count} matching records": "{count} overeenkomende dossiers",
   "Clear": "Wissen",
@@ -323,6 +321,10 @@
   "Reset north": "Noorden herstellen",
   "Zoom in": "Inzoomen",
   "Zoom out": "Uitzoomen",
+  "Close Record": "Record sluiten",
+  "Move record window": "Recordvenster verplaatsen",
+  "Resize record window": "Grootte van recordvenster wijzigen",
+  "Reset record zoom": "Zoom van het record herstellen",
   "Your location": "Je locatie",
   "Finding your location…": "Je locatie zoeken…",
   "Location permission was denied.": "Toestemming voor je locatie is geweigerd.",

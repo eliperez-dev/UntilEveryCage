@@ -1,7 +1,5 @@
 {
-  "Search Results": "Résultats de recherche",
   "Close filters": "Fermer les filtres",
-  "Resize facility panel": "Redimensionner le panneau de l’établissement",
   "{count} matching record": "{count} fiche correspondante",
   "{count} matching records": "{count} fiches correspondantes",
   "Clear": "Effacer",
@@ -323,6 +321,10 @@
   "Reset north": "Réorienter vers le nord",
   "Zoom in": "Zoom avant",
   "Zoom out": "Zoom arrière",
+  "Close Record": "Fermer la fiche",
+  "Move record window": "Déplacer la fenêtre de la fiche",
+  "Resize record window": "Redimensionner la fenêtre de la fiche",
+  "Reset record zoom": "Réinitialiser le zoom de la fiche",
   "Your location": "Votre position",
   "Finding your location…": "Recherche de votre position…",
   "Location permission was denied.": "L’accès à votre position a été refusé.",

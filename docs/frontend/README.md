@@ -152,16 +152,17 @@ API schemas own supported fields. They are not additional roadmaps.
   Existing informational/download routes remain compatible aliases.
 - The public map has a floating search field and a separate rounded results
   panel below it. The search panels have a fixed width that fits narrow screens.
-  Filters replace the list in the lower panel. Back to results restores the list.
-  Opening or closing filters leaves the facility panel in place.
+  The lower panel shows the matching record count above the results. Filters
+  replace the list and hide the count. Back to results restores the list.
+  Opening or closing search and filters leaves the facility viewer in place.
   Browser Back and Forward restore committed queries and filters while the app
   is open. The browser history entry contains a key to an in-memory query.
   Basemap controls live in More tools. Automatic basemap shows Street below
   zoom 9 and Satellite at zoom 9 and above. Advanced holds clustering, pin
   appearance, release selection, and diagnostics.
 - The map fills the space below the header, including when navigation wraps.
-  The record panel can be resized by dragging its edge on desktop. The map
-  canvas retains its size under the panels.
+  The floating facility viewer can be moved and resized within the map. It
+  stays clear of the search field. The map canvas retains its size underneath.
   Temporary record-search failures never unmount the map or replace its basemap with an
   error screen. Show a translated inline Search unavailable / Retry action,
   including above the collapsed sheet. Retry keeps camera, filters and sheet
@@ -186,10 +187,9 @@ API schemas own supported fields. They are not additional roadmaps.
   Each search result shows its name, locality, activity and actions. Hover
   highlights the row. The pin button closes the record panel, keeps the results
   open and shows the pin summary. The arrow
-  opens the full record in a resizable right-hand map panel on desktop, or
-  across the workspace on phones. It also jumps the map to the record without
-  opening the summary. Open full page takes the record to its URL.
-  Both offer Back to results and Previous or Next among the loaded records.
+  opens the floating record viewer and jumps the map to the record. The viewer
+  has a paper zoom control, Close Record, and a link to Open full page. The
+  full page has Back to results. Both views support Previous and Next.
   Previous and Next align the search list and jump the map after the record
   and its imagery have been shown together. Next can load a further results
   page from the map panel. After the current record loads, the view warms up
@@ -199,8 +199,7 @@ API schemas own supported fields. They are not additional roadmaps.
   follows the existing forward history before picking a new record from the same
   release. The browser stores visited record IDs by release without an expiry.
   It keeps record details and viewed imagery in memory.
-  Search text, result order and list position stay in memory. Search and the
-  record panel sit flush against the map workspace edges.
+  Search text, result order and list position stay in memory.
   Show a specific activity for Other premises summaries where one is available.
   The broad category still governs pin colors and filtering. Filters include
   Activity category, Country, and Source. Each section starts expanded and can
