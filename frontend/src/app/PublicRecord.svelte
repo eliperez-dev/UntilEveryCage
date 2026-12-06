@@ -522,7 +522,11 @@
             </section>
           {/if}
           <section class="record-section source-review">
-            <svelte:element this={example ? 'h4' : 'h2'}>{tr('Source and review', $language)}</svelte:element>
+            {#if example}
+              <h4>{tr('Source and review', $language)}</h4>
+            {:else}
+              <h2>{tr('Source and review', $language)}</h2>
+            {/if}
             <dl>
               {#if record.source}<div><dt>{tr('Source', $language)}</dt><dd>{record.source}</dd></div>{/if}
               <div><dt>{tr('Source origin', $language)}</dt><dd>{record.evidence?.sourceType === 'user_submitted' ? tr('Community-submitted', $language) : record.evidence?.sourceType === 'secondary' ? tr('Secondary source', $language) : tr('Government-sourced', $language)}</dd></div>

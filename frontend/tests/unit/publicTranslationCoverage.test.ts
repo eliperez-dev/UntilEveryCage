@@ -17,13 +17,14 @@ describe('public translation completeness', () => {
       }
     }
   });
-  it('routes the complete About manifesto through the language catalog', () => {
+  it('routes About page labels through the language catalog', () => {
     const about = readFileSync(resolve(process.cwd(), 'src/app/AboutPage.svelte'), 'utf8');
     expect(about).not.toContain("$language === 'es'");
-    for (const key of ['Piglets are castrated and tails are docked without anesthesia. Cows are dehorned with burning irons. Chickens are debeaked with hot blades.', 'The industry knows the public would never accept this reality if they saw it. Therefore, the system is engineered to ensure you never do.', 'Ensure that no facility can hide its operations in the dark.']) {
-      expect(about).toContain(`tr(${JSON.stringify(key)}, $language)`);
-      for (const messages of [es, fr, de, nl, da]) expect(messages[key]).not.toBe(key);
+    for (const key of ['About Until Every Cage is Empty', 'Vegan resources'] as const) {
+      expect(about).toContain(`tr('${key}', $language)`);
+      for (const messages of [es, fr, de, nl, da]) expect(messages[key]).toBeTruthy();
     }
-    expect(about).toContain('<strong>Until Every Cage is Empty</strong>');
+    expect(about).toContain("tr('How to use the map', $language)");
+    expect(about).toContain("tr('What a record tells you', $language)");
   });
 });

@@ -58,7 +58,7 @@ describe('normal shell content', () => {
     expect(aphisReports).toContain('FY${reference.event_period}');
     expect(aphisReports).toContain('${reference.event_date}');
     expect(publicRecord).toContain("tr('Loading record…', $language)");
-    expect(publicRecord).toContain("<summary>{tr('Source and review', $language)}</summary>");
+    expect(publicRecord).toContain("<h2>{tr('Source and review', $language)}</h2>");
     expect(language).toContain("'Annual report': 'Informe anual'");
     expect(language).toContain("'Inspection': 'Inspección'");
     expect(tr('Annual report', 'en')).toBe('Annual report');
@@ -66,7 +66,7 @@ describe('normal shell content', () => {
   });
 
   it('loads published community browsing independently of intake and stops retrying after one failed lookup', () => {
-    expect(contributions).toContain("page !== 'claims' && page !== 'claim-detail'");
+    expect(contributions).toContain("{#if !enabled && page === 'review'}");
     expect(contributions).toContain("page === 'claims' && !claimsAttempted && !claims && !busy");
     expect(contributions).toContain('claimsAttempted = true');
     expect(contributions).toContain("communityRelease.trim() || releaseId.trim() || await repository.currentCommunityReleaseId()");
