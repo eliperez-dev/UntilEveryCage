@@ -222,6 +222,8 @@ test('the masthead stays centered where it fits and leaves focused search on top
   await field.click();
   await expect(field).toBeFocused();
   await expect(field).toHaveAttribute('autocomplete', 'off');
+  await expect(field).toHaveAttribute('type', 'text');
+  await expect(field).toHaveAttribute('inputmode', 'search');
   await expect.poll(() => field.evaluate(node => {
     const box = node.getBoundingClientRect();
     return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === node;

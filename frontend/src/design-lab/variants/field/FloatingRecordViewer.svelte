@@ -28,7 +28,7 @@
   const searchRight = $derived(inset + searchWidth + gap);
   const usableWidth = $derived(Math.max(0, width - 2 * inset));
   const usableHeight = $derived(Math.max(0, height - 2 * inset));
-  const minWidth = $derived(Math.min(348, usableWidth));
+  const minWidth = $derived(Math.min(348, usableWidth * .95));
   const minHeight = $derived(Math.min(232, usableHeight));
   const belowSearchHeight = $derived(Math.max(0, height - searchBottom - inset));
   const compact = $derived(width - searchRight - inset < minWidth);
@@ -51,9 +51,9 @@
   }
 
   const frame = $derived.by(() => {
-    const initialWidth = Math.min(610, usableWidth, compact ? usableWidth : width - searchRight - inset);
+    const initialWidth = Math.min(610, usableWidth, compact ? usableWidth : width - searchRight - inset) * .95;
     const initialHeight = compact ? belowSearchHeight : usableHeight;
-    const initialX = compact ? inset : Math.max(searchRight, width - inset - initialWidth - 24);
+    const initialX = compact ? (width - initialWidth) / 2 : Math.max(searchRight, width - inset - initialWidth - 24);
     return constrain(preferredFrame ?? { x: initialX, y: compact ? searchBottom : inset, width: initialWidth, height: initialHeight });
   });
 
