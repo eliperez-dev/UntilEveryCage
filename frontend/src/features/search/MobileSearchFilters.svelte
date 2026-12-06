@@ -25,7 +25,6 @@
     ...selectedSources.filter(value => !facets?.sources.some(facet => facet.value === value)).map(value => ({ value, count: 0, label: sourceDisplayName(value) })),
   ]);
   function sourceName(value: string) { return sourceDisplayName(value, facets?.sources.find(facet => facet.value === value)?.label); }
-  function clear() { onchange({filters: {categories:[],countries:[],sources:[],activities:[],precisions:[]}, sourceId: null}); }
 </script>
 <section class="mobile-filter-view" aria-label={tr('Filters',$language)}>
   <div class="mobile-filter-scroll">
@@ -65,11 +64,9 @@
       </fieldset>
     </details>
   </div>
-  <footer><button type="button" onclick={clear}>{tr('Clear filters',$language)}</button></footer>
 </section>
 <style>
   .mobile-filter-view{display:flex;flex:1;min-height:0;flex-direction:column;background:var(--panel);color:var(--ink)}
-  button{min-height:44px;border:0;background:none;color:var(--ink);font:inherit;font-size:.8125rem;cursor:pointer}
   .mobile-filter-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 .85rem .4rem; }
   fieldset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .65rem; margin: .4rem 0; padding: 0; border: 0; min-width: 0; }
   summary { color: var(--ink); font-size: .9375rem; font-weight: 600; }
@@ -88,5 +85,5 @@
   summary > span { max-width: 65%; min-width: 0; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: .75rem; font-weight: 400; }
   summary::-webkit-details-marker { display: none; }
   p { font-size: .75rem; line-height: 1.5; color: var(--muted); }
-  footer{flex:none;padding:0 .85rem env(safe-area-inset-bottom);border-top:1px solid var(--line)}footer button{padding:0 .55rem}button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+  input:focus-visible,summary:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
 </style>

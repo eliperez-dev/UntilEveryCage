@@ -1,5 +1,6 @@
 // English source labels are the stable interface keys.
 export const es = {
+  "Results:": "Resultados:",
   "Close filters": "Cerrar filtros",
   "{count} matching record": "{count} registro coincidente",
   "{count} matching records": "{count} registros coincidentes",

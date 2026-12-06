@@ -12,6 +12,7 @@
     SearchScope,
   } from "../../contract";
   import type { RealPreviewFacet } from "../../../api/RealPreviewRepository";
+  import { DEFAULT_LAB_STATE } from "../../contract";
   import type { CandidateFacets } from "../../../api/TestReleaseRepository";
   import MapSurface from "../../components/MapSurface.svelte";
   import MapNavigation from "../../components/MapNavigation.svelte";
@@ -936,7 +937,7 @@
     if (listRefreshing || dataStatus === 'loading') return tr(resultCount ? 'Searching · showing previous results' : 'Searching…', $language);
     const total = candidateTotalCount ?? resultCount;
     const label = candidateTotalCount === null ? '{count} records loaded' : total === 1 ? '{count} matching record' : '{count} matching records';
-    return tr(label, $language).replace('{count}', new Intl.NumberFormat($language).format(total));
+    return `${tr('Results:', $language)} ${tr(label, $language).replace('{count}', new Intl.NumberFormat($language).format(total))}`;
   });
   const countries = $derived(new Intl.DisplayNames([$language], { type: 'region' }));
   function countryName(value: string) { try { return countries.of(value) ?? value; } catch { return value; } }
@@ -1099,9 +1100,13 @@
 {/snippet}
 {#snippet publicResultsHeading(showCount: boolean, canExpand = false)}
   <div class="public-results-heading">
-    {#if showCount && !$mobileFiltersOpen}<p role="status">{publicResultsStatus}</p>{/if}
+    {#if $mobileFiltersOpen}
+      <button class="public-filter-button" type="button" onclick={() => updatePublicFilters({ filters: DEFAULT_LAB_STATE.filters, sourceId: null })}>{tr('Clear filters', $language)}</button>
+    {:else if showCount}
+      <p role="status">{publicResultsStatus}</p>
+    {/if}
     <div class="results-actions">
-      {#if canExpand}
+      {#if canExpand && !$mobileFiltersOpen}
         <button class="results-expand" type="button" aria-label={tr($resultsSheetSnap === 'expanded' ? 'Show fewer results' : 'Expand search panel', $language)} onclick={() => resultsSheetSnap.set($resultsSheetSnap === 'expanded' ? 'middle' : 'expanded')}>
           {$resultsSheetSnap === 'expanded' ? tr('Show fewer results', $language) : tr('Expand', $language)}
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d={$resultsSheetSnap === 'expanded' ? 'm6 9 6 6 6-6' : 'm6 15 6-6 6 6'}/></svg>
@@ -1112,11 +1117,11 @@
   </div>
 {/snippet}
 {#snippet searchInput()}
-          <form class="search" role="search" onsubmit={(event) => { event.preventDefault(); applyParsedSearch(); }}>
+          <form class="search" role="search" autocomplete="off" onsubmit={(event) => { event.preventDefault(); applyParsedSearch(); }}>
             <div class="query-box">
             <label for="field-search">{tr(mode === "public-release" ? 'Search across public release records' : 'Search across preview records', $language)}</label>
             {#if publicMap || !$mobileLayout}<button class="search-toggle" bind:this={$searchToggle} type={publicMap && searchExpanded ? 'submit' : 'button'} aria-label={tr($detailMapPreview ? 'View facility details' : 'Search map', $language)} aria-controls={phoneSearchOpen ? 'phone-record-list' : 'field-record-list'} onclick={publicMap ? (searchExpanded ? undefined : () => searchInputElement()?.focus()) : openMobileSearch}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></button>{:else}<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>{/if}
-            <input id="field-search" type="search" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" maxlength="120" enterkeyhint="search" placeholder={tr(publicMap ? searchDockWidth < 240 ? 'Search map' : 'Name, place, or ID' : !workspaceOpen ? 'Search map' : 'Name, activity, source, or place', $language)}
+            <input id="field-search" type="search" role="combobox" autocomplete="off" spellcheck="false" aria-autocomplete="list" aria-haspopup="listbox" maxlength="120" enterkeyhint="search" placeholder={tr(publicMap ? searchDockWidth < 240 ? 'Search map' : 'Name, place, or ID' : !workspaceOpen ? 'Search map' : 'Name, activity, source, or place', $language)}
               value={publicMap ? searchDraft : mapState.query} aria-invalid={shortQuery || undefined} aria-describedby={shortQuery && !$mobileFiltersOpen ? 'search-query-hint' : undefined} aria-activedescendant={showSearchSuggestions && suggestions[$suggestionIndex] ? `field-suggestion-${$suggestionIndex}` : undefined} aria-expanded={showSearchSuggestions} aria-controls={showSearchSuggestions ? 'search-suggestions' : undefined} onfocus={focusSearch} onblur={blurSearch} oninput={(event) => editSearch(event.currentTarget.value)} oncompositionstart={() => { composingSearch = true; }} oncompositionend={() => { composingSearch = false; }} onkeydown={(event) => {
                 if (event.isComposing) return;
                 if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && suggestions.length && !shortQuery) {
@@ -1260,7 +1265,7 @@
       </section>
     {/if}
     </main>
-    <div class="map-tool-shell">
+    <div class="map-tool-shell" class:search-in-front={phoneSearchOpen}>
       <div class="map-toolbar" class:collapsed-search={publicMap && !searchExpanded} class:phone-search={phoneSearchOpen} class:toolbar-hidden={!publicMap && $mobileLayout && $workspaceHeight - $sheetHeight < 100}
         style:--search-top={phoneSearchOpen ? `${visualViewport.top}px` : undefined}
         style:--search-height={phoneSearchOpen ? `${visualViewport.height}px` : undefined}>
@@ -1535,6 +1540,7 @@
   .public-results-heading { display: flex; align-items: center; justify-content: space-between; gap: .35rem; min-height: 44px; flex: none; padding-inline-start: .8rem; border-bottom: 1px solid var(--line); }
   .public-results-heading p { min-width: 0; margin: 0; font-size: .8125rem; line-height: 1.35; }
   .public-results-heading p { color: var(--ink-secondary); font-variant-numeric: tabular-nums; }
+  .public-results-heading > .public-filter-button { margin-inline-start: -.35rem; font-size: .8125rem; }
   .results-actions { display: flex; align-items: center; flex: none; margin-inline-start: auto; }
   .results-actions button { font-size: .8125rem; }
   .results-expand { display: inline-flex; align-items: center; gap: .25rem; max-width: 6.5rem; color: var(--muted); }
@@ -1812,6 +1818,7 @@
 /* Public search floats over the map. The legacy preview keeps its resizable rail. */
 .map-tool-shell { position:absolute;z-index:5;top:1rem;left:1.5rem;width:clamp(28rem,var(--workspace-width),calc(100% - 3rem));max-width:calc(100% - 3rem);height:calc(100% - 2rem);pointer-events:none; }
 .public-map .map-tool-shell { position: absolute; inset: var(--search-inset) auto var(--search-inset) var(--search-inset); width: var(--search-dock-width); max-width: none; height: auto; }
+.public-map .map-tool-shell.search-in-front { z-index: 12; }
 @media (min-width: 40.001rem) {
   .public-map { --map-search-height: 40px; }
   .public-map .map-tool-shell .desktop-search .search,

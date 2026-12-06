@@ -266,7 +266,7 @@ test('filters apply immediately and use readable activity and source labels', as
   await expect(focusedSearch.getByRole('button', { name: 'Remove filter: Slaughter' })).toBeVisible();
   await expect(focusedSearch.locator('[data-record-id]')).toHaveCount(20);
   await filters.click();
-  await panel.getByRole('button', { name: 'Clear filters' }).click();
+  await page.locator('.public-results-heading:visible').getByRole('button', { name: 'Clear filters' }).click();
   await expect(slaughter).not.toBeChecked();
   const french = panel.getByRole('checkbox', { name: /^Géorisques ICPE — Animal facilities/ });
   await expect(french).toBeVisible();

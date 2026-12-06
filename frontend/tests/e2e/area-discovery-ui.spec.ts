@@ -76,7 +76,7 @@ test('the floating record stays open across search and filters and supports move
   await expect(island).not.toHaveCSS('border-top-left-radius', '0px');
   await expect(close).toBeVisible();
   await expect(toolbar.getByRole('button', { name: 'Filters', exact: true })).toHaveCount(0);
-  await expect(results).toContainText('132 matching records');
+  await expect(results).toContainText('Results: 132 matching records');
   await expect(results.getByText('Search Results', { exact: true })).toHaveCount(0);
   await expect(results.getByRole('figure')).toHaveCount(0);
   await expect(results.getByRole('button', { name: 'Resize search panel' })).toHaveCount(0);
@@ -97,6 +97,12 @@ test('the floating record stays open across search and filters and supports move
   await filterButton.click();
   const filters = page.locator('#public-map-filters');
   await expect(filters).toBeVisible();
+  const clearFilters = results.getByRole('button', { name: 'Clear filters', exact: true });
+  const backToResults = results.getByRole('button', { name: 'Back to results', exact: true });
+  const clearBox = (await clearFilters.boundingBox())!;
+  const backBox = (await backToResults.boundingBox())!;
+  expect(clearBox.x).toBeLessThan(backBox.x);
+  expect(clearBox.y).toBeCloseTo(backBox.y);
   await expect(results.getByText(/matching records/)).toHaveCount(0);
   const searchBox = (await results.boundingBox())!;
   const filterBox = (await filters.boundingBox())!;
@@ -156,8 +162,9 @@ test('the floating record stays open across search and filters and supports move
   expect(movedRight.width).toBeCloseTo(movedLeft.width - 32, 0);
   expect(movedRight.x).toBeCloseTo(movedLeft.x, 0);
   const move = record.getByRole('button', { name: 'Move record window', exact: true });
-  const moveBox = (await move.boundingBox())!;
-  const pointer = { x: moveBox.x + moveBox.width / 2, y: moveBox.y + moveBox.height / 2 };
+  await heading.scrollIntoViewIfNeeded();
+  const titleBox = (await heading.boundingBox())!;
+  const pointer = { x: titleBox.x + titleBox.width / 2, y: titleBox.y + titleBox.height / 2 };
   await page.mouse.move(pointer.x, pointer.y);
   await page.mouse.down();
   await page.mouse.move(pointer.x - movedRight.x + 12, pointer.y + 100, { steps: 8 });
@@ -195,6 +202,30 @@ test('the floating record stays open across search and filters and supports move
   await results.getByRole('link', { name: 'Open full record: Synthetic facility 001' }).click();
   await expect(heading).toBeVisible();
   expect(await record.boundingBox()).toEqual(resized);
+});
+
+test('the masthead stays centered where it fits and leaves focused search on top in portrait', async ({ page }) => {
+  await page.setViewportSize({ width: 860, height: 840 });
+  await install(page);
+  await open(page);
+  const banner = page.getByRole('banner');
+  const navigation = banner.getByRole('navigation', { name: 'Primary' });
+  const brand = banner.getByRole('link', { name: 'Until Every Cage is Empty home' });
+  const nav = (await navigation.boundingBox())!;
+  const wordmark = (await brand.boundingBox())!;
+  expect(nav.x + nav.width / 2).toBeCloseTo(430, 0);
+  expect(nav.y + nav.height / 2).toBeCloseTo(wordmark.y + wordmark.height / 2, 0);
+
+  await page.setViewportSize({ width: 574, height: 690 });
+  await expect.poll(async () => (await navigation.boundingBox())!.y).toBeGreaterThan((await brand.boundingBox())!.y);
+  const field = page.getByRole('combobox', { name: 'Search across public release records' });
+  await field.click();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveAttribute('autocomplete', 'off');
+  await expect.poll(() => field.evaluate(node => {
+    const box = node.getBoundingClientRect();
+    return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === node;
+  })).toBe(true);
 });
 
 test('map search sends a pasted record ID to both results and pin matching', async ({ page }) => {

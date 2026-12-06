@@ -37,6 +37,28 @@
   } = $props();
 
   const logo = `${import.meta.env.BASE_URL}assets/icon.png`;
+  let stackedNavigation = $state(false);
+  function fitNavigation(node: HTMLDivElement) {
+    const brand = node.querySelector<HTMLElement>('.wordmark')!;
+    const navigation = node.querySelector<HTMLElement>('nav')!;
+    const actions = node.querySelector<HTMLElement>('.masthead-actions')!;
+    const narrow = matchMedia('(max-width: 38rem)');
+    function measure() {
+      if (narrow.matches) {
+        stackedNavigation = true;
+        return;
+      }
+      const { paddingLeft, paddingRight, columnGap } = getComputedStyle(node);
+      const usableWidth = node.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight);
+      const neededWidth = navigation.offsetWidth + 2 * (Math.max(brand.offsetWidth, actions.offsetWidth) + parseFloat(columnGap));
+      stackedNavigation = neededWidth > usableWidth;
+    }
+    const observer = new ResizeObserver(measure);
+    for (const part of [node, brand, navigation, actions]) observer.observe(part);
+    narrow.addEventListener('change', measure);
+    measure();
+    return { destroy() { observer.disconnect(); narrow.removeEventListener('change', measure); } };
+  }
   const context = $derived(mapHref === '#/map' ? '' : `map=${encodeURIComponent(mapHref)}`);
   const aboutHref = $derived(`#/about${context ? `?${context}` : ''}`);
   const contributeHref = $derived(`#/contribute${context ? `?${context}` : ''}`);
@@ -84,7 +106,7 @@
 </script>
 
 <svelte:window onhashchange={() => { closeTools(); closeLanguages(); }} onkeydown={(event) => { if (event.key === 'Escape') { if (languageOpen) { event.preventDefault(); closeLanguages(true); } else if (toolsOpen) { event.preventDefault(); closeTools(true); } } }} onclick={(event) => { if (event.target instanceof Node) { if (!actionArea?.contains(event.target)) closeTools(); if (!languageMenu?.contains(event.target) && !languageButton?.contains(event.target)) closeLanguages(); } }} />
-<div class="masthead" role="banner" style:z-index={toolsOpen || languageOpen ? 20 : undefined}>
+<div class="masthead" class:stacked-navigation={stackedNavigation} use:fitNavigation role="banner" style:z-index={toolsOpen || languageOpen ? 20 : undefined}>
   <a class="wordmark" href="#/" aria-label={tr('Until Every Cage is Empty home', $language)}>
     <img src={logo} alt="" />
     <span>Until Every Cage is Empty</span>
@@ -147,6 +169,7 @@
     align-items: center;
     gap: .5625rem;
     min-width: 0;
+    width: max-content;
     color: inherit;
     font-family: var(--ui-font);
     font-size: 1.125rem;
@@ -162,7 +185,7 @@
   nav a:hover { color:var(--ui-ink); }
   nav .nav-separator { width:1px; height:.75rem; margin:0 -.5rem; background:var(--ui-line); }
   nav a[aria-current] { color:var(--ui-ink); font-weight:500; text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:.35rem; }
-  .masthead-actions { position:relative; justify-self:end; display:flex; align-items:center; gap:.3125rem; }
+  .masthead-actions { position:relative; justify-self:end; display:flex; align-items:center; gap:.3125rem; width:max-content; }
   .header-action { display:flex; align-items:center; justify-content:center; gap:.5625rem; min-height:2.75rem; padding:.5rem .5625rem; border:1px solid transparent; border-radius:0; background:transparent; color:inherit; cursor:pointer; font:400 .75rem/1.4 var(--ui-font); }
   .header-action:hover, .header-action[aria-expanded="true"] { background:var(--ui-hover); }
   .language-action { width:2.75rem; flex:none; padding:.5rem; }
@@ -196,17 +219,17 @@
   .map-display-tools input[type=range] { width:100%; min-width:0; min-height:2.75rem; margin:0; accent-color:var(--ui-ink); cursor:pointer; }
   .tools-menu :is(select,input):disabled { opacity:.58; cursor:default; }
   a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
-  @media (max-width: 60rem) {
-    .masthead { grid-template-columns:minmax(0,1fr) auto; gap:0 1rem; padding:0 1rem; }
-    nav { grid-column:1 / -1; grid-row:2; width:100%; justify-content:center; gap:1.25rem; }
-    nav a { min-height:1.75rem; }
-    .masthead-actions { grid-column:2; grid-row:1; }
-    .header-menu { max-height:calc(100dvh - 4.75rem); }
-  }
+  .stacked-navigation { grid-template-columns:minmax(0,1fr) auto; row-gap:0; padding-block:0; }
+  .stacked-navigation nav { grid-column:1 / -1; grid-row:2; }
+  .stacked-navigation nav a { min-height:1.75rem; }
+  .stacked-navigation .masthead-actions { grid-column:2; grid-row:1; }
+  .stacked-navigation .header-menu { max-height:calc(100dvh - 4.75rem); }
   @media (max-width: 38rem) {
+    .masthead { padding-inline:1rem; }
+    .stacked-navigation nav { width:100%; }
     nav { justify-content:space-between; gap:.5rem; font-size:.6875rem; }
     nav .nav-separator { display:none; }
-    .wordmark { font-size:1.125rem; }
+    .wordmark { font-size:1.125rem; max-width:100%; }
     .tools-menu select { font-size:1rem; }
   }
   @media (max-width: 25rem) {

@@ -60,9 +60,18 @@
   function start(event: PointerEvent, type: Gesture) {
     if (event.button !== 0 || !event.isPrimary || gesture || !(event.currentTarget instanceof HTMLElement)) return;
     event.preventDefault();
-    if (type === 'move' || type === 'se') event.currentTarget.focus({ preventScroll: true });
+    if (event.currentTarget instanceof HTMLButtonElement && (type === 'move' || type === 'se')) {
+      event.currentTarget.focus({ preventScroll: true });
+    }
     event.currentTarget.setPointerCapture(event.pointerId);
     gesture = { type, pointer: event.pointerId, x: event.clientX, y: event.clientY, frame: { ...frame } };
+  }
+
+  function startSurfaceDrag(event: PointerEvent) {
+    if (!(event.target instanceof Element) || event.target.closest(
+      'button, a, input, select, textarea, label, summary, [role="button"], [role="tab"], [contenteditable="true"]',
+    )) return;
+    start(event, 'move');
   }
 
   function track(event: PointerEvent) {
@@ -116,7 +125,7 @@
 {#snippet moveControl()}
   <button class="move-record" class:grabbing={gesture?.type === 'move'} type="button" aria-label={tr('Move record window', $language)} title={tr('Move record window', $language)}
     aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight" onkeydown={(event) => keyboard(event, 'move')}
-    onpointerdown={(event) => start(event, 'move')} onpointermove={track} onpointerup={finish} onpointercancel={finish} onlostpointercapture={finish}>
+    onpointerdown={(event) => start(event, 'move')}>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h.01m5.99 0h.01M9 12h.01m5.99 0h.01M9 18h.01m5.99 0h.01" /></svg>
   </button>
 {/snippet}
@@ -130,6 +139,8 @@
 
 <section class="map-record-panel" class:dragging={gesture?.type === 'move'} class:resizing={gesture && gesture.type !== 'move'}
   bind:this={element} hidden={hidden || frame.height <= 0} aria-label={tr('Facility record', $language)}
+  onpointerdown={startSurfaceDrag} onpointermove={track} onpointerup={finish}
+  onpointercancel={finish} onlostpointercapture={finish}
   style:inset-inline-start={`${frame.x}px`} style:inset-block-start={`${frame.y}px`}
   style:width={`${frame.width}px`} style:height={`${frame.height}px`}>
   <div class="viewer-content">
@@ -141,7 +152,7 @@
       aria-label={edge === 'se' ? tr('Resize record window', $language) : undefined}
       aria-keyshortcuts={edge === 'se' ? 'ArrowUp ArrowDown ArrowLeft ArrowRight Home End' : undefined}
       onkeydown={(event) => keyboard(event, edge)}
-      onpointerdown={(event) => start(event, edge)} onpointermove={track} onpointerup={finish} onpointercancel={finish} onlostpointercapture={finish}>
+      onpointerdown={(event) => start(event, edge)}>
       {#if edge === 'se'}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m11 19 8-8m-2 8 2-2" /></svg>{/if}
     </button>
   {/each}
@@ -160,9 +171,11 @@
     background: var(--panel);
     box-shadow: 0 12px 36px #0004, 0 2px 8px #0003;
     color: var(--ink);
+    cursor: grab;
   }
   .map-record-panel[hidden] { display: none; }
   .map-record-panel.dragging, .map-record-panel.resizing { user-select: none; }
+  .map-record-panel.dragging { cursor: grabbing; }
   button {
     display: inline-flex;
     flex: none;
@@ -200,6 +213,8 @@
   }
   .close-record svg { flex: none; }
   .viewer-content { display: flex; flex: 1; flex-direction: column; min-block-size: 0; min-inline-size: 0; }
+  .viewer-content :global(.record-navigation) { touch-action: none; }
+  .viewer-content :global(.map-record-scroll) { touch-action: pan-y; }
   .resize-edge {
     position: absolute;
     z-index: 3;

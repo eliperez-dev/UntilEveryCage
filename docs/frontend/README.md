@@ -152,8 +152,9 @@ API schemas own supported fields. They are not additional roadmaps.
   Existing informational/download routes remain compatible aliases.
 - The public map has a floating search field and a separate rounded results
   panel below it. The search panels have a fixed width that fits narrow screens.
-  The lower panel shows the matching record count above the results. Filters
-  replace the list and hide the count. Back to results restores the list.
+  The lower panel shows the matching record count with a Results prefix.
+  Filters replace the list and show Clear filters beside Back to results.
+  The focused phone search sits above the header and disables browser autofill.
   Opening or closing search and filters leaves the facility viewer in place.
   Browser Back and Forward restore committed queries and filters while the app
   is open. The browser history entry contains a key to an in-memory query.
@@ -162,7 +163,7 @@ API schemas own supported fields. They are not additional roadmaps.
   appearance, release selection, and diagnostics.
 - The map fills the space below the header, including when navigation wraps.
   The floating facility viewer opens at the available height and can be moved
-  or resized from any edge. It stays clear of the search field and retains its
+  from its non-interactive surfaces or resized from any edge. It stays clear of the search field and retains its
   size and position when reopened in the same map session. The map canvas
   retains its size underneath.
   Temporary record-search failures never unmount the map or replace its basemap with an
