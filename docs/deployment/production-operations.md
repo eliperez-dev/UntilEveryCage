@@ -226,7 +226,7 @@ checksum first. Do not replay unrelated graph/geocoding pipeline migrations or
 reexecute an existing email schema merely because its original setup omitted a
 ledger entry. Preserve that history; the selected runner does not rewrite it.
 Full pipeline/disposable development databases still apply the full inventory.
-Migration 130 adds general discussion posts and content-only review. Migration 132
+`130_general_community_posts` adds general discussion posts and content-only review. Migration 132
 extends every retained pre-launch contact and non-revoked receipt to 180 days from
 submission, including retained expired windows; it never reconstructs erased data.
 Set UEC_COMMUNITY_RETENTION_DAYS, UEC_COMMUNITY_CONTACT_RETENTION_DAYS and
@@ -359,7 +359,7 @@ evidence references before activation; the default template is ineligible.
 Use the normal deployment gates above and a verified disposable rehearsal first.
 Apply only `130_release_municipality_components` on an existing serving database
 after checking its recorded migration history. This is independent of the
-community database's 123–129 migration scope. Grant the actual read-only serving
+community database's explicitly listed community-only migration scope above. Grant the actual read-only serving
 role SELECT on `uec.public_municipality_reference_components`; do not grant it
 access to either underlying ledger table. The approved payload lives in Postgres,
 so Render needs no municipality artifact mount or candidate-preview setting.
