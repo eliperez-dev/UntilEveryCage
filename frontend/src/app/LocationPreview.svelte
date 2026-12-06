@@ -6,7 +6,7 @@
   import { CATEGORY_PRIMARY_BY_SOURCE_KEY } from '../features/locations/categoryPresentation';
   import { locationPreviewMode, locationPreviewPinFile, locationPreviewZoom } from '../features/locations/locationPreview';
 
-  let { latitude, longitude, precision, category, href, satellite = false }: { latitude: number; longitude: number; precision: string; category: string; href?: string; satellite?: boolean } = $props();
+  let { latitude, longitude, precision, category, href, onclick, satellite = false }: { latitude: number; longitude: number; precision: string; category: string; href?: string; onclick?: (event: MouseEvent) => void; satellite?: boolean } = $props();
   let host = $state<HTMLDivElement>();
   let error = $state(false);
   let pinLoaded = $state(false);
@@ -72,7 +72,7 @@
 
 <section class="location-preview" class:linked={href} aria-label={tr(showSatellite ? 'Satellite location preview' : 'Approximate road map preview', $language)}>
   <div class="map" bind:this={host} data-pin-loaded={pinLoaded}></div>
-  {#if href}<a class="preview-link" {href}><span>{tr('Open in Map', $language)} <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M8 6h10v10" /></svg></span></a>{/if}
+  {#if href}<a class="preview-link" {href} {onclick}><span>{tr('Open in Map', $language)} <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M8 6h10v10" /></svg></span></a>{/if}
   {#if error}<p class="map-error" role="status">{tr("Location map unavailable.", $language)}</p>{/if}
   {#if !exact}<p class="approx">{tr("Approximate location", $language)}</p>{/if}
 </section>

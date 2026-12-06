@@ -103,7 +103,7 @@
     searchScope = null,
     mapDiagnostics,
     referenceLoading = false,
-    flightTarget = null,
+    jumpTarget = null,
     suppressDiagnostics = false,
     debugEnabled = false,
     searchDiagnostics,
@@ -159,7 +159,7 @@
     searchScope?: SearchScope;
     mapDiagnostics?: MapDiagnostics | undefined;
     referenceLoading?: boolean;
-    flightTarget?: Readonly<{ id: number; longitude: number; latitude: number; zoom: number }> | null;
+    jumpTarget?: Readonly<{ id: number; longitude: number; latitude: number }> | null;
     suppressDiagnostics?: boolean;
     debugEnabled?: boolean;
     searchDiagnostics?: SearchDiagnostics;
@@ -225,7 +225,7 @@
   let basemapAbort: AbortController | undefined;
   let syncing = false;
   let activeFlight = false;
-  let handledFlightId = 0;
+  let handledJumpId = 0;
   let selectionFocus: { id: string; center: [number, number] } | null = null;
   let pendingSelectionFocus: [number, number] | null = null;
   let settlingSelectionFocus = false;
@@ -1714,7 +1714,7 @@
       if (!map || !center.every(Number.isFinite)) return;
       selectionFocus = { id, center };
       pendingSelectionFocus = center;
-      map.easeTo({ center, duration: 380, easing: (t) => 1 - Math.pow(1 - t, 3), essential: false });
+      map.jumpTo({ center });
     };
     const inspectReference = (key: unknown, count: unknown, sourceId?: unknown) => {
       if (typeof key !== "string" || !/^[a-f0-9]{32}$/i.test(key)) return false;
@@ -2368,18 +2368,13 @@
     syncing = false;
   });
   $effect(() => {
-    const target = flightTarget;
-    if (!active || !map || !target || target.id === handledFlightId) return;
-    handledFlightId = target.id;
+    const target = jumpTarget;
+    if (!active || !map || !target || target.id === handledJumpId) return;
+    handledJumpId = target.id;
     selectionFocus = mapState.selectedId ? { id: mapState.selectedId, center: [target.longitude, target.latitude] } : null;
     pendingSelectionFocus = [target.longitude, target.latitude];
     activeFlight = true;
-    const camera = { center: [target.longitude, target.latitude] as [number, number], zoom: target.zoom };
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      map.jumpTo(camera);
-    } else {
-      map.flyTo({ ...camera, essential: false, speed: 2.8, curve: 1.2 });
-    }
+    map.jumpTo({ center: [target.longitude, target.latitude] });
   });
   $effect(() => {
     const loading = referenceLoading,

@@ -116,7 +116,7 @@ test('filters replace desktop search results while the facility panel stays open
 
 for (const width of [390, 1440]) test(`satellite preview and record browsing preserve the filtered results at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 844 });
-  await install(page);
+  const calls = await install(page);
   const tile = Buffer.from(await page.evaluate(() => {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 16;
@@ -162,22 +162,47 @@ for (const width of [390, 1440]) test(`satellite preview and record browsing pre
   await open.click();
   const panel = page.locator('.map-record-panel');
   await expect(panel.getByRole('heading', { name: 'Synthetic facility 009', exact: true })).toBeVisible();
+  await expect(panel.locator('.record-heading .record-id')).toContainText(rows[8]!.facility_id);
   await expect(page).toHaveURL(/#\/map\?/);
   if (width === 1440) {
     await expect(results).toBeVisible();
     const panelBox = (await panel.boundingBox())!;
     const searchBox = (await page.locator('aside.results').boundingBox())!;
+    expect(searchBox.x).toBeCloseTo(0, 0);
     expect(panelBox.x).toBeGreaterThanOrEqual(searchBox.x + searchBox.width - 2);
-    expect(panelBox.x + panelBox.width).toBeCloseTo(width - searchBox.x, 0);
+    expect(panelBox.x + panelBox.width).toBeCloseTo(width, 0);
   }
   expect(await page.evaluate(() => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
     return [map.getCenter().toArray(), map.getZoom()];
   })).toEqual(camera);
+  const detailRequests = (index: number) => calls.filter(call => call.path === `/api/v2/locations/${rows[index]!.facility_id}`).length;
+  await expect.poll(() => [detailRequests(7), detailRequests(9)]).toEqual([1, 1]);
   await panel.getByRole('link', { name: 'Next', exact: true }).click();
   await expect(panel.getByRole('heading', { name: 'Synthetic facility 010', exact: true })).toBeVisible();
+  expect(detailRequests(9)).toBe(1);
+  if (width === 1440) {
+    await expect(row('Synthetic facility 010')).toBeInViewport();
+    expect(Math.abs((await row('Synthetic facility 010').boundingBox())!.y - (await results.boundingBox())!.y)).toBeLessThan(2);
+  }
   await panel.getByRole('link', { name: 'Previous', exact: true }).click();
   await expect(panel.getByRole('heading', { name: 'Synthetic facility 009', exact: true })).toBeVisible();
+  expect(detailRequests(8)).toBe(1);
+  if (width === 1440) expect(Math.abs((await eligible.boundingBox())!.y - (await results.boundingBox())!.y)).toBeLessThan(2);
+  await panel.getByRole('link', { name: 'Open in Map', exact: true }).click();
+  const popup = page.locator('.map-summary');
+  await expect(popup.getByText('Synthetic facility 009', { exact: true })).toBeVisible();
+  await expect(panel.getByRole('heading', { name: 'Synthetic facility 009', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/#\/map\?/);
+  const position = () => page.evaluate(() => {
+    const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
+    return { coordinates: map.getCenter().toArray().map((value: number) => Number(value.toFixed(3))), zoom: map.getZoom(), moving: map.isMoving() };
+  });
+  const expectedPosition = { coordinates: [rows[8]!.longitude, rows[8]!.latitude].map(value => Number(value!.toFixed(3))), zoom: camera[1], moving: false };
+  await expect.poll(position).toEqual(expectedPosition);
+  await popup.getByRole('button', { name: 'Close record detail' }).click();
+  await expect(popup).toHaveCount(0);
+  await expect(panel).toBeVisible();
   await panel.getByRole('link', { name: 'Back to results', exact: true }).click();
   await expect(panel).toHaveCount(0);
   await expect(open).toBeFocused();
@@ -210,7 +235,7 @@ for (const width of [390, 1440]) test(`satellite preview and record browsing pre
   } else await pin.click();
   await expect(page.locator('.map-summary').getByText('Synthetic facility 009', { exact: true })).toBeVisible();
   await expect(panel).toHaveCount(0);
-  await expect.poll(() => page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getZoom())).toBeGreaterThan(12);
+  await expect.poll(position).toEqual(expectedPosition);
   await expect(page).toHaveURL(new RegExp(`selected=${rows[8]!.facility_id}`));
 });
 

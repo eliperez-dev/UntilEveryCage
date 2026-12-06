@@ -176,8 +176,9 @@ API schemas own supported fields. They are not additional roadmaps.
   existing result scroller owns records and pagination.
   Selecting a public pin or result opens a compact summary over the map.
   Mapped summaries follow the selected point within the viewport. Unmapped
-  results use the same summary without a pin. Show the name, activity and
-  locality on separate lines. View full record opens the release-pinned page for
+  results use the same summary without a pin. Show the name, locality,
+  activity and generated description using the public record data. Direct
+  map jumps retain the current zoom. View full record opens the release-pinned page for
   location methods and coordinates, source evidence, and connections.
   Search results keep their existing scope and pagination. Rows with eligible
   published points show satellite imagery as they scroll into view. A pin
@@ -185,7 +186,10 @@ API schemas own supported fields. They are not additional roadmaps.
   opens the full record in a resizable right-hand map panel on desktop, or
   across the workspace on phones. Open full page takes the record to its URL.
   Both offer Back to results and Previous or Next among the loaded records.
-  Search text, result order and list position stay in memory.
+  Previous and Next align the search list to the selected record. The current
+  record and its two neighbors can be held briefly in the open view's memory.
+  Search text, result order and list position stay in memory. Search and the
+  record panel sit flush against the map workspace edges.
   Show a specific activity for Other premises summaries where one is available.
   The broad category still governs pin colors and filtering. Filters include
   Activity category, Country, and Source. Each checkbox applies immediately.
@@ -315,11 +319,11 @@ API schemas own supported fields. They are not additional roadmaps.
 
 - Full pages start with the facility name, location, text category, generated
   summary, available volume estimates and satellite preview. The paper fits
-  the tallest available tab. The standalone sheet has A4 portrait proportions
-  at minimum, a copyable page link at the top, and the full record ID at the
-  bottom. The dark navigation actions sit above it. Back to map restores the
-  originating map view, and the preview centers it on the facility in the same
-  release.
+  the tallest available tab. Both views show the full record ID at the upper
+  right. The standalone sheet also has A4 portrait proportions at minimum and
+  a copyable page link. Back to map restores the originating map view. The map
+  preview centers on the facility in the same release, keeping a record panel
+  open when used from the map workspace.
   Location, Classification, and Source have separate tabs. Each section's
   contents are visible under regular headings within the selected tab.
   Reports appears for applicable APHIS facilities, and Connections appears

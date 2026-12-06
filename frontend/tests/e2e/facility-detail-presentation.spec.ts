@@ -70,7 +70,9 @@ for (const width of [1440, 375]) test(`direct evidence access and optional locat
     await page.goto(`./#/map?selected=${id}&release_id=${release}`);
     await expect(page.getByRole('button', { name: 'Search map' })).toBeVisible({ timeout: 15_000 });
     await expect(panel.locator('strong')).toHaveText(row.canonical_name);
-    await expect(panel.locator('p')).toHaveText(['Processing', 'Synthetic locality, Denmark']);
+    await expect(panel.locator('p').nth(0)).toHaveText('Synthetic locality, Denmark');
+    await expect(panel.locator('p').nth(1)).toHaveText('Processing');
+    await expect(panel.locator('.popup-description')).toContainText(/processing/i);
     await expect(panel.getByRole('link')).toHaveCount(1);
     await panel.getByRole('link', { name: 'View full record', exact: true }).click();
   } else {
@@ -102,7 +104,7 @@ for (const width of [1440, 375]) test(`direct evidence access and optional locat
     return { width, height };
   });
   expect(sheet.height).toBeGreaterThanOrEqual(sheet.width * 297 / 210 - 1);
-  await expect(full.locator('footer')).toHaveText('Record ID · ' + id);
+  await expect(full.locator('.record-heading .record-id')).toHaveText('Record ID · ' + id);
   const copy = full.getByRole('button', { name: 'Copy link', exact: true });
   await expect(copy).toHaveCSS('background-color', 'rgb(250, 248, 241)');
   await copy.click();
