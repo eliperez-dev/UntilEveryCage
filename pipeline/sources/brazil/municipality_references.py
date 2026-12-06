@@ -115,7 +115,7 @@ def build(records: list[dict], published: list[dict], references: dict, shapes: 
     return artifact, report
 
 
-def validate_descriptor(path: Path, release_id: str, profile: str, generation: int) -> dict:
+def validate_descriptor(path: Path, release_id: str, profile: str, generation: int, *, require_publication_review: bool = True) -> dict:
     """Publication gate for an explicitly reviewed, byte-bound private artifact."""
     descriptor = json.loads(path.read_bytes())
     if (set(descriptor) != {'schema_version','release_id','profile','artifact_file','artifact_sha256','artifact_bytes','source_id','municipality_count','member_count','attribution','provenance','prepared_source_release_id','prepared_against_manifest_sha256','prepared_against_suppression_generation','review'}
@@ -154,10 +154,11 @@ def validate_descriptor(path: Path, release_id: str, profile: str, generation: i
         or len(codes) != descriptor.get('municipality_count')):
         raise ValueError('reference_count_mismatch')
     review = descriptor.get('review', {})
-    if (set(review) != {'publication_eligible','privacy','rights','geometry','actor','method_references','evidence_references'}
+    if require_publication_review and (set(review) != {'publication_eligible','privacy','rights','geometry','actor','method_references','evidence_references'}
         or review.get('publication_eligible') is not True or review.get('privacy') != 'passed'
         or review.get('rights') != 'cleared' or review.get('geometry') != 'approved'
         or not isinstance(review.get('actor'), str) or not 1 <= len(review['actor']) <= 160
+        or not review['actor'].strip() or any(ord(c)<32 for c in review['actor'])
         or any(not isinstance(review.get(key), list) or not 1 <= len(review[key]) <= 20
                or any(not isinstance(ref, str) or not 1 <= len(ref) <= 500 or any(ord(c)<32 for c in ref) for ref in review[key])
                for key in ['method_references','evidence_references'])):

@@ -45,9 +45,27 @@ ineligible. The descriptor becomes `manifest.municipality_reference_artifact`
 and participates in immutable-manifest comparison. The private raw artifact is
 not a bulk public download. Its API rechecks current public eligibility and
 locality, removes members with mapped locations, and returns only public member
-IDs/category keys with administrative geometry. Never add a component to an
-already frozen historical manifest: prepare and review it for the intended new
-release. A loopback private candidate does not grant publication approval.
+IDs/category keys with administrative geometry. Never rewrite an already frozen
+historical manifest. A loopback private candidate does not grant publication approval.
 The Brazil builder accepts `--target-release-id` for that intended release;
 `prepared_source_release_id` and the preparation manifest digest retain the
 approved source cohort's identity separately.
+
+For an explicitly approved display supplement to an existing promoted release,
+migration 130 provides a separate append-only municipality artifact/event ledger.
+`python -m pipeline.sources.brazil.release_component` defaults to a serializable,
+read-only preflight against an explicitly named database. It verifies the exact
+base-manifest digest, current restriction generation, artifact bytes, complete
+member bindings and independent privacy/rights/geometry review. `--apply` requires
+an attributable activation decision and appends the bytes, reviewed descriptor
+and event atomically; exact replay is idempotent. Withdrawal appends an event and
+takes precedence over any file-backed component. Neither operation rewrites the
+base manifest, release membership, facility coordinates, graph, or restriction
+generation. Advancing that generation for a display-only change would invalidate
+unchanged graph projections. The no-store reference endpoint loads the latest
+decision on each request and the frontend fetches it on map hydration/filter
+changes; existing open clients need to reload after an operational supplement
+change. Current source/review/privacy restrictions still apply on every read.
+Selected serving packages retain the selected releases' supplement bytes and
+decision history, while the API role receives only SELECT on the bounded view.
+The deployment and withdrawal procedure is in the production operations runbook.

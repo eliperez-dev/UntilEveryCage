@@ -44,6 +44,13 @@ class ReferenceTests(unittest.TestCase):
                                     'actor':'synthetic-reviewer','method_references':['fixture/method'],'evidence_references':['fixture/evidence']}
             path.write_bytes(canonical(descriptor))
             self.assertEqual(validate_descriptor(path, 'fixture', 'official', 2)['member_count'], 1)
+            for actor in [' ', 'synthetic\nreviewer']:
+                descriptor['review']['actor'] = actor
+                path.write_bytes(canonical(descriptor))
+                with self.assertRaisesRegex(ValueError, 'review_pending'):
+                    validate_descriptor(path, 'fixture', 'official', 2)
+            descriptor['review']['actor'] = 'synthetic-reviewer'
+            path.write_bytes(canonical(descriptor))
             with self.assertRaisesRegex(ValueError, 'generation_mismatch'):
                 validate_descriptor(path, 'fixture', 'official', 3)
             target.write_bytes(raw+b' ')

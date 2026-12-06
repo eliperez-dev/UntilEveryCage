@@ -16,11 +16,12 @@ ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path: sys.path.insert(0, str(ROOT))
 from pipeline.common.release_serving import export_specs, grant_sql, package_manifest  # noqa: E402
 
-OPTIONAL_LEGACY_RELATIONS = {"uec.public_release_history"}
+OPTIONAL_LEGACY_RELATIONS = {"uec.public_release_history", "uec.release_municipality_artifacts", "uec.release_municipality_events"}
 RESTORE_ORDER = (
     "uec.schema_migrations",
     "uec.sources", "uec.raw_artifacts", "uec.source_records", "uec.facilities", "uec.observations",
     "uec.facility_source_links", "uec.releases", "uec.release_manifests", "uec.public_release_history",
+    "uec.release_municipality_artifacts", "uec.release_municipality_events",
     "uec.record_access_events", "uec.publication_review_events", "uec.publication_review_release_scopes",
     "uec.source_rights_decisions",
     "uec.graph_public_evidence_metadata_clearance_events",

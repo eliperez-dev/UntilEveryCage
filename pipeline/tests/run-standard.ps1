@@ -111,6 +111,8 @@ try {
   # Keep the live country implementations covered, not only the legacy DE adapter.
   python -m unittest -q pipeline.sources.germany.test_acquire pipeline.sources.germany.test_refresh pipeline.sources.germany.test_adapter pipeline.sources.germany.test_geocoding pipeline.sources.spain_rgseaa.test_adapter pipeline.sources.spain_rgseaa.test_location_enrichment pipeline.sources.spain_rgseaa.test_map_activation
   if ($LASTEXITCODE -ne 0) { throw "Live Germany/Spain adapter tests failed (exit $LASTEXITCODE)." }
+  python -m unittest -q pipeline.sources.brazil.test_sif_registered pipeline.sources.brazil.test_municipality_pilot pipeline.sources.brazil.test_municipality_references
+  if ($LASTEXITCODE -ne 0) { throw "Brazil adapter/reference tests failed (exit $LASTEXITCODE)." }
 }
 finally {
   Remove-Item Env:UEC_RUN_RIGHTS_DB -ErrorAction SilentlyContinue

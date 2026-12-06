@@ -139,11 +139,18 @@ fn load(release: &str) -> Result<Option<(Artifact, String)>, ()> {
     if raw.len() as u64 > MAX_BYTES {
         return Err(());
     }
-    let artifact: Artifact = serde_json::from_slice(&raw).map_err(|_| ())?;
+    parse_bytes(release, &raw).map(Some)
+}
+
+fn parse_bytes(release: &str, raw: &[u8]) -> Result<(Artifact, String), ()> {
+    if raw.is_empty() || raw.len() as u64 > MAX_BYTES {
+        return Err(());
+    }
+    let artifact: Artifact = serde_json::from_slice(raw).map_err(|_| ())?;
     if !validate(&artifact, release) {
         return Err(());
     }
-    Ok(Some((artifact, format!("{:x}", Sha256::digest(&raw)))))
+    Ok((artifact, format!("{:x}", Sha256::digest(raw))))
 }
 
 #[derive(Deserialize)]
@@ -170,6 +177,22 @@ fn published_component(manifest: &Value, release: &str, digest: &str) -> bool {
         && c["review"]["privacy"] == "passed"
         && c["review"]["rights"] == "cleared"
         && c["review"]["geometry"] == "approved"
+        && c["review"]["actor"]
+            .as_str()
+            .is_some_and(|value| !value.trim().is_empty() && value.len() <= 160)
+        && ["method_references", "evidence_references"]
+            .iter()
+            .all(|key| {
+                c["review"][key].as_array().is_some_and(|refs| {
+                    !refs.is_empty()
+                        && refs.len() <= 20
+                        && refs.iter().all(|value| {
+                            value
+                                .as_str()
+                                .is_some_and(|s| !s.is_empty() && s.len() <= 500)
+                        })
+                })
+            })
 }
 
 #[derive(Serialize)]
@@ -335,7 +358,48 @@ pub async fn get(
     {
         return fail();
     }
-    let loaded = if candidate || manifest.get("municipality_reference_artifact").is_some() {
+    // Older deployments remain readable before migration. Once the view exists,
+    // an explicit latest withdrawal takes precedence over a file component.
+    let has_components = match tx
+        .query_one(
+            "SELECT to_regclass('uec.public_municipality_reference_components') IS NOT NULL",
+            &[],
+        )
+        .await
+    {
+        Ok(row) => row.get::<_, bool>(0),
+        Err(_) => return fail(),
+    };
+    let supplement = if has_components {
+        match tx.query_opt("SELECT decision,artifact_sha256,descriptor::text,payload FROM uec.public_municipality_reference_components WHERE release_id=$1 AND base_manifest_sha256=$2", &[&params.release_id,&digest]).await {
+            Ok(value) => value, Err(_) => return fail(),
+        }
+    } else {
+        None
+    };
+    let withdrawn = supplement
+        .as_ref()
+        .is_some_and(|row| row.get::<_, String>(0) == "withdraw");
+    let mut component_manifest = manifest.clone();
+    let loaded = if let Some(row) = supplement.as_ref().filter(|_| !withdrawn) {
+        let raw: Vec<u8> = row.get(3);
+        let descriptor: Value = match serde_json::from_str(&row.get::<_, String>(2)) {
+            Ok(value) => value,
+            Err(_) => return fail(),
+        };
+        if descriptor["prepared_against_manifest_sha256"] != digest
+            || descriptor["prepared_source_release_id"] != params.release_id
+        {
+            return fail();
+        }
+        component_manifest["municipality_reference_artifact"] = descriptor;
+        match parse_bytes(&params.release_id, &raw) {
+            Ok((artifact, sha)) if sha == row.get::<_, String>(1) => Some((artifact, sha)),
+            _ => return fail(),
+        }
+    } else if withdrawn {
+        None
+    } else if candidate || manifest.get("municipality_reference_artifact").is_some() {
         match load(&params.release_id) {
             Ok(a) => a,
             Err(_) => return fail(),
@@ -347,7 +411,7 @@ pub async fn get(
     let mut artifact_digest = None;
     let mut attribution = String::new();
     if let Some((mut artifact, sha)) = loaded {
-        let published = published_component(&manifest, &params.release_id, &sha);
+        let published = published_component(&component_manifest, &params.release_id, &sha);
         if published || candidate {
             artifact_digest = Some(sha);
             attribution = artifact.attribution.clone();
@@ -457,10 +521,17 @@ pub async fn get(
                     }
                 }
             }
-        } else if manifest.get("municipality_reference_artifact").is_some() {
+        } else if component_manifest
+            .get("municipality_reference_artifact")
+            .is_some()
+        {
             return fail();
         }
-    } else if manifest.get("municipality_reference_artifact").is_some() {
+    } else if !withdrawn
+        && component_manifest
+            .get("municipality_reference_artifact")
+            .is_some()
+    {
         return fail();
     }
     if tx.commit().await.is_err() {

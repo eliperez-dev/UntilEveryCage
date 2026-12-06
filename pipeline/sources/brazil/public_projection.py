@@ -8,6 +8,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 
 import psycopg
@@ -16,23 +17,30 @@ from psycopg import sql
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def capture(database_url: str, output: Path) -> dict:
+def capture(database_url: str, output: Path, *, release_id: str | None = None, expected_manifest_sha256: str | None = None) -> dict:
     if not output.resolve().is_relative_to((ROOT / 'data').resolve()):
         raise ValueError('projection_must_remain_in_ignored_data')
     proof_path = output.with_suffix('.eligibility.json')
     if output.exists() or proof_path.exists():
         raise ValueError('refusing_to_overwrite_retained_projection')
     contract = json.loads((ROOT / 'pipeline/contracts/development-baseline.json').read_bytes())
-    release_id = contract['release_id']
+    if bool(release_id) != bool(expected_manifest_sha256):
+        raise ValueError('release_and_expected_manifest_must_be_supplied_together')
+    release_id = release_id or contract['release_id']
+    expected_manifest_sha256 = expected_manifest_sha256 or contract['manifest_sha256']
+    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,159}', release_id) or not re.fullmatch(r'[a-f0-9]{64}', expected_manifest_sha256):
+        raise ValueError('invalid_expected_release_identity')
     with psycopg.connect(database_url) as connection:
         connection.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
         connection.execute('SET LOCAL jit=off')
         row = connection.execute("""SELECT m.manifest_sha256, g.generation,
             COALESCE(r.summary->>'candidate_only'='true',false)
             FROM uec.public_discovery_read_models m JOIN uec.releases r USING(release_id)
+            JOIN uec.release_manifests manifest ON manifest.release_id=m.release_id AND manifest.manifest_sha256=m.manifest_sha256
             CROSS JOIN uec.public_suppression_generation g
-            WHERE m.release_id=%s AND r.profile='official'""", (release_id,)).fetchone()
-        if not row or row[0] != contract['manifest_sha256']:
+            WHERE m.release_id=%s AND r.profile='official' AND r.test_only IS NOT TRUE
+              AND (r.status='promoted' OR EXISTS(SELECT 1 FROM uec.public_release_history h WHERE h.release_id=r.release_id AND h.profile=r.profile))""", (release_id,)).fetchone()
+        if not row or row[0] != expected_manifest_sha256:
             raise ValueError('approved_baseline_identity_mismatch')
         view = 'public_discovery_api_candidate_read_model' if row[2] else 'public_discovery_api_read_model'
         records = connection.execute(sql.SQL("""SELECT p.facility_id::text,p.source_record_id::text,
@@ -71,10 +79,12 @@ def capture(database_url: str, output: Path) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--release-id')
+    parser.add_argument('--expected-manifest-sha256')
     args = parser.parse_args()
     if not os.environ.get('UEC_DATABASE_URL'):
         parser.error('UEC_DATABASE_URL is required')
-    print(json.dumps(capture(os.environ['UEC_DATABASE_URL'], args.output)))
+    print(json.dumps(capture(os.environ['UEC_DATABASE_URL'], args.output, release_id=args.release_id, expected_manifest_sha256=args.expected_manifest_sha256)))
 
 
 if __name__ == '__main__':
