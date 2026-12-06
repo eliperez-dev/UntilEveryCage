@@ -424,6 +424,11 @@ for (const width of [390, 1440]) test(`plain search results and record browsing 
   if (width === 1440) await expect.poll(position).toEqual(expectedPosition(8));
   else await expect.poll(async () => (await position()).zoom).toBe(16);
   await expect(page).toHaveURL(new RegExp(`selected=${rows[8]!.facility_id}`));
+
+  await row('Synthetic facility 010').getByRole('link', { name: 'Open full record: Synthetic facility 010', exact: true }).click();
+  await expect(panel.getByRole('heading', { name: 'Synthetic facility 010', exact: true })).toBeVisible();
+  await expect(popup).toHaveCount(0);
+  await expect(page).not.toHaveURL(/selected=/);
 });
 
 test('record steps wait for imagery and reuse the decoded tiles when returning', async ({ page }) => {

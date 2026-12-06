@@ -771,10 +771,9 @@
     event.preventDefault();
     recordOpener = event.currentTarget instanceof HTMLAnchorElement ? event.currentTarget : null;
     autocompleteOpen.set(false);
-    if (fromPhone) {
-      closePhoneSearch();
-      dispatch({ type: 'list', value: true });
-    } else searchInputElement()?.blur();
+    if (fromPhone) closePhoneSearch();
+    else searchInputElement()?.blur();
+    if (fromPhone || mapState.selectedId) dispatch({ type: 'results' });
     pendingRecordScroll = null;
     recordDrawer = { ...context, id, searchKey: browseSearchKey };
     void tick().then(() => {
