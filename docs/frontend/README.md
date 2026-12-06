@@ -190,10 +190,9 @@ API schemas own supported fields. They are not additional roadmaps.
   highlights the row. The pin button closes the record panel, keeps the results
   open and shows the pin summary. The arrow
   opens the floating record viewer and jumps the map to the record. The viewer
-  puts the drag grip, Close Record, Open full page, Copy link, zoom and any
-  available Previous and Next actions in one toolbar. Both views share the
-  paper and zoom behavior. Zoom changes content size and wrapping while the
-  paper fills the viewer. The full page has square edges and Back to map.
+  puts the drag grip, Close Record, Open full page, Copy link and any available
+  Previous and Next actions in one toolbar. The paper fills the viewer. The
+  full page uses the same record layout with square edges and Back to map.
   Previous and Next align the search list and jump the map after the record
   and its imagery have been shown together. Next can load a further results
   page from the map panel. After the current record loads, the view warms up

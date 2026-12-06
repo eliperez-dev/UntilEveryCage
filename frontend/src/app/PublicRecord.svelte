@@ -62,17 +62,6 @@
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => { document.removeEventListener('visibilitychange', onVisibilityChange); clearCaches(); };
   });
-  const zoomMin = 50;
-  const zoomMax = 200;
-  const zoomStep = 25;
-  let zoom = $state(100);
-  const zoomFactor = $derived(zoom / 100);
-  function changeZoom(next: number) {
-    zoom = Math.max(zoomMin, Math.min(zoomMax, next));
-  }
-  let documentWidth = $state(0);
-  let documentHeight = $state(0);
-  const paperHeight = $derived(embedded ? documentHeight : documentWidth * 297 / 210);
   let record = $state<Location | null>(null);
   let preparedTiles = $state.raw<readonly PreviewTileImage[] | undefined>();
   let currentRelease = $state('');
@@ -398,15 +387,6 @@
       </button>
       <span role="status" class:sr-only={copyFeedback !== 'failed'}>{copyFeedback ? tr(copyFeedback === 'copied' ? 'Link copied' : 'Could not copy facility link', $language) : ''}</span>
     {/if}
-    <div class="record-zoom">
-      <button class="record-action" type="button" aria-label={tr('Zoom out', $language)} title={tr('Zoom out', $language)} disabled={zoom <= zoomMin} onclick={() => changeZoom(zoom - zoomStep)}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg>
-      </button>
-      <button class="record-action zoom-value" type="button" aria-label={`${tr('Reset record zoom', $language)} (${zoom}%)`} title={tr('Reset record zoom', $language)} onclick={() => changeZoom(100)}>{zoom}%</button>
-      <button class="record-action" type="button" aria-label={tr('Zoom in', $language)} title={tr('Zoom in', $language)} disabled={zoom >= zoomMax} onclick={() => changeZoom(zoom + zoomStep)}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-7-7v14" /></svg>
-      </button>
-    </div>
     {#if previousResultHref || nextResultHref || onnextpage}
       <div class="result-steps">
         {#if previousResultHref}
@@ -451,10 +431,8 @@
     {#if randomError}<span class="next-page-error" role="alert">{tr('Another record could not be opened. Try again.', $language)}</span>{/if}
   </nav>
   {/if}
-  <div class="record-document" class:map-record-scroll={embedded} bind:clientWidth={documentWidth} bind:clientHeight={documentHeight}>
-  <section class="public-record" class:paper-surface={profile === 'official'} aria-label={tr('Public record', $language)} aria-busy={busy} style:zoom={!example ? zoomFactor : undefined}
-    style:width={!example && documentWidth ? `${documentWidth / zoomFactor}px` : undefined}
-    style:min-block-size={!example && paperHeight ? `${paperHeight / zoomFactor}px` : undefined}>
+  <div class:map-record-scroll={embedded}>
+  <section class="public-record" class:paper-surface={profile === 'official'} aria-label={tr('Public record', $language)} aria-busy={busy}>
     {#if profile === 'community'}<p class="warning"><strong>{tr("Unreviewed community claim: not verified by Until Every Cage.", $language)}</strong> {tr("Privacy screening is not factual review or project approval. Community counts are separate.", $language)}</p>{/if}
     {#if busy && !record}<p role="status">{tr('Loading record…', $language)}</p>{:else if error}<svelte:element this={example ? 'h3' : 'h1'} class="record-title" tabindex="-1" bind:this={recordTitle}>{tr("Record unavailable", $language)}</svelte:element><p role="alert">{tr(error, $language)}</p><button class="record-action" type="button" onclick={() => retry += 1}>{tr("Retry", $language)}</button><p><a href="#/database">{tr("Browse records", $language)}</a></p>{:else if record}
       {@const method = locationMethod(record)}
@@ -582,6 +560,7 @@
   .public-record { display: flex; flex-direction: column; }
   .record-layout:not(.example) .public-record { padding-block-start: .65rem; }
   .public-record.paper-surface { container-type: inline-size; }
+  .record-layout:not(.embedded, .example) .public-record.paper-surface { min-block-size: calc(100cqi * 297 / 210); }
   .record-navigation {
     --record-action: #0a0a0a;
     --record-action-hover: #242424;
@@ -599,8 +578,6 @@
     width: 100%;
     margin: 0;
   }
-  .record-document { overflow-x: auto; }
-  .example .record-document { display: contents; }
   .map-record-scroll {
     display: block;
     flex: 1;
@@ -626,7 +603,7 @@
   .embedded .public-record {
     --record-padding: clamp(.75rem, 3cqi, 1.75rem);
     box-sizing: border-box;
-    margin: 0 auto;
+    min-block-size: 100%;
     font-size: .84375rem;
   }
   .embedded .record-title { font-size: clamp(1.35rem, 3.6vw, 1.6875rem); }
@@ -673,10 +650,6 @@
     font-size: .75rem;
   }
   .embedded .record-navigation .record-action { border-radius: .35rem; }
-  .record-zoom { display: inline-flex; gap: 2px; align-items: stretch; }
-  .record-navigation .record-zoom .record-action { min-width: 2rem; padding-inline: .3rem; }
-  .record-navigation .record-zoom .zoom-value { min-width: 2.75rem; font-variant-numeric: tabular-nums; }
-  .record-zoom .record-action:disabled { opacity: .5; cursor: default; }
   .embedded .record-navigation .record-action svg { width: .75rem; height: .75rem; }
   .compact-icon { display: none; }
   @container (max-width: 35rem) {
@@ -684,8 +657,6 @@
     .embedded .record-navigation .compact-action { justify-content: center; width: 1.75rem; padding-inline: 0; }
     .embedded .compact-action .compact-icon { display: block; }
     .embedded .compact-action span { display: none; }
-    .embedded .record-zoom .record-action { min-width: 1.4rem; }
-    .embedded .record-zoom .zoom-value { min-width: 2rem; }
   }
   .random-record { grid-auto-columns: max-content; }
   .next-page-error { flex-basis: 100%; font-size: .75rem; }

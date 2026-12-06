@@ -160,7 +160,11 @@
   let popupAnchor = $state<{ x: number; y: number } | null>(null);
   let mapSummary = $state<HTMLElement>();
   let mapWidth = $state(0);
-  const popupInset = $derived(Math.min(148, mapWidth / 2));
+  const workspaceHeight = writable(0);
+  // Short landscape views have room for two columns but little room to stack them.
+  const shortMapLayout = $derived(mapWidth >= 480 && mapWidth <= 720 && $workspaceHeight < 360);
+  const popupWidth = $derived(shortMapLayout ? Math.min(272, mapWidth - 264) : 272);
+  const popupInset = $derived(Math.min(12 + popupWidth / 2, mapWidth / 2));
   const popupLeft = $derived(popupAnchor ? Math.max(popupInset, Math.min(mapWidth - popupInset, popupAnchor.x)) : mapWidth / 2);
   const popupTop = $derived(popupAnchor ? popupAnchor.y - 44 : null);
   const popupVisible = $derived(Boolean(popupAnchor || (selected?.id === popupId && selected?.latitude === null && selected?.longitude === null)));
@@ -195,7 +199,6 @@
   const railWidth = writable<number | null>(null);
   const layoutTuning = writable<LayoutTuning>({ panelWidthPercent: 100 / 3, rowPadding: 16, typeScale: 1, mobileSheetPercent: 60, mobileExpandedPercent: 90 });
   const sheetHeight = writable(56);
-  const workspaceHeight = writable(0);
   const detailMapPreview = writable(false);
   const mobileLayout = writable(false);
   let phoneSearchOpen = $state(false);
@@ -203,7 +206,7 @@
   const searchExpanded = $derived(phoneSearchOpen || (!overlapOpen && (publicMap ? mapState.listOpen : workspaceOpen && !mapState.selectedId)));
   const resultsHidden = $derived(publicMap ? !mapState.listOpen : Boolean(mapState.selectedId) || !workspaceOpen);
   const searchWidthPercent = $derived($layoutTuning.panelWidthPercent);
-  const searchDockWidth = $derived(publicMap ? Math.min(368, Math.max(0, mapWidth - 24))
+  const searchDockWidth = $derived(publicMap ? Math.min(368, Math.max(0, mapWidth - (shortMapLayout ? popupWidth + 48 : 24)))
     : Math.min(Math.max(448, $railWidth ?? mapWidth * searchWidthPercent / 100), mapWidth));
   let recordPanel = $state<HTMLElement>();
   let recordViewerFrame = $state<ViewerFrame>();
@@ -512,9 +515,10 @@
   }
   function jumpBesideResults(longitude: number, latitude: number, precision?: string) {
     const height = fieldElement?.querySelector('.map-stage')?.clientHeight ?? $workspaceHeight;
-    const offset: [number, number] = $mobileLayout
-      ? [0, Math.round(height * .25)]
-      : [Math.max(0, Math.round(searchDockWidth + 164 - mapWidth / 2)), 0];
+    const offset: [number, number] = [
+      $mobileLayout && !shortMapLayout ? 0 : Math.max(0, Math.round(searchDockWidth + popupWidth / 2 + 28 - mapWidth / 2)),
+      shortMapLayout ? Math.round(height * .33) : $mobileLayout ? Math.round(height * .25) : 0,
+    ];
     jumpToLocation(longitude, latitude, facilityMapZoom(precision), offset[0] || offset[1] ? offset : undefined);
   }
   $effect(() => {
@@ -1112,7 +1116,7 @@
             <div class="query-box">
             <label for="field-search">{tr(mode === "public-release" ? 'Search across public release records' : 'Search across preview records', $language)}</label>
             {#if publicMap || !$mobileLayout}<button class="search-toggle" bind:this={$searchToggle} type={publicMap && searchExpanded ? 'submit' : 'button'} aria-label={tr($detailMapPreview ? 'View facility details' : 'Search map', $language)} aria-controls={phoneSearchOpen ? 'phone-record-list' : 'field-record-list'} onclick={publicMap ? (searchExpanded ? undefined : () => searchInputElement()?.focus()) : openMobileSearch}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></button>{:else}<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>{/if}
-            <input id="field-search" type="search" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" maxlength="120" enterkeyhint="search" placeholder={tr(publicMap ? 'Search names, places, categories, or IDs' : !workspaceOpen ? 'Search map' : 'Name, activity, source, or place', $language)}
+            <input id="field-search" type="search" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" maxlength="120" enterkeyhint="search" placeholder={tr(publicMap ? searchDockWidth < 240 ? 'Search map' : 'Name, place, or ID' : !workspaceOpen ? 'Search map' : 'Name, activity, source, or place', $language)}
               value={publicMap ? searchDraft : mapState.query} aria-invalid={shortQuery || undefined} aria-describedby={shortQuery && !$mobileFiltersOpen ? 'search-query-hint' : undefined} aria-activedescendant={showSearchSuggestions && suggestions[$suggestionIndex] ? `field-suggestion-${$suggestionIndex}` : undefined} aria-expanded={showSearchSuggestions} aria-controls={showSearchSuggestions ? 'search-suggestions' : undefined} onfocus={focusSearch} onblur={blurSearch} oninput={(event) => editSearch(event.currentTarget.value)} oncompositionstart={() => { composingSearch = true; }} oncompositionend={() => { composingSearch = false; }} onkeydown={(event) => {
                 if (event.isComposing) return;
                 if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && suggestions.length && !shortQuery) {
@@ -1235,9 +1239,9 @@
         {dataError}
       </div>{/if}
     {#if active && publicMap && popupId && popupVisible && !overlapOpen && (popupRecord || popupError)}
-      <section class="map-summary" class:map-summary-anchored={popupTop !== null}
+      <section class="map-summary" class:map-summary-anchored={popupTop !== null} class:landscape-summary={shortMapLayout}
         bind:this={mapSummary} tabindex="-1" aria-label={tr('Location', $language)}
-        style:--popup-x={`${popupLeft}px`} style:--popup-y={popupTop === null ? undefined : `${popupTop}px`}
+        style:--popup-width={`${popupWidth}px`} style:--popup-x={`${popupLeft}px`} style:--popup-y={popupTop === null ? undefined : `${popupTop}px`}
         style:--popup-arrow={popupAnchor ? `clamp(12px, calc(50% + ${popupAnchor.x - popupLeft}px), 100% - 12px)` : undefined}>
         <button class="summary-close" type="button" aria-label={tr('Close record detail', $language)} onclick={dismissSelection}>×</button>
         {#if popupError}
@@ -1291,7 +1295,7 @@
       {/if}
       {#if active && !publicMap}<MapNavigation ready={$mapControlsReady} basemap={mapState.basemap} pitch={$mapCameraPitch} onbasemap={(value) => dispatch({type:'basemap',value})} onviewtoggle={toggleMapCameraView} />{/if}
       </div>
-    <aside class="results" inert={overlapOpen || phoneSearchOpen || ($debugOpen && $mobileLayout)} aria-hidden={$debugOpen && $mobileLayout ? true : undefined} class:rail-collapsed={(publicMap ? resultsHidden : !workspaceOpen) || overlapOpen} class:map-preview={!publicMap && detailCollapsed} class:typing={phoneSearchOpen} style:--results-height={mapState.selectedId ? '32%' : $resultsSheetSnap === 'expanded' ? '78%' : '55%'} id="field-record-list" aria-label={tr('Search, filters, and results', $language)}>
+    <aside class="results" inert={overlapOpen || phoneSearchOpen || ($debugOpen && $mobileLayout)} aria-hidden={$debugOpen && $mobileLayout ? true : undefined} class:rail-collapsed={(publicMap ? resultsHidden : !workspaceOpen) || overlapOpen} class:map-preview={!publicMap && detailCollapsed} class:typing={phoneSearchOpen} style:--results-height={mapState.selectedId && !shortMapLayout ? '32%' : $resultsSheetSnap === 'expanded' ? '78%' : '55%'} id="field-record-list" aria-label={tr('Search, filters, and results', $language)}>
       {#if !publicMap}<div class="mobile-sheet-control"><MobileSearchSheet open={workspaceOpen && !detailCollapsed} snap={mapState.selectedId ? $detailSheetSnap : $resultsSheetSnap} detail={Boolean(mapState.selectedId)} preview={Boolean(mapState.selectedId)} available={$workspaceHeight} middlePercent={$layoutTuning.mobileSheetPercent ?? 60} expandedPercent={$layoutTuning.mobileExpandedPercent ?? 90} onchange={changeMobileSheet} onheight={height => sheetHeight.set(height)} /></div>{/if}
       {#if !publicMap}<button class="rail-resize" type="button" aria-label={tr('Resize search panel', $language)} title={tr('Use left and right arrows to resize', $language)} onpointerdown={resizeRail} onkeydown={resizeRailKey}></button>{/if}
       {#if publicMap && !phoneSearchOpen && searchExpanded}
@@ -1535,7 +1539,7 @@
   .results-actions button { font-size: .8125rem; }
   .results-expand { display: inline-flex; align-items: center; gap: .25rem; max-width: 6.5rem; color: var(--muted); }
   .results-expand svg { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; }
-  .map-summary { position: absolute; z-index: 4; top: 48%; left: 50%; transform: translate(-50%, -50%); width: min(272px, calc(100% - 24px)); padding: .85rem 1rem; border: 1px solid #d5d1c7; border-radius: .4rem; background: #faf8f1; color: #262421; box-shadow: 0 5px 18px #0003; font: .875rem/1.5 var(--ui-font); overflow-wrap: anywhere; }
+  .map-summary { position: absolute; z-index: 4; top: 48%; left: 50%; transform: translate(-50%, -50%); width: min(var(--popup-width), calc(100% - 24px)); padding: .85rem 1rem; border: 1px solid #d5d1c7; border-radius: .4rem; background: #faf8f1; color: #262421; box-shadow: 0 5px 18px #0003; font: .875rem/1.5 var(--ui-font); overflow-wrap: anywhere; }
   .map-summary-anchored { top: var(--popup-y); left: var(--popup-x); transform: translate(-50%, -100%); }
   .map-summary-anchored::after { position: absolute; top: 100%; left: var(--popup-arrow); width: 0; height: 0; border: .5rem solid transparent; border-top-color: #faf8f1; transform: translateX(-50%); content: ''; }
   .map-summary .summary-title { display: block; padding-inline-end: 1.5rem; font-size: .9375rem; line-height: 1.2; font-weight: 650; }
@@ -1543,6 +1547,8 @@
   .map-summary .summary-locality { margin-bottom: .55rem; font-size: .8125rem; }
   .map-summary .summary-category { color: #111; font-weight: 700; }
   .map-summary .popup-description { max-height: 6em; overflow: auto; margin-block-end: 0; }
+  .map-summary.landscape-summary { padding: .55rem .65rem; }
+  .landscape-summary .popup-description { max-height: 3em; }
   .map-summary a, .map-summary button { color: inherit; font: inherit; }
   .map-summary .summary-record-link { display: inline-block; margin-block-start: .5rem; font-size: .8125rem; text-underline-offset: .16em; }
   .summary-close { border: 0; background: none; cursor: pointer; }

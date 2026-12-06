@@ -57,7 +57,7 @@ async function open(page:Page) {
   await expect(page.locator('.maplibregl-canvas')).toBeVisible({timeout:15_000});
 }
 
-test('the floating record stays open across search and filters and supports move, resize and zoom', async ({ page }) => {
+test('the floating record stays open across search and filters and supports move and resize', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await install(page);
   await page.goto(`./#/map?release_id=${release}&lat=39.25&lon=-94.45&z=8`);
@@ -70,7 +70,7 @@ test('the floating record stays open across search and filters and supports move
   const collapsedWidth = (await island.boundingBox())!.width;
   expect(collapsedWidth).toBeLessThanOrEqual(368);
   await expect(island).toHaveCSS('border-top-left-radius', '999px');
-  await expect(toolbar.getByRole('combobox')).toHaveAttribute('placeholder', 'Search names, places, categories, or IDs');
+  await expect(toolbar.getByRole('combobox')).toHaveAttribute('placeholder', 'Name, place, or ID');
   await toolbar.getByRole('button', { name: 'Search map', exact: true }).click();
   expect((await island.boundingBox())!.width).toBeCloseTo(collapsedWidth);
   await expect(island).not.toHaveCSS('border-top-left-radius', '0px');
@@ -126,7 +126,6 @@ test('the floating record stays open across search and filters and supports move
   const paper = record.locator('.paper-surface');
   const originalFrame = (await record.boundingBox())!;
   const nav = record.getByRole('navigation');
-  const originalNav = await nav.boundingBox();
   const documentScroll = record.locator('.map-record-scroll');
   const paperWidth = (await paper.boundingBox())!.width;
   expect(paperWidth).toBeCloseTo(await documentScroll.evaluate(node => node.clientWidth));
@@ -134,17 +133,7 @@ test('the floating record stays open across search and filters and supports move
   await expect(paper.locator('footer.record-id')).toContainText(rows[0]!.facility_id);
   await expect(nav.getByRole('button', { name: 'Close Record' })).toBeVisible();
   await expect(nav.getByRole('button', { name: 'Move record window' })).toBeVisible();
-  const headingHeight = (await heading.boundingBox())!.height;
-  await nav.getByRole('button', { name: 'Zoom in', exact: true }).click();
-  await expect.poll(async () => (await heading.boundingBox())!.height).toBeGreaterThan(headingHeight);
-  expect((await paper.boundingBox())!.width).toBeCloseTo(paperWidth);
-  expect(await record.boundingBox()).toEqual(originalFrame);
-  expect(await nav.boundingBox()).toEqual(originalNav);
-  await nav.getByRole('button', { name: /^Reset record zoom/ }).click();
-  await nav.getByRole('button', { name: 'Zoom out', exact: true }).click();
-  await expect.poll(async () => (await heading.boundingBox())!.height).toBeLessThan(headingHeight);
-  expect((await paper.boundingBox())!.width).toBeCloseTo(paperWidth);
-  await nav.getByRole('button', { name: /^Reset record zoom/ }).click();
+  await expect(nav.getByRole('button', { name: /Zoom in|Zoom out/ })).toHaveCount(0);
 
   async function dragEdge(edge: string, dx: number, dy: number) {
     const box = (await record.locator(`[data-resize-edge="${edge}"]`).boundingBox())!;
@@ -369,13 +358,8 @@ for (const width of [390, 1440]) test(`plain search results and record browsing 
   await expect(page.getByRole('heading', { name: 'Synthetic facility 009', exact: true })).toBeVisible();
   await expect(input).toHaveCount(0);
   const fullPaper = page.locator('.public-record.paper-surface');
-  const fullWidth = (await fullPaper.boundingBox())!.width;
-  const fullTitle = fullPaper.getByRole('heading', { name: 'Synthetic facility 009', exact: true });
-  const fullTitleHeight = (await fullTitle.boundingBox())!.height;
   await expect(fullPaper.locator('footer.record-id')).toContainText(rows[8]!.facility_id);
-  await page.getByRole('navigation', { name: 'Record navigation' }).getByRole('button', { name: 'Zoom in' }).click();
-  await expect.poll(async () => (await fullTitle.boundingBox())!.height).toBeGreaterThan(fullTitleHeight);
-  expect((await fullPaper.boundingBox())!.width).toBeCloseTo(fullWidth);
+  await expect(page.getByRole('navigation', { name: 'Record navigation' }).getByRole('button', { name: /Zoom in|Zoom out/ })).toHaveCount(0);
   expect(decodeURIComponent(page.url())).not.toContain('Synthetic facility 0');
   await page.getByRole('link', { name: 'Next', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Synthetic facility 010', exact: true })).toBeVisible();
@@ -494,6 +478,23 @@ for (const width of [390, 1440]) test(`Next loads a further results page at ${wi
   await expect(panel.getByRole('heading', { name: 'Synthetic facility 021', exact: true })).toBeVisible();
   await panel.getByRole('button', { name: 'Close Record', exact: true }).click();
   await expect(page.getByRole('link', { name: 'Open full record: Synthetic facility 021', exact: true })).toBeVisible();
+});
+
+for (const [width, height] of [[480, 360], [640, 400], [641, 400]] as const) test(`a short landscape map keeps search and the pin summary side by side at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height });
+  await install(page);
+  await page.goto(`./#/map?release_id=${release}&list=open&category=slaughter&lat=39.25&lon=-94.45&z=8`);
+  const results = page.locator('aside.results');
+  const pin = results.getByRole('button', { name: 'Show on map: Synthetic facility 001', exact: true });
+  await pin.click();
+  const summary = page.locator('.map-summary');
+  await expect(summary.getByRole('link', { name: 'Open full record', exact: true })).toBeInViewport();
+  const popupBox = (await summary.boundingBox())!;
+  const mapBox = (await page.locator('.map-stage').boundingBox())!;
+  expect(popupBox.y).toBeGreaterThanOrEqual(mapBox.y);
+  const searchBox = (await page.locator('.search-island').boundingBox())!;
+  expect(popupBox.x).toBeGreaterThanOrEqual(searchBox.x + searchBox.width);
+  await expect(pin).toBeInViewport();
 });
 
 test('a direct approximate pin animates and only shows its popup above the visible pin', async ({ page }) => {

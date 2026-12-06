@@ -186,7 +186,18 @@
   .move-record { min-inline-size: 32px; color: var(--ink-muted); cursor: grab; touch-action: none; }
   .move-record.grabbing { cursor: grabbing; }
   .move-record svg { inline-size: 19px; block-size: 19px; stroke-width: 3; }
-  .close-record { flex: 0 1 auto; gap: .35rem; min-inline-size: 0; padding-inline: .5rem; line-height: 1.2; white-space: nowrap; }
+  .close-record {
+    flex: 0 1 auto;
+    gap: .3rem;
+    min-inline-size: 0;
+    min-block-size: 1.875rem;
+    padding: .2rem .45rem;
+    border: 1px solid var(--line);
+    border-radius: .35rem;
+    background: var(--panel);
+    font: 550 .6875rem/1.2 ui-monospace, "Cascadia Mono", Consolas, monospace;
+    letter-spacing: .01em;
+  }
   .close-record svg { flex: none; }
   .viewer-content { display: flex; flex: 1; flex-direction: column; min-block-size: 0; min-inline-size: 0; }
   .resize-edge {
@@ -211,8 +222,8 @@
   .resize-edge[data-resize-edge="se"] { bottom: 0; right: 0; cursor: nwse-resize; color: var(--ink-muted); background: var(--panel); }
   .resize-edge svg { width: 12px; height: 12px; }
   @container (max-width: 35rem) {
-    .move-record, .close-record { min-inline-size: 1.75rem; padding-inline: 0; }
-    .close-record span { display: none; }
+    .move-record { min-inline-size: 1.75rem; padding-inline: 0; }
+    .close-record { padding-inline: .35rem; }
   }
   @media (pointer: coarse) {
     button:not(.resize-edge) { min-block-size: 40px; }
