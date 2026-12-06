@@ -16,6 +16,8 @@ use tokio::sync::Notify;
 use tokio_postgres::Error;
 use uuid::Uuid;
 
+const CONFIRMATION_INTRO: &str = "We received your contribution.";
+
 #[derive(Clone)]
 pub(super) struct Config {
     api_key: String,
@@ -62,7 +64,7 @@ impl Config {
 
     pub(super) fn confirmation(&self, submission_id: Uuid, receipt: &str) -> String {
         format!(
-            "We received your contribution. Follow its status using your private link:\n\n{}/#/contribution-status?submission_id={submission_id}&receipt_secret={receipt}",
+            "{CONFIRMATION_INTRO} Follow its status using your private link:\n\n{}/#/contribution-status?submission_id={submission_id}&receipt_secret={receipt}",
             self.site_origin
         )
     }
@@ -98,6 +100,15 @@ pub(super) fn status_message(status: &str) -> Option<&'static str> {
         "rejected" => Some("Your submission was not accepted."),
         "published" => Some("Your submission was linked to a published community record."),
         _ => None,
+    }
+}
+
+fn contributor_subject(kind: &str, content: &str) -> &'static str {
+    match kind {
+        "reply" => "Reply to your contribution",
+        // Confirmations already use status_update in the restricted outbox.
+        "status_update" if content.starts_with(CONFIRMATION_INTRO) => "Contribution received",
+        _ => "Contribution update",
     }
 }
 
@@ -234,7 +245,7 @@ async fn deliver_next(
         contact.as_deref().zip(content).map(|(to, content)| {
             (
                 to,
-                format!("Contribution {reference}"),
+                contributor_subject(&kind, &content).to_owned(),
                 format!("{content}\n\nReference: {reference}"),
             )
         })
@@ -345,6 +356,22 @@ mod tests {
         for status in ["held", "screened", "rejected", "published"] {
             assert!(status_message(status).is_some());
         }
+    }
+
+    #[test]
+    fn contributor_email_subjects_describe_the_message() {
+        assert_eq!(
+            contributor_subject("status_update", CONFIRMATION_INTRO),
+            "Contribution received"
+        );
+        assert_eq!(
+            contributor_subject("status_update", status_message("screened").unwrap()),
+            "Contribution update"
+        );
+        assert_eq!(
+            contributor_subject("reply", CONFIRMATION_INTRO),
+            "Reply to your contribution"
+        );
     }
 
     #[tokio::test]
@@ -549,6 +576,7 @@ mod tests {
             .collect();
         assert_eq!(confirmations.len(), 1);
         assert_eq!(confirmations[0].1["to"], json!(["contributor@example.test"]));
+        assert_eq!(confirmations[0].1["subject"], "Contribution received");
         assert!(confirmations[0].1["text"].as_str().unwrap().contains(&tracking_link));
         assert!(calls.iter().all(|(_, body)| body["reply_to"] == "review@example.test"));
         assert_eq!(

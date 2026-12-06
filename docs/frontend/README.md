@@ -417,8 +417,9 @@ claim. New messaging and notification features require the actual backend
 capability and verified transport before appearing in the public flow.
 Beside Copy tracking link, show: `Save this link. You cannot access your submission again without it.`
 
-Use one Track submission link, with its capability in the fragment and status
-credentials sent in a POST body. Accounts, uploads and receipt recovery are
+Accept the private tracking link directly or pasted into Track a submission.
+The capability stays in the fragment and status credentials are sent in a
+POST body. Accounts, uploads and receipt recovery are
 not implemented. The follow-up email field is visible at the bottom of every
 intake form. With email delivery enabled, entering an address opts the
 contributor into a confirmation with their private tracking link, status

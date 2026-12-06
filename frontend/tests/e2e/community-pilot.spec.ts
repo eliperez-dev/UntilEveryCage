@@ -208,7 +208,16 @@ test('status handles all real states and invalid/expired receipts without fabric
   }
   await expect(page.getByText('No public link is currently available.',{exact:true})).toBeVisible();
   invalid=true;await page.getByRole('button',{name:'Refresh status',exact:true}).click();await expect(page.getByRole('alert')).toContainText('No active submission matches');
-  await expect(page.getByRole('button',{name:'Check status',exact:true})).toBeVisible();
+  const link = page.getByLabel('Private tracking link', { exact: true });
+  const check = page.getByRole('button', { name: 'Check status', exact: true });
+  await expect(page.getByText('Enter receipt details instead', { exact: true })).toHaveCount(0);
+  await link.fill(id);
+  await check.click();
+  await expect(page.getByRole('alert')).toContainText('Paste the complete private tracking link');
+  invalid=false;state='received';
+  await link.fill(`#/contribution-status?submission_id=${id}&receipt_secret=${secret}`);
+  await check.click();
+  await expect(page.locator('.status-result').getByRole('heading', { name: 'Received', exact: true })).toBeVisible();
 });
 
 test('task, status and receipt layouts fit desktop/mobile in both themes',async({page})=>{
