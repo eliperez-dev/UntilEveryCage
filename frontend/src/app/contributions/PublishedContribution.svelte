@@ -1,6 +1,7 @@
 <script lang="ts">
   import { nameInitials } from './nameInitials';
   import { contributionHref, contributionFacilityHref, type PublishedContribution } from '../../api/ReviewedContributionsRepository';
+  import ModeratorBadge from './ModeratorBadge.svelte';
   import ForumPost from './ForumPost.svelte';
   import PostLinks from './PostLinks.svelte';
   import ReportContribution from './ReportContribution.svelte';
@@ -13,7 +14,7 @@
   const date = (value: string) => new Intl.DateTimeFormat($language, { dateStyle:'medium', timeZone:'UTC' }).format(new Date(value));
 </script>
 {#if full}
-  <ForumPost {author} named={!!contribution.public_username} publishedAt={contribution.published_at} label={contribution.kind === 'reply' ? '' : tr('Original post',$language)} id={`post-${contribution.contribution_id}`} reply={contribution.kind === 'reply'}>
+  <ForumPost {author} authorRole={contribution.author_role??'community'} named={!!contribution.public_username} publishedAt={contribution.published_at} label={contribution.kind === 'reply' ? '' : tr('Original post',$language)} id={`post-${contribution.contribution_id}`} reply={contribution.kind === 'reply'}>
       <p class="post-body">{contribution.body}</p>
       {#if contribution.kind==='general'}<PostLinks links={contribution.source_urls} />{/if}
       {#if contribution.kind !== 'reply'}
@@ -27,7 +28,7 @@
     <div class="topic-main"><div class="topic-meta"><span class="topic-type">{tr(contribution.kind === 'facility' ? 'New facility' : contribution.kind === 'general' ? 'General post' : 'Evidence',$language)}</span>{#if contribution.country_code}<span>{new Intl.DisplayNames([$language],{type:'region'}).of(contribution.country_code) ?? contribution.country_code}</span>{/if}</div>
       <h2><a href={topicHref}>{contribution.title}</a></h2>
       <p class="topic-excerpt">{contribution.body}</p>
-      <p class="topic-byline">{tr('Posted by',$language)} <strong>{author}</strong></p>
+      <p class="topic-byline">{tr('Posted by',$language)} <strong>{author}</strong> {#if contribution.author_role==='moderator'}<ModeratorBadge />{/if}</p>
     </div>
     <a class="reply-count" href={topicHref}><strong>{contribution.reply_count}</strong><span>{tr('Replies',$language)}</span></a>
     <time class="topic-date" datetime={contribution.published_at}>{date(contribution.published_at)}</time>

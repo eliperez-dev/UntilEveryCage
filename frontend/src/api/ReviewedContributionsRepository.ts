@@ -1,4 +1,4 @@
-import { CommunityError, reviewToken, reviewFailure, type ContributionStatus, type FetchLike } from './CommunityRepository';
+import { CommunityError, parseAuthorRole, reviewToken, reviewFailure, type AuthorRole, type ContributionStatus, type FetchLike } from './CommunityRepository';
 
 export type ReviewOutcome = 'corroborated' | 'inconclusive' | 'disputed' | 'not_applicable';
 export type PostKind = 'evidence' | 'facility' | 'general';
@@ -23,7 +23,7 @@ function parseContext(value:unknown,submissionId:string):PublicationContext{
  return{submission_id:submissionId,status:row.status as ContributionStatus,review_token:reviewToken(row.review_token),publication};
 }
 export type PublishedContribution = Omit<PublicationDraft, 'facility_name' | 'country_code' | 'locality' | 'public_username'> & {
-  contribution_id: string; replies_closed:boolean; version: number; published_at: string; reviewed_at: string;
+  author_role?:AuthorRole; contribution_id: string; replies_closed:boolean; version: number; published_at: string; reviewed_at: string;
   reviewer_role: 'project_reviewer'; kind: PostKind | 'reply'; public_username: string | null; parent_contribution_id: string | null; reply_count: number; facility_id: string | null; facility_name: string | null;
   country_code: string | null; locality: string | null; release_id: string | null;
   origin: 'community-submitted'; publication_status: 'moderator-approved';
@@ -80,7 +80,7 @@ function parseContribution(value: unknown): PublishedContribution {
   if (publicUsername && ([...publicUsername].length > 40 || /[\u0000-\u001f\u007f]/.test(publicUsername))) throw invalid();
   const replyCount = row.reply_count ?? 0;
   if (!Number.isSafeInteger(replyCount) || Number(replyCount) < 0) throw invalid();
-  return { ...draft, replies_closed:row.replies_closed===true, public_username: publicUsername, parent_contribution_id: row.parent_contribution_id == null ? null : id(row.parent_contribution_id), reply_count: Number(replyCount), contribution_id: id(row.contribution_id), version: Number(row.version),
+  return { ...draft, author_role:parseAuthorRole(row.author_role), replies_closed:row.replies_closed===true, public_username: publicUsername, parent_contribution_id: row.parent_contribution_id == null ? null : id(row.parent_contribution_id), reply_count: Number(replyCount), contribution_id: id(row.contribution_id), version: Number(row.version),
     published_at: date(row.published_at), reviewed_at: date(row.reviewed_at), reviewer_role: 'project_reviewer',
     kind: kind as PublishedContribution['kind'], facility_id: row.facility_id === null && kind !== 'evidence' ? null : id(row.facility_id), facility_name: optionalText(row.facility_name, 1000),
     country_code: optionalText(row.country_code, 2), locality: optionalText(row.locality, 1000),

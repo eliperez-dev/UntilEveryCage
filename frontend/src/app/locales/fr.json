@@ -1106,6 +1106,8 @@
   "Location note": "Note de localisation",
   "Email for follow-up": "E-mail de suivi",
   "(Optional)": "(Facultatif)",
+  "Moderator": "Modérateur",
+  "Posted through authenticated project moderator access. This identifies the author’s role, not factual verification.": "Publié via l’accès authentifié d’un modérateur du projet. Cela indique le rôle de l’auteur, pas une vérification des faits.",
   "What did you find?": "Qu’avez-vous trouvé ?",
   "Additional context": "Contexte supplémentaire",
   "Your email is not shared publicly. It will be used for follow-ups about your contribution and status updates.": "Votre adresse e-mail ne sera pas rendue publique. Elle servira au suivi de votre contribution et aux mises à jour de son statut.",

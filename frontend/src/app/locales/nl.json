@@ -1106,6 +1106,8 @@
   "Location note": "Locatienotitie",
   "Email for follow-up": "E-mail voor vervolgvragen",
   "(Optional)": "(Optioneel)",
+  "Moderator": "Moderator",
+  "Posted through authenticated project moderator access. This identifies the author’s role, not factual verification.": "Geplaatst via geauthenticeerde moderatortoegang van het project. Dit geeft de rol van de auteur aan, geen feitelijke verificatie.",
   "What did you find?": "Wat heb je gevonden?",
   "Additional context": "Aanvullende context",
   "Your email is not shared publicly. It will be used for follow-ups about your contribution and status updates.": "Je e-mailadres wordt niet openbaar gedeeld. Het wordt gebruikt voor opvolging van je bijdrage en statusupdates.",

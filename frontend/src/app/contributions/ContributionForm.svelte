@@ -8,7 +8,7 @@
   import ContributionDraftPreview from './ContributionDraftPreview.svelte';
   import ContributionRecordPicker from './ContributionRecordPicker.svelte';
   import { buildIntakePayload, emptyIntakeDraft, intakeTitles, validateIntakeDraft, type IntakeDraft, type IntakeErrors } from './contributionForm';
-  let { kind = 'facility', draft = $bindable(emptyIntakeDraft()), targetRecordId = '', returnMapHref = '#/map', emailUpdatesEnabled = false, publicationEnabled = true, onreceived, onbusychange, submitOverride }: { kind?: SubmissionKind; draft?: IntakeDraft; targetRecordId?: string; returnMapHref?: string; emailUpdatesEnabled?: boolean; publicationEnabled?: boolean; onreceived?(receipt: Receipt): void; onbusychange?(busy: boolean): void; submitOverride?(payload: ContributionDraft): Promise<void> } = $props();
+  let { kind = 'facility', draft = $bindable(emptyIntakeDraft()), targetRecordId = '', returnMapHref = '#/map', emailUpdatesEnabled = false, publicationEnabled = true, onreceived, onbusychange, submitOverride, moderatorName, submitLabel }: { kind?: SubmissionKind; draft?: IntakeDraft; targetRecordId?: string; returnMapHref?: string; emailUpdatesEnabled?: boolean; publicationEnabled?: boolean; onreceived?(receipt: Receipt): void; onbusychange?(busy: boolean): void; submitOverride?(payload: ContributionDraft): Promise<void>; moderatorName?:string;submitLabel?:string } = $props();
   let form: HTMLFormElement;
   let busy = $state(false), submitError = $state('');
   let errors = $state<IntakeErrors>({});
@@ -23,6 +23,7 @@
   const descriptionRequired = $derived(['general','correction','privacy_removal','bug'].includes(kind) || (kind === 'evidence' && publicationEnabled && draft.publicationConsent));
   $effect(() => { kind; targetRecordId; untrack(() => { errors = {}; submitError = ''; if (targetRecordId && !draft.targetReference) draft.targetReference = targetRecordId; }); });
   $effect(() => { if (coordinateKind && !PinPicker && !pickerError) void loadPicker(); });
+  $effect(() => { if (moderatorName) draft.publicUsername = moderatorName; });
   async function loadPicker() {
     pickerError = false;
     try { PinPicker = (await import('../ContributionPinPicker.svelte')).default; }
@@ -55,7 +56,7 @@
   {#if kind === 'privacy_removal'}<p class="private-note">{tr('Sent privately to the review team.', $language)}</p>{/if}
   <form bind:this={form} onsubmit={submit} oninput={refreshErrors} novalidate>
     {#if publicPost}
-      <div class="public-identity"><label>{tr('Public username', $language)}<input name="public_username" bind:value={draft.publicUsername} maxlength="40" autocomplete="nickname" aria-invalid={errors.publicUsername ? 'true' : undefined} aria-describedby="public-username-help" /></label><p class="field-help" id="public-username-help">{tr('Shown with your post. Leave blank to post as Anonymous.', $language)}</p>{#if errors.publicUsername}<p class="field-error" role="alert">{tr(errors.publicUsername,$language)}</p>{/if}</div>
+      <div class="public-identity"><label>{tr('Public username', $language)}<input name="public_username" readonly={!!moderatorName} bind:value={draft.publicUsername} maxlength="40" autocomplete="nickname" aria-invalid={errors.publicUsername ? 'true' : undefined} aria-describedby="public-username-help" /></label><p class="field-help" id="public-username-help">{tr(moderatorName?'Your configured moderator name will be shown with this post.':'Shown with your post. Leave blank to post as Anonymous.', $language)}</p>{#if errors.publicUsername}<p class="field-error" role="alert">{tr(errors.publicUsername,$language)}</p>{/if}</div>
     {/if}
     {#if kind === 'evidence' || kind === 'general'}
       <label>{tr('Contribution title', $language)}{#if kind === 'general' || (publicationEnabled && draft.publicationConsent)} *{/if}<input name="title" bind:value={draft.title} maxlength="160" required={kind === 'general' || (publicationEnabled && draft.publicationConsent)} aria-invalid={errors.title ? 'true' : undefined} aria-describedby={errors.title ? 'title-error' : undefined} />{#if errors.title}<span id="title-error" class="field-error" role="alert">{tr(errors.title, $language)}</span>{/if}</label>
@@ -67,7 +68,7 @@
     {/if}
 
     <label>{tr(descriptionLabel, $language)}{#if descriptionRequired} *{/if}<textarea name="description" bind:value={draft.description} maxlength="2000" rows={publicPost ? 4 : 2} required={descriptionRequired} aria-invalid={errors.description ? 'true' : undefined} aria-describedby={errors.description ? 'description-error' : undefined}></textarea>{#if errors.description}<span class="field-error" id="description-error" role="alert">{tr(errors.description, $language)}</span>{/if}</label>
-    {#if publicPost}<ContributionDraftPreview username={draft.publicUsername} title={kind === 'facility' ? draft.label : draft.title} body={draft.description} links={kind==='general'?[draft.sourceUrl,...draft.additionalSources.split(/\r?\n/)]:[]} country={kind==='general'?draft.countryCode:''} />{/if}
+    {#if publicPost}<ContributionDraftPreview authorRole={moderatorName?'moderator':'community'} username={draft.publicUsername} title={kind === 'facility' ? draft.label : draft.title} body={draft.description} links={kind==='general'?[draft.sourceUrl,...draft.additionalSources.split(/\r?\n/)]:[]} country={kind==='general'?draft.countryCode:''} />{/if}
     {#if kind !== 'facility' && kind !== 'general' && kind !== 'bug'}<ContributionRecordPicker id="intake-target" label="Facility" bind:value={draft.targetReference} error={errors.targetReference ?? ''} {releaseId} />{/if}
     {#if kind === 'duplicate'}<ContributionRecordPicker id="intake-duplicate" label="Possible duplicate" bind:value={draft.duplicateReference} error={errors.duplicateReference ?? ''} {releaseId} />{/if}
     {#if kind === 'facility'}<h3 class="section-heading">{tr('Facility details',$language)}</h3>
@@ -110,7 +111,7 @@
     </div>
     {#if kind !== 'bug'}<label class="consent sharing-permission"><input type="checkbox" bind:checked={draft.consent} required aria-invalid={errors.consent ? 'true' : undefined} aria-describedby={errors.consent ? 'consent-error' : undefined} /><span>{tr('I have permission to share this information.', $language)} *</span></label>{#if errors.consent}<p class="field-error" id="consent-error" role="alert">{tr(errors.consent, $language)}</p>{/if}{/if}
     {#if submitError}<p class="form-error" role="alert">{tr(submitError, $language)}</p>{/if}
-    <div class="form-actions"><button class="primary-action" type="submit" disabled={busy}>{tr(busy ? 'Sending…' : kind === 'bug' ? 'Send report' : 'Send for review', $language)} <span aria-hidden="true">→</span></button></div>
+    <div class="form-actions"><button class="primary-action" type="submit" disabled={busy}>{tr(busy ? 'Sending…' : submitLabel ?? (kind === 'bug' ? 'Send report' : 'Send for review'), $language)} <span aria-hidden="true">→</span></button></div>
   </form>
 </section>
 <style>
