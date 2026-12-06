@@ -488,6 +488,10 @@ the request ID for an exact retry; changed text starts a new request. Composer
 drafts and credentials stay in page memory. Non-posting and maintenance operator
 credentials have no authoring controls. Accounts and thread subscriptions remain
 outside this scope.
+For a moderator-authored draft, a non-posting credential sees the submitted
+version read-only and an explanation of the posting permission requirement;
+hide/decline/delete controls remain available, while public editing and approval
+are withheld. Visitor submissions retain their ordinary review controls.
 
 The operator panel at `#/contribution-review` is a read-first workspace.
 Submitted version is always visible with immutable author/text, source links,
