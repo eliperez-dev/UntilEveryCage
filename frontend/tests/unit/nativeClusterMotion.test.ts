@@ -3,6 +3,10 @@ import { createExpression } from '@maplibre/maplibre-gl-style-spec';
 import { CLUSTER_MOTION_HIDDEN_STATE, clusterMotionImage, clusterMotionKey, clusterMotionOpacity, clusterMotionPaintOrder, clusterMotionPaths, NativeClusterMotionController } from '../../src/design-lab/components/nativeClusterMotion';
 
 describe('wrapped transition geometry', () => {
+  it('uses the same teal pin artwork while a shared location remains in the native hierarchy', () => {
+    expect(clusterMotionImage({cluster_id: 12, point_count: 6, sharedPointKey: 'shared'})).toBe('v1-pin-shared-point-6');
+    expect(clusterMotionImage({cluster_id: 12, point_count: 6, sharedPointKey: ''})).toBe('cluster-low');
+  });
   it('draws every visible world copy when one native identity is masked', () => {
     const paths = clusterMotionPaths([170, 10], [172, 11], 0, [-300, 300]);
     expect(paths).toEqual([

@@ -14,6 +14,7 @@ export type { BasemapKind };
 
 export const JSON_LOCATION_LAYER_IDS = [
   'clusters',
+  'shared-cluster-shadows',
   'aggregate-outer',
   'approximate-reference-area-fill',
   'approximate-reference-area-outline',

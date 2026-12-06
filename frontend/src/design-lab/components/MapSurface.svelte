@@ -85,7 +85,7 @@
   import { emptyAreaSummary, summarizeMappedArea } from '../../features/search/areaSummary';
   import { canSearchRecords, publicSearchFilters, stateSearchBoundary } from '../../features/search/powerSearch';
   import PublicOverlapList from './PublicOverlapList.svelte';
-  import { createPublicOverlapIndex, OVERLAP_BADGE_LAYER, OVERLAP_BADGE_SOURCE, publicOverlapMember, sharedPointPinImage, SHARED_POINT_PIN_IMAGE_PREFIX, SHARED_POINT_PIN_SCALE, type OverlapMember, type PublicOverlapIndex, type OverlapBounds, type ScreenPoint } from './publicPinOverlap';
+  import { createPublicOverlapIndex, OVERLAP_BADGE_LAYER, OVERLAP_BADGE_SOURCE, OVERLAP_SHADOW_LAYER, withSharedPointKeys, publicOverlapMember, sharedPointPinImage, SHARED_POINT_PIN_IMAGE_PREFIX, SHARED_POINT_PIN_SCALE, type OverlapMember, type PublicOverlapIndex, type OverlapBounds, type ScreenPoint } from './publicPinOverlap';
 
   let {
     active = true,
@@ -200,6 +200,7 @@
   let map: MapLibreMap | undefined;
   let municipalityData = $state.raw<MunicipalityReferences | null>(null);
   let municipalityError = $state('');
+  let municipalityLoading = $state(false);
   let municipalityRetry = $state(0);
   const municipalityRepository = new MunicipalityReferenceRepository();
   const municipalityReleaseRepository = new PublicReleaseRepository();
@@ -209,14 +210,16 @@
   $effect(() => {
     const request = JSON.parse(municipalityRequestKey) as { active: boolean; mode: string;
       identity: typeof publicReleaseManifestIdentity; filters: import('../../api/LocalLocationRepository').LocationFilters; spatial: boolean };
-    municipalityData = null; municipalityError = '';
+    municipalityData = null; municipalityError = ''; municipalityLoading = false;
     if (!request.active || request.mode !== 'public-release' || !request.identity || request.spatial) return;
     const identity = request.identity, controller = new AbortController();
+    municipalityLoading = true;
     void municipalityRepository.get(identity, request.filters, controller.signal).then(async data => {
       const fresh = await municipalityReleaseRepository.current('official', controller.signal, identity.releaseId);
       if (!municipalityReleaseMatches(data, fresh)) throw new Error('Municipality release identity changed.');
       if (!controller.signal.aborted) municipalityData = data;
-    }).catch(() => { if (!controller.signal.aborted) municipalityError = 'Municipality references unavailable.'; });
+    }).catch(() => { if (!controller.signal.aborted) municipalityError = 'Municipality references unavailable.'; })
+      .finally(() => { if (!controller.signal.aborted) municipalityLoading = false; });
     return () => controller.abort();
   });
   const targetBasemap = $derived(automaticBasemap ? (mapState.viewport.zoom >= satelliteZoom ? "satellite" : "vector") : mapState.basemap);
@@ -343,7 +346,8 @@
     closeOverlapList(); overlapIndexCollection = undefined; overlapIndex = undefined; overlapBadgeSignature = ''; overlapBadgeIndex = undefined;
     overlapKeyboardSignature = ''; overlapKeyboardMarkers = [];
     overlapKeyboardNeedsRefresh = true;
-    if (map?.getLayer(OVERLAP_BADGE_LAYER)) map.setLayoutProperty(OVERLAP_BADGE_LAYER, 'visibility', 'none');
+    for (const layer of [OVERLAP_BADGE_LAYER, OVERLAP_SHADOW_LAYER])
+      if (map?.getLayer(layer)) map.setLayoutProperty(layer, 'visibility', 'none');
     (map?.getSource(OVERLAP_BADGE_SOURCE) as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: [] });
   }
   function dismissOverlapPanel() {
@@ -425,7 +429,8 @@
     return Boolean(group && group.length > 1 && openOverlap(group, projectOverlap(group[0]!.coordinates), key));
   }
   function restoreOverlapList() {
-    if (!restoreOverlapId || !map || resumePending || map.isMoving() || overlapList) return;
+    if (!restoreOverlapId || !map || resumePending || municipalityLoading
+      || appliedMunicipalityData !== municipalityData || map.isMoving() || overlapList) return;
     const group = currentOverlapIndex()?.group(restoreOverlapId);
     if (!group || group.length < 2) return;
     const point = projectOverlap(group[0]!.coordinates);
@@ -433,7 +438,7 @@
     if (openOverlap(group, point, group[0]!.id, true)) onOverlapRestored?.();
   }
   $effect(() => {
-    if (active && restoreOverlapId) void tick().then(restoreOverlapList);
+    if (active && restoreOverlapId && !municipalityLoading) void tick().then(restoreOverlapList);
   });
   let sharedPointPin: HTMLImageElement | ImageBitmap | undefined;
   let sharedPointPinLoad: Promise<void> | undefined;
@@ -463,6 +468,11 @@
         'approx-reference-points', 'source-coordinate-points', 'v1-source-shadows', 'v1-source-pins',
       ].includes(layer.id));
       instance.addLayer({
+        id: OVERLAP_SHADOW_LAYER, type: 'symbol', source: OVERLAP_BADGE_SOURCE,
+        layout: { 'icon-image': 'v1-pin-shadow', 'icon-anchor': 'bottom', 'icon-size': 2 * SHARED_POINT_PIN_SCALE,
+          'icon-offset': [8.5, 0], 'icon-allow-overlap': true, 'icon-ignore-placement': true },
+      }, firstFacilityLayer?.id);
+      instance.addLayer({
         id: OVERLAP_BADGE_LAYER, type: 'symbol', source: OVERLAP_BADGE_SOURCE,
         layout: {
           'icon-image': ['concat', SHARED_POINT_PIN_IMAGE_PREFIX, ['to-string', ['get', 'count']]],
@@ -473,8 +483,10 @@
     }
     if (signature !== overlapBadgeSignature) {
       overlapBadgeSignature = signature;
-      instance.setLayerZoomRange(OVERLAP_BADGE_LAYER, minzoom, 24);
-      instance.setLayoutProperty(OVERLAP_BADGE_LAYER, 'visibility', 'visible');
+      for (const layer of [OVERLAP_BADGE_LAYER, OVERLAP_SHADOW_LAYER]) {
+        instance.setLayerZoomRange(layer, minzoom, 24);
+        instance.setLayoutProperty(layer, 'visibility', 'visible');
+      }
       overlapKeyboardNeedsRefresh = true;
     }
     if (overlapBadgeIndex === index) return;
@@ -497,8 +509,10 @@
   }
   function refreshOverlapKeyboardMarkers(instance: MapLibreMap, index: PublicOverlapIndex) {
     const markers = new Map<string, { id: string; count: number; point: ScreenPoint }>();
-    for (const feature of instance.queryRenderedFeatures({ layers: [OVERLAP_BADGE_LAYER] })) {
-      const id = feature.properties.key;
+    const cutoff = Math.ceil(clusterMaxZoom) - (useRoundedClusterTiles(clusterMaxZoom) && roundedClusterTilesAvailable ? .5 : 0);
+    const layers = appliedNativeClustering && instance.getZoom() < cutoff ? ['clusters'] : [OVERLAP_BADGE_LAYER];
+    for (const feature of instance.queryRenderedFeatures({ layers })) {
+      const id = feature.properties.sharedPointKey || feature.properties.key;
       if (typeof id !== 'string' || markers.has(id)) continue;
       const group = index.group(id);
       if (group.length < 2) continue;
@@ -1279,8 +1293,10 @@
     void updatePinMode();
   }
   function withPersistentIndexIdentity(data: JsonMapCollection): JsonMapCollection {
-    if (mode !== 'public-release' || !publicReleaseManifestIdentity) return data;
-    return { ...data, [INDEX_CACHE_FIELD]: { ...publicReleaseManifestIdentity, profile: 'official',
+    if (mode !== 'public-release') return data;
+    const prepared = withSharedPointKeys(data);
+    if (!publicReleaseManifestIdentity) return prepared;
+    return { ...prepared, [INDEX_CACHE_FIELD]: { ...publicReleaseManifestIdentity, profile: 'official',
       session: indexCacheSession, maxMiB: cacheTuning.indexMaxMiB, enabled: cacheTuning.indexEnabled && !municipalityData?.candidate } } as JsonMapCollection;
   }
   function updateCacheTuning(value: CacheTuning) {
@@ -1968,28 +1984,27 @@
       const feature = event.features?.[0],
         clusterId = feature?.properties?.cluster_id;
       if (typeof clusterId !== "number") return;
-      if (mode === 'public-release') {
-        const ticket = overlapGeneration;
-        const collection = visibleNativeCollection;
-        const index = currentOverlapIndex();
-        try {
-          // One leaf identifies a wholly co-located cluster without enumerating descendants.
-          const leaves = await (map?.getSource('locations') as GeoJSONSource | undefined)?.getClusterLeaves(clusterId, 1, 0);
-          if (!map || ticket !== overlapGeneration || collection !== visibleNativeCollection) return;
-          const first = publicOverlapMember(leaves?.[0]);
-          const group = first && index?.group(first.id);
-          if (group && group.length > 1 && group.length === Number(feature.properties.point_count)
-            && openOverlap(group, projectOverlap(group[0]!.coordinates))) return;
-        } catch { if (ticket !== overlapGeneration) return; }
+      const sharedKey = feature.properties.sharedPointKey;
+      if (mode === 'public-release' && typeof sharedKey === 'string' && sharedKey) {
+        if (openOverlapBadge(sharedKey) && event.originalEvent) overlapHandledEvents.add(event.originalEvent);
+        return;
       }
       if (mode === "synthetic") jsonMotionController?.playExpansion(feature, clusterId);
-      const expansionTicket = overlapGeneration;
+      const expansionMap = map;
+      const expansionIndex = nativeIndexUpdates;
       const expansionCollection = visibleNativeCollection;
-      (map?.getSource("locations") as GeoJSONSource | undefined)
+      const expansionSource = map?.getSource('locations') as GeoJSONSource | undefined;
+      const expansionCamera = map && [map.getCenter().lng, map.getCenter().lat, map.getZoom()];
+      expansionSource
         ?.getClusterExpansionZoom(clusterId)
         .then((zoom) => {
-          if (!map) return;
-          if (mode === 'public-release' && (expansionTicket !== overlapGeneration || expansionCollection !== visibleNativeCollection)) return;
+          if (!map || map !== expansionMap) return;
+          // Closing an unrelated popup is not an index change. Preserve a
+          // pending geographic expansion through that click's cleanup.
+          if (mode === 'public-release' && (expansionIndex !== nativeIndexUpdates
+            || expansionCollection !== visibleNativeCollection || expansionSource !== map.getSource('locations')
+            || !expansionCamera || expansionCamera[0] !== map.getCenter().lng
+            || expansionCamera[1] !== map.getCenter().lat || expansionCamera[2] !== map.getZoom())) return;
           if (mode === "synthetic") jsonMotionController?.armExpansion(map);
           map.easeTo({
             center: feature.geometry.coordinates,
@@ -2297,7 +2312,7 @@
     });
     instance.on("sourcedata", (event: any) => {
       if (event?.sourceId === 'locations') nativeMotionController?.onSourceReady();
-      if (event?.sourceId === OVERLAP_BADGE_SOURCE) overlapKeyboardNeedsRefresh = true;
+      if (event?.sourceId === OVERLAP_BADGE_SOURCE || event?.sourceId === 'locations') overlapKeyboardNeedsRefresh = true;
       if (event?.sourceId === TERRAIN_SOURCE_ID) settlePendingSelectionFocus();
       if (isNativeMap() && event?.sourceId === "locations" &&
           nativeIndexStartedAt !== null && instance.isSourceLoaded("locations")) {
@@ -2314,10 +2329,11 @@
     instance.on("render", () => {
       nativeMotionController?.onRender();
       if (overlapKeyboardNeedsRefresh && overlapBadgeIndex && !instance.isMoving()
-        && instance.getLayer(OVERLAP_BADGE_LAYER) && instance.isSourceLoaded(OVERLAP_BADGE_SOURCE)) {
+        && instance.getLayer(OVERLAP_BADGE_LAYER) && instance.isSourceLoaded(OVERLAP_BADGE_SOURCE) && instance.isSourceLoaded('locations')) {
         overlapKeyboardNeedsRefresh = false;
         refreshOverlapKeyboardMarkers(instance, overlapBadgeIndex);
       }
+      if (restoreOverlapId && !overlapList) restoreOverlapList();
       if (isNativeMap() && startupStage === "rendering" &&
           instance.isSourceLoaded("locations")) startupStage = "ready";
     });

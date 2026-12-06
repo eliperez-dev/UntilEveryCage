@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { coordinateKey, createPublicOverlapIndex, overlapPanelFrame, publicOverlapMember } from '../../src/design-lab/components/publicPinOverlap';
+import { coordinateKey, createPublicOverlapIndex, overlapPanelFrame, publicOverlapMember, withSharedPointKeys } from '../../src/design-lab/components/publicPinOverlap';
+import { GeoJSONVT, type Supercluster } from '@maplibre/geojson-vt';
+import { createExpression } from '@maplibre/maplibre-gl-style-spec';
+import { addRealPreviewMapLayers } from '../../src/design-lab/components/realPreviewMapLayers';
 import type { JsonMapCollection, JsonMapFeature } from '../../src/design-lab/components/jsonMapFallback';
 
 const point = (n: number, coordinates: [number, number] = [12, 34], precision = 'source_reported'): JsonMapFeature => ({
@@ -10,6 +13,50 @@ const point = (n: number, coordinates: [number, number] = [12, 34], precision = 
 const collection = (...features: JsonMapFeature[]): JsonMapCollection => ({ type: 'FeatureCollection', features });
 
 describe('public pin overlaps', () => {
+  it('retains a shared location pin at every clustered zoom, but joins other locations in geographic bubbles', () => {
+    let source: any;
+    const layers: any[] = [];
+    addRealPreviewMapLayers({ getSource: () => undefined, addSource: (id: string, value: any) => { if (id === 'locations') source = value; }, addLayer: (layer: any) => layers.push(layer) } as any, collection());
+    const expressions = Object.entries(source.clusterProperties).map(([key, spec]: any) => {
+      const [op, map] = spec;
+      const compile = (value: any) => {
+        const result = createExpression(value, 'test');
+        expect(result.result).toBe('success');
+        if (result.result !== 'success') throw Error('Invalid cluster expression');
+        return result.value;
+      };
+      return { key, map: compile(map), reduce: compile(typeof op === 'string' ? [op, ['accumulated'], ['get', key]] : op) };
+    });
+    const clusterOptions = { minZoom: 0, maxZoom: 8, extent: 8192, radius: 800, nodeSize: 64,
+      map: (properties: any) => Object.fromEntries(expressions.map(e => [e.key, e.map.evaluate({zoom: 0}, {properties})])),
+      reduce: (acc: any, properties: any) => { for (const e of expressions) acc[e.key] = e.reduce.evaluate({zoom: 0, accumulated: acc[e.key]}, {properties}); },
+    };
+    const first = point(1), second = point(2, [12, 34], 'locality_reference_coarse');
+    const original = collection(first, second);
+    const prepared = withSharedPointKeys(original);
+    expect(original.features.every(f => !('__uecSharedPointKey' in f.properties))).toBe(true);
+    expect(prepared.features.map(f => f.id)).toEqual(original.features.map(f => f.id));
+    const hierarchy = (data: JsonMapCollection) => (new GeoJSONVT(data as GeoJSON.FeatureCollection<GeoJSON.Point>, {
+      cluster: true, extent: 8192, buffer: 128, clusterOptions,
+    }) as unknown as {tileIndex: Supercluster}).tileIndex;
+    const alone = hierarchy(prepared);
+    for (let z = 0; z <= 8; z++) {
+      const marks = alone.getClusters([-180,-90,180,90], z);
+      expect(marks).toHaveLength(1);
+      expect(marks[0]!.properties).toMatchObject({sharedPointKey: first.id, representedCount: 2});
+    }
+    for (const extra of [point(3, [12.01, 34]), point(3, [12.01, 34], 'locality_reference_coarse')]) {
+      const mixed = hierarchy(withSharedPointKeys(collection(first, second, extra)));
+      const bubble = mixed.getClusters([-180,-90,180,90], 4)[0]!;
+      expect(bubble.properties).toMatchObject({sharedPointKey: '', representedCount: 3});
+      expect(mixed.getClusterExpansionZoom(bubble.properties.cluster_id)).toBeGreaterThan(4);
+    }
+    expect(withSharedPointKeys(collection(first))).toEqual(collection(first));
+    expect(layers.find(l => l.id === 'shared-cluster-shadows').layout['icon-image']).toBe('v1-pin-shadow');
+    const shadow = layers.find(l => l.id === 'approx-reference-shadows');
+    expect(JSON.stringify(shadow.filter)).toContain('locality_reference_coarse');
+    expect(layers.indexOf(shadow)).toBeLessThan(layers.findIndex(l => l.id === 'approx-reference-points'));
+  });
   it('finds the complete shared-point group from a single rendered member and preserves individual precision', () => {
     const features = Array.from({ length: 81 }, (_, i) => point(i, [12, 34], i % 2 ? 'approximate' : 'source_reported'));
     const index = createPublicOverlapIndex(collection(...features));

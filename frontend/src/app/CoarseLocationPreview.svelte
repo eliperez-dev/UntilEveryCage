@@ -105,6 +105,6 @@
   .preview-link:hover > span { background: var(--panel-hover); }
   .linked :global(.maplibregl-ctrl-bottom-right) { z-index: 2; }
   .linked .approx, .linked .map-error { pointer-events: none; }
-  .linked .approx { top: auto; bottom: calc(.5rem + var(--preview-attribution-height, 0px)); max-width: calc(100% - 3rem); }
+  .linked .approx { top: .5rem; bottom: auto; max-width: calc(100% - 3rem); }
   .linked .map-error { top: .5rem; bottom: auto; max-width: 53%; }
 </style>

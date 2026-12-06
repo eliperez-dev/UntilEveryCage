@@ -237,6 +237,9 @@
     if (recordDrawer && (!active || recordDrawer.releaseIdentity !== publicReleaseIdentity || mapState.selectedId)) clearRecordPanel();
   });
   let visualViewport = $state({ top: 0, height: 0 });
+  // Only the search overlay follows the keyboard. Keep the underlying map's
+  // canvas size until the keyboard finishes closing, including after blur.
+  let searchMapViewport = $state.raw<{ width: number; height: number; workspace: number } | undefined>();
   const resultsSheetSnap = writable<SheetSnap>('middle');
   const detailSheetSnap = writable<SheetSnap>('middle');
   const mobileFiltersOpen = writable(false);
@@ -256,15 +259,26 @@
       const height = viewport?.height ?? window.innerHeight;
       if (visualViewport.top !== top || visualViewport.height !== height) visualViewport = { top, height };
       const available = Math.max(0, top + height - node.getBoundingClientRect().top);
-      workspaceHeight.set(available);
+      if (searchMapViewport && (window.innerWidth !== searchMapViewport.width
+        || !phoneSearchOpen && height >= searchMapViewport.height - 80)) searchMapViewport = undefined;
+      // Before the keyboard arrives, still settle fonts/header layout normally.
+      if (searchMapViewport && height >= searchMapViewport.height - 80) searchMapViewport.workspace = available;
+      workspaceHeight.set(searchMapViewport?.workspace ?? available);
     };
     const observer = new ResizeObserver(measure);
     observer.observe(node);
+    let disposed = false;
+    void tick().then(() => {
+      if (disposed) return;
+      // Svelte actions run before sibling insertion is complete.
+      if (node.previousElementSibling) observer.observe(node.previousElementSibling);
+      measure();
+    });
     window.addEventListener('resize', measure);
     window.visualViewport?.addEventListener('resize', measure);
     window.visualViewport?.addEventListener('scroll', measure);
     measure();
-    return { destroy() { observer.disconnect(); window.removeEventListener('resize', measure); window.visualViewport?.removeEventListener('resize', measure); window.visualViewport?.removeEventListener('scroll', measure); } };
+    return { destroy() { disposed = true; observer.disconnect(); window.removeEventListener('resize', measure); window.visualViewport?.removeEventListener('resize', measure); window.visualViewport?.removeEventListener('scroll', measure); } };
   }
   function measureResults(node: HTMLElement) {
     const workspace = node.closest('.workspace');
@@ -1040,6 +1054,12 @@
   function focusSearch() {
     searchFocused = true;
     if (publicMap) {
+      if ($mobileLayout && !searchMapViewport) searchMapViewport = {
+        width: window.innerWidth, height: window.visualViewport?.height ?? window.innerHeight,
+        workspace: Math.max(0, (window.visualViewport?.offsetTop ?? 0) + (window.visualViewport?.height ?? window.innerHeight)
+          - (fieldElement?.querySelector('.workspace')?.getBoundingClientRect().top ?? 0)),
+      };
+      if (searchMapViewport) workspaceHeight.set(searchMapViewport.workspace);
       phoneSearchOpen = $mobileLayout;
       if (phoneSearchOpen) mobileFiltersOpen.set(false);
       else if (!mapState.listOpen || mapState.selectedId) openSearchResults();
@@ -1258,7 +1278,7 @@
 {/snippet}
 <section class="field-view" bind:this={fieldElement}>
   {#if active}<div class="field-masthead" inert={phoneSearchOpen}><PreviewMasthead privateTools={mode === "real-preview" || mode === "candidate-preview"} publicReleaseLabel={mode === "candidate-preview" ? $candidatePreviewLabel : publicReleaseLabel(publicMapMeta?.releaseId, publicMapMeta?.releaseLabel)} releaseDescription={mode === "candidate-preview" && $candidatePreviewLabel ? 'Configured private candidate release.' : null} {releaseOptions} selectedReleaseId={mode === "public-release" ? selectedPublicReleaseId : null} {...(onreleasechange ? { onreleasechange } : {})} current="map" {mapHref} {databaseHref} {copyMapHref} {debugPanel} ondebugchange={(open) => debugOpen.set(open)} mapControlsReady={$mapControlsReady} mapDisplaySettings={$mapDisplaySettings} onmapdisplaychange={changeMapDisplay} onresetmapsettings={resetMapSettings} {mapTools} /></div>{/if}
-  <div class="workspace" use:measureWorkspace class:public-map={publicMap} class:workspace-open={workspaceOpen && !detailCollapsed} class:stacked-popup={publicMap && stackSearchPopup && Boolean(mapState.selectedId)} class:detail-active={showingDetail} class:mobile-discovery={$mobileLayout&&mode==='public-release'} style:--mobile-sheet-height={`${$sheetHeight}px`} style:--visual-workspace-height={`${$workspaceHeight}px`} style:--workspace-width={$railWidth === null ? `${searchWidthPercent}vw` : `${$railWidth}px`} style:--search-dock-width={`${searchDockWidth}px`} style:--result-row-padding={`${$layoutTuning.rowPadding}px`} style:--result-type-scale={$layoutTuning.typeScale}>
+  <div class="workspace" use:measureWorkspace class:public-map={publicMap} class:workspace-open={workspaceOpen && !detailCollapsed} class:stacked-popup={publicMap && stackSearchPopup && Boolean(mapState.selectedId)} class:detail-active={showingDetail} class:mobile-discovery={$mobileLayout&&mode==='public-release'} class:keyboard-map-held={Boolean(searchMapViewport)} style:--mobile-sheet-height={`${$sheetHeight}px`} style:--visual-workspace-height={`${$workspaceHeight}px`} style:--workspace-width={$railWidth === null ? `${searchWidthPercent}vw` : `${$railWidth}px`} style:--search-dock-width={`${searchDockWidth}px`} style:--result-row-padding={`${$layoutTuning.rowPadding}px`} style:--result-type-scale={$layoutTuning.typeScale}>
     <main class="map-stage" inert={phoneSearchOpen} aria-label={tr('Investigative map field', $language)}>
     {#if mode === "synthetic" && mapState.scenario === "loading"}<div class="status" role="status">
         {tr('Loading records…', $language)}
@@ -1628,6 +1648,8 @@
   .public-map .map-toolbar { z-index: 7; gap: 0; border: 0; background: transparent; box-shadow: none; }
   .public-map .search-island { border: 1px solid var(--line); border-radius: 999px; overflow: hidden; background: var(--panel); box-shadow: 0 3px 14px #0002; pointer-events: auto; }
   .search-island :is(.search-toggle, .public-search-close):focus-visible { outline-offset: -3px; }
+  .public-map .desktop-search .search-toggle:focus { outline: none; box-shadow: none; }
+  .public-map .desktop-search .search-toggle:focus-visible svg { color: var(--focus); stroke-width: 2.4; }
   .public-map .desktop-search { position: relative; }
   .public-map .desktop-search .search { margin: 0; padding: 0; outline: none; }
   .public-map .desktop-search .search:has(input:focus-visible) { background: var(--panel-selected); }
@@ -1896,6 +1918,7 @@
   }
   @media (max-width: 40rem) {
     .workspace, .workspace-open { display:block;flex:0 1 var(--visual-workspace-height);height:var(--visual-workspace-height);max-height:var(--visual-workspace-height); }
+    .workspace.mobile-discovery.keyboard-map-held { flex-shrink: 0; }
     .workspace .map-stage, .workspace-open .map-stage { grid-column:1;grid-row:1; }
     .workspace .results { position:absolute;inset:auto 0 0;width:100%;height:var(--mobile-sheet-height,56px);border-right:0;border-top:1px solid var(--line);border-radius:12px 12px 0 0; }
     .map-stage :global(.maplibregl-ctrl-bottom-left), .map-stage :global(.maplibregl-ctrl-bottom-right) { left:auto;right:.5rem;bottom:calc(var(--mobile-sheet-height,56px) + .15rem); }

@@ -99,6 +99,9 @@ for (const width of [320, 390, 1440]) {
       await expect(page.locator('.map-stage')).toHaveAttribute('inert', '');
       await expect(page.locator('.field-masthead')).toHaveAttribute('inert', '');
       await expect(filters).toBeVisible();
+      await expect.poll(async () => (await page.locator('.maplibregl-canvas').boundingBox())?.height)
+        .toBe((await page.locator('.map-stage').boundingBox())!.height);
+      const mapBeforeKeyboard = await page.locator('.maplibregl-canvas').boundingBox();
       await page.evaluate(() => {
         const viewport = window.visualViewport!;
         // Phone keyboards shrink the visual viewport without resizing the layout viewport.
@@ -112,17 +115,24 @@ for (const width of [320, 390, 1440]) {
       await expect(query).toBeFocused();
       await expect(query).toHaveValue('California');
       await expect.poll(() => phoneSearch.boundingBox()).toMatchObject({ y: 96, height: 230 });
+      await expect.poll(() => page.locator('.maplibregl-canvas').boundingBox()).toEqual(mapBeforeKeyboard);
       await expect(results).toBeHidden();
       await phoneSearch.getByRole('button', { name: 'Close workspace' }).click();
       await expect(filters).toHaveCount(0);
       await expect(query).toHaveValue('');
       await expect(page.locator('.map-stage')).not.toHaveAttribute('inert', '');
+      const searchIcon = page.getByRole('button', { name: 'Search map', exact: true });
+      await expect(searchIcon).toBeFocused();
+      await expect(searchIcon).toHaveCSS('outline-style', 'none');
+      await expect(searchIcon).toHaveCSS('box-shadow', 'none');
+      await expect.poll(() => page.locator('.maplibregl-canvas').boundingBox()).toEqual(mapBeforeKeyboard);
       await page.evaluate(() => {
         const viewport = window.visualViewport!;
         Reflect.deleteProperty(viewport, 'height');
         Reflect.deleteProperty(viewport, 'offsetTop');
         viewport.dispatchEvent(new Event('resize'));
       });
+      await expect.poll(() => page.locator('.maplibregl-canvas').boundingBox()).toEqual(mapBeforeKeyboard);
     }
     await query.fill('slaughter houses in oh');
     await expect(page.getByRole('option', { name: 'Ohio State' })).toBeVisible();

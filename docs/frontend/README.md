@@ -251,8 +251,9 @@ API schemas own supported fields. They are not additional roadmaps.
   Visible rows load names from the verified public detail projection using
   bounded requests. Escape, background clicks, camera movement and context
   changes dismiss the list. Membership uses the current filtered public feed.
-  Geographically coincident native clusters open the same list. Ordinary
-  geographic clusters keep their expansion.
+  Shared locations retain the same teal count pin and standard shadow at every
+  zoom, including inside the native hierarchy. Only different geographic
+  locations form cluster bubbles, which expand instead of opening the list.
 - The Settings header has Copy link to this map view. Map layer behavior
   offers Transition Automatically, Street view only and Satellite view only.
   When transitioning automatically, the satellite switch zoom defaults to 9.

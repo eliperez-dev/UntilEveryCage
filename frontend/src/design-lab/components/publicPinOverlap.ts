@@ -6,6 +6,8 @@ export type ScreenPoint = Readonly<{ x: number; y: number }>;
 export type OverlapBounds = Readonly<{ left: number; top: number; right: number; bottom: number }>;
 export const OVERLAP_BADGE_SOURCE = 'public-pin-stacks';
 export const OVERLAP_BADGE_LAYER = 'public-pin-stack-count';
+export const OVERLAP_SHADOW_LAYER = 'public-pin-stack-shadow';
+export const SHARED_POINT_KEY = '__uecSharedPointKey';
 export const SHARED_POINT_PIN_IMAGE_PREFIX = 'v1-pin-shared-point-';
 export const SHARED_POINT_PIN_SCALE = .48;
 
@@ -74,6 +76,18 @@ export function createPublicOverlapIndex(collection: JsonMapCollection) {
   };
 }
 export type PublicOverlapIndex = ReturnType<typeof createPublicOverlapIndex>;
+
+/** Preserve every record in the native hierarchy, identifying only exact shared
+ * points. A native cluster retains this key only while all its leaves share it. */
+export function withSharedPointKeys(collection: JsonMapCollection): JsonMapCollection {
+  const index = createPublicOverlapIndex(collection);
+  const keys = new Map(index.sharedGroups().flatMap(group => group.map(member => [member.id, group[0]!.id] as const)));
+  if (!keys.size) return collection;
+  return { ...collection, features: collection.features.map(feature => {
+    const member = publicOverlapMember(feature), key = member && keys.get(member.id);
+    return key ? { ...feature, properties: { ...feature.properties, [SHARED_POINT_KEY]: key } } : feature;
+  }) };
+}
 
 export function overlapPanelFrame(bounds: OverlapBounds, anchor: ScreenPoint, count: number) {
   const width = Math.max(0, Math.min(304, bounds.right - bounds.left));
