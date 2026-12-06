@@ -683,7 +683,6 @@
     return mapHrefFromParams(params, publicReleaseId ?? undefined);
   });
   const canBrowseResults = $derived(publicMap && Boolean(publicReleaseId && publicReleaseIdentity) && dataStatus === "ready" && !listRefreshing);
-  const previewContext = $derived(JSON.stringify([publicReleaseIdentity, mapState.query, mapState.filters, mapState.sourceId, mapState.searchScope]));
   const phoneRecords = $derived(records.slice(0, PUBLIC_SEARCH_PAGE_SIZE));
   function searchResultHref(id: string): string | undefined {
     if (!canBrowseResults || !publicReleaseId) return undefined;
@@ -1124,7 +1123,7 @@
               {#if dataStatus === 'error' || dataStatus === 'unauthorized'}
                 <p class="search-error search-list-recovery" role="alert"><span>{tr(resultCount ? 'Search unavailable · showing previous results' : 'Search unavailable', $language)}</span>{#if onRetrySearch}<button type="button" disabled={listRefreshing} onclick={onRetrySearch}>{tr('Retry', $language)}</button>{/if}</p>
               {/if}
-              <MobileSearchRecords records={phoneRecords} selectedId={mapState.selectedId} onselect={choosePhoneRecord} recordhref={searchResultHref} onopenrecord={(id, event) => rememberResults(id, event, true)} {previewContext} />
+              <MobileSearchRecords records={phoneRecords} selectedId={mapState.selectedId} onselect={choosePhoneRecord} recordhref={searchResultHref} onopenrecord={(id, event) => rememberResults(id, event, true)} />
               {#if !listRefreshing && dataStatus === 'empty'}<p class="list-empty" role="status">{tr('No records match this search and these filters.', $language)}</p>{/if}
               {#if records.length > 0}<button type="button" class="load-more" onclick={showPhoneResults}>{tr('Show results', $language)}</button>{/if}
             </section>
@@ -1272,7 +1271,7 @@
               ? "record"
               : "records"} from this map reference. Members remain private-preview
             records.
-          </p>{/if}{#if publicMap}<MobileSearchRecords records={aggregateRecords} selectedId={mapState.selectedId} onselect={selectSearchRecord} recordhref={searchResultHref} onopenrecord={rememberResults} {previewContext} />{:else}<RecordList
+          </p>{/if}{#if publicMap}<MobileSearchRecords records={aggregateRecords} selectedId={mapState.selectedId} onselect={selectSearchRecord} recordhref={searchResultHref} onopenrecord={rememberResults} />{:else}<RecordList
           records={aggregateRecords}
           selectedId={mapState.selectedId}
           onselect={selectSearchRecord}

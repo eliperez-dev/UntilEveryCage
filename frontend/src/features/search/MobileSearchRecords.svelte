@@ -1,14 +1,15 @@
 <script lang="ts">
   import type { LabRecord } from '../../design-lab/contract';
-  import LocationPreview from '../../app/LocationPreview.svelte';
   import { language, tr } from '../../app/language';
+  import { satelliteTileWindow } from '../../map/satelliteTiles';
   import { recordCategoryIdentity } from '../locations/classificationSummary';
   import { recordActivityLabel } from '../locations/classificationExplanation';
   import { externalMapLink } from '../locations/externalMapLink';
+  import { locationPreviewZoom } from '../locations/locationPreview';
   import { recordNamePresentation } from '../locations/recordNamePresentation';
 
   let {
-    records, selectedId, publicRelease = true, onselect, recordhref, onopenrecord, previewContext = '',
+    records, selectedId, publicRelease = true, onselect, recordhref, onopenrecord,
   }: {
     records: readonly LabRecord[];
     selectedId: string | null;
@@ -16,15 +17,7 @@
     onselect(id: string): void;
     recordhref?: (id: string) => string | undefined;
     onopenrecord?: (id: string, event: MouseEvent) => void;
-    previewContext?: string;
   } = $props();
-  let preview = $state<{ id: string; context: string }>();
-
-  $effect(() => {
-    if (preview && (preview.context !== previewContext || !records.some(record => record.id === preview?.id))) {
-      preview = undefined;
-    }
-  });
 
   const short: Record<string, string> = {
     slaughter: 'Slaughter', animal_keeping_and_production: 'Animal keeping',
@@ -41,16 +34,12 @@
       : record.precision === 'source_reported' ? 'Source-reported' : record.precision === 'exact' ? 'Exact' : 'Approximate', $language);
   }
 
-  function previewPoint(record: LabRecord) {
+  function previewTiles(record: LabRecord) {
     const { latitude, longitude } = record;
-    return latitude !== null && longitude !== null && externalMapLink(record) ? { latitude, longitude } : null;
+    if (latitude === null || longitude === null || !externalMapLink(record)) return null;
+    return satelliteTileWindow(latitude, longitude, locationPreviewZoom(record.precision));
   }
 
-  function openRecord(id: string, event: MouseEvent) {
-    if (event.button === 0 && !event.defaultPrevented && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
-      onopenrecord?.(id, event);
-    }
-  }
 </script>
 
 <section class="mobile-record-list" aria-label={tr('Records', $language)}>
@@ -62,38 +51,32 @@
       {@const meta = [tr(recordActivityLabel(record) ?? short[category.key] ?? category.label, $language), location,
         ...(!publicRelease || !['exact', 'source_reported'].includes(record.precision) ? [precision(record)] : [])].filter(Boolean).join(' · ')}
       {@const href = publicRelease ? recordhref?.(record.id) : undefined}
-      {@const point = href ? previewPoint(record) : null}
-      {@const expanded = preview?.id === record.id && preview.context === previewContext}
+      {@const imagery = href ? previewTiles(record) : null}
+      {@const actionLabel = tr('Open full record', $language)}
       <li>
         <div class="record-row">
           <button type="button" class="select-record" data-record-id={record.id} class:active={record.id === selectedId} onclick={() => onselect(record.id)}>
             <img src={`${import.meta.env.BASE_URL}v1-pins/${category.pinFile}`} alt="" width="16" height="26" />
             <span class="row-copy"><strong>{name}</strong><span class="record-meta">{meta}</span></span>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+            {#if !href}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>{/if}
           </button>
-          {#if point}
-            {@const label = tr(expanded ? 'Hide satellite preview' : 'Preview satellite image', $language)}
-            <button
-              type="button"
-              class="preview-toggle"
-              aria-label={`${label}: ${name}`}
-              aria-expanded={expanded}
-              title={label}
-              onclick={() => preview = expanded ? undefined : { id: record.id, context: previewContext }}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <rect x="3" y="3" width="18" height="18" rx="2" />
-                <circle cx="8" cy="8" r="1.5" />
-                <path d="m3 16 5-4 4 3 4-5 5 5" />
-              </svg>
-            </button>
+          {#if href}
+            <a class="full-record" {href} aria-label={`${actionLabel}: ${name}`} title={actionLabel} onclick={event => onopenrecord?.(record.id, event)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7" /></svg>
+            </a>
           {/if}
         </div>
-        {#if expanded && point && href}
-          <div class="result-satellite-preview">
-            <LocationPreview {...point} precision={record.precision} category={category.key} satellite />
-            <a class="full-record" {href} onclick={event => openRecord(record.id, event)}>{tr('Open full record', $language)}</a>
-          </div>
+        {#if imagery}
+          <figure class="result-satellite-preview" aria-label={tr('Satellite location preview', $language)}>
+            <span class="satellite-tiles" aria-hidden="true" style:--tile-x={`${imagery.offsetX}%`} style:--tile-y={`${imagery.offsetY}%`}>
+              {#each imagery.tiles as tile (tile)}
+                <img class="satellite-tile" src={tile} alt="" width="256" height="256" loading="lazy" decoding="async" referrerpolicy="no-referrer"
+                  onerror={event => { (event.currentTarget as HTMLImageElement).style.visibility = 'hidden'; }} />
+              {/each}
+            </span>
+            <img class="satellite-pin" src={`${import.meta.env.BASE_URL}v1-pins/${category.pinFile}`} alt="" width="16" height="26" />
+            <figcaption>Tiles © Esri</figcaption>
+          </figure>
         {/if}
       </li>
     {/each}
@@ -110,8 +93,8 @@
     display: flex; align-items: flex-start; gap: .6rem; flex: 1; min-width: 0;
     min-height: 62px; padding: .6rem .8rem; text-align: left; align-self: stretch;
   }
-  button:hover, button.active, .preview-toggle[aria-expanded="true"] { background: var(--panel-hover); }
-  img { width: 16px; height: 26px; flex: none; object-fit: contain; margin-top: 1px; }
+  button:hover, button.active { background: var(--panel-hover); }
+  .select-record img { width: 16px; height: 26px; flex: none; object-fit: contain; margin-top: 1px; }
   .row-copy { flex: 1; min-width: 0; display: block; }
   strong {
     display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -120,11 +103,22 @@
   .record-meta { display: block; color: var(--muted); font-size: .8125rem; line-height: 1.35; overflow-wrap: anywhere; }
   svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
   .select-record svg { width: 12px; height: 12px; color: var(--muted); margin-top: 3px; }
-  .preview-toggle { display: grid; place-items: center; width: 44px; height: 44px; flex: none; margin-right: .35rem; padding: 0; color: var(--muted); }
-  .preview-toggle:hover, .preview-toggle[aria-expanded="true"] { color: var(--ink); }
-  .preview-toggle svg { width: 18px; height: 18px; }
-  .result-satellite-preview { padding: 0 .8rem .2rem; background: var(--panel); }
-  .result-satellite-preview :global(.location-preview) { height: clamp(9rem, 30vw, 11rem); margin: 0; border-color: var(--line); }
-  .full-record { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink); font-size: .875rem; text-underline-offset: .2em; }
+  .result-satellite-preview {
+    position: relative; overflow: hidden; height: clamp(9rem, 30vw, 11rem); margin: 0 .8rem .75rem;
+    border: 1px solid var(--line); background: #202421;
+  }
+  .satellite-tiles {
+    position: absolute; top: 50%; left: 50%; width: max(200%, 22rem); aspect-ratio: 1;
+    transform: translate(var(--tile-x), var(--tile-y)); display: grid; grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr));
+  }
+  .satellite-tile { display: block; width: 100%; height: 100%; }
+  .satellite-pin { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -100%); }
+  figcaption { position: absolute; right: .25rem; bottom: .25rem; padding: .1rem .3rem; background: #141414; color: #faf8f1; font-size: .6875rem; }
+  .full-record {
+    display: grid; place-items: center; flex: none; width: 2.75rem; height: 2.75rem; margin-right: .8rem;
+    border: 1px solid var(--line-strong); border-radius: .25rem; background: #141414; color: #faf8f1; text-decoration: none;
+  }
+  .full-record:hover { background: #323232; }
+  .full-record svg { width: 1rem; height: 1rem; stroke-width: 2; }
   button:focus-visible, .full-record:focus-visible { outline: 2px solid var(--ink); outline-offset: -3px; }
 </style>

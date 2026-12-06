@@ -1,8 +1,6 @@
 // English source labels are the stable interface keys.
 export const es = {
   "Scale of Animal Use": "Escala del uso de animales",
-  "Preview satellite image": "Vista previa por satélite",
-  "Hide satellite preview": "Ocultar vista por satélite",
   "Open full record": "Abrir ficha completa",
   "Record navigation": "Navegación entre fichas",
   "Previous": "Anterior",

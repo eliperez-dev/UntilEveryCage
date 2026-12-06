@@ -176,9 +176,10 @@ API schemas own supported fields. They are not additional roadmaps.
   results use the same summary without a pin. Show the name, activity and
   locality on separate lines. View full record opens the release-pinned page for
   location methods and coordinates, source evidence, and connections.
-  Search results keep their existing scope and pagination. A facility with an
-  eligible published point can open a satellite preview within its row. Records
-  opened from results offer Back to results and Previous or Next among the
+  Search results keep their existing scope and pagination. Rows with eligible
+  published points show satellite imagery as they scroll into view. An arrow
+  action opens the full record. Records opened from results offer Back to
+  results and Previous or Next among the
   loaded records. Search text, result order and list position stay in memory.
   Show a specific activity for Other premises summaries where one is available.
   The broad category still governs pin colors and filtering. Filters include

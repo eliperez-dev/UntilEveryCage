@@ -55,21 +55,34 @@ async function open(page:Page) {
 for (const width of [390, 1440]) test(`satellite preview and record browsing preserve the filtered results at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 844 });
   await install(page);
+  const tile = Buffer.from(await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 16;
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = '#385445';
+    context.fillRect(0, 0, 16, 16);
+    return canvas.toDataURL('image/png').split(',')[1]!;
+  }), 'base64');
+  await page.route('**/World_Imagery/MapServer/tile/15/**', route => route.fulfill({ body: tile, contentType: 'image/png' }));
   await page.goto(`./#/map?release_id=${release}&list=open&country=US&lat=39.25&lon=-94.45&z=8`);
   const results = page.locator('.list-content');
-  const preview = results.getByRole('button', { name: 'Preview satellite image: Synthetic facility 009' });
-  await expect(preview).toBeVisible();
+  const row = (name: string) => results.getByRole('listitem').filter({ has: page.getByRole('link', { name: `Open full record: ${name}`, exact: true }) });
+  const eligible = row('Synthetic facility 009');
+  const image = eligible.getByRole('figure', { name: 'Satellite location preview' });
+  await expect(image).toBeVisible();
   await expect(results.getByRole('button', { name: /Synthetic facility 005 Storage/ })).toHaveCount(1);
   await expect(results.getByRole('button', { name: /Synthetic facility 011 Other premises/ })).toHaveCount(1);
-  await expect(results.getByRole('button', { name: 'Preview satellite image: Synthetic facility 010' })).toHaveCount(0);
+  await expect(results.getByRole('button', { name: /satellite preview|Preview satellite image/i })).toHaveCount(0);
+  await expect(row('Synthetic facility 010').getByRole('figure')).toHaveCount(0);
   const camera = await page.evaluate(() => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
     return [map.getCenter().toArray(), map.getZoom()];
   });
-  await preview.click();
-  const image = results.getByRole('region', { name: 'Satellite location preview' });
-  await expect(image).toBeVisible();
-  const open = results.getByRole('link', { name: 'Open full record', exact: true });
+  await image.scrollIntoViewIfNeeded();
+  await expect.poll(() => image.locator('img.satellite-tile').first().evaluate(node => node.naturalWidth)).toBeGreaterThan(0);
+  await expect(image.locator('img[loading="lazy"]')).toHaveCount(4);
+  const open = eligible.getByRole('link', { name: 'Open full record: Synthetic facility 009', exact: true });
+  await expect(open).toHaveCSS('background-color', 'rgb(20, 20, 20)');
   await open.evaluate(node => node.scrollIntoView({ block: 'center' }));
   const scrollTop = await results.evaluate(node => node.scrollTop);
   expect(await page.evaluate(() => {

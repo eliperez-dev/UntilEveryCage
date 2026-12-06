@@ -2,6 +2,7 @@ import worldLandRaw from './assets/ne_110m_land.geojson?raw';
 import { tileCacheUrl } from './tileCache';
 import { registerTileCacheProtocol } from './tileCacheProtocol';
 import { registerWorldBaselineProtocol } from './worldBaseline';
+import { SATELLITE_TILE_TEMPLATE } from './satelliteTiles';
 
 // Natural Earth v5.1.2, 1:110m land, public domain. Bundled locally so the
 // world outline remains visible beneath provider tiles without prefetching.
@@ -27,7 +28,7 @@ export function createBaseStyle(basemap: BasemapKind, options: { includeTranspor
   const satellite = basemap === 'satellite';
   const includeTransport = options.includeTransport ?? true;
   const base = basemap === 'satellite'
-    ? { type: 'raster', tiles: [tileCacheUrl('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}')], tileSize: 256, attribution: 'Tiles © Esri' }
+    ? { type: 'raster', tiles: [tileCacheUrl(SATELLITE_TILE_TEMPLATE)], tileSize: 256, attribution: 'Tiles © Esri' }
     : { type: 'raster', tiles: [tileCacheUrl('https://tile.openstreetmap.org/{z}/{x}/{y}.png')], tileSize: 256, attribution: '© OpenStreetMap contributors' };
   const sources = {
     'world-land': { type: 'geojson', data: worldLand, maxzoom: 4, attribution: 'Natural Earth' },
