@@ -260,9 +260,9 @@
       if (visualViewport.top !== top || visualViewport.height !== height) visualViewport = { top, height };
       const available = Math.max(0, top + height - node.getBoundingClientRect().top);
       if (searchMapViewport && (window.innerWidth !== searchMapViewport.width
-        || !phoneSearchOpen && height >= searchMapViewport.height - 80)) searchMapViewport = undefined;
+        || !phoneSearchOpen && height >= searchMapViewport.height - 1)) searchMapViewport = undefined;
       // Before the keyboard arrives, still settle fonts/header layout normally.
-      if (searchMapViewport && height >= searchMapViewport.height - 80) searchMapViewport.workspace = available;
+      if (searchMapViewport && height >= searchMapViewport.height - 1) searchMapViewport.workspace = available;
       workspaceHeight.set(searchMapViewport?.workspace ?? available);
     };
     const observer = new ResizeObserver(measure);
