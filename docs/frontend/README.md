@@ -42,7 +42,8 @@ API schemas own supported fields. They are not additional roadmaps.
 - Release selection/history and diagnostics belong in Settings, not a separate
   header Release button. Display dataset dates; retain immutable IDs internally.
   Application semver comes from the backend Rust crate, not a frontend constant.
-  Opening Debug menu from another page goes to the map and opens live diagnostics.
+  Debug expands inline in map Settings. Opening Debug from another page goes
+  to the map and expands it in Settings.
 - The default landing page leads with the map and data downloads. A rotating
   compact example shows satellite imagery for a published facility with source-provided
   facility coordinates, its activity and locality, and links to the map and full
@@ -220,9 +221,9 @@ API schemas own supported fields. They are not additional roadmaps.
   recently loaded summaries can render immediately. For a new record, the
   summary waits for the release-pinned detail response. The small in-memory
   display cache clears when the release, restrictions or search context changes.
-- Facility icons default to 96% size. Settings and the existing debug slider
-  share renderer settings for clustering, icon size and optimized dots; changes
-  retain camera, filters and selection and are not persisted.
+- Facility icons default to 96% size. Settings and Debug share clustering,
+  cluster cutoff and icon size controls. Changes retain camera, filters and
+  selection for the current map session.
 - Use MapLibre, the existing V1 PNG pin family and V2 taxonomy mappings.
   Do not substitute the six legacy type names for the V2 classification model.
   Processing uses subdued graphite (`#515B60`), Animal keeping uses ochre yellow
@@ -252,10 +253,12 @@ API schemas own supported fields. They are not additional roadmaps.
   changes dismiss the list. Membership uses the current filtered public feed.
   Geographically coincident native clusters open the same list. Ordinary
   geographic clusters keep their expansion.
-- Settings holds the public Map style setting with Automatic, Street, and
-  Satellite options. The choice is saved on the device. An explicit map link
-  style takes precedence without changing the saved preference. Pin legend
-  explains facility colors, clusters and shared pins. Copy map link shares the
+- The Settings header has Copy link to this map view, followed by the expanded
+  pin legend for facility colors, clusters and shared pins. Map style groups
+  icon size with Automatic, Street, and Satellite controls. In
+  Automatic, the satellite switch zoom defaults to 9. The style and switch
+  zoom are saved on the device. An explicit map link style takes precedence
+  without changing the saved preference. The copy action shares the
   camera, release, style and filters through the existing public map route.
   Selecting a U.S. state outlines the same Natural Earth geometry used by
   the API to filter public map points. Country filters have no outline.
@@ -647,7 +650,10 @@ and required public unreviewed-community context.
 - About has one FAQ with Contributions, Technology, What are releases?, and
   Help, support and connect, in that order. Contributions explains the Community
   form, moderation, and private tracking. Technology explains how source data
-  becomes searchable map records. The release section explains dataset editions.
+  becomes searchable map records. The release section explains dataset editions
+  and shows the newest release. About and the landing page share coverage
+  totals. The landing page also links to activities. Only the figures show
+  Loading while totals are fetched.
 
 ## Boundaries and acceptance
 

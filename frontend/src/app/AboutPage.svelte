@@ -1,5 +1,6 @@
 <script lang="ts">
   import FaqPage from './FaqPage.svelte';
+  import MapCoverage from './MapCoverage.svelte';
   import searchExample from '../assets/about/map-search.webp';
   import filtersExample from '../assets/about/map-filters.webp';
   import popupExample from '../assets/about/facility-popup.webp';
@@ -13,6 +14,7 @@
 
   let { section = 'overview', returnMapHref = '#/map' }: { section?: AboutSection; returnMapHref?: string } = $props();
   const faqSection = $derived(section === 'overview' || section === 'sources' ? undefined : section);
+  let latestReleaseId = $state<string | null>();
   const columnERecord = '#/records/a03d8f95-3743-5de3-9a91-09947a3bfdb2?profile=official&release_id=release-2026-10-31';
 </script>
 
@@ -40,6 +42,10 @@
       <a href="https://github.com/eliperez-dev/UntilEveryCage" target="_blank" rel="noreferrer">{tr('Our code is fully open source', $language)}</a>
     </p>
   </header>
+
+  <section class="about-coverage" aria-label={tr('What the map covers', $language)}>
+    <MapCoverage mapHref={returnMapHref} compact onrelease={releaseId => latestReleaseId = releaseId} />
+  </section>
 
   <div class="about-guide">
     <section aria-labelledby="about-start">
@@ -102,7 +108,7 @@
     </section>
   </div>
 
-  <FaqPage {returnMapHref} section={faqSection} />
+  <FaqPage {returnMapHref} section={faqSection} {latestReleaseId} />
 
 </article>
 
@@ -116,6 +122,7 @@
     line-height: 1.5;
   }
   .about-intro { margin: 0 0 1.35rem; }
+  .about-coverage { margin-bottom: 1rem; }
   h1 { margin: 0 0 .55rem; font: 650 clamp(1.6rem, 3.5vw, 2.4rem)/1.12 var(--ui-font); letter-spacing: -.035em; }
   h2 { margin: 0 0 .45rem; font: 600 var(--about-section-size)/1.25 var(--ui-font); letter-spacing: -.02em; }
   p, dd { color: var(--ink-secondary); }

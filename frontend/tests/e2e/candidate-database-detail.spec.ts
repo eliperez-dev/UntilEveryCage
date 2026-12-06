@@ -45,7 +45,7 @@ test('candidate map exposes projection-cache invalidation through Tools', async 
     return Boolean(map?.isStyleLoaded() && map.isSourceLoaded('locations'));
   }, undefined, { timeout: 60_000 });
   await page.getByRole('button', { name: 'Settings' }).click();
-  await page.locator('#shared-tools-menu').getByRole('button', { name: 'Debug menu', exact: true }).click();
+  await page.locator('#shared-tools-menu .debug-tools > summary').click();
   const debug = page.getByRole('complementary', { name: 'Debug menu' });
   await debug.getByText('Renderer & timing', { exact: true }).click();
   await expect(debug.getByRole('button', { name: 'Clear projection cache' })).toBeVisible({ timeout: 60_000 });

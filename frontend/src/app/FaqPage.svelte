@@ -1,9 +1,15 @@
 <script lang="ts">
   import { language, tr } from './language';
-  let { section, returnMapHref = '#/map' }: {
+  let { section, returnMapHref = '#/map', latestReleaseId }: {
     section?: 'questions' | 'technology' | 'records' | 'contributions' | 'help' | undefined;
     returnMapHref?: string;
+    latestReleaseId?: string | null | undefined;
   } = $props();
+  const releaseDate = $derived(/^release-(\d{4}-\d{2}-\d{2})(?:$|-)/.exec(latestReleaseId ?? '')?.[1]);
+  const releaseTime = $derived(releaseDate ? Date.parse(releaseDate) : NaN);
+  const releaseLabel = $derived(Number.isFinite(releaseTime)
+    ? new Intl.DateTimeFormat($language, { year: '2-digit', month: 'numeric', day: 'numeric', timeZone: 'UTC' }).format(releaseTime)
+    : latestReleaseId ?? tr(latestReleaseId === null ? 'Unavailable' : 'Loading…', $language));
   const context = $derived(returnMapHref !== '#/map' ? `?map=${encodeURIComponent(returnMapHref)}` : '');
   const route = (path: string) => `#/${path}${context ? `${path.includes('?') ? '&' : '?'}map=${encodeURIComponent(returnMapHref)}` : ''}`;
   $effect(() => {
@@ -29,6 +35,7 @@
   <section aria-labelledby="releases-title">
     <h3 id="releases-title">{tr('What are releases?', $language)}</h3>
     <p>{tr('A release is a dated edition of the public dataset. It gives the map, search, and downloads a shared version. When we publish a new edition, it gets its own release ID.', $language)}</p>
+    <p><strong>{tr('Newest release', $language)}:</strong> {#if releaseDate && Number.isFinite(releaseTime)}<time datetime={releaseDate}>{releaseLabel}</time>{:else}{releaseLabel}{/if}</p>
   </section>
   <section id="help" aria-labelledby="help-title">
     <h3 id="help-title">{tr('Help, support and connect', $language)}</h3>

@@ -1,7 +1,6 @@
 <script lang="ts">
   import { tick, type Snippet } from "svelte";
   import type { MapDisplaySettings } from '../design-lab/contract';
-  import { DEFAULT_FACILITY_PIN_SCALE } from '../design-lab/components/facilityPinScale';
   import { mapDiagnosticsRequested } from './mapDiagnostics';
   import MapPinLegend from '../features/locations/MapPinLegend.svelte';
   import { language, tr, LANGUAGE_OPTIONS, languageLoadState, selectLanguage, type Language } from './language';
@@ -9,13 +8,13 @@
     current,
     mapHref,
     copyMapHref,
-    debugEnabled = false,
     privateTools = false,
     publicReleaseLabel = null,
     releaseDescription = null,
     releaseOptions = [],
     selectedReleaseId = null,
     onreleasechange,
+    debugPanel,
     ondebugchange,
     mapControlsReady = false,
     mapDisplaySettings = null,
@@ -26,13 +25,13 @@
     mapHref: string;
     copyMapHref?: string | undefined;
     databaseHref?: string;
-    debugEnabled?: boolean;
     privateTools?: boolean;
     publicReleaseLabel?: string | null;
     releaseDescription?: string | null;
     releaseOptions?: readonly { id: string; label: string }[];
     selectedReleaseId?: string | null;
     onreleasechange?(releaseId: string): void;
+    debugPanel?: Snippet<[() => void]> | undefined;
     ondebugchange?(enabled: boolean): void;
     mapControlsReady?: boolean;
     mapDisplaySettings?: MapDisplaySettings | null;
@@ -69,7 +68,8 @@
   const menuHref = (path: string) => `#/${path}${context ? `?${context}` : ''}`;
   const mapSettingsAvailable = $derived(current === 'map' && Boolean(mapDisplaySettings || onreleasechange));
   let toolsOpen = $state(false);
-  let legendOpen = $state(false);
+  let debugOpen = $state(false);
+  let debugSummary = $state<HTMLElement>();
   let copyStatus = $state('');
   let languageOpen = $state(false);
   let languageButton = $state<HTMLButtonElement>();
@@ -78,9 +78,21 @@
   const displayedReleaseLabel = $derived(publicReleaseLabel ? displayReleaseLabel(publicReleaseLabel) : 'No verified public release loaded');
   let actionArea = $state<HTMLDivElement>();
   let toolsButton = $state<HTMLButtonElement>();
+  $effect(() => { ondebugchange?.(debugOpen); });
+  $effect(() => {
+    if (!debugPanel || !$mapDiagnosticsRequested) return;
+    mapDiagnosticsRequested.set(false);
+    toolsOpen = true;
+    debugOpen = true;
+    void tick().then(() => debugSummary?.focus());
+  });
+  function closeDebug() {
+    debugOpen = false;
+    debugSummary?.focus();
+  }
   function closeTools(returnFocus = false) {
     toolsOpen = false;
-    legendOpen = false;
+    debugOpen = false;
     copyStatus = '';
     if (returnFocus) void tick().then(() => toolsButton?.focus());
   }
@@ -118,17 +130,21 @@
   async function chooseLanguage(value: Language) {
     if (await selectLanguage(value) && languageOpen) closeLanguages(true);
   }
-  const sizeLabel = $derived(mapDisplaySettings?.optimizedPins ? 'Dot size' : 'Icon size');
-  const sizeValue = $derived(mapDisplaySettings?.optimizedPins ? mapDisplaySettings.coordinateRadius : mapDisplaySettings?.pinScale ?? DEFAULT_FACILITY_PIN_SCALE);
-  const sizeText = $derived(mapDisplaySettings?.optimizedPins ? `${new Intl.NumberFormat($language, { maximumFractionDigits: 1 }).format(sizeValue)} px` : `${Math.round(sizeValue * 100)}%`);
-  function resizePins(value: string) {
-    const parsed = Number(value);
-    if (!Number.isFinite(parsed) || !mapDisplaySettings) return;
-    onmapdisplaychange?.(mapDisplaySettings.optimizedPins ? { coordinateRadius: Math.max(3, Math.min(12, parsed)) } : { pinScale: Math.max(.6, Math.min(1.6, parsed)) });
-  }
 </script>
 
-<svelte:window onhashchange={() => { closeTools(); closeLanguages(); }} onkeydown={(event) => { if (event.key === 'Escape') { if (languageOpen) { event.preventDefault(); closeLanguages(true); } else if (toolsOpen) { event.preventDefault(); closeTools(true); } } }} onclick={(event) => { if (event.target instanceof Node) { if (!actionArea?.contains(event.target)) closeTools(); if (!languageMenu?.contains(event.target) && !languageButton?.contains(event.target)) closeLanguages(); } }} />
+<svelte:window
+  onhashchange={() => { closeTools(); closeLanguages(); }}
+  onkeydown={(event) => {
+    if (event.key !== 'Escape') return;
+    if (languageOpen) { event.preventDefault(); closeLanguages(true); }
+    else if (toolsOpen) { event.preventDefault(); closeTools(true); }
+  }}
+  onclick={(event) => {
+    const path = event.composedPath();
+    if (!actionArea || !path.includes(actionArea)) closeTools();
+    if ((!languageMenu || !path.includes(languageMenu)) && (!languageButton || !path.includes(languageButton))) closeLanguages();
+  }}
+/>
 <div class="masthead" class:stacked-navigation={stackedNavigation} use:fitNavigation role="banner" style:z-index={toolsOpen || languageOpen ? 30 : undefined}>
   <a class="wordmark" href="#/" aria-label={tr('Until Every Cage is Empty home', $language)}>
     <img src={logo} alt="" />
@@ -153,39 +169,44 @@
       <div class="language-options">{#each LANGUAGE_OPTIONS as option}<button type="button" lang={option.code} aria-pressed={$language === option.code} onclick={() => void chooseLanguage(option.code)}><span>{option.name}</span><span aria-hidden="true">{$language === option.code ? '✓' : ''}</span></button>{/each}</div>
       {#if $languageLoadState.state === 'loading'}<p role="status">{tr('Loading…', $language)}</p>{:else if $languageLoadState.state === 'failed'}<div class="language-error"><p role="alert">{tr('Language could not be loaded.', $language)}</p><button type="button" onclick={() => void chooseLanguage($languageLoadState.requested)}>{tr('Retry', $language)}</button></div>{/if}
     </div>{/if}
-    {#if toolsOpen}<aside id="shared-tools-menu" class="header-menu tools-menu" aria-label={tr('Settings', $language)}>
-      <header><strong>{tr('Settings', $language)}</strong><button type="button" aria-label={tr('Close settings', $language)} onclick={() => closeTools(true)}>×</button></header>
-      {@render mapTools?.()}
-      {#if copyMapHref}
-        <section class="map-settings-actions quick-actions">
-          <button type="button" aria-expanded={legendOpen} aria-controls="settings-pin-legend" onclick={() => legendOpen = !legendOpen}>{tr('Pin legend', $language)}</button>
-          <div id="settings-pin-legend" hidden={!legendOpen}>
-            {#if legendOpen}<MapPinLegend />{/if}
-          </div>
-          <button type="button" onclick={copyMapLink}>{tr('Copy map link', $language)}</button>
-          {#if copyStatus}<small role="status">{tr(copyStatus, $language)}</small>{/if}
+    {#if toolsOpen}<aside id="shared-tools-menu" class="header-menu tools-menu" class:map-settings={mapSettingsAvailable} aria-label={tr('Settings', $language)}>
+      <header>
+        <strong>{tr('Settings', $language)}</strong>
+        <div class="settings-header-actions">
+          {#if copyMapHref}
+            <button class="copy-map" type="button" onclick={copyMapLink}>{tr('Copy link to this map view', $language)}</button>
+          {/if}
+          <button type="button" aria-label={tr('Close settings', $language)} onclick={() => closeTools(true)}>×</button>
+        </div>
+      </header>
+      {#if copyStatus}<small class="copy-status" role="status">{tr(copyStatus, $language)}</small>{/if}
+      {#if mapSettingsAvailable}
+        <section aria-labelledby="settings-pin-legend-title">
+          <h2 id="settings-pin-legend-title">{tr('Pin legend', $language)}</h2>
+          <MapPinLegend />
         </section>
       {/if}
-      {#if mapSettingsAvailable}<details class="advanced-tools"><summary>{tr('Advanced', $language)}</summary>
+      {@render mapTools?.()}
+      {#if mapSettingsAvailable}
       {#if mapDisplaySettings && onmapdisplaychange}<section class="map-display-tools" role="group" aria-label={tr('Map display', $language)}>
-        <h2>{tr('Map display', $language)}</h2>
         <label for="map-clustering-choice">{tr('Clustering', $language)}</label>
         <select id="map-clustering-choice" disabled={!mapControlsReady} value={mapDisplaySettings.clusterMode} onchange={event => onmapdisplaychange?.({ clusterMode: event.currentTarget.value as MapDisplaySettings['clusterMode'] })}><option value="auto">{tr('Automatic', $language)}</option><option value="on">{tr('On', $language)}</option><option value="off">{tr('Off', $language)}</option></select>
-        <label class="toggle"><input type="checkbox" checked={mapDisplaySettings.optimizedPins} disabled={!mapControlsReady} onchange={event => onmapdisplaychange?.({ optimizedPins: event.currentTarget.checked })} />{tr('Use optimized pins', $language)}</label>
-        <label class="size-label" for="map-pin-size"><span>{tr(sizeLabel, $language)}</span><output for="map-pin-size">{sizeText}</output></label>
-        <input id="map-pin-size" type="range" aria-label={tr(sizeLabel, $language)} aria-valuetext={sizeText} disabled={!mapControlsReady} min={mapDisplaySettings.optimizedPins ? 3 : .6} max={mapDisplaySettings.optimizedPins ? 12 : 1.6} step={mapDisplaySettings.optimizedPins ? .5 : .01} value={sizeValue} oninput={event => resizePins(event.currentTarget.value)} />
+        <label class="size-label" for="map-cluster-cutoff"><span>{tr('Expand clusters at zoom', $language)}</span><output for="map-cluster-cutoff">{mapDisplaySettings.clusterMaxZoom}</output></label>
+        <input id="map-cluster-cutoff" type="range" aria-label={tr('Expand clusters at zoom', $language)} disabled={!mapControlsReady || mapDisplaySettings.clusterMode === 'off'} min="4" max="14" step="0.5" value={mapDisplaySettings.clusterMaxZoom} oninput={event => onmapdisplaychange?.({ clusterMaxZoom: event.currentTarget.valueAsNumber })} />
       </section>{/if}
       <section><label for="release-choice">{tr('Current release', $language)}</label><select id="release-choice" aria-label={tr('Current release', $language)} title={displayedReleaseLabel} value={selectedReleaseId ?? ''} disabled={!releaseOptions.length || !onreleasechange} onchange={event => onreleasechange?.(event.currentTarget.value)}>{#if selectedReleaseId && !releaseOptions.some(release => release.id === selectedReleaseId)}<option value={selectedReleaseId} disabled>{tr('Selected release unavailable', $language)}</option>{/if}{#if releaseOptions.length}{#each releaseOptions as release}<option value={release.id}>{displayReleaseLabel(release.label)}</option>{/each}{:else}<option value="">{tr(displayedReleaseLabel, $language)}</option>{/if}</select></section>
-      {#if current === 'map'}<section><label class="toggle"><input type="checkbox" checked={debugEnabled} onchange={(event) => ondebugchange?.(event.currentTarget.checked)} /> {tr('Enable debug menu', $language)}</label><small>{tr('Map diagnostics and rendering controls.', $language)}</small></section>{/if}
-      </details>{/if}
-      <section class="map-settings-actions">
-        {#if ondebugchange}
-          <button type="button" onclick={openDiagnostics}>{tr('Debug menu', $language)}</button>
-        {:else}
+      {/if}
+      {#if debugPanel}
+        <details class="debug-tools" bind:open={debugOpen}>
+          <summary bind:this={debugSummary}>{tr('Debug menu', $language)}</summary>
+          {#if debugOpen}{@render debugPanel(closeDebug)}{/if}
+        </details>
+      {:else if !mapSettingsAvailable}
+        <section class="map-settings-actions">
           <a href={mapHref}>{tr('Open the map', $language)}</a>
           <a href={mapHref} onclick={openDiagnostics}>{tr('Debug menu', $language)}</a>
-        {/if}
-      </section>
+        </section>
+      {/if}
     </aside>{/if}
   </div>
 </div>
@@ -245,10 +266,20 @@
   .header-menu header button:hover { background:var(--ui-hover); }
   .header-menu section { display:grid; gap:.5rem; padding:1rem; border-bottom:1px solid var(--ui-line); }
   .header-menu section:last-child { border-bottom:0; }
-  .advanced-tools > summary { padding: .85rem 1rem; min-height: 44px; cursor: pointer; font-size: .8125rem; }
+  .debug-tools > summary { padding: .6rem .8rem; min-height: 44px; cursor: pointer; font-size: .8125rem; }
   .tools-menu { border-radius: .85rem; }
+  .tools-menu.map-settings { width: min(28.5rem, calc(100vw - 2rem)); }
+  .tools-menu > header { position: sticky; top: 0; z-index: 1; min-height: 44px; padding: 0 .35rem 0 .8rem; background: var(--ui-raised); }
+  .settings-header-actions { display: flex; align-items: center; gap: .2rem; }
+  .settings-header-actions .copy-map { padding-inline: .35rem; font: .75rem/1.3 var(--ui-font); text-decoration: underline; text-underline-offset: .2em; }
+  .tools-menu .copy-status { display: block; padding: .25rem .8rem 0; }
+  .tools-menu > section { padding: .6rem .8rem; gap: .3rem; }
+  .tools-menu {
+    --pin-legend-row-height: 2.25rem;
+    --pin-legend-row-padding: .2rem .4rem;
+    --pin-legend-font-size: .75rem;
+  }
   .map-settings-actions { border-top: 1px solid var(--ui-line); }
-  .quick-actions { border-top: 0; }
   .map-settings-actions :is(button, a) {
     display: flex;
     align-items: center;
@@ -264,17 +295,18 @@
     cursor: pointer;
   }
   .map-settings-actions :is(button, a):hover { background: var(--ui-hover); }
-  .tools-menu :global(.map-tool-settings) { display: grid; gap: .65rem; padding: 1rem; border-bottom: 1px solid var(--ui-line); }
+  .tools-menu :global(.map-tool-settings) { display: grid; gap: .3rem; padding: .6rem .8rem; border-bottom: 1px solid var(--ui-line); }
   .tools-menu :global(.map-tool-settings label) { display: grid; gap: .35rem; font-size: .8125rem; }
   .header-menu label, .header-menu h2 { margin:0; font-size:.75rem; line-height:1.4; font-weight:500; }
-  .header-menu .toggle { display:flex; align-items:center; gap:.625rem; min-height:44px; cursor:pointer; }
-  .toggle input { width:1rem; height:1rem; margin:0; accent-color:var(--ui-ink); }
   .header-menu small { margin:0; color:var(--ui-muted); font-size:.6875rem; line-height:1.5; }
   .tools-menu select, .tools-menu :global(.map-tool-settings select) { width:100%; max-width:100%; min-height:44px; padding:.5rem .625rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; border:1px solid var(--ui-line); border-radius:.45rem; background:var(--ui-surface); color:var(--ui-ink); font:.8125rem/1.4 var(--ui-font); }
-  .map-display-tools .size-label { display:flex; justify-content:space-between; align-items:center; gap:1rem; }
-  .size-label output { font-variant-numeric:tabular-nums; color:var(--ui-muted); }
-  .map-display-tools input[type=range] { width:100%; min-width:0; min-height:44px; margin:0; accent-color:var(--ui-ink); cursor:pointer; }
+  .map-display-tools .size-label, .tools-menu :global(.map-tool-settings .size-label) { display:flex; justify-content:space-between; align-items:center; gap:1rem; }
+  .size-label output, .tools-menu :global(.map-tool-settings output) { font-variant-numeric:tabular-nums; color:var(--ui-muted); }
+  .map-display-tools input[type=range], .tools-menu :global(.map-tool-settings input[type=range]) { width:100%; min-width:0; min-height:44px; margin:0; accent-color:var(--ui-ink); cursor:pointer; }
   .tools-menu :is(select,input):disabled { opacity:.58; cursor:default; }
+  @media (pointer: fine) and (min-width: 39rem) {
+    .tools-menu select, .tools-menu :global(.map-tool-settings select), .map-display-tools input[type=range], .tools-menu :global(.map-tool-settings input[type=range]) { min-height:36px; }
+  }
   a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
   .stacked-navigation { grid-template-columns:minmax(0,1fr) auto; row-gap:0; padding-block:0; }
   .stacked-navigation .wordmark { max-width:100%; white-space:normal; }

@@ -41,7 +41,15 @@ for (const width of [320, 1440]) test(`Settings controls the basemap at ${width}
   await open(page);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   const style = page.getByRole('combobox', { name: 'Map style', exact: true });
+  const switchZoom = page.getByRole('slider', { name: 'Switch to satellite at zoom' });
+  await expect(style).toHaveValue('automatic');
+  await expect(switchZoom).toHaveValue('9');
+  await switchZoom.fill('4');
+  await expect.poll(async () => (await page.evaluate(visibleBasemap)).tiles[0]).toContain('World_Imagery');
+  await switchZoom.fill('7');
+  await expect.poll(async () => (await page.evaluate(visibleBasemap)).tiles[0]).toContain('tile.openstreetmap.org');
   await style.selectOption('satellite');
+  await expect(switchZoom).toHaveCount(0);
   await expect.poll(async () => (await page.evaluate(visibleBasemap)).tiles[0]).toContain('World_Imagery');
   await style.selectOption('vector');
   await expect.poll(async () => (await page.evaluate(visibleBasemap)).tiles[0]).toContain('tile.openstreetmap.org');
@@ -54,7 +62,6 @@ for (const width of [320, 1440]) test(`Settings controls the basemap at ${width}
     const settings = page.locator('.field-masthead').getByRole('button', { name: 'Settings', exact: true });
     await settings.click();
     await expect(style).toHaveValue('vector');
-    await page.getByRole('button', { name: 'Pin legend', exact: true }).click();
     await expect(page.getByRole('list', { name: 'Pin colors', exact: true })).toContainText('Slaughter');
     await page.evaluate(() => {
       history.replaceState(history.state, '', `${location.pathname}?q=private-search${location.hash}`);
@@ -62,7 +69,7 @@ for (const width of [320, 1440]) test(`Settings controls the basemap at ${width}
         writeText: async (value: string) => { document.documentElement.dataset.copiedMap = value; },
       } });
     });
-    await page.getByRole('button', { name: 'Copy map link', exact: true }).click();
+    await page.getByRole('button', { name: 'Copy link to this map view', exact: true }).click();
     await expect(page.locator('html')).toHaveAttribute('data-copied-map', /#\/map\?/);
     const copied = new URL((await page.locator('html').getAttribute('data-copied-map'))!);
     expect(copied.search).toBe('');
@@ -76,6 +83,7 @@ for (const width of [320, 1440]) test(`Settings controls the basemap at ${width}
     await expect(page.locator('.maplibregl-canvas')).toBeVisible();
     await settings.click();
     await expect(style).toHaveValue('automatic');
+    await expect(switchZoom).toHaveValue('7');
     await page.goto(map);
     await settings.click();
     await expect(style).toHaveValue('vector');

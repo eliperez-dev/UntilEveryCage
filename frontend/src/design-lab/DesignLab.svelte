@@ -679,7 +679,6 @@
   .coverage-details dl div { display:flex; justify-content:space-between; gap:1rem; padding:.22rem 0; border-bottom:1px solid #343a36; }
   .coverage-details dt { color:#c0c8c0; }
   .coverage-details dd { margin:0; color:#f1efe8; font-weight:700; }
-  .lab:has(.private-counts.expanded) :global(.diagnostics-toggle) { display:none; }
   @media (max-width: 40rem) {
     .private-counts { font-size:.72rem; }
     /* MapLibre's attribution sits above the mobile bottom edge. Keep the

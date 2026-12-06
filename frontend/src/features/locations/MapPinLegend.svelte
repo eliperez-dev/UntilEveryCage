@@ -26,10 +26,10 @@
 
 <style>
   .pin-legend, ul { display: grid; gap: .45rem; }
-  ul { list-style: none; padding: 0; margin: 0; font-size: .8125rem; }
+  ul { list-style: none; padding: 0; margin: 0; font-size: var(--pin-legend-font-size, .8125rem); }
   .categories { grid-template-columns: repeat(auto-fit, minmax(min(100%, max(8rem, 29%)), 1fr)); }
   .groups { grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr)); }
-  li { display: flex; align-items: center; gap: .55rem; min-height: 2.75rem; padding: .4rem .6rem; border: 1px solid var(--line); border-radius: .4rem; }
+  li { display: flex; align-items: center; gap: .55rem; min-height: var(--pin-legend-row-height, 2.75rem); padding: var(--pin-legend-row-padding, .4rem .6rem); border: 1px solid var(--line); border-radius: .4rem; }
   .groups strong { margin-inline-end: .25em; font-weight: 600; }
   img { flex: none; object-fit: contain; }
   .cluster, .shared { width: 1.625rem; flex: none; display: grid; place-items: center; position: relative; }

@@ -67,10 +67,8 @@ async function fixture(page: Page) {
 
 async function diagnostics(page: Page) {
   if (!await page.locator('#map-diagnostics').isVisible()) {
-    await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    await page.getByRole('checkbox', { name: 'Enable debug menu', exact: true }).check();
-    await page.getByRole('button', { name: 'Close settings', exact: true }).click();
-    await page.getByRole('button', { name: 'Debug menu', exact: true }).click();
+    if (!await page.locator('#shared-tools-menu').isVisible()) await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.locator('#shared-tools-menu .debug-tools > summary').click();
   }
   const renderer = page.locator('#map-diagnostics details').filter({ has: page.locator('summary', { hasText: 'Renderer & timing' }) });
   if (!await renderer.evaluate(node => (node as HTMLDetailsElement).open)) await renderer.locator('summary').click();
@@ -137,7 +135,7 @@ test('hard reload restores the built cluster hierarchy and invalidates changed r
   await expect(page.getByText('Building cluster index', { exact: false })).toHaveCount(0);
 
   // The restored native source still supports the actual cluster-click workflow.
-  await page.getByRole('button', { name: 'Close debug menu', exact: true }).click();
+  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
   const pixel = await page.evaluate(() => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__, feature = map.queryRenderedFeatures({ layers: ['clusters'] })[0];
     const point = map.project(feature.geometry.coordinates), box = map.getCanvas().getBoundingClientRect();
@@ -168,7 +166,7 @@ test('filter membership and radius change the cache, and corrupt persisted data 
   await page.goto(mapUrl());
   await ready(page, 'stored');
   const fullKey = (await storedSummary(page)).key;
-  await page.getByRole('button', { name: 'Close debug menu', exact: true }).click();
+  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
   await page.getByRole('button', { name: /Search map/ }).click();
   await page.locator('#field-search').fill(QUERY);
   await expect.poll(() => clusterSnapshot(page, 3000)).not.toBeNull();
