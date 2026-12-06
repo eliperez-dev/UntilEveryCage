@@ -14,6 +14,10 @@ export function locationPreviewZoom(precision: string | null | undefined, detail
   return locationPreviewMode(precision) === 'satellite' ? (detailPreview ? 16 : 15) : 9;
 }
 
+export function facilityMapZoom(precision: string | null | undefined): number {
+  return isApproximateLocation(precision) || precision === 'coarse' ? 13 : 16;
+}
+
 export function locationPreviewPinFile(
   category: string | null | undefined,
   sourceCategoryMap: Readonly<Record<string, CategoryPresentationKey>>,

@@ -13,6 +13,7 @@
   import { affirmativeSourceEntries, recordCategoryIdentity } from '../features/locations/classificationSummary';
   import { recordActivityLabel } from '../features/locations/classificationExplanation';
   import LocationPreview from './LocationPreview.svelte';
+  import { facilityMapZoom } from '../features/locations/locationPreview';
   import { recordNamePresentation } from '../features/locations/recordNamePresentation';
   import { externalMapLink } from '../features/locations/externalMapLink';
   let {
@@ -143,7 +144,7 @@
     const attempt = ++copyAttempt;
     copyFeedback = undefined;
     let feedback: 'copied' | 'failed' = 'copied';
-    try { await navigator.clipboard.writeText(window.location.href); }
+    try { await navigator.clipboard.writeText(standaloneHref ? new URL(standaloneHref, window.location.href).href : window.location.href); }
     catch { feedback = 'failed'; }
     if (attempt === copyAttempt) copyFeedback = feedback;
   }
@@ -229,6 +230,7 @@
   const openMapHref = $derived(record && record.lat !== null && record.lon !== null ? (() => {
     const params = new URLSearchParams(mapContext);
     params.set('lat', String(record.lat)); params.set('lon', String(record.lon));
+    params.set('z', String(facilityMapZoom(record.evidence?.displayPrecision)));
     return mapHrefFromParams(params, currentRelease || releaseId, record.id);
   })() : null);
   const backMapHref = $derived.by(() => {
@@ -248,6 +250,10 @@
     {#if standaloneHref}
       <a class="record-action" href={standaloneHref} onclick={event => { if (isPlainLinkClick(event)) onopenstandalone?.(event); }}>{tr('Open full page', $language)}</a>
     {/if}
+    {#if record}
+      <button class="record-action record-copy" type="button" onclick={copyRecordLink}>{tr(copyFeedback === 'copied' ? 'Copied' : 'Copy link', $language)}</button>
+      <span role="status" class:sr-only={copyFeedback !== 'failed'}>{copyFeedback ? tr(copyFeedback === 'copied' ? 'Link copied' : 'Could not copy facility link', $language) : ''}</span>
+    {/if}
     {#if previousResultHref || nextResultHref || onnextpage}
       <div class="result-steps">
         {#if previousResultHref}<a class="record-action" href={previousResultHref} rel="prev" onclick={event => handleResultStep(event, previousResultHref)}>{tr('Previous', $language)}</a>{/if}
@@ -265,15 +271,7 @@
       {@const geometry = record.evidence?.geometryProvenance}
       <p class="record-id"><span>{`${tr('Record ID', $language)} · `}</span>{record.id}</p>
       <h1 tabindex="-1" bind:this={recordTitle}>{recordNamePresentation(record, label => tr(label, $language))}</h1>
-      <div class="record-location-line">
-        <p class="record-locality">{locality || tr('Location unavailable', $language)}</p>
-        {#if !embedded}
-          <div class="record-copy">
-            <button class="record-action" type="button" onclick={copyRecordLink}>{tr(copyFeedback === 'copied' ? 'Copied' : 'Copy link', $language)}</button>
-            <p role="status" class:sr-only={copyFeedback !== 'failed'}>{copyFeedback ? tr(copyFeedback === 'copied' ? 'Link copied' : 'Could not copy facility link', $language) : ''}</p>
-          </div>
-        {/if}
-      </div>
+      <p class="record-locality">{locality || tr('Location unavailable', $language)}</p>
       <section class="classification-overview" aria-labelledby={activitiesHeadingId}>
         <h2 id={activitiesHeadingId} class="sr-only">{tr('Classification', $language)}</h2>
         <p class="record-category">{tr(recordActivityLabel(record) ?? recordCategoryIdentity(record).label, $language)}</p>
@@ -471,11 +469,9 @@
     white-space: nowrap;
     overflow-x: auto;
   }
-  .record-location-line { display: flex; justify-content: space-between; align-items: start; gap: .6rem; }
-  .record-copy { flex: none; max-width: 45%; text-align: end; }
-  .record-copy button { max-width: 100%; justify-content: center; text-align: center; overflow-wrap: anywhere; }
-  .record-copy p { margin: .25rem 0 .4rem; font-size: .75rem; overflow-wrap: anywhere; }
-  .record-locality { margin: .15rem 0 .85rem; }
+  .record-navigation .record-copy { background: #0a0a0a; color: #fff; cursor: pointer; }
+  .record-navigation .record-copy:hover { background: #242424; }
+  .record-locality { margin: .15rem 0 .85rem; font-size: 1rem; }
   .classification-overview { margin: 0 0 1rem; }
   .record-tabs { display: flex; border-bottom: 1px solid var(--line); }
   .record-tabs button { position: relative; min-height: 3rem; padding: .55rem 1.1rem; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--ink-muted); overflow-wrap: anywhere; cursor: pointer; }
@@ -502,7 +498,8 @@
   .record-section :is(h2, h3) { margin: 0 0 .35rem; font-size: .9375rem; font-weight: 650; }
   .codebook-links { display:flex;flex-wrap:wrap;gap:0 1rem;margin:0; }
   .codebook-links a { display:inline-flex;align-items:center;min-height:2.75rem; }
-  .record-category { margin: .25rem 0; font-size: .875rem; font-weight: 600; }
+  .record-category { margin: .25rem 0; font-size: .875rem; font-weight: 700; }
+  .paper-surface .record-category { color: #111; }
   dl { margin: .25rem 0; }
   dl div { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: .75rem; padding: .3rem 0; }
   dt { font-weight: 600; }

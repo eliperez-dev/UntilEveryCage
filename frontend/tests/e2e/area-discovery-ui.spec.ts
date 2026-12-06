@@ -116,6 +116,9 @@ test('filters replace desktop search results while the facility panel stays open
 
 for (const width of [390, 1440]) test(`satellite preview and record browsing preserve the filtered results at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 844 });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (value: string) => { document.documentElement.dataset.copiedRecord = value; } } });
+  });
   const calls = await install(page);
   const tile = Buffer.from(await page.evaluate(() => {
     const canvas = document.createElement('canvas');
@@ -126,7 +129,7 @@ for (const width of [390, 1440]) test(`satellite preview and record browsing pre
     return canvas.toDataURL('image/png').split(',')[1]!;
   }), 'base64');
   await page.route('**/World_Imagery/MapServer/tile/17/**', route => route.fulfill({ body: tile, contentType: 'image/png' }));
-  await page.route('https://tile.openstreetmap.org/12/**', route => route.fulfill({ body: tile, contentType: 'image/png' }));
+  await page.route('https://tile.openstreetmap.org/13/**', route => route.fulfill({ body: tile, contentType: 'image/png' }));
   await page.goto(`./#/map?release_id=${release}&list=open&country=US&lat=39.25&lon=-94.45&z=8`);
   const input = page.getByRole('combobox', { name: 'Search across public release records' });
   if (width === 1440) {
@@ -144,7 +147,7 @@ for (const width of [390, 1440]) test(`satellite preview and record browsing pre
   await expect(results.getByRole('button', { name: /satellite preview|Preview satellite image/i })).toHaveCount(0);
   const streets = row('Synthetic facility 010').getByRole('figure', { name: 'Approximate road map preview' });
   await expect(streets.locator('.satellite-area')).toBeVisible();
-  await expect(streets.locator('img[loading="lazy"]').first()).toHaveAttribute('src', /tile\.openstreetmap\.org\/12\//);
+  await expect(streets.locator('img[loading="lazy"]').first()).toHaveAttribute('src', /tile\.openstreetmap\.org\/13\//);
   await expect(image.locator('.satellite-area')).toHaveCount(0);
   const camera = await page.evaluate(() => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
@@ -154,10 +157,11 @@ for (const width of [390, 1440]) test(`satellite preview and record browsing pre
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
     return { coordinates: map.getCenter().toArray().map((value: number) => Number(value.toFixed(3))), zoom: map.getZoom(), moving: map.isMoving() };
   });
-  const expectedPosition = (index: number) => ({ coordinates: [rows[index]!.longitude, rows[index]!.latitude].map(value => Number(value!.toFixed(3))), zoom: camera[1], moving: false });
+  const expectedPosition = (index: number) => ({ coordinates: [rows[index]!.longitude, rows[index]!.latitude].map(value => Number(value!.toFixed(3))), zoom: rows[index]!.display_precision === 'approximate' ? 13 : 16, moving: false });
   await image.scrollIntoViewIfNeeded();
   await expect.poll(() => image.locator('img.satellite-tile').first().evaluate(node => node.naturalWidth)).toBeGreaterThan(0);
   await expect(image.locator('img[loading="lazy"]')).toHaveCount(9);
+  await expect(image.locator('.satellite-pin')).toHaveCSS('width', '40px');
   const open = eligible.getByRole('link', { name: 'Open full record: Synthetic facility 009', exact: true });
   const pin = eligible.getByRole('button', { name: 'Show on map: Synthetic facility 009', exact: true });
   const [pinBox, arrowBox] = await Promise.all([pin.boundingBox(), open.boundingBox()]);
@@ -171,6 +175,13 @@ for (const width of [390, 1440]) test(`satellite preview and record browsing pre
   await open.click();
   const panel = page.locator('.map-record-panel');
   await expect(panel.getByRole('heading', { name: 'Synthetic facility 009', exact: true })).toBeVisible();
+  await expect(panel.locator('.location-preview .satellite-pin')).toHaveCSS('width', '56.25px');
+  const fullPage = panel.getByRole('link', { name: 'Open full page', exact: true });
+  const shareUrl = new URL((await fullPage.getAttribute('href'))!, page.url()).href;
+  const copy = panel.getByRole('navigation').getByRole('button', { name: 'Copy link', exact: true });
+  await expect(copy).toHaveCSS('background-color', 'rgb(10, 10, 10)');
+  await copy.click();
+  await expect(page.locator('html')).toHaveAttribute('data-copied-record', shareUrl);
   const recordId = panel.locator('.record-id');
   await expect(recordId).toContainText(rows[8]!.facility_id);
   await expect(recordId).toHaveCSS('white-space', 'nowrap');
@@ -204,14 +215,6 @@ for (const width of [390, 1440]) test(`satellite preview and record browsing pre
   await expect(popup).toHaveCount(0);
   expect(detailRequests(8)).toBe(1);
   if (width === 1440) expect(Math.abs((await eligible.boundingBox())!.y - (await results.boundingBox())!.y)).toBeLessThan(2);
-  await panel.getByRole('link', { name: 'Open in Map', exact: true }).click();
-  await expect(popup.getByText('Synthetic facility 009', { exact: true })).toBeVisible();
-  await expect(panel.getByRole('heading', { name: 'Synthetic facility 009', exact: true })).toBeVisible();
-  await expect(page).toHaveURL(/#\/map\?/);
-  await expect.poll(position).toEqual(expectedPosition(8));
-  await popup.getByRole('button', { name: 'Close record detail' }).click();
-  await expect(popup).toHaveCount(0);
-  await expect(panel).toBeVisible();
   await panel.getByRole('link', { name: 'Back to results', exact: true }).click();
   await expect(panel).toHaveCount(0);
   await expect(open).toBeFocused();
@@ -244,9 +247,10 @@ for (const width of [390, 1440]) test(`satellite preview and record browsing pre
   } else {
     await open.click();
     await expect(panel).toBeVisible();
-    await pin.click();
+    await panel.getByRole('link', { name: 'Open in Map', exact: true }).click();
   }
   await expect(page.locator('.map-summary').getByText('Synthetic facility 009', { exact: true })).toBeVisible();
+  await expect(popup).toHaveCSS('font-size', '14px');
   await expect(panel).toHaveCount(0);
   await expect.poll(position).toEqual(expectedPosition(8));
   await expect(page).toHaveURL(new RegExp(`selected=${rows[8]!.facility_id}`));

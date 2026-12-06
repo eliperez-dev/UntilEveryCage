@@ -1,12 +1,11 @@
 <script lang="ts">
   import type { LabRecord } from '../../design-lab/contract';
   import { language, tr } from '../../app/language';
-  import { locationTileWindow } from '../../map/satelliteTiles';
-  import { approximateLocationDiameterPercent, APPROXIMATE_LOCATION_FILL, APPROXIMATE_LOCATION_OUTLINE, isApproximateLocation } from '../../map/approximateLocation';
+  import { isApproximateLocation } from '../../map/approximateLocation';
+  import LocationPreview from '../../app/LocationPreview.svelte';
   import { recordCategoryIdentity } from '../locations/classificationSummary';
   import { recordActivityLabel } from '../locations/classificationExplanation';
   import { externalMapLink } from '../locations/externalMapLink';
-  import { locationPreviewZoom } from '../locations/locationPreview';
   import { recordNamePresentation } from '../locations/recordNamePresentation';
 
   let {
@@ -35,15 +34,6 @@
       : record.precision === 'source_reported' ? 'Source-reported' : record.precision === 'exact' ? 'Exact' : 'Approximate', $language);
   }
 
-  function previewTiles(record: LabRecord) {
-    const { latitude, longitude } = record;
-    if (latitude === null || longitude === null || !canShowOnMap(record)) return null;
-    const approximate = isApproximateLocation(record.precision);
-    if (!approximate && !externalMapLink(record)) return null;
-    const zoom = locationPreviewZoom(record.precision, true);
-    return { ...locationTileWindow(latitude, longitude, zoom, approximate ? 'roads' : 'satellite'), areaDiameter: approximate ? approximateLocationDiameterPercent(latitude, zoom) : null };
-  }
-
   function canShowOnMap(record: LabRecord): boolean {
     const { latitude, longitude } = record;
     return typeof latitude === 'number' && Number.isFinite(latitude) && Math.abs(latitude) <= 90
@@ -61,7 +51,6 @@
       {@const meta = [tr(recordActivityLabel(record) ?? short[category.key] ?? category.label, $language), location,
         ...(!publicRelease || !['exact', 'source_reported'].includes(record.precision) ? [precision(record)] : [])].filter(Boolean).join(' · ')}
       {@const href = publicRelease ? recordhref?.(record.id) : undefined}
-      {@const imagery = href ? previewTiles(record) : null}
       {@const actionLabel = tr('Open full record', $language)}
       <li>
         <div class="record-row">
@@ -83,20 +72,8 @@
             </div>
           {/if}
         </div>
-        {#if imagery}
-          <figure class="result-satellite-preview" aria-label={tr(imagery.satellite ? 'Satellite location preview' : 'Approximate road map preview', $language)}>
-            <span class="satellite-tiles" class:detailed={imagery.satellite} aria-hidden="true" style:--tile-columns={imagery.columns} style:--tile-x={`${imagery.offsetX}%`} style:--tile-y={`${imagery.offsetY}%`}>
-              {#each imagery.tiles as tile (tile)}
-                <img class="satellite-tile" src={tile} alt="" width="256" height="256" loading="lazy" decoding="async" referrerpolicy={imagery.satellite ? 'no-referrer' : 'strict-origin-when-cross-origin'}
-                  onerror={event => { (event.currentTarget as HTMLImageElement).style.visibility = 'hidden'; }} />
-              {/each}
-              {#if imagery.areaDiameter}
-                <span class="satellite-area" style:--area-diameter={`${imagery.areaDiameter}%`} style:--area-fill={APPROXIMATE_LOCATION_FILL} style:--area-outline={APPROXIMATE_LOCATION_OUTLINE}></span>
-              {/if}
-            </span>
-            <img class="satellite-pin" src={`${import.meta.env.BASE_URL}v1-pins/${category.pinFile}`} alt="" width="16" height="26" />
-            <figcaption>{#if imagery.satellite}Tiles © Esri{:else}<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>{/if}</figcaption>
-          </figure>
+        {#if href && record.latitude !== null && record.longitude !== null && canShowOnMap(record) && (isApproximateLocation(record.precision) || externalMapLink(record))}
+          <LocationPreview thumbnail latitude={record.latitude} longitude={record.longitude} precision={record.precision} category={category.key} />
         {/if}
       </li>
     {/each}
@@ -123,24 +100,6 @@
   .record-meta { display: block; color: var(--muted); font-size: .75rem; line-height: 1.35; overflow-wrap: anywhere; }
   svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
   .select-record svg { width: 12px; height: 12px; color: var(--muted); margin-top: 3px; }
-  .result-satellite-preview {
-    position: relative; isolation: isolate; overflow: hidden; height: clamp(8.1rem, 27vw, 9.9rem); margin: 0 .72rem .675rem;
-    border: 1px solid var(--line); background: #202421;
-  }
-  .satellite-tiles {
-    position: absolute; top: 50%; left: 50%; width: max(200%, 22rem); aspect-ratio: 1;
-    transform: translate(var(--tile-x), var(--tile-y)); display: grid; grid-template: repeat(var(--tile-columns), minmax(0, 1fr)) / repeat(var(--tile-columns), minmax(0, 1fr));
-  }
-  .satellite-tiles.detailed { width: max(150%, 16.5rem); }
-  .satellite-tile { display: block; width: 100%; height: 100%; }
-  .satellite-area {
-    position: absolute; left: calc(-1 * var(--tile-x)); top: calc(-1 * var(--tile-y));
-    width: var(--area-diameter); aspect-ratio: 1; transform: translate(-50%, -50%);
-    border: 2px solid var(--area-outline); border-radius: 50%; background: color-mix(in srgb, var(--area-fill) 16%, transparent);
-  }
-  .satellite-pin { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -100%); }
-  figcaption { position: absolute; right: .25rem; bottom: .25rem; padding: .1rem .3rem; background: #141414; color: #faf8f1; font-size: .6875rem; }
-  figcaption a { color: inherit; }
   .row-actions { display: flex; align-items: center; flex: none; gap: .225rem; margin-right: .72rem; }
   .record-action {
     display: grid; place-items: center; flex: none; width: 2.75rem; height: 2.75rem; padding: 0;

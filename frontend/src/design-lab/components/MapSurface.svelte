@@ -5,7 +5,7 @@
   import { clearClusterIndexCache, trimClusterIndexCache, INDEX_CACHE_CHANNEL, INDEX_CACHE_FIELD, type IndexCacheDiagnostic } from '../../map/clusterIndexCache';
   import { clearTileCache, getTileCacheDiagnostics, getTileCacheSettings, resetTileCacheSettings, setTileCachePersistenceAllowed, subscribeTileCacheDiagnostics, updateTileCacheSettings } from '../../map/tileCache';
   import { updateMapTileMemoryCache } from '../../map/mapTileMemoryCache';
-  import { BASE_RASTER_FADE_MS } from '../../map/baseMapStyle';
+  import { BASE_RASTER_FADE_MS, baseRasterSource } from '../../map/baseMapStyle';
   import { applyWorldBaselineBasemap, applyWorldBaselineOpacity, getWorldBaselineSettings, updateWorldBaselineSettings, resetWorldBaselineSettings, getWorldBaselineDiagnostics, subscribeWorldBaselineDiagnostics, warmWorldBaseline, cancelWorldBaselineWarmup, clearWorldBaselineCache } from '../../map/worldBaseline';
   import { syncSelectionOverlayWhenReady } from './selectionOverlay';
   import { RASTER_READY_TIMEOUT_MS, waitForSourceReady, waitForTerrainSource } from './terrainReady';
@@ -159,7 +159,7 @@
     searchScope?: SearchScope;
     mapDiagnostics?: MapDiagnostics | undefined;
     referenceLoading?: boolean;
-    jumpTarget?: Readonly<{ id: number; longitude: number; latitude: number }> | null;
+    jumpTarget?: Readonly<{ id: number; longitude: number; latitude: number; zoom?: number | undefined }> | null;
     suppressDiagnostics?: boolean;
     debugEnabled?: boolean;
     searchDiagnostics?: SearchDiagnostics;
@@ -213,6 +213,7 @@
   let lifecyclePaused = false;
   let nativeStyleGeneration = 0;
   let appliedBasemap = $state<Basemap | undefined>();
+  let activeRaster = 'base';
   let cameraPitch = $state(0);
   let handledCameraViewRequestId = 0;
   let terrainEnabled = $state(false);
@@ -415,14 +416,22 @@
       instance.addSource(OVERLAP_BADGE_SOURCE, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
       overlapBadgeIndex = undefined;
     }
-    if (!instance.getLayer(OVERLAP_BADGE_LAYER)) instance.addLayer({
-      id: OVERLAP_BADGE_LAYER, type: 'symbol', source: OVERLAP_BADGE_SOURCE,
-      layout: {
-        'icon-image': ['concat', SHARED_POINT_PIN_IMAGE_PREFIX, ['to-string', ['get', 'count']]],
-        'icon-size': SHARED_POINT_PIN_SCALE, 'icon-anchor': 'bottom', 'symbol-z-order': 'viewport-y',
-        'icon-allow-overlap': true, 'icon-ignore-placement': true,
-      },
-    });
+    if (!instance.getLayer(OVERLAP_BADGE_LAYER)) {
+      // Shared-location counts sit beneath nearby individual markers. Their
+      // own member pins are still replaced by the single count marker.
+      const firstFacilityLayer = instance.getStyle().layers.find(layer => [
+        'approx-reference-circles', 'approx-reference-shadows', 'approx-reference-pins',
+        'approx-reference-points', 'source-coordinate-points', 'v1-source-shadows', 'v1-source-pins',
+      ].includes(layer.id));
+      instance.addLayer({
+        id: OVERLAP_BADGE_LAYER, type: 'symbol', source: OVERLAP_BADGE_SOURCE,
+        layout: {
+          'icon-image': ['concat', SHARED_POINT_PIN_IMAGE_PREFIX, ['to-string', ['get', 'count']]],
+          'icon-size': SHARED_POINT_PIN_SCALE, 'icon-anchor': 'bottom', 'symbol-z-order': 'viewport-y',
+          'icon-allow-overlap': true, 'icon-ignore-placement': true,
+        },
+      }, firstFacilityLayer?.id);
+    }
     if (signature !== overlapBadgeSignature) {
       overlapBadgeSignature = signature;
       instance.setLayerZoomRange(OVERLAP_BADGE_LAYER, minzoom, 24);
@@ -722,23 +731,19 @@
     try { if (settleTerrainSelection(instance, center)) pendingSelectionFocus = null; }
     finally { settlingSelectionFocus = false; }
   }
-  function rasterTiles(basemap: Basemap): string[] {
-    return ((createBaseStyle(basemap) as any).sources.base.tiles as string[]);
-  }
   function basemapLabel(basemap: Basemap): string {
     return basemap === "satellite" ? "Satellite" : basemap === "muted" ? "Muted Street" : "Street";
   }
-  function applyBaseAppearance(instance: MapLibreMap, basemap: Basemap): void {
+  function applyBaseAppearance(instance: MapLibreMap, basemap: Basemap, raster = activeRaster): void {
     applyWorldBaselineBasemap(instance, basemap);
     const paint = baseRasterPaint(basemap);
     for (const property of ["raster-saturation", "raster-contrast", "raster-brightness-min", "raster-brightness-max"] as const)
-      instance.setPaintProperty("base", property, paint[property]);
+      instance.setPaintProperty(raster, property, paint[property]);
     instance.setPaintProperty("transport", "raster-opacity", basemap === "satellite" ? 0.72 : 0);
   }
-  /** A source can report loaded after an error, so tile failures reject the handoff. */
-  async function waitForRaster(instance: MapLibreMap, sourceId: string, signal?: AbortSignal): Promise<void> {
-    const ready = await waitForSourceReady(instance, sourceId, signal ?? new AbortController().signal, RASTER_READY_TIMEOUT_MS, { requireFreshContent: sourceId === 'base' });
-    if (!ready) throw new Error("Basemap tiles unavailable");
+  function removeRaster(instance: MapLibreMap, id: string) {
+    if (instance.getLayer(id)) instance.removeLayer(id);
+    if (instance.getSource(id)) instance.removeSource(id);
   }
   async function applyBasemapTiles(basemap: Basemap) {
     const instance = map;
@@ -759,53 +764,35 @@
     pendingBasemap = basemap;
     basemapError = "";
     const previous = appliedBasemap ?? "vector";
-    let baseChanged = false;
+    const previousRaster = activeRaster;
+    const stagedRaster = previousRaster === 'base' ? 'alternate-base' : 'base';
     try {
-      // The candidate loads beneath transport and every location layer while
-      // the current base stays visible. Selection and MVT sources are untouched.
-      instance.addSource("candidate-base", {
-        type: "raster",
-        tiles: rasterTiles(basemap),
-        tileSize: 256,
-      });
-      useCameraZoomLod(instance.getSource("candidate-base") as CameraLodSource);
+      // A fresh source has no inherited provider tiles. Only reveal it once
+      // the current camera's coverage is ready, then remove the previous one
+      // in the same frame so missing tiles cannot expose the previous provider.
+      instance.addSource(stagedRaster, baseRasterSource(basemap));
+      useCameraZoomLod(instance.getSource(stagedRaster) as CameraLodSource);
+      updateMapTileMemoryCache(instance, cacheTuning.ramTiles);
       instance.addLayer(
-        { id: "candidate-base", type: "raster", source: "candidate-base", paint: {
-          'raster-fade-duration': 0, 'raster-opacity': 0,
+        { id: stagedRaster, type: "raster", source: stagedRaster, paint: {
+          ...baseRasterPaint(basemap), 'raster-fade-duration': 0, 'raster-opacity': 0,
           'raster-opacity-transition': { duration: 0, delay: 0 },
         } },
         "transport",
       );
-      await waitForRaster(instance, "candidate-base", controller.signal);
+      const ready = await waitForSourceReady(instance, stagedRaster, controller.signal, RASTER_READY_TIMEOUT_MS, () => !instance.isMoving());
       if (request !== basemapRequest || map !== instance) return;
       if (targetBasemap !== basemap) controller.abort();
       controller.signal.throwIfAborted();
-      instance.setPaintProperty("candidate-base", "raster-opacity", 1);
-      const base = instance.getSource("base") as any;
-      if (typeof base?.setTiles !== "function") throw new Error("Basemap source cannot switch");
-      base.setTiles(rasterTiles(basemap));
-      baseChanged = true;
-      await waitForRaster(instance, "base", controller.signal);
-      if (request !== basemapRequest || map !== instance) return;
-      if (targetBasemap !== basemap) controller.abort();
-      controller.signal.throwIfAborted();
-      applyBaseAppearance(instance, basemap);
-      // Source-loaded precedes the raster's first fade completing. Keep the
-      // opaque candidate covering the base until that bounded transition ends.
-      if (!terrainEnabled && cacheTuning.tileFadeMs > 0)
-        await new Promise<void>(resolve => setTimeout(resolve, cacheTuning.tileFadeMs));
-      if (request !== basemapRequest || map !== instance) return;
-      if (targetBasemap !== basemap) controller.abort();
-      controller.signal.throwIfAborted();
+      if (!ready) throw new Error('Basemap tiles unavailable');
+      applyBaseAppearance(instance, basemap, stagedRaster);
+      instance.setPaintProperty(stagedRaster, 'raster-opacity', 1);
+      removeRaster(instance, previousRaster);
+      activeRaster = stagedRaster;
       appliedBasemap = basemap;
       if (!automaticBasemap) onbasemap(basemap);
     } catch {
       if (map === instance && request === basemapRequest) {
-        if (baseChanged) {
-          (instance.getSource("base") as any)?.setTiles?.(rasterTiles(previous));
-          try { await waitForRaster(instance, "base"); } catch { /* keep the last selected mode */ }
-          if (map === instance) applyBaseAppearance(instance, previous);
-        }
         // A superseded request must never overwrite the latest toolbar/URL
         // intent. Its candidate is removed before the next handoff starts.
         if (!controller.signal.aborted && targetBasemap === basemap) {
@@ -815,10 +802,7 @@
         }
       }
     } finally {
-      if (map === instance && request === basemapRequest) {
-        if (instance.getLayer("candidate-base")) instance.removeLayer("candidate-base");
-        if (instance.getSource("candidate-base")) instance.removeSource("candidate-base");
-      }
+      if (map === instance && request === basemapRequest && activeRaster !== stagedRaster) removeRaster(instance, stagedRaster);
       if (request === basemapRequest) {
         if (basemapAbort === controller) basemapAbort = undefined;
         basemapSwitching = false;
@@ -1201,7 +1185,7 @@
     }
     if (map) {
       updateMapTileMemoryCache(map, cacheTuning.ramTiles);
-      if (map.getLayer('base')) map.setPaintProperty('base', 'raster-fade-duration', cacheTuning.tileFadeMs);
+      if (map.getLayer(activeRaster)) map.setPaintProperty(activeRaster, 'raster-fade-duration', cacheTuning.tileFadeMs);
       if (map.getLayer('world-land')) map.setPaintProperty('world-land', 'fill-opacity', cacheTuning.baselineOpacity);
       applyWorldBaselineOpacity(map, cacheTuning.baselineOpacity);
     }
@@ -2109,12 +2093,13 @@
     for (const event of ['rotatestart', 'pitchstart', 'dragstart'] as const) instance.on(event, () => nativeMotionController?.cancel());
     instance.on("style.load", () => {
       nativeMotionController?.cancel(true);
-      for (const sourceId of ["base", "transport", "world-streets", "world-satellite"]) {
+      if (!instance.getSource(activeRaster)) activeRaster = 'base';
+      for (const sourceId of [activeRaster, "transport", "world-streets", "world-satellite"]) {
         const source = instance.getSource(sourceId);
         if (source) useCameraZoomLod(source as CameraLodSource);
       }
       updateMapTileMemoryCache(instance, cacheTuning.ramTiles);
-      if (instance.getLayer('base')) instance.setPaintProperty('base', 'raster-fade-duration', cacheTuning.tileFadeMs);
+      if (instance.getLayer(activeRaster)) instance.setPaintProperty(activeRaster, 'raster-fade-duration', cacheTuning.tileFadeMs);
       if (instance.getLayer('world-land')) instance.setPaintProperty('world-land', 'fill-opacity', cacheTuning.baselineOpacity);
       applyWorldBaselineBasemap(instance, appliedBasemap ?? targetBasemap);
       applyWorldBaselineOpacity(instance, cacheTuning.baselineOpacity);
@@ -2163,6 +2148,9 @@
       }
     });
     instance.on("movestart", (event: any) => {
+      // Resume same-provider tile fades on the next move after an instant swap.
+      if (instance.getLayer(activeRaster) && instance.getPaintProperty(activeRaster, 'raster-fade-duration') !== cacheTuning.tileFadeMs)
+        instance.setPaintProperty(activeRaster, 'raster-fade-duration', cacheTuning.tileFadeMs);
       // A retained map emits a synthetic move when its canvas is resized on
       // return. Keep the restored list through that layout work.
       if (!overlapList?.restored || event?.originalEvent) closeOverlapList();
@@ -2237,7 +2225,7 @@
       settlePendingSelectionFocus();
       if (isNativeMap() && nativeCameraStartedAt !== null) {
         nativeCameraMoveendMs = Math.round(performance.now() - nativeCameraStartedAt);
-        nativeBasemapPendingAtMoveend = !instance.isSourceLoaded("base");
+        nativeBasemapPendingAtMoveend = !instance.isSourceLoaded(activeRaster);
         nativeOverlayPendingAtMoveend = !instance.isSourceLoaded("locations");
       }
       if (active && !syncing) {
@@ -2407,7 +2395,7 @@
     selectionFocus = mapState.selectedId ? { id: mapState.selectedId, center: [target.longitude, target.latitude] } : null;
     pendingSelectionFocus = [target.longitude, target.latitude];
     activeFlight = true;
-    map.jumpTo({ center: [target.longitude, target.latitude] });
+    map.jumpTo({ center: [target.longitude, target.latitude], ...(target.zoom === undefined ? {} : { zoom: target.zoom }) });
   });
   $effect(() => {
     const loading = referenceLoading,

@@ -60,7 +60,7 @@ async function open(page: Page) {
 }
 
 for (const width of [320, 390, 1440]) {
-  test(`search is stable at ${width}px and only sends submitted queries`, async ({ page }) => {
+  test(`search is stable at ${width}px and accepts immediate submission`, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 1440 ? 900 : 812 });
     const calls = await install(page);
     await open(page);
@@ -141,6 +141,19 @@ for (const width of [320, 390, 1440]) {
       .toEqual(['/api/v2/locations', '/api/v2/map/matches']);
   });
 }
+
+test('a pause runs the search once and keeps the phone search field focused', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 812 });
+  const calls = await install(page);
+  await open(page);
+  const query = page.getByRole('combobox', { name: 'Search across public release records' });
+  await query.fill('Synthetic facility');
+  await query.fill('Synthetic facility 00');
+  expect(calls.filter(call => call.params.q)).toHaveLength(0);
+  await expect.poll(() => calls.filter(call => call.params.q).map(call => call.params.q)).toEqual(['Synthetic facility 00', 'Synthetic facility 00']);
+  await expect(query).toBeFocused();
+  await expect(page.locator('.phone-search .phone-search-results')).toContainText('Synthetic facility 001');
+});
 
 test.describe('touch search', () => {
   test.use({ viewport: { width: 390, height: 812 }, hasTouch: true, isMobile: true });

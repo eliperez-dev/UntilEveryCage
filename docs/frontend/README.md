@@ -179,11 +179,13 @@ API schemas own supported fields. They are not additional roadmaps.
   the camera view. Unmapped
   results use the same summary without a pin. Show the name, locality,
   activity and generated description using the public record data. Map pin
-  clicks animate at the current zoom. Search actions jump at that same zoom.
+  clicks animate at the current zoom. Facility jumps use zoom 16 for precise
+  points and zoom 13 for approximate points.
   View full record opens the release-pinned page for
   location methods and coordinates, source evidence, and connections.
   Search results keep their existing scope and pagination. Rows with eligible
-  published points show satellite imagery as they scroll into view. Approximate
+  published points show satellite imagery as they scroll into view. The search
+  and record previews use the same raster renderer. Approximate
   points use street maps with the red reference circle. A pin
   action moves the map to a published location and opens its summary. An arrow
   opens the full record in a resizable right-hand map panel on desktop, or
@@ -200,7 +202,8 @@ API schemas own supported fields. They are not additional roadmaps.
   Activity category, Country, and Source. Each checkbox applies immediately.
   Clear filters resets the selections, and closing keeps the applied filters.
   Opening search shows the current filters and a paginated first set of records,
-  even without search text.
+  even without search text. Eligible search text runs after a 1.5-second pause.
+  Enter still runs it immediately.
 
 ## Map
 
@@ -228,7 +231,7 @@ API schemas own supported fields. They are not additional roadmaps.
   Your location searches a 50-mile radius by default and opens results after permission.
   It preserves the current query and filters. Device coordinates, radius and
   camera remain in memory and do not enter browser URLs, history, diagnostics or storage.
-- Facility icons default to 80% size. More tools and the existing debug slider
+- Facility icons default to 96% size. More tools and the existing debug slider
   share renderer settings for clustering, icon size and optimized dots; changes
   retain camera, filters and selection and are not persisted.
 - Use MapLibre, the existing V1 PNG pin family and V2 taxonomy mappings.
@@ -251,8 +254,9 @@ API schemas own supported fields. They are not additional roadmaps.
   area 1.5 kilometres across (750-metre radius) for the approximate point.
   Use supported source extent where available. No permanent approximation legend.
 - Shared public points use the standard pin shape in teal with a count in its head.
-  The pin replaces the individual pins at that exact point and opens an anchored
-  member list on desktop and a bottom list on mobile without moving the camera.
+  This pin sits behind nearby individual pins and replaces the individual pins
+  at its own point. It opens an anchored member list on desktop and a bottom
+  list on mobile without moving the camera.
   Each row opens the full record. Back to map restores the view and member list.
   Visible rows load names from the verified public detail projection using
   bounded requests. Escape, background clicks, camera movement and context
@@ -326,9 +330,9 @@ API schemas own supported fields. They are not additional roadmaps.
   summary, available volume estimates and satellite preview. The paper fits
   the tallest available tab. Both views show the full record ID on its own line
   above the title at the upper right. The standalone sheet has A4 portrait proportions at minimum and
-  a copyable page link. Back to map restores the originating map view. The map
-  preview centers on the facility in the same release, keeping a record panel
-  open when used from the map workspace.
+  a copyable page link. Copy link also appears in the embedded record toolbar.
+  Back to map restores the originating map view. Open in Map closes the record
+  panel and shows the facility's map popup in the same release.
   Location, Classification, and Source have separate tabs. Each section's
   contents are visible under regular headings within the selected tab.
   Reports appears for applicable APHIS facilities, and Connections appears
@@ -620,8 +624,8 @@ Private preview/device-camera views bypass this extra persistence, including
 late writes. Native decoded-tile retention defaults to 128 tiles per source.
 Detailed raster tiles use a 180 ms native fade on flat maps. Debug tunes this
 from 0–400 ms and resets to 180 ms. MapLibre disables raster fades with terrain;
-the control shows that limitation. Basemap candidates and local overview imagery
-remain opaque, and candidate coverage stays until the new base fade completes.
+the control shows that limitation. Street and Satellite switch without a fade;
+the native tile fade resumes on subsequent camera moves within either style.
 
 A bundled Natural Earth v5.1.2 1:110m land outline renders beneath raster tiles.
 This small public-domain reference asset contains no facility or personal data;
@@ -669,13 +673,12 @@ load. Terrain retains adaptive LOD. Selection flights settle the camera at the
 target's terrain elevation once its DEM is ready, preserving zoom, bearing and
 pitch. Manual movement cancels this pending selection adjustment.
 Raster handoffs and terrain activation check their own source after native
-render updates as well as source events. Each raster handoff stage has a
-30-second readiness bound, allowing imagery queued behind elevation work on
-slower devices; terrain activation retains its ten-second bound. The existing
-map stays visible while replacement imagery loads invisibly; the bundled
-baseline changes when the handoff commits. Source metadata alone does not
-establish tile readiness. Source errors and cancellation still end the wait
-immediately and follow the existing fallback.
+render updates as well as source events. Street and Satellite use separate
+raster sources during the handoff. The current style stays visible until the
+camera settles and the replacement tiles are ready. The raster and bundled
+overview then switch in the same frame. Raster handoffs allow 30 seconds for
+readiness, and terrain activation allows ten. A source error or cancellation
+ends the wait immediately and leaves the current imagery visible.
 
 Native cluster animation keeps unchanged identities visible in the native
 renderer and holds only vanished originals on a bounded, geographically anchored

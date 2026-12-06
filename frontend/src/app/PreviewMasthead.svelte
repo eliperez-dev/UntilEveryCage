@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick, type Snippet } from "svelte";
   import type { MapDisplaySettings } from '../design-lab/contract';
+  import { DEFAULT_FACILITY_PIN_SCALE } from '../design-lab/components/facilityPinScale';
   import { language, tr, LANGUAGE_OPTIONS, languageLoadState, selectLanguage, type Language } from './language';
   let {
     current,
@@ -73,7 +74,7 @@
     if (await selectLanguage(value) && languageOpen) closeLanguages(true);
   }
   const sizeLabel = $derived(mapDisplaySettings?.optimizedPins ? 'Dot size' : 'Icon size');
-  const sizeValue = $derived(mapDisplaySettings?.optimizedPins ? mapDisplaySettings.coordinateRadius : mapDisplaySettings?.pinScale ?? .8);
+  const sizeValue = $derived(mapDisplaySettings?.optimizedPins ? mapDisplaySettings.coordinateRadius : mapDisplaySettings?.pinScale ?? DEFAULT_FACILITY_PIN_SCALE);
   const sizeText = $derived(mapDisplaySettings?.optimizedPins ? `${new Intl.NumberFormat($language, { maximumFractionDigits: 1 }).format(sizeValue)} px` : `${Math.round(sizeValue * 100)}%`);
   function resizePins(value: string) {
     const parsed = Number(value);

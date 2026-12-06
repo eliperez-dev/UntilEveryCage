@@ -601,7 +601,7 @@ export class NativeClusterMotionController {
       const count = Number(node.properties.representedCount ?? node.properties.point_count ?? node.properties.weight ?? 1);
       if (cluster || count > 1) {
         context.fillStyle = '#172019'; context.font = `700 ${cluster ? 12 : 11}px "Open Sans", sans-serif`; context.textAlign = 'center'; context.textBaseline = 'middle';
-        context.fillText(String(count), x, y);
+        context.fillText(String(count), x, cluster ? y - 1.5 : y);
       }
       context.restore();
     }

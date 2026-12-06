@@ -7,7 +7,7 @@ export type OverlapBounds = Readonly<{ left: number; top: number; right: number;
 export const OVERLAP_BADGE_SOURCE = 'public-pin-stacks';
 export const OVERLAP_BADGE_LAYER = 'public-pin-stack-count';
 export const SHARED_POINT_PIN_IMAGE_PREFIX = 'v1-pin-shared-point-';
-export const SHARED_POINT_PIN_SCALE = .4;
+export const SHARED_POINT_PIN_SCALE = .48;
 
 // MapLibre paints symbol text above every icon in its layer. Put the count
 // in the icon so a pin in front can cover both the rear pin and its count.
@@ -22,7 +22,7 @@ export function sharedPointPinImage(image: HTMLImageElement | ImageBitmap, count
   context.fillStyle = '#fff';
   context.textAlign = 'center';
   context.textBaseline = 'middle';
-  context.fillText(String(count), canvas.width / 2, canvas.height - 22 / SHARED_POINT_PIN_SCALE);
+  context.fillText(String(count), canvas.width / 2, canvas.height * .29);
   return context.getImageData(0, 0, canvas.width, canvas.height);
 }
 

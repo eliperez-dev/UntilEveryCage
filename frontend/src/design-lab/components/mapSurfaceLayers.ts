@@ -202,7 +202,7 @@ export function addMvtLocationLayers(map: MapLike, sourceId?: string): void {
     layout: {
       'icon-image': ['step', count, 'cluster-low', 10, 'cluster-mid', 100, 'cluster-high'],
       'icon-size': 1, 'icon-allow-overlap': true, 'icon-ignore-placement': true,
-      'text-field': ['to-string', count], 'text-font': ['Open Sans Bold'], 'text-size': 12,
+      'text-field': ['to-string', count], 'text-font': ['Open Sans Bold'], 'text-size': 12, 'text-offset': [0, -.125],
       'text-allow-overlap': true, 'text-ignore-placement': true,
     },
     paint: { 'text-color': '#172019', 'icon-opacity': 1, 'text-opacity': 1 },

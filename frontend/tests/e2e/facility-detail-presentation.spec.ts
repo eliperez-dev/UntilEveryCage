@@ -112,10 +112,11 @@ for (const width of [1440, 375]) test(`direct evidence access and optional locat
   expect(idBox.y + idBox.height).toBeLessThan(titleBox.y);
   expect(idBox.x + idBox.width).toBeGreaterThan(titleBox.x + titleBox.width);
   expect(await recordId.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
-  const copy = full.getByRole('button', { name: 'Copy link', exact: true });
-  await expect(copy).toHaveCSS('background-color', 'rgb(250, 248, 241)');
+  const nav = page.getByRole('navigation', { name: 'Record navigation', exact: true });
+  const copy = nav.getByRole('button', { name: 'Copy link', exact: true });
+  await expect(copy).toHaveCSS('background-color', 'rgb(10, 10, 10)');
   await copy.click();
-  await expect(full.getByRole('button', { name: 'Copied', exact: true })).toBeVisible();
+  await expect(nav.getByRole('button', { name: 'Copied', exact: true })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-copied-record', page.url());
   await expect(full.getByRole('link', { name: 'Back to map', exact: true })).toHaveCount(0);
   await full.getByRole('tab', { name: 'Classification', exact: true }).click();

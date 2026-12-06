@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import releaseManifest from '../fixtures/release-map/manifest.json' with { type: 'json' };
+import { visibleBasemap } from '../helpers/visibleBasemap';
 
 async function installWorldFixture(page: import('@playwright/test').Page) {
   const transparent = Buffer.from(await page.evaluate(() => {
@@ -41,31 +42,32 @@ for (const pitch of [0,55]) test(`satellite imagery stays backed by bounded loca
   });
   await page.goto('./#/map?release_id=synthetic-release-2026-09&lat=48&lon=10&z=8');
   await page.waitForFunction(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__?.isStyleLoaded());
-  await page.locator('.map-navigation').getByRole('switch', { name: 'Map style: Street', exact: true }).click();
-  await expect.poll(() => page.evaluate(() => {
-    const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
-    return map.getStyle().sources.base.tiles[0].includes('World_Imagery') && !map.getLayer('candidate-base') && map.isSourceLoaded('base');
-  }), { timeout: 30_000 }).toBe(true);
+  await page.getByRole('button', { name: 'More tools', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Map style', exact: true }).selectOption('satellite');
+  await page.getByRole('button', { name: 'Close more tools', exact: true }).click();
+  const raster = () => page.evaluate(visibleBasemap);
+  await expect.poll(raster, { timeout: 30_000 }).toMatchObject({ tiles: [expect.stringContaining('World_Imagery')], pending: false, loaded: true });
+  const { active: base } = await raster();
   // Each mode exercises all three zoom changes and the actual fallback. Keep
   // the 3D case's first flat-to-tilted transition, without charging both modes'
   // software-rendering work against one shared test deadline.
   for (const zoom of [9, 7, 10]) {
     await page.evaluate(({ zoom, pitch }) => (window as any).__UEC_LOCAL_PREVIEW_MAP__.easeTo({ zoom, pitch, duration: 450 }), { zoom, pitch });
-    await page.waitForFunction(expectedPitch => {
+    await page.waitForFunction(({ expectedPitch, base }) => {
       const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
-      return !map.isMoving() && map.isSourceLoaded('base') && map.isSourceLoaded('world-satellite')
+      return !map.isMoving() && map.isSourceLoaded(base) && map.isSourceLoaded('world-satellite')
         && (!expectedPitch || Boolean(map.getTerrain() && map.getSource('mapterhorn-terrain') && map.isSourceLoaded('mapterhorn-terrain')));
-    }, pitch);
+    }, { expectedPitch: pitch, base });
   }
   if (pitch) expect(await page.evaluate(() => Boolean((window as any).__UEC_LOCAL_PREVIEW_MAP__.getTerrain()))).toBe(true);
   await page.screenshot({ path: testInfo.outputPath(`satellite-${pitch ? '3d' : '2d'}.png`) });
   // Remove detail only: the same high-zoom viewport must keep actual coarse
   // imagery, rather than revealing the flat Natural Earth backing.
-  await page.evaluate(() => {
+  await page.evaluate(base => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
-    map.setPaintProperty('base', 'raster-opacity', 0);
+    map.setPaintProperty(base, 'raster-opacity', 0);
     map.setPaintProperty('transport', 'raster-opacity', 0);
-  });
+  }, base);
   await page.waitForFunction(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.isSourceLoaded('world-satellite'));
   const fallback = await page.evaluate(() => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__, style = map.getStyle();
@@ -79,14 +81,15 @@ for (const pitch of [0,55]) test(`satellite imagery stays backed by bounded loca
   expect(fallback.tiles).toBeGreaterThan(0);
   expect(fallback.zooms.every((zoom: number) => zoom <= 5)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath(`satellite-fallback-${pitch ? '3d' : '2d'}.png`) });
-  await page.evaluate(() => {
+  await page.evaluate(base => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
-    map.setPaintProperty('base', 'raster-opacity', 1); map.setPaintProperty('transport', 'raster-opacity', .72);
-  });
+    map.setPaintProperty(base, 'raster-opacity', 1); map.setPaintProperty('transport', 'raster-opacity', .72);
+  }, base);
   expect(whole).toHaveLength(0);
   expect(ranges.length).toBeGreaterThan(0);
   expect(ranges.every(url => /-z[0-5]\./.test(url))).toBe(true);
   await page.getByRole('button', { name: 'More tools', exact: true }).click();
+  await page.getByText('Advanced', { exact: true }).click();
   await page.getByLabel('Enable debug menu', { exact: true }).check();
   await page.getByRole('button', { name: 'Close more tools', exact: true }).click();
   await page.getByRole('button', { name: 'Debug menu', exact: true }).click();

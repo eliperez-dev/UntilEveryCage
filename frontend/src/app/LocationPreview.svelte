@@ -1,105 +1,86 @@
 <script lang="ts">
   import { language, tr } from './language';
-  import 'maplibre-gl/dist/maplibre-gl.css';
-  import type { Map as MapLibreMap, StyleSpecification } from 'maplibre-gl';
-  import workerUrl from '../map/persistentMapWorker.ts?worker&url';
   import { CATEGORY_PRIMARY_BY_SOURCE_KEY } from '../features/locations/categoryPresentation';
   import { locationPreviewMode, locationPreviewPinFile, locationPreviewZoom } from '../features/locations/locationPreview';
-  import { APPROXIMATE_LOCATION_FILL, APPROXIMATE_LOCATION_OUTLINE, APPROXIMATE_LOCATION_RADIUS_KM, isApproximateLocation, locationCircleRing } from '../map/approximateLocation';
+  import { approximateLocationDiameterPercent, APPROXIMATE_LOCATION_FILL, APPROXIMATE_LOCATION_OUTLINE, isApproximateLocation } from '../map/approximateLocation';
+  import { locationTileWindow } from '../map/satelliteTiles';
 
-  let { latitude, longitude, precision, category, href, onclick, satellite = false }: { latitude: number; longitude: number; precision: string; category: string; href?: string; onclick?: (event: MouseEvent) => void; satellite?: boolean } = $props();
-  let host = $state<HTMLDivElement>();
-  let error = $state(false);
+  let { latitude, longitude, precision, category, href, onclick, satellite = false, thumbnail = false }: {
+    latitude: number;
+    longitude: number;
+    precision: string;
+    category: string;
+    href?: string;
+    onclick?: (event: MouseEvent) => void;
+    satellite?: boolean;
+    thumbnail?: boolean;
+  } = $props();
+
+  const exact = $derived(locationPreviewMode(precision) === 'satellite');
+  const approximate = $derived(isApproximateLocation(precision));
+  const showSatellite = $derived(!approximate && (satellite || exact));
+  const imagery = $derived(locationTileWindow(latitude, longitude, locationPreviewZoom(precision, true), showSatellite ? 'satellite' : 'roads'));
+  const areaDiameter = $derived(approximate ? approximateLocationDiameterPercent(latitude, imagery.zoom) * 2 / imagery.columns : 0);
+  const pinUrl = $derived(`${import.meta.env.BASE_URL}v1-pins/${locationPreviewPinFile(category, CATEGORY_PRIMARY_BY_SOURCE_KEY)}`);
   let pinLoaded = $state(false);
-  let exact = $derived(locationPreviewMode(precision) === 'satellite');
-  let approximate = $derived(isApproximateLocation(precision));
-  let showSatellite = $derived(!approximate && (satellite || exact));
-
-  $effect(() => {
-    const container = host;
-    const lat = latitude;
-    const lon = longitude;
-    const precisionValue = precision;
-    const categoryValue = category;
-    const imagery = showSatellite ? 'satellite' : 'vector';
-    if (!container || !Number.isFinite(lat) || !Number.isFinite(lon)) return;
-
-    let disposed = false;
-    let map: MapLibreMap | undefined;
-    error = false;
-    pinLoaded = false;
-    void (async () => {
-      try {
-        const [maplibregl, styles] = await Promise.all([import('maplibre-gl'), import('../map/baseMapStyle')]);
-        if (disposed) return;
-        maplibregl.setWorkerUrl(workerUrl);
-        const style = styles.createBaseStyle(imagery, { includeTransport: false }) as unknown as StyleSpecification;
-        const base = style.sources.base;
-        if (imagery === 'satellite' && base?.type === 'raster') base.tileSize = 128;
-        const instance = new maplibregl.Map({
-          container,
-          style,
-          center: [lon, lat],
-          zoom: locationPreviewZoom(precisionValue, true),
-          attributionControl: { compact: true },
-          interactive: false,
-        });
-        map = instance;
-        instance.on('error', event => {
-          if (/worker failed to load/i.test(event.error.message)) {
-            pinLoaded = false;
-            error = true;
-          }
-        });
-        instance.once('style.load', () => {
-          if (disposed) return;
-          const area = isApproximateLocation(precisionValue)
-            ? locationCircleRing(lon, lat, APPROXIMATE_LOCATION_RADIUS_KM) : null;
-          if (area) {
-            instance.addSource('record-approximate-area', {
-              type: 'geojson', data: { type: 'Feature', geometry: { type: 'Polygon', coordinates: [area] }, properties: {} },
-            });
-            instance.addLayer({ id: 'record-approximate-fill', type: 'fill', source: 'record-approximate-area', paint: { 'fill-color': APPROXIMATE_LOCATION_FILL, 'fill-opacity': 0.16 } });
-            instance.addLayer({ id: 'record-approximate-outline', type: 'line', source: 'record-approximate-area', paint: { 'line-color': APPROXIMATE_LOCATION_OUTLINE, 'line-opacity': 0.92, 'line-width': 2 } });
-          }
-          instance.addSource('record-location', {
-            type: 'geojson',
-            data: { type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] }, properties: {} },
-          });
-          void instance.loadImage(`${import.meta.env.BASE_URL}v1-pins/${locationPreviewPinFile(categoryValue, CATEGORY_PRIMARY_BY_SOURCE_KEY)}`).then(({ data }) => {
-            if (disposed) return;
-            instance.addImage('record-location-pin', data);
-            instance.addLayer({
-              id: 'record-location-pin', type: 'symbol', source: 'record-location',
-              layout: { 'icon-image': 'record-location-pin', 'icon-anchor': 'bottom', 'icon-size': 0.45 },
-            });
-            if (!disposed && !error && instance.getLayer('record-location-pin')) pinLoaded = true;
-          }).catch(() => { if (!disposed) error = true; });
-        });
-      } catch {
-        if (!disposed) error = true;
-      }
-    })();
-    return () => { disposed = true; map?.remove(); };
-  });
+  let pinFailed = $state(false);
+  let failedTiles = $state(0);
+  $effect(() => { void pinUrl; pinLoaded = false; pinFailed = false; });
+  $effect(() => { void imagery; failedTiles = 0; });
 </script>
 
-<section class="location-preview" class:linked={href} aria-label={tr(showSatellite ? 'Satellite location preview' : 'Approximate road map preview', $language)}>
-  <div class="map" bind:this={host} data-pin-loaded={pinLoaded}></div>
+<svelte:element this={thumbnail ? 'figure' : 'section'} class="location-preview" class:linked={href} class:thumbnail class:result-satellite-preview={thumbnail}
+  aria-label={tr(showSatellite ? 'Satellite location preview' : 'Approximate road map preview', $language)}>
+  <div class="map" aria-hidden="true" data-pin-loaded={pinLoaded}>
+    <span class="satellite-tiles" style:--tile-columns={imagery.columns} style:--tile-x={`${imagery.offsetX}%`} style:--tile-y={`${imagery.offsetY}%`}>
+      {#each imagery.tiles as tile (tile)}
+        <img class="satellite-tile" src={tile} alt="" width="256" height="256" loading="lazy" decoding="async"
+          referrerpolicy={showSatellite ? 'no-referrer' : 'strict-origin-when-cross-origin'}
+          onerror={event => { (event.currentTarget as HTMLImageElement).style.visibility = 'hidden'; failedTiles += 1; }} />
+      {/each}
+      {#if areaDiameter}
+        <span class="satellite-area" style:--area-diameter={`${areaDiameter}%`} style:--area-fill={APPROXIMATE_LOCATION_FILL} style:--area-outline={APPROXIMATE_LOCATION_OUTLINE}></span>
+      {/if}
+    </span>
+    {#key pinUrl}
+      <img class="satellite-pin" src={pinUrl} alt="" width="50" height="82" decoding="async" onload={() => { pinLoaded = true; }} onerror={() => { pinFailed = true; }} hidden={pinFailed} />
+    {/key}
+  </div>
   {#if href}<a class="preview-link" {href} {onclick}><span>{tr('Open in Map', $language)} <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M8 6h10v10" /></svg></span></a>{/if}
-  {#if error}<p class="map-error" role="status">{tr("Location map unavailable.", $language)}</p>{/if}
-  {#if !exact}<p class="approx">{tr("Approximate location", $language)}</p>{/if}
-</section>
+  <svelte:element this={thumbnail ? 'figcaption' : 'div'} class="attribution">
+    {#if showSatellite}Tiles © Esri{:else}<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>{/if}
+  </svelte:element>
+  {#if !thumbnail && (pinFailed || failedTiles >= imagery.tiles.length)}<p class="map-error" role="status">{tr('Location map unavailable.', $language)}</p>{/if}
+  {#if !thumbnail && !exact}<p class="approx">{tr('Approximate location', $language)}</p>{/if}
+</svelte:element>
 
 <style>
-  .location-preview{position:relative;isolation:isolate;overflow:hidden;height:13rem;margin:1rem 0;border:1px solid #414843;background:#202421}.map{width:100%;height:100%}.approx,.map-error{position:absolute;z-index:3;left:.5rem;top:.5rem;margin:0;padding:.25rem .45rem;background:#171a18;color:#f1efe8;font:.75rem var(--ui-font)}.map-error{top:auto;bottom:.5rem}
-  .linked { height: clamp(9rem, 27vw, 12rem); border-color: var(--line); }
+  .location-preview { position: relative; isolation: isolate; overflow: hidden; height: 13rem; margin: 1rem 0; border: 1px solid var(--line); background: #202421; }
+  .linked { height: 12rem; }
+  .thumbnail { height: clamp(8.3rem, 27vw, 9.9rem); margin: 0 .72rem .675rem; }
+  .map { width: 100%; height: 100%; }
+  .satellite-tiles {
+    position: absolute; top: 50%; left: 50%; width: max(150%, 18rem); aspect-ratio: 1;
+    transform: translate(var(--tile-x), var(--tile-y)); display: grid;
+    grid-template: repeat(var(--tile-columns), minmax(0, 1fr)) / repeat(var(--tile-columns), minmax(0, 1fr));
+  }
+  .satellite-tile { display: block; width: 100%; height: 100%; }
+  .satellite-area {
+    position: absolute; left: calc(-1 * var(--tile-x)); top: calc(-1 * var(--tile-y));
+    width: var(--area-diameter); aspect-ratio: 1; transform: translate(-50%, -50%);
+    border: 2px solid var(--area-outline); border-radius: 50%; background: color-mix(in srgb, var(--area-fill) 16%, transparent);
+  }
+  .satellite-pin { position: absolute; top: 50%; left: 50%; width: 56.25px; height: auto; transform: translate(-50%, -100%); }
+  .thumbnail .satellite-pin { width: 40px; }
+  .approx, .map-error, .attribution { position: absolute; z-index: 2; margin: 0; padding: .25rem .45rem; background: #171a18; color: #f1efe8; font: .75rem var(--ui-font); }
+  .approx, .map-error { left: .5rem; max-width: 48%; pointer-events: none; }
+  .approx { top: .5rem; }
+  .map-error { bottom: .5rem; }
+  .attribution { font-size: .6875rem; right: .25rem; bottom: .25rem; padding: .1rem .3rem; }
+  .attribution a { color: inherit; }
   .preview-link { position: absolute; z-index: 1; inset: 0; display: flex; align-items: flex-start; justify-content: flex-end; padding: .5rem; color: var(--ink); text-decoration: none; }
   .preview-link > span { display: inline-flex; align-items: center; min-height: 2.75rem; gap: .4rem; padding: .35rem .65rem; background: var(--panel); border: 1px solid var(--line); border-radius: .25rem; font: 500 .8125rem/1.4 var(--ui-font); }
   .preview-link svg { width: .875rem; height: .875rem; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .preview-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   .preview-link:hover > span { background: var(--panel-hover); }
-  .linked :global(.maplibregl-ctrl-bottom-right) { z-index: 2; }
-  .linked .approx, .linked .map-error { pointer-events: none; }
-  .linked .approx, .linked .map-error { max-width: 48%; }
 </style>
