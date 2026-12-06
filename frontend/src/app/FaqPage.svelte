@@ -32,6 +32,11 @@
   </section>
 </section>
 <style>
-  .faq-page.embedded{width:100%;margin:2rem 0 0;padding:2rem 0 0;border-top:1px solid var(--ui-line)}.faq-heading{margin:0 0 1.2rem;font:500 1.7rem/1.2 var(--ui-font);letter-spacing:-.02em}
+  .faq-page.embedded { width: 100%; margin: 1rem 0 0; padding: .85rem 0 0; border-top: 1px solid var(--ui-line); font-size: inherit; }
+  .faq-heading { letter-spacing: -.02em; }
   .faq-page{width:min(100% - 3rem,48rem);margin:auto;padding:1.5rem 0 2.5rem}section{scroll-margin-top:1rem;margin:0 0 1.6rem}h1{margin:0 0 1.2rem}h2{margin:0 0 .55rem}h3{margin:1rem 0 .4rem;font-size:1rem;font-weight:650}p{margin:0 0 .7rem;color:var(--ink-muted)}a{color:var(--link);text-underline-offset:.2em;overflow-wrap:anywhere}@media(max-width:40rem){.faq-page{width:calc(100% - 2rem);padding-top:1.2rem}}
+  .embedded section { margin-bottom: 1rem; }
+  .embedded h2 { margin-bottom: .35rem; font: 600 var(--about-section-size, 1.2rem)/1.25 var(--ui-font); }
+  .embedded h3 { margin-top: .6rem; font-size: .95rem; }
+  .embedded p { margin-bottom: .45rem; }
 </style>

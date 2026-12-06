@@ -46,7 +46,7 @@
       <h2 id="about-start">{tr('How to use the map', $language)}</h2>
       <p>{tr('Search for a facility, place, activity, or record ID. Open Filters to narrow the list by activity, country, or source. Filters apply as soon as you select them.', $language)}</p>
       <div class="guide-pair">
-        {@render screenshot(searchExample, 'Search for “slaughterhouses in Ohio”', 'The search panel shows the Ohio and Slaughter filters with red slaughterhouse pins on the Ohio map.', 960, 720, true)}
+        {@render screenshot(searchExample, 'Search for “slaughterhouses in Ohio”', 'The search field contains “slaughterhouses in Ohio” above the results, with red slaughterhouse pins on the Ohio map.', 960, 720, true)}
         {@render screenshot(filtersExample, 'Animal keeping in Austria', 'Animal keeping and Austria are checked, with yellow pins visible on the map of Austria.', 960, 720, true)}
       </div>
     </section>
@@ -87,7 +87,7 @@
       </dl>
     </section>
 
-    <section aria-labelledby="about-aphis">
+    <section class="aphis-guide" aria-labelledby="about-aphis">
       <h2 id="about-aphis">{tr('APHIS research reports', $language)}</h2>
       <p>{tr('Select Research in Filters and open a facility’s Reports tab to see the available USDA Animal and Plant Health Inspection Service (APHIS) documents.', $language)}</p>
       {@render screenshot(reportsExample, 'Reports for Oklahoma State University', 'The Research filter is active. The record panel is scrolled to show Open report and Column E narrative links under Annual reports, followed by Inspection reports.', 1280, 950)}
@@ -125,41 +125,48 @@
 </article>
 
 <style>
-  .about-page { width: min(100% - 3rem, 64rem); margin: 0 auto; padding: clamp(2rem, 5vw, 4rem) 0 3rem; }
-  .about-intro { margin: 0 0 clamp(1.75rem, 4vw, 2.75rem); }
-  h1 { margin: 0 0 .85rem; font: 650 clamp(1.85rem, 4.5vw, 3.25rem)/1.06 var(--ui-font); letter-spacing: -.04em; }
-  h2 { margin: 0 0 .65rem; font: 600 clamp(1.15rem, 2.2vw, 1.45rem)/1.25 var(--ui-font); letter-spacing: -.02em; }
+  .about-page {
+    --about-section-size: clamp(1.05rem, 2vw, 1.2rem);
+    width: min(100% - 2.5rem, 56rem);
+    margin: 0 auto;
+    padding: clamp(1.25rem, 3vw, 2.25rem) 0 1.75rem;
+    font-size: .875rem;
+    line-height: 1.5;
+  }
+  .about-intro { margin: 0 0 1.35rem; }
+  h1 { margin: 0 0 .55rem; font: 650 clamp(1.5rem, 3.5vw, 2.25rem)/1.12 var(--ui-font); letter-spacing: -.035em; }
+  h2 { margin: 0 0 .45rem; font: 600 var(--about-section-size)/1.25 var(--ui-font); letter-spacing: -.02em; }
   p, dd { color: var(--ink-secondary); }
   p { margin: 0; }
-  .about-intro p { font-size: clamp(1rem, 2vw, 1.125rem); line-height: 1.55; }
-  .about-intro .about-principles { margin-top: .7rem; }
+  .about-intro .about-principles { margin-top: .45rem; }
   .about-principles strong { color: var(--ink); font-weight: 650; }
   .about-support { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem 1.25rem; }
   a { color: var(--link); text-underline-offset: .2em; overflow-wrap: anywhere; }
-  .about-guide { display: grid; gap: clamp(1.5rem, 4vw, 2.5rem); padding: clamp(1.25rem, 3vw, 1.75rem) 0; border-block: 1px solid var(--line); }
-  .about-guide > section { display: grid; gap: .8rem; align-items: start; }
+  .about-guide { display: grid; gap: 1.35rem; padding: 1rem 0; border-block: 1px solid var(--line); }
+  .about-guide > section { display: grid; gap: .6rem; align-items: start; }
   .about-guide h2 { margin: 0; }
-  .about-guide h3 { margin: 0; font-size: 1rem; }
-  .guide-pair, .column-e-example { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
-  .column-e-example { align-items: start; border-block-start: 1px solid var(--line); padding-top: .9rem; }
-  .column-e-example h3 { margin: 0 0 .4rem; font-size: 1rem; }
-  .column-e-example p { margin-bottom: .5rem; }
-  dl { display: grid; gap: .75rem; margin: 0; }
+  .about-guide h3 { margin: 0; font-size: .95rem; }
+  .guide-pair, .column-e-example { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+  .aphis-guide > .guide-figure { width: min(100%, 35rem); }
+  .column-e-example { align-items: start; border-block-start: 1px solid var(--line); padding-top: .65rem; }
+  .column-e-example h3 { margin: 0 0 .35rem; }
+  .column-e-example p { margin-bottom: .4rem; }
+  dl { display: grid; gap: .55rem; margin: 0; }
   dt { font-weight: 600; }
   dd { margin: .15rem 0 0; }
   .guide-figure { margin: 0; }
   .screenshot { display: block; overflow: hidden; border: 1px solid var(--line); border-radius: .45rem; cursor: zoom-in; }
   .screenshot img { display: block; width: 100%; height: auto; }
   .focus-search { aspect-ratio: 6 / 5; }
-  .focus-search img { width: 145%; max-width: none; }
+  .focus-search img { width: 120%; max-width: none; }
   .report-excerpt { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: .45rem; }
   .inline-action { --record-action-icon-size: .95em; display: inline-flex; padding: .16em; vertical-align: -.22em; color: var(--ink); border: 1px solid var(--line); border-radius: .2em; }
   .guide-figure figcaption, .guide-credit { margin-top: .35rem; color: var(--ink-muted); font-size: .75rem; }
   .guide-credit a { color: inherit; }
-  .about-support { margin: 0 0 1.25rem; }
+  .about-support { margin: 0 0 .75rem; }
   .about-support a { display: inline-flex; align-items: center; min-height: 2.75rem; }
   @media (max-width: 43rem) {
-    .about-page { width: calc(100% - 2rem); padding-top: 1.5rem; }
+    .about-page { width: calc(100% - 1.5rem); padding-top: 1rem; }
     .guide-pair, .column-e-example { grid-template-columns: minmax(0, 1fr); }
   }
 </style>
