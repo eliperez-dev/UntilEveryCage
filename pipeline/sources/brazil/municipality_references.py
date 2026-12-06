@@ -181,6 +181,7 @@ def verify_release_bindings(connection, release_id: str, bindings: list[dict]) -
       SELECT facility_id,source_record_id,city,provenance_source_id,
         (display_location IS NOT NULL AND display_precision<>'unmapped') AS mapped
       FROM uec.public_discovery_api_read_model WHERE release_id=%s
+        AND facility_id IN (SELECT id FROM expected)
     ) SELECT count(*) FROM expected member
       WHERE NOT EXISTS(SELECT 1 FROM live current WHERE current.facility_id=member.id
         AND current.source_record_id=member.source_record_id AND current.city=member.city

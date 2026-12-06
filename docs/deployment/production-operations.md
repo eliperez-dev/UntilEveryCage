@@ -316,7 +316,7 @@ Brazil's existing `release-2026-10-31` cohort contains 3,143 registrations.
 The staged display supplement represents 3,133 of them in 1,482 municipalities;
 the ten unresolved records remain unmapped. It adds no facility coordinates or
 release members. Its private descriptor and payload are in
-`data/staging/brazil-october-release-component/`; those files are not committed.
+`data/staging/brazil-october-release-approved-20261206/`; those files are not committed.
 The base manifest digest is
 `2013988b0ec78d829ae74fb27fad82946812d5cfd660fba377cf2bc6fc28be18`.
 The supplement artifact digest is
@@ -337,7 +337,7 @@ With the target credential supplied privately through `UEC_DATABASE_URL`, run:
 
 ```powershell
 python -m pipeline.sources.brazil.release_component `
-  --descriptor data/staging/brazil-october-release-component/municipality-reference-artifact.json `
+  --descriptor data/staging/brazil-october-release-approved-20261206/municipality-reference-artifact.json `
   --expected-database <actual-serving-database-name>
 ```
 

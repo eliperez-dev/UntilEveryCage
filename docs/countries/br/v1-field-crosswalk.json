@@ -1112,10 +1112,10 @@
       "municipalities": 1482,
       "unresolved_records": 10,
       "method": "Append-only reviewed display supplement; base manifest, membership, graph and facility coordinates unchanged.",
-      "descriptor": "data/staging/brazil-october-release-component/municipality-reference-artifact.json",
+      "descriptor": "data/staging/brazil-october-release-approved-20261206/municipality-reference-artifact.json",
       "activation": "python -m pipeline.sources.brazil.release_component; read-only preflight by default; explicit attributable apply and append-only withdrawal",
       "preflight": "Migration 130 rehearsed on owned October copy; all 3133 current-public source-record/locality bindings verified; original 149091 rows and 83067 graph edges unchanged.",
-      "publication_review": "privacy, rights and geometry pending; no approval inferred from automated tests",
+      "publication_review": "Maintainer explicitly approved privacy, IBGE reuse rights and municipality geometry in the current chat on 2026-12-06; approved for the existing October release.",
       "publication_changed": false,
       "rights_evidence_limit": "Retained IBGE Malha Municipal Digital 2022 technical note (liv101998.pdf), SHA256 419c8e5eccb74db35e4ac80e723db8a12968b693c582f26a8cfefeca5bb0a8b3; no explicit reproduction permission identified in extracted text. Reproduction notices on separate IBGE map products do not by themselves establish terms for these mesh and city-reference inputs.",
       "verification": {
@@ -1128,7 +1128,25 @@
         "browser": "Shared cyan six-record Manaus pin, 6 Records in Manaus AM heading, red municipality layer, popup persistence through wheel-origin zoom, explicit close and street-map preview with full outline/representative pin verified after eli/v2 merge.",
         "live_database_changed": false,
         "deployment_performed": false,
-        "scope_limit": "Actual October publication decisions remain pending. Technical tests and a private candidate do not supply human privacy, reuse-rights or geometry approval."
+        "scope_limit": "Maintainer publication approval is recorded separately from automated checks. Live activation and deployment still require the guarded target preflight and current eligibility checks.",
+        "live_read_only_preflight": "Certificate-verified Render TLS; all 3133 member bindings verified; exact October digest/generation, 149091 records and 83067 graph edges; current serving role remains read-only and PITR is AVAILABLE."
+      },
+      "maintainer_review": {
+        "actor": "maintainer:requesting-user",
+        "evidence_references": [
+          "chat:01a24a6c-6250-7c10-a20f-429acde552d8:2026-12-06:brazil-october-approval",
+          "sha256:b7c5ca3c3e4e39ca8ccb603e81b2d7f89061c894694f01ed0ca7f9cadb34ad15",
+          "docs/countries/br/v1-field-crosswalk.json#latest_research.october_release_supplement"
+        ],
+        "geometry": "approved",
+        "method_references": [
+          "pipeline/sources/brazil/municipality_references.py",
+          "docs/architecture/release-manifest-verification.md",
+          "docs/ETHICS.md"
+        ],
+        "privacy": "passed",
+        "publication_eligible": true,
+        "rights": "cleared"
       }
     }
   },
