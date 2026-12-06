@@ -406,7 +406,7 @@ mod tests {
         let mut settings =
             CommunityConfig::local_pilot(false, 30, 7, 14, 20, 20, token.into()).unwrap();
         let mail = Config {
-            api_key: "not-a-real-synthetic-provider-key".into(),
+            api_key: "placeholder-provider-key".into(),
             sender: "sender@example.test".into(),
             reviewer: "review@example.test".into(),
             site_origin: "https://project.example.test".into(),

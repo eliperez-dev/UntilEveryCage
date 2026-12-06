@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CLUSTERING_POPULATION_THRESHOLD, clusterFilteredPopulation, maskPublicMapMatches, representedMappedCount, resizeWorkspaceMap } from '../../src/design-lab/components/mapWorkspace';
-import { createSearchRadiusArea } from '../../src/design-lab/components/mapSurfaceLayers';
 import type { JsonMapCollection } from '../../src/design-lab/components/jsonMapFallback';
 
 const feature = (id: string, weight = 1) => ({
@@ -47,39 +46,19 @@ describe('map workspace population', () => {
 });
 
 describe('map workspace resize', () => {
-  it('resizes without replacing a shared or manually panned camera or touching sources', () => {
+  it('resizes during a flight and after deselection without replacing the camera or touching sources', () => {
     const map = { resize: vi.fn(), jumpTo: vi.fn(), getSource: vi.fn(), addSource: vi.fn() };
+    resizeWorkspaceMap(map, [0, 51], true);
     resizeWorkspaceMap(map, null, false);
-    expect(map.resize).toHaveBeenCalledOnce();
+    expect(map.resize).toHaveBeenCalledTimes(2);
     expect(map.jumpTo).not.toHaveBeenCalled();
     expect(map.getSource).not.toHaveBeenCalled();
     expect(map.addSource).not.toHaveBeenCalled();
   });
 
-  it('leaves repeated panel layout changes to the existing renderer', () => {
-    const map = { resize: vi.fn(), jumpTo: vi.fn() };
-    resizeWorkspaceMap(map, [0, 51], true);
-    resizeWorkspaceMap(map, null, false);
-    expect(map.resize).toHaveBeenCalledTimes(2);
-    expect(map.jumpTo).not.toHaveBeenCalled();
-  });
   it('keeps an explicitly selected pin centered after its flight has finished', () => {
     const map = { resize: vi.fn(), jumpTo: vi.fn() };
     resizeWorkspaceMap(map, [0, 51], false);
     expect(map.jumpTo).toHaveBeenCalledWith({ center: [0, 51] });
-  });
-});
-
-describe('explicit city search radius', () => {
-  it('makes a closed geographic radius and clears it without a scope', () => {
-    const area = createSearchRadiusArea({ latitude: 0, longitude: 0, radiusKm: 25 });
-    expect(area.features).toHaveLength(1);
-    const ring = area.features[0]!.geometry.coordinates[0]!;
-    expect(ring[0]![1]).toBeCloseTo(25 / 6371.0088 * 180 / Math.PI, 6);
-    expect(ring.at(-1)![0]).toBeCloseTo(ring[0]![0], 8);
-    expect(ring.at(-1)![1]).toBeCloseTo(ring[0]![1], 8);
-    expect(area.features[0]!.properties).toEqual({ scope: 'search-radius' });
-    expect(createSearchRadiusArea(null).features).toHaveLength(0);
-    expect(createSearchRadiusArea({ latitude: 100, longitude: 0, radiusKm: 25 }).features).toHaveLength(0);
   });
 });

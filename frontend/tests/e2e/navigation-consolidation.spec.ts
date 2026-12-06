@@ -20,9 +20,10 @@ test('FAQ bookmarks become About sections and retain useful links and map contex
   await expect(page.getByRole('heading', { level:1, name:'About Until Every Cage is Empty' })).toBeVisible();
   await expect(page.getByRole('heading', { name:'Frequently asked questions', exact:true })).toBeVisible();
   await expect(page.getByRole('heading', { name:'How the data reaches the map', exact:true })).toBeVisible();
-  await expect(page.getByRole('heading', { name:'Animals Killed Since You Opened This Page', exact:true })).toBeAttached();
+  await expect(page.getByRole('heading', { name:'What a record tells you', exact:true })).toBeVisible();
+  await expect(page.getByRole('heading', { name:'Animals Killed Since You Opened This Page', exact:true })).toHaveCount(0);
   await expect(page.getByRole('main')).toHaveCount(1);
-  await expect(page.getByRole('navigation', { name:'Primary' }).getByRole('link')).toHaveText(['Map','Data','Contribute','About']);
+  await expect(page.getByRole('navigation', { name:'Primary' }).getByRole('link')).toHaveText(['Map','Data','Community','About']);
   await expect(page.getByRole('navigation', { name:'Primary' }).getByRole('link', { name:'About', exact:true })).toHaveAttribute('aria-current','page');
   await expect(page.getByRole('link', { name:'Contribute to the project', exact:true })).toHaveAttribute('href','#/contribute?map=' + encodeURIComponent(map));
 });

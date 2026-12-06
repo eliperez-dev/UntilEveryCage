@@ -60,7 +60,7 @@ async function open(page: Page) {
 }
 
 for (const width of [320, 390, 1440]) {
-  test(`search is stable at ${width}px and only sends submitted queries`, async ({ page }) => {
+  test(`search is stable at ${width}px and accepts immediate submission`, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 1440 ? 900 : 812 });
     const calls = await install(page);
     await open(page);
@@ -68,10 +68,11 @@ for (const width of [320, 390, 1440]) {
     const search = page.getByRole('search');
     const filters = page.getByRole('button', { name: 'Filters', exact: true });
     const results = page.locator('#field-record-list');
+    await expect(query).toBeVisible();
+    await expect(filters).toHaveCount(0);
     const searchBox = (await search.boundingBox())!;
-    const filterBox = (await filters.boundingBox())!;
-    expect(filterBox.x).toBeCloseTo(searchBox.x + searchBox.width, 0);
-    expect(Math.round(filterBox.height)).toBeGreaterThanOrEqual(44);
+    const toolbarBox = (await page.locator('.map-toolbar').boundingBox())!;
+    expect(toolbarBox.width - searchBox.width).toBeLessThanOrEqual(2);
 
     await query.fill('e');
     if (width === 1440) await expect(results).toBeVisible();
@@ -84,7 +85,7 @@ for (const width of [320, 390, 1440]) {
     await expect(page.getByRole('option', { name: 'California State' })).toBeVisible();
     if (width !== 1440) {
       const phoneSearch = page.locator('.phone-search');
-      await expect(phoneSearch.getByRole('button', { name: 'Cancel' })).toBeVisible();
+      await expect(phoneSearch.getByRole('button', { name: 'Close workspace' })).toBeVisible();
       await expect(page.locator('.map-stage')).toHaveAttribute('inert', '');
       await expect(page.locator('.field-masthead')).toHaveAttribute('inert', '');
       await expect(filters).toBeVisible();
@@ -102,8 +103,8 @@ for (const width of [320, 390, 1440]) {
       await expect(query).toHaveValue('California');
       await expect.poll(() => phoneSearch.boundingBox()).toMatchObject({ y: 96, height: 230 });
       await expect(results).toBeHidden();
-      await phoneSearch.getByRole('button', { name: 'Cancel' }).click();
-      await expect(filters).toBeVisible();
+      await phoneSearch.getByRole('button', { name: 'Close workspace' }).click();
+      await expect(filters).toHaveCount(0);
       await expect(query).toHaveValue('');
       await expect(page.locator('.map-stage')).not.toHaveAttribute('inert', '');
       await page.evaluate(() => {
@@ -119,17 +120,16 @@ for (const width of [320, 390, 1440]) {
     await query.press('ArrowDown');
     await query.press('Enter');
     await expect(results).toBeVisible();
-    await expect(results.getByRole('button', { name: /Clear map area: Ohio/ })).toBeVisible();
+    await expect(results.getByRole('button', { name: /Remove filter: Ohio/ })).toBeVisible();
     await expect.poll(() => calls.filter(call => call.params.us_state === 'US-OH').map(call => call.path).sort())
       .toEqual(['/api/v2/locations', '/api/v2/map/matches']);
     expect(calls.filter(call => call.params.us_state === 'US-OH').every(call => call.params.category_keys === 'slaughter' && !call.params.q)).toBe(true);
     expect(page.url()).not.toContain('slaughter%20houses');
 
     await query.fill('France');
-    await expect(page.getByRole('option', { name: 'France Country' })).toBeVisible();
-    await page.getByRole('option', { name: 'France Country' }).click();
+    await query.press('Enter');
     await expect.poll(() => calls.some(call => call.params.country_code === 'FR')).toBe(true);
-    await expect(results.getByRole('button', { name: /Clear map area: Ohio/ })).toBeHidden();
+    await expect(results.getByRole('button', { name: /Remove filter: Ohio/ })).toBeHidden();
     await results.getByRole('button', { name: 'Remove filter: France' }).click();
     await results.getByRole('button', { name: 'Remove filter: Slaughter' }).click();
 
@@ -141,11 +141,24 @@ for (const width of [320, 390, 1440]) {
   });
 }
 
+test('a pause runs the search once and keeps the phone search field focused', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 812 });
+  const calls = await install(page);
+  await open(page);
+  const query = page.getByRole('combobox', { name: 'Search across public release records' });
+  await query.fill('Synthetic facility');
+  await query.fill('Synthetic facility 00');
+  expect(calls.filter(call => call.params.q)).toHaveLength(0);
+  await expect.poll(() => calls.filter(call => call.params.q).map(call => call.params.q)).toEqual(['Synthetic facility 00', 'Synthetic facility 00']);
+  await expect(query).toBeFocused();
+  await expect(page.locator('.phone-search .phone-search-results')).toContainText('Synthetic facility 001');
+});
+
 test.describe('touch search', () => {
   test.use({ viewport: { width: 390, height: 812 }, hasTouch: true, isMobile: true });
   test.skip(({ browserName }) => browserName === 'firefox', 'Firefox does not support Playwright mobile emulation.');
 
-  test('a phone city suggestion searches nearby and returns to the map', async ({ page }) => {
+  test('a phone city suggestion searches the city by name and returns to the map', async ({ page }) => {
     const calls = await install(page);
     await open(page);
     const query = page.getByRole('combobox', { name: 'Search across public release records' });
@@ -156,25 +169,26 @@ test.describe('touch search', () => {
     expect(calls.some(call => call.params.q || call.params.radius_km)).toBe(false);
     await suggestion.tap();
     await expect(page.locator('.phone-search')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Clear map area: San Diego, California, United States · 16 miles' })).toBeVisible();
-    await expect.poll(() => calls.filter(call => call.params.radius_km === '25').map(call => call.path).sort())
+    await expect(page.locator('.results')).toBeVisible();
+    await expect.poll(() => calls.filter(call => call.params.q === 'San Diego').map(call => call.path).sort())
       .toEqual(['/api/v2/locations', '/api/v2/map/matches']);
-    expect(calls.some(call => call.params.q)).toBe(false);
+    expect(calls.some(call => call.params.radius_km || call.params.min_lat)).toBe(false);
   });
 
   test('filtered phone results scroll under the search row when the keyboard shrinks the viewport', async ({ page }) => {
     await install(page);
     await open(page);
+    await page.getByRole('button', { name: 'Search map', exact: true }).tap();
     const filters = page.getByRole('button', { name: /^Filters/ });
     await filters.tap();
     const panel = page.getByRole('region', { name: 'Filters', exact: true });
     await panel.getByRole('checkbox', { name: 'Research', exact: true }).check();
-    await panel.getByRole('button', { name: 'Close', exact: true }).tap();
+    await page.getByRole('button', { name: 'Back to results', exact: true }).tap();
 
     const input = page.getByRole('combobox', { name: 'Search across public release records' });
     await input.tap();
     const overlay = page.locator('.phone-search');
-    const results = overlay.getByRole('region', { name: 'Search records', exact: true });
+    const results = overlay.locator('.phone-search-results');
     await expect(results.getByRole('button', { name: 'Remove filter: Research' })).toBeVisible();
 
     await page.evaluate(() => {
@@ -196,10 +210,12 @@ test.describe('touch search', () => {
     expect(await overlay.getByRole('search').boundingBox()).toEqual(row);
     expect(await overlay.evaluate(node => {
       const backdrop = getComputedStyle(node, '::before');
-      return { position: backdrop.position, top: backdrop.top, bottom: backdrop.bottom, matchesPanel: backdrop.backgroundColor === getComputedStyle(node).backgroundColor };
-    })).toEqual({ position: 'fixed', top: '0px', bottom: '0px', matchesPanel: true });
-    await overlay.getByRole('button', { name: 'Cancel' }).tap();
+      return { position: backdrop.position, top: backdrop.top, bottom: backdrop.bottom, coversMap: backdrop.backgroundColor === 'rgba(20, 20, 20, 0.8)' };
+    })).toEqual({ position: 'fixed', top: '0px', bottom: '0px', coversMap: true });
+    await overlay.getByRole('button', { name: 'Close workspace' }).tap();
     await expect(overlay).toHaveCount(0);
+    await expect(filters).toHaveCount(0);
+    await input.tap();
     await expect(filters).toHaveAccessibleName(/Filters\s*1/);
   });
 });
@@ -210,33 +226,47 @@ test('filters apply immediately and use readable activity and source labels', as
   await open(page);
   const count = () => calls.filter(call => call.path === '/api/v2/locations').length;
   await expect.poll(count).toBeGreaterThan(0);
+  await page.getByRole('button', { name: 'Search map', exact: true }).click();
   const filters = page.getByRole('button', { name: /^Filters/ });
+  const closeFilters = page.getByRole('button', { name: 'Back to results', exact: true });
   const panel = page.getByRole('region', { name: 'Filters', exact: true });
   const slaughter = panel.getByRole('checkbox', { name: 'Slaughter', exact: true });
   const before = count();
+  const [filterBox, headingBox] = await Promise.all([filters.boundingBox(), page.locator('.public-results-heading').boundingBox()]);
+  expect(filterBox!.x + filterBox!.width).toBeCloseTo(headingBox!.x + headingBox!.width);
   await filters.click();
   await expect(panel).toBeVisible();
-  expect(await slaughter.locator('..').evaluate(node => getComputedStyle(node).fontSize)).toBe('15px');
+  await expect(panel.locator('details[open]')).toHaveCount(3);
+  await expect(slaughter.locator('..')).toHaveCSS('font-size', '12px');
+  await expect(slaughter.locator('..').locator('.swatch')).toHaveCSS('width', '12px');
+  const title = panel.getByText('Activity category', { exact: true });
+  const titleStyle = await title.evaluate(node => ({ color: getComputedStyle(node).color, size: getComputedStyle(node).fontSize }));
+  for (const summary of await panel.locator('summary').all()) {
+    await expect(summary).toHaveCSS('color', titleStyle.color);
+    await expect(summary).toHaveCSS('font-size', titleStyle.size);
+  }
+  await title.click();
+  await expect(slaughter).toBeHidden();
+  await title.click();
   await slaughter.check();
   await expect(panel.getByText('Location precision', { exact: true })).toHaveCount(0);
   await expect.poll(count).toBe(before + 1);
   await expect(panel).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Apply filters', exact: true })).toHaveCount(0);
-  await panel.getByRole('button', { name: 'Close', exact: true }).click();
+  await closeFilters.click();
   await expect(page.locator('#field-record-list [data-record-id]')).toHaveCount(20);
   await page.getByRole('button', { name: 'Load more (20 of 22)' }).click();
   await expect(page.locator('#field-record-list [data-record-id]')).toHaveCount(22);
   await filters.click();
   await expect(slaughter).toBeChecked();
-  await panel.getByRole('button', { name: 'Close', exact: true }).click();
+  await closeFilters.click();
   await page.getByRole('combobox', { name: 'Search across public release records' }).click();
   const focusedSearch = page.getByRole('region', { name: 'Search records', exact: true });
   await expect(focusedSearch.getByRole('button', { name: 'Remove filter: Slaughter' })).toBeVisible();
   await expect(focusedSearch.locator('[data-record-id]')).toHaveCount(20);
   await filters.click();
-  await panel.getByRole('button', { name: 'Clear filters' }).click();
+  await page.locator('.public-results-heading:visible').getByRole('button', { name: 'Clear filters' }).click();
   await expect(slaughter).not.toBeChecked();
-  await panel.locator('summary').filter({ hasText: /^Source/ }).click();
   const french = panel.getByRole('checkbox', { name: /^Géorisques ICPE — Animal facilities/ });
   await expect(french).toBeVisible();
   await expect(panel.getByText(frenchSource, { exact: true })).toHaveCount(0);

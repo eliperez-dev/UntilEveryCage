@@ -137,7 +137,7 @@ export function addJsonLocationLayers(map: MapLibreMap, data: JsonMapCollection)
     layout: {
       'icon-image': ['step', representedCount, 'cluster-low', 10, 'cluster-mid', 100, 'cluster-high', 1001, 'cluster-very-high'],
       'icon-size': 1, 'icon-allow-overlap': true, 'icon-ignore-placement': true,
-      'text-field': ['to-string', representedCount], 'text-font': ['Open Sans Bold'], 'text-size': 12,
+      'text-field': ['to-string', representedCount], 'text-font': ['Open Sans Bold'], 'text-size': 12, 'text-offset': [0, -.125],
       'text-allow-overlap': true, 'text-ignore-placement': true,
     },
     paint: { 'text-color': '#172019' },

@@ -23,7 +23,7 @@ export default {
   setupFilesAfterEnv: ['<rootDir>/jest.setup.mjs'],
   
   // Module paths
-  roots: ['<rootDir>'],
+  roots: ['<rootDir>/static'],
   moduleDirectories: ['node_modules', '<rootDir>'],
   
   // Verbose output

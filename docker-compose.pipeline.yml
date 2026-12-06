@@ -6,13 +6,14 @@ services:
       POSTGRES_USER: uec
       POSTGRES_PASSWORD: uec-local-development-only
     healthcheck:
-      test: ["CMD-SHELL", "psql -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\" -c \"SELECT 1\" >/dev/null 2>&1"]
+      # The image's temporary initialization server listens on a Unix socket only.
+      test: ["CMD-SHELL", "PGPASSWORD=\"$$POSTGRES_PASSWORD\" psql -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\" -c \"SELECT 1\" >/dev/null 2>&1"]
       interval: 1s
       timeout: 5s
       retries: 60
       start_period: 10s
     ports:
-      - "${UEC_PIPELINE_DB_PORT:-5433}:5432"
+      - "127.0.0.1:${UEC_PIPELINE_DB_PORT:-5433}:5432"
     volumes:
       - uec-postgres-data:/var/lib/postgresql/data
 

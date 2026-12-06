@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { TAXONOMY_PRIMARY_KEYS } from '../../src/domain/taxonomy';
 test('the default public app exposes no local encrypted-inbox routes or SDK requests', async ({ page }) => {
   const secureRequests: string[] = [];
   page.on('request', request => {
@@ -160,7 +161,7 @@ for(const kind of ['facility','evidence','correction','duplicate','privacy_remov
   page.on('request',r=>urls.push(r.url()+' '+(r.headers().referer??'')));
   await page.route('**/api/community/submissions',async route=>{submitted=route.request().postDataJSON();await route.fulfill({status:201,contentType:'application/json',body:JSON.stringify({submission_id:id,receipt_secret:secret,status:'received'})});});
   await page.goto(`#/contribute?type=${kind}`);
-  if(kind==='facility'){await page.getByLabel('Facility name').fill('Synthetic name only'); await page.locator('select[name=claimed_activity]').selectOption('unclassified');await page.getByLabel('Primary activity').selectOption('slaughter');}
+  if(kind==='facility'){await page.getByLabel('Facility name').fill('Synthetic name only'); const activity=page.getByLabel('Primary activity'); expect((await activity.getByRole('option').evaluateAll(rows=>rows.map(row=>row.value))).sort()).toEqual(['',...TAXONOMY_PRIMARY_KEYS].sort());await page.getByLabel('Primary activity').selectOption('slaughter');}
   else if(kind==='bug'){await page.getByLabel('What happened?').fill('Synthetic issue');await page.getByLabel('Steps to reproduce').fill('Synthetic steps');await page.getByLabel('What did you expect?').fill('Synthetic expectation');await page.getByLabel('Page link').fill('https://example.test/issue');}
   else {await page.locator('#intake-target').fill(`#/records/${recordId}`);if(kind==='duplicate')await page.locator('#intake-duplicate').fill(`#/records/${secondId}`);else if(kind==='evidence'){await page.getByLabel('Post my contribution to the community board',{exact:true}).uncheck();await page.getByLabel('Source link', {exact:true}).fill('https://example.test/evidence');}else await page.getByLabel(kind==='correction'?'What should be corrected?':'What should we review?').fill('Synthetic explanation');}
   if(kind!=='bug')await page.getByLabel(/I have permission/).check();
@@ -186,18 +187,32 @@ test('validation stays inline and unsuccessful submissions preserve entered fiel
 
 test('receipt copying reports success/failure and tracking credentials stay in fragment and POST body',async({page})=>{
   await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{throw new Error('Synthetic denial');}}}));
+  const email = 'synthetic-receipt@example.test';
   const requests:Array<{url:string;referer:string|undefined}>=[];let statusBody:unknown;
   page.on('request',r=>requests.push({url:r.url(),referer:r.headers().referer}));
-  await page.route('**/api/community/status',async route=>{statusBody=route.request().postDataJSON();await route.fulfill({contentType:'application/json',body:JSON.stringify({submission_id:id,status:'screened'})});});
-  await page.goto('#/contribute');await page.getByLabel('Facility name').fill('Synthetic receipt'); await page.locator('select[name=claimed_activity]').selectOption('unclassified');await page.getByLabel(/I have permission/).check();
+  await page.route('**/api/community/submissions', route => route.fulfill({
+    status: 201, json: { submission_id: id, receipt_secret: secret, status: 'received', contact_email: email },
+  }));
+  await page.route('**/api/community/status',async route=>{statusBody=route.request().postDataJSON();await route.fulfill({contentType:'application/json',body:JSON.stringify({submission_id:id,status:'screened',contact_email:email})});});
+  await page.goto('#/contribute');await page.getByLabel('Facility name').fill('Synthetic receipt');await page.locator('select[name=claimed_activity]').selectOption('unclassified');await page.getByLabel(/I have permission/).check();
+  await page.getByLabel('Email for follow-up').fill(email);
   const tracker=await submitAndTrack(page);await expect(page.getByText('Save this link. You cannot access your submission again without it.',{exact:true})).toBeVisible();await page.getByRole('button',{name:'Copy tracking link',exact:true}).click();await expect(page.getByRole('alert')).toContainText('could not be copied');
   await expect(page.getByText('We review submissions before changing records or publishing claims.', { exact: true })).toHaveCount(0);
-  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{}}}));
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: async (value: string) => { document.documentElement.dataset.copiedTrackingLink = value; } },
+  }));
   await page.getByRole('button',{name:'Copy tracking link',exact:true}).click();await expect(page.getByRole('button',{name:'Copied',exact:true})).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-copied-tracking-link', `${page.url().split('#')[0]}#/contribution-status?submission_id=${id}&receipt_secret=${secret}`);
+  await expect(page.getByText(email, { exact: true })).toHaveCount(0);
   await tracker.click();await expect(page.getByRole('heading',{name:'Privacy screened',exact:true})).toBeVisible();
   await expect(page.getByText('Privacy screening is complete. This does not verify the facts or approve publication.',{exact:true})).toBeVisible();
   expect(statusBody).toEqual({submission_id:id,receipt_secret:secret});expect(new URL(page.url()).search).toBe('');
   expect(requests.some(r=>r.url.includes(secret)||r.referer?.includes(secret))).toBe(false);
+  await expect(page.getByText(email, { exact: true })).toHaveCount(0);
+  const storage = await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }));
+  expect(storage).not.toContain(email);
+  expect(storage).not.toContain(secret);
 });
 
 test('status handles all real states and invalid/expired receipts without fabricated decisions or dates',async({page})=>{
@@ -222,10 +237,9 @@ test('status handles all real states and invalid/expired receipts without fabric
   await expect(page.locator('.status-result').getByRole('heading', { name: 'Received', exact: true })).toBeVisible();
 });
 
-test('task, status and receipt layouts fit desktop/mobile in both themes',async({page})=>{
-  for(const width of [1024,390,320])for(const theme of ['dark','light']){
+test('task, status and receipt layouts fit desktop and mobile',async({page})=>{
+  for(const width of [1024,390,320]){
     await page.setViewportSize({width,height:844});await page.goto('#/contribute');
-    await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);
     for(const name of ['Add a facility','Update a record','Report a problem','Privacy / removal']){await task(page,name).click();await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);}
     await page.goto(`#/contribution-status?submission_id=${id}&receipt_secret=${secret}`);await expect(page.locator('.status-result')).toBeVisible();await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   }
@@ -250,6 +264,10 @@ test('task, status and receipt layouts fit desktop/mobile in both themes',async(
 });
 
 test('community claims are opt-in, scoped to the current profile, and prominently warned', async ({ page }) => {
+  await page.route('**/api/community/capabilities', route => route.fulfill({ json: { enabled: false, types: [] } }));
+  await page.route('**/api/v2/releases/manifest?profile=community', route => route.fulfill({ json: {
+    api_version: 'v2', data: { profile: 'community', release_id: release, manifest: {}, manifest_sha256: 'a'.repeat(64), suppression_generation: 0 },
+  } }));
   await page.goto('#/community/unreviewed');
   const profileWarning = page.locator('.community-page > .review-warning strong');
   await expect(profileWarning).toHaveText(claimWarning);
@@ -263,4 +281,14 @@ test('community claims are opt-in, scoped to the current profile, and prominentl
   await page.getByRole('button', { name: 'Load this claim' }).click();
   await expect(page.getByRole('link', { name: 'View released record data (JSON)' })).toBeVisible();
   await expect(page.locator('.claim-detail').getByText(claimWarning, { exact: true })).toBeVisible();
+
+  let failedLookups = 0;
+  await page.route('**/api/community/claims?**', route => {
+    failedLookups += 1;
+    return route.fulfill({ status: 503, json: {} });
+  });
+  await page.goto('#/community/unreviewed');
+  await expect(page.getByRole('alert')).toContainText('Published community submissions could not be loaded.');
+  await expect(page.locator('.claim-row')).toHaveCount(0);
+  expect(failedLookups).toBe(1);
 });

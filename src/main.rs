@@ -42,6 +42,21 @@ mod private_environment;
 // not observed promptly by the server/pool.
 const API_STATEMENT_TIMEOUT: &str = "30s";
 
+fn api_database_config(url: String, mode: &str) -> Config {
+    let mut config = Config::new();
+    config.url = Some(url);
+    config.manager = Some(ManagerConfig {
+        recycling_method: RecyclingMethod::Fast,
+    });
+    if mode == "production" {
+        // Supplying a TLS connector alone still permits PostgreSQL's default
+        // sslmode=prefer to fall back to plaintext. Override even an explicit
+        // sslmode=disable in the URL for both production pools.
+        config.ssl_mode = Some(deadpool_postgres::SslMode::Require);
+    }
+    config
+}
+
 fn api_pool_builder(
     builder: deadpool_postgres::PoolBuilder,
 ) -> deadpool_postgres::PoolBuilder {
@@ -511,20 +526,22 @@ fn client_key(
             private_environment::peer_is_trusted_proxy(peer.ip(), proxy)
         });
     if proxy.trust_forwarded_for && trusted_peer {
-        if let Some(ip) = request
-            .headers()
-            .get("x-forwarded-for")
-            .and_then(|value| value.to_str().ok())
-            .and_then(|value| value.split(',').next())
-            .and_then(|value| value.trim().parse::<IpAddr>().ok())
-        {
-            return Some(format!("proxy:{ip}"));
+        // Proxies append to this list. Only the first untrusted hop walking
+        // from the right is a client identity; a caller controls earlier hops.
+        // Treat repeated header fields as one ordered list as well.
+        for field in request.headers().get_all("x-forwarded-for").iter().rev() {
+            for raw in field.to_str().ok()?.rsplit(',') {
+                let ip = raw.trim().parse::<IpAddr>().ok()?.to_canonical();
+                if !private_environment::peer_is_trusted_proxy(ip, proxy) {
+                    return Some(format!("proxy:{ip}"));
+                }
+            }
         }
     }
     request
         .extensions()
         .get::<ConnectInfo<SocketAddr>>()
-        .map(|ConnectInfo(peer)| format!("peer:{}", peer.ip()))
+        .map(|ConnectInfo(peer)| format!("peer:{}", peer.ip().to_canonical()))
 }
 
 async fn rate_limit(
@@ -977,13 +994,9 @@ async fn main() {
         std::process::exit(2)
     });
     let build_pool = |url: String| {
-        let mut config = Config::new();
-        config.url = Some(url);
-        config.manager = Some(ManagerConfig {
-            recycling_method: RecyclingMethod::Fast,
-        });
+        let config = api_database_config(url, &mode);
         let pool = if mode == "production" {
-            let _ = rustls::crypto::ring::default_provider().install_default();
+            let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
             config
                 .builder(MakeRustlsConnect::with_webpki_roots())
                 .map_err(|error| error.to_string())
@@ -1173,6 +1186,17 @@ mod config_tests {
     #[test]
     fn api_database_statements_have_a_bounded_timeout() {
         assert_eq!(API_STATEMENT_TIMEOUT, "30s");
+    }
+
+    #[test]
+    fn production_database_connections_cannot_disable_or_downgrade_tls() {
+        use tokio_postgres::config::SslMode;
+        for suffix in ["", "?sslmode=disable", "?sslmode=prefer", "?sslmode=require"] {
+            let config = super::api_database_config(format!("postgresql://example.invalid/uec{suffix}"), "production");
+            assert_eq!(config.get_pg_config().unwrap().get_ssl_mode(), SslMode::Require);
+        }
+        let config = super::api_database_config("postgresql://localhost/uec?sslmode=disable".into(), "development");
+        assert_eq!(config.get_pg_config().unwrap().get_ssl_mode(), SslMode::Disable);
     }
 
     #[tokio::test]
@@ -1724,7 +1748,7 @@ mod rate_limit_tests {
                 .unwrap(),
             )
             .as_deref(),
-            Some("peer:192.0.2.10")
+            Some("proxy:198.51.100.20")
         );
 
         let untrusted_peer: SocketAddr = "203.0.113.10:41000".parse().unwrap();
@@ -1746,6 +1770,26 @@ mod rate_limit_tests {
             .as_deref(),
             Some("peer:203.0.113.10")
         );
+    }
+
+    #[test]
+    fn proxy_identity_ignores_spoofed_prefixes_and_handles_repeated_headers() {
+        let proxy = private_environment::parse_proxy_config(
+            "production", Some("true"), Some("192.0.2.0/24"),
+        ).unwrap();
+        let mut request = Request::builder()
+            .header("x-forwarded-for", "203.0.113.99")
+            .header("x-forwarded-for", "198.51.100.20, 192.0.2.11")
+            .body(axum::body::Body::empty()).unwrap();
+        request.extensions_mut().insert(ConnectInfo("192.0.2.10:41000".parse::<SocketAddr>().unwrap()));
+        assert_eq!(client_key(&request, &proxy).as_deref(), Some("proxy:198.51.100.20"));
+
+        request.headers_mut().insert("x-forwarded-for", HeaderValue::from_static("203.0.113.99, ::ffff:198.51.100.20"));
+        assert_eq!(client_key(&request, &proxy).as_deref(), Some("proxy:198.51.100.20"));
+        request.headers_mut().insert("x-forwarded-for", HeaderValue::from_static("198.51.100.20, invalid"));
+        assert_eq!(client_key(&request, &proxy), None);
+        request.headers_mut().insert("x-forwarded-for", HeaderValue::from_static("192.0.2.11"));
+        assert_eq!(client_key(&request, &proxy).as_deref(), Some("peer:192.0.2.10"));
     }
 
     #[tokio::test]

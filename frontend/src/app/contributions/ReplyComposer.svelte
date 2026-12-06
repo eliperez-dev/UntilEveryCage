@@ -42,8 +42,8 @@
   {/if}
 </section>
 <style>
-  .reply-composer { --reply-error:#b42318; margin-top:1.75rem; border:1px solid var(--line-strong); background:var(--panel); padding:1.25rem 1.5rem; }
-  :global(html[data-theme=dark]) .reply-composer { --reply-error:#ff8686; }
+  .reply-composer { --reply-error:var(--form-error); margin-top:1.75rem; border:1px solid var(--line-strong); background:var(--panel); padding:1.25rem 1.5rem; }
+
   header { margin-bottom:1rem; }h2 { font-size:1rem; margin:0 0 .35rem; }header p,.reply-confirmation>p { margin:.35rem 0; color:var(--ink-muted); font-size:.75rem; }
   form { display:grid; gap:.7rem; }label { display:grid; gap:.35rem; font-size:.75rem; }input,textarea { width:100%; min-width:0; min-height:2.5rem; padding:.5rem .65rem; border:1px solid var(--line-strong); background:var(--page); color:var(--ink); font:inherit; border-radius:0; }textarea { resize:vertical; font-size:.875rem; line-height:1.6; }.identity-row { display:grid; grid-template-columns:1fr 1fr; gap:1rem; }
   .help { font-size:.6875rem; color:var(--ink-muted); font-weight:400; }.permission { display:flex; align-items:center; gap:.5rem; min-height:2.75rem; color:var(--reply-error); }.permission input { width:1rem; height:1rem; min-height:1rem; accent-color:var(--reply-error); }

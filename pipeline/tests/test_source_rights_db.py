@@ -54,7 +54,7 @@ class SourceRightsPostgresTests(unittest.TestCase):
             raise unittest.SkipTest("set UEC_RUN_RIGHTS_DB=1 for disposable PostGIS source-rights proof")
         cls.project = f"uec-rights-{uuid.uuid4().hex[:8]}"
         cls.port = _free_port()
-        cls.database_url = f"postgresql://uec:uec-e2e@localhost:{cls.port}/uec"
+        cls.database_url = f"postgresql://uec:uec-e2e@127.0.0.1:{cls.port}/uec"
         cls.compose_env = {**os.environ, "UEC_E2E_DB_PORT": str(cls.port)}
         try:
             cls._compose("up", "-d", "--wait", "postgres", check=True)

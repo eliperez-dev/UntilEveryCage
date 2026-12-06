@@ -31,7 +31,7 @@ describe('real-preview native clustering layers', () => {
     expect(layers.find(layer => layer.id === 'approx-reference-points')).toMatchObject({
       type: 'symbol',
       layout: {
-        'icon-image': expect.any(Array), 'icon-anchor': 'bottom', 'icon-size': 0.4,
+        'icon-image': expect.any(Array), 'icon-anchor': 'bottom', 'icon-size': 0.48,
         'text-field': ['case', ['>', ['get', 'weight'], 1], ['to-string', ['get', 'weight']], ''],
       },
       paint: { 'text-color': '#172019' },
@@ -44,7 +44,7 @@ describe('real-preview native clustering layers', () => {
     expect(approximatePins).toMatchObject({
       type: 'symbol',
       filter: ['all', ['!', ['has', 'cluster']], ['in', ['get', 'kind'], ['literal', ['reference', 'provider_locality_approximate']]], ['==', ['get', 'precision'], 'approximate']],
-      layout: { visibility: 'none', 'icon-anchor': 'bottom', 'icon-size': 0.4, 'text-field': ['case', ['>', ['get', 'weight'], 1], ['to-string', ['get', 'weight']], ''] },
+      layout: { visibility: 'none', 'icon-anchor': 'bottom', 'icon-size': 0.48, 'text-field': ['case', ['>', ['get', 'weight'], 1], ['to-string', ['get', 'weight']], ''] },
     });
     expect(JSON.stringify(approximatePins.layout['icon-image'])).toContain('category_keys');
     expect(JSON.stringify(approximatePins.layout['icon-image'])).toContain('v1-pin-red');

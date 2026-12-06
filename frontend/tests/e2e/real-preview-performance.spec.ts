@@ -60,7 +60,8 @@ for (const profile of profiles) {
           map.once('moveend', () => {
             moveendMs = Math.round(performance.now() - started);
             sourceLoadedAtMoveend = map.isSourceLoaded('preview-mvt');
-            basemapLoadedAtMoveend = map.isSourceLoaded('base');
+            const raster = map.getLayer('alternate-base') && map.getPaintProperty('alternate-base', 'raster-opacity') === 1 ? 'alternate-base' : 'base';
+            basemapLoadedAtMoveend = map.isSourceLoaded(raster);
           });
           map.once('idle', resolve);
           if (action === 'pan') map.panBy([120, 0], { duration: 180 });

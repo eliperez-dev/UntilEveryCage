@@ -90,17 +90,16 @@ test('mobile disabled intake can retry while bug reports remain usable', async (
   await expect(page.locator('input[name=label]')).toBeVisible();
 });
 
-test('mobile task and expanded field layouts remain readable in both themes and languages', async ({ page }) => {
+test('mobile task and expanded field layouts remain readable in English and Spanish', async ({ page }) => {
   test.setTimeout(120_000);
   await setup(page);
   for (const viewport of [{ width: 320, height: 720 }, { width: 390, height: 844 }, { width: 720, height: 960 }, { width: 844, height: 390 }]) {
-    for (const theme of ['dark', 'light']) for (const language of ['en', 'es']) {
+    for (const language of ['en', 'es']) {
       await page.setViewportSize(viewport);
       await page.goto('#/contribute');
-      await page.evaluate(({ theme, language }) => { localStorage.setItem('uec-theme', theme); localStorage.setItem('uec-language', language); }, { theme, language });
+      await page.evaluate(language => localStorage.setItem('uec-language', language), language);
       await page.reload();
       await expect(page.locator('html')).toHaveAttribute('lang', language);
-      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       await expect(page.locator('input[name=label]')).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       expect(await page.locator('input[name=label]').evaluate(node => parseFloat(getComputedStyle(node).fontSize))).toBeGreaterThanOrEqual(16);
@@ -157,21 +156,19 @@ test('render mobile and desktop contribution states with synthetic records', asy
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.screenshot({ path: join(output, 'contribution-desktop.png'), fullPage: true });
     await page.setViewportSize({ width: 320, height: 720 });
-    await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
-    await page.screenshot({ path: join(output, 'contribution-mobile-light.png'), fullPage: true });
+    await page.screenshot({ path: join(output, 'contribution-mobile-narrow.png'), fullPage: true });
   }
 });
 
 test('compact forms show red required errors and place permission below email', async ({page}) => {
   await setup(page); await page.setViewportSize({width:1280,height:900});
-  for (const theme of ['dark','light']) {
+  {
     await page.goto('#/contribute');
-    await page.evaluate(value=>localStorage.setItem('uec-theme',value),theme); await page.reload();
     await page.getByRole('button',{name:'Send for review',exact:true}).click();
     const name=page.locator('input[name=label]');
     await expect(name).toHaveAttribute('aria-invalid','true');
     await expect(page.locator('#label-error')).toHaveText('This is a required field.');
-    const red=theme==='dark'?'rgb(255, 134, 134)':'rgb(180, 35, 24)';
+    const red='rgb(255, 134, 134)';
     expect(await name.evaluate(node=>getComputedStyle(node).borderColor)).toBe(red);
     expect(await page.locator('#label-error').evaluate(node=>getComputedStyle(node).color)).toBe(red);
     expect(await page.locator('.sharing-permission').evaluate(node=>getComputedStyle(node).color)).toBe(red);

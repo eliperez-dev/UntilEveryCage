@@ -1,4 +1,4 @@
-import { recordCategoryKey, type ClassificationRecord } from './classificationSummary';
+import { classificationLabel, recordCategoryKey, type ClassificationRecord } from './classificationSummary';
 
 /** Editorial definitions, not facility observations. Only exact, structured
  * activity keys, documented source codes and affirmative flags select a subtype.
@@ -181,6 +181,23 @@ function subtype(record: ClassificationRecord): ClassificationExplanationKey {
   const leaves = supportedLeaves(record);
   // Prefer a specific recognised activity within the displayed category.
   return (compatible[primary]?.find(key => leaves.includes(key) && exactActivityKeys.has(key as ClassificationExplanationKey)) as ClassificationExplanationKey | undefined) ?? primary;
+}
+
+/** A concise label for a documented activity in the broad Other premises category. */
+export function recordActivityLabel(record: ClassificationRecord): string | undefined {
+  if (recordCategoryKey(record) !== 'other_regulated_premises') return undefined;
+  const aphisLabels: Readonly<Record<string, string>> = {
+    B: 'Dealer', C: 'Exhibitor', H: 'Intermediate handler', T: 'Carrier',
+  };
+  for (const code of aphisExplanationClasses(record)) {
+    if (aphisLabels[code]) return aphisLabels[code];
+  }
+  const preferred = subtype(record);
+  if (preferred === 'other_regulated_premises') return undefined;
+  if (preferred === 'cold_store') return 'Cold store';
+  const leaf = record.taxonomy?.leafActivities.find(activity => activity.key === preferred);
+  const assignment = record.taxonomy?.assignments.find(item => item.leafKey === preferred && supported(item.status) && item.method !== 'candidate' && item.leafLabel);
+  return classificationLabel(leaf?.label ?? assignment?.leafLabel ?? preferred) || undefined;
 }
 
 export function classificationExplanation(record: ClassificationRecord, translate: (text: string) => string = text => text, locale = 'en') {

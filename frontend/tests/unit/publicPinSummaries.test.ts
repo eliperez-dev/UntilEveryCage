@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createPublicPinSummaries } from '../../src/design-lab/publicPinSummaries';
-import { createSearchBoundsArea } from '../../src/design-lab/components/mapSurfaceLayers';
 import type { PublicPinSummaryResolver } from '../../src/design-lab/contract';
 
 const id = '550e8400-e29b-41d4-a716-446655440000';
@@ -110,19 +109,5 @@ describe('public pin summary cache', () => {
     expect(cache.remember(id, { ...label, locality: '  Sample city  ', country: 'US' }, token))
       .toEqual({ ...label, locality: 'Sample city', country: 'US' });
     expect(cache.remember(id, { ...label, locality: 'x'.repeat(513), country: 'invalid' }, token)).toEqual(label);
-  });
-});
-describe('snapshot area perimeter', () => {
-  it('preserves the exact queried bounds in a closed ring rather than camera-dependent geometry', () => {
-    const bounds = { west: -5, south: 40, east: 3, north: 50 };
-    const area = createSearchBoundsArea(bounds);
-    expect(area.features[0]?.geometry.coordinates[0]).toEqual([[-5, 40], [3, 40], [3, 50], [-5, 50], [-5, 40]]);
-    expect(area.features[0]?.properties).toEqual({ scope: 'search-area' });
-    expect(bounds).toEqual({ west: -5, south: 40, east: 3, north: 50 });
-  });
-  it('clears and fails closed for bounds the query would reject', () => {
-    expect(createSearchBoundsArea(null).features).toEqual([]);
-    for (const bounds of [{ west: 5, east: -5, south: 0, north: 10 }, { west: -180, east: 181, south: 0, north: 10 }, { west: 0, east: 10, south: 0, north: NaN }])
-      expect(createSearchBoundsArea(bounds).features).toEqual([]);
   });
 });

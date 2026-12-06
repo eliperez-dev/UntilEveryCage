@@ -12,6 +12,15 @@ tmp/
 *.env
 *.secret
 *.secrets
+.aws/
+.ssh/
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa
+id_ecdsa
+id_ed25519
 **/*secret*
 **/*credential*
 **/*token*

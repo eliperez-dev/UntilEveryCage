@@ -40,21 +40,27 @@ for (const canonicalName of [null, 'Name not provided'] as const) test(`unmapped
   await page.addInitScript(() => localStorage.setItem('uec-language', 'de'));
   await mockPublicRecord(page, { canonical_name: canonicalName, display_precision: 'unmapped', latitude: null, longitude: null });
   await page.goto(`./#/map?release_id=${release}&list=open`);
+  await expect(page.locator('.map-stage')).toBeAttached({ timeout: 15_000 });
   const name = canonicalName ?? de['Name not provided'];
   const result = page.locator(`[data-record-id="${id}"]`);
   await expect(result.locator('strong')).toHaveText(name);
   await expect(result).toContainText(de['Unmapped']);
-  await result.click();
-  const panel = page.locator('.map-summary');
-  await expect(panel.locator('strong')).toHaveText(name);
-  await expect(panel.getByRole('link', { name: de['Open in maps'], exact: true })).toHaveCount(0);
-  await panel.getByRole('link', { name: de['View full record'], exact: true }).click();
+  await result.getByText(name, { exact: true }).click();
+  await expect(page.locator('.map-summary, .map-record-panel')).toHaveCount(0);
+  await result.locator('.full-record').click();
   await expect(page.locator('.public-record > h1')).toContainText(name);
+  await expect(page.locator('.public-record .location-preview')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
 for (const width of [1440, 375]) test(`direct evidence access and optional location mechanics work at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 900 });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async (value: string) => { document.documentElement.dataset.copiedRecord = value; } },
+      configurable: true,
+    });
+  });
   await mockPublicRecord(page, { city: width === 375 ? null : row.city, display_precision: 'approximate', geometry_provenance: {
     origin: 'provider_derived', method: 'geoapify_rooftop', provider: 'Geoapify', confidence: '0.8', confidence_band: 'medium',
     source_precision: 'provider_locality_approximate', coordinate_review_status: 'approximate_provider_locality_private_display',
@@ -62,15 +68,18 @@ for (const width of [1440, 375]) test(`direct evidence access and optional locat
   const panel = page.locator('.map-summary');
   if (width === 1440) {
     await page.goto(`./#/map?selected=${id}&release_id=${release}`);
+    await expect(page.getByRole('button', { name: 'Search map' })).toBeVisible({ timeout: 15_000 });
     await expect(panel.locator('strong')).toHaveText(row.canonical_name);
-    await expect(panel.locator('p')).toHaveText(['Processing', 'Synthetic locality, Denmark']);
+    await expect(panel.locator('p').nth(0)).toHaveText('Synthetic locality, Denmark');
+    await expect(panel.locator('p').nth(1)).toHaveText('Processing');
+    await expect(panel.locator('.popup-description')).toContainText(/processing/i);
     await expect(panel.getByRole('link')).toHaveCount(1);
-    await panel.getByRole('link', { name: 'View full record', exact: true }).click();
+    await panel.getByRole('link', { name: 'Open full record', exact: true }).click();
   } else {
     await page.goto(`./#/records/${id}?profile=official&release_id=${release}`);
   }
   const full = page.locator('.public-record');
-  await expect(full.getByRole('tab')).toHaveText(['Location', 'Classification', 'Source']);
+  await expect(full.getByRole('tab')).toHaveText(['Location', 'Classification', 'Source', 'Contributions']);
   await expect(full.locator('.record-category img')).toHaveCount(0);
   await expect(full.getByText('Category definitions', { exact: true })).toHaveCount(0);
   await expect(full.locator('.record-locality')).toHaveText(width === 375 ? 'Denmark' : 'Synthetic locality, Denmark');
@@ -86,26 +95,53 @@ for (const width of [1440, 375]) test(`direct evidence access and optional locat
   await expect(location.getByRole('link', { name: 'Open in Google Maps', exact: true })).toHaveCount(0);
   await expect(full.getByRole('link', { name: 'Open in Map', exact: true })).toHaveAttribute('href', new RegExp(`release_id=${release}`));
   await expect(full.getByRole('link', { name: 'Open in Map', exact: true })).toHaveCSS('text-decoration-line', 'none');
-  await expect(full.getByRole('link', { name: 'Back to map', exact: true })).toHaveCSS('text-decoration-line', 'none');
+  const back = page.getByRole('navigation', { name: 'Record navigation', exact: true }).getByRole('link', { name: 'Back to map', exact: true });
+  await expect(back).toHaveCSS('text-decoration-line', 'none');
+  await expect(back).toHaveCSS('background-color', 'rgb(10, 10, 10)');
+  await expect(back).toHaveCSS('color', 'rgb(255, 255, 255)');
+  const sheet = await full.evaluate(element => {
+    const { width, height } = element.getBoundingClientRect();
+    return { width, height };
+  });
+  expect(sheet.height).toBeGreaterThanOrEqual(sheet.width * 297 / 210 - 1);
+  const recordId = full.locator('.record-id');
+  await expect(recordId).toHaveText('Record ID · ' + id);
+  await expect(recordId).toHaveCSS('white-space', 'nowrap');
+  const idBox = (await recordId.boundingBox())!;
+  const titleBox = (await full.getByRole('heading', { level: 1 }).boundingBox())!;
+  expect(idBox.y).toBeGreaterThan(titleBox.y + titleBox.height);
+  await expect(recordId).toHaveCSS('text-align', 'end');
+  expect(await recordId.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+  const nav = page.getByRole('navigation', { name: 'Record navigation', exact: true });
+  const copy = nav.getByRole('button', { name: 'Copy link', exact: true });
+  await expect(copy).toHaveCSS('background-color', 'rgb(10, 10, 10)');
+  await copy.click();
+  await expect(nav.getByRole('button', { name: 'Copied', exact: true })).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-copied-record', page.url());
+  await expect(full.getByRole('link', { name: 'Back to map', exact: true })).toHaveCount(0);
   await full.getByRole('tab', { name: 'Classification', exact: true }).click();
   const classification = full.getByRole('tabpanel', { name: 'Classification', exact: true });
   await expect(classification.getByText('Activity classification', { exact: true })).toBeVisible();
   await full.getByRole('tab', { name: 'Source', exact: true }).click();
   const source = full.getByRole('tabpanel', { name: 'Source', exact: true });
-  await expect(source.locator('.compact-source .direct-source')).toHaveAttribute('href', row.provenance_source_url);
-  const sourceFacts = source.locator('.source-facts');
-  const sourceReview = source.locator('details').filter({ has: page.locator('summary', { hasText: /^Source and review$/ }) });
-  await expect(sourceFacts).toHaveAttribute('open', '');
-  await expect(sourceReview).toHaveAttribute('open', '');
+  const openSource = source.getByRole('link', { name: 'Open source', exact: true });
+  await expect(openSource).toBeVisible();
+  await expect(openSource).toHaveAttribute('href', row.provenance_source_url);
+  await expect(openSource).toHaveAttribute('target', '_blank');
+  await expect(openSource).toHaveCSS('background-color', 'rgb(250, 248, 241)');
+  await expect(source.locator('a').filter({ hasText: row.provenance_source_name ?? '' })).toHaveCount(0);
+  const sourceReview = source.locator('.source-review');
+  await expect(source.getByRole('heading', { name: 'Source facts', exact: true })).toBeVisible();
+  await expect(sourceReview.getByRole('heading', { name: 'Source and review', exact: true })).toBeVisible();
+  await expect(full.locator('.record-tab-content details, .record-tab-content summary')).toHaveCount(0);
   await expect(sourceReview.getByText(/^(Observed|Retrieved|Publication)\b/)).toHaveCount(0);
   await expect(sourceReview.locator('time')).toHaveCount(0);
   await expect(full.getByText('Synthetic former name', { exact: true })).toBeVisible();
-  await sourceFacts.locator('summary').click();
-  await expect(full.getByText('Synthetic former name', { exact: true })).toBeHidden();
   await expect(full.getByText('Government-sourced', { exact: true })).toBeVisible();
-  await expect(full.locator('.compact-source .direct-source')).toBeVisible();
+  await expect(full.getByRole('navigation', { name: 'Record contribution actions' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /^(Previous|Next)$/ })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await full.getByRole('link', { name: 'Back to map', exact: true }).click();
+  await back.click();
   await expect(page).toHaveURL(new RegExp(`#/map\\?.*release_id=${release}`));
   await expect(page.getByRole('button', { name: 'Search map' })).toBeVisible();
 });
@@ -116,7 +152,16 @@ test('long reference-provider attributions remain readable in mobile facility de
   await mockPublicRecord(page,{display_precision:'approximate',geometry_provenance:{origin:'verified_coarse_reference',provider,reference_source_id:'synthetic-reference'}});
   await page.goto(`./#/records/${id}?profile=official&release_id=${release}`);
   const full=page.locator('.public-record');
-  await expect(full.getByText(provider,{exact:true})).toBeVisible();
+  const providerText = full.getByText(provider, { exact: true });
+  await expect(providerText).toBeVisible();
+  const height = await full.evaluate(sheet => sheet.getBoundingClientRect().height);
+  const locationTab = full.getByRole('tab', { name: 'Location', exact: true });
+  const locationPanelId = await locationTab.getAttribute('aria-controls');
+  await full.getByRole('tab', { name: 'Source', exact: true }).click();
+  await expect(full.getByRole('tabpanel', { name: 'Source', exact: true })).toBeVisible();
+  await expect(full.locator('[id="' + locationPanelId + '"]')).toHaveAttribute('inert', '');
+  await expect(providerText).toBeHidden();
+  expect(await full.evaluate(sheet => sheet.getBoundingClientRect().height)).toBeCloseTo(height);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
 
@@ -154,7 +199,7 @@ test('a verified slaughter range keeps its codebook in Source facts even without
   await page.goto(`./#/records/${id}?profile=official&release_id=${release}`);
   await page.getByRole('tab', { name: 'Source', exact: true }).click();
   const sourceFacts = page.getByRole('tabpanel', { name: 'Source', exact: true }).locator('.source-facts');
-  await expect(sourceFacts).toHaveAttribute('open', '');
+  await expect(sourceFacts.getByRole('heading', { name: 'Source facts', exact: true })).toBeVisible();
   await expect(sourceFacts.getByRole('link', { name: 'Source codebook' })).toHaveAttribute('href', 'https://example.test/codebook');
   await expect(sourceFacts.locator('dl')).toHaveCount(0);
 });
@@ -175,21 +220,23 @@ async function mockPublicRecord(page: Page, overrides: Record<string, unknown> =
     else if (path === `/api/v2/locations/${id}/aphis-report-links`) {
       const params = new URL(route.request().url()).searchParams;
       const kind = params.get('kind');
-      const olderAnnual = kind === 'annual_reports' && params.has('cursor');
+      const annual = kind === 'annual_reports';
+      const limit = Number(params.get('limit'));
+      const nextPage = params.has('cursor');
       if (kind === 'annual_reports' && reportFailureRemaining > 0) { reportFailureRemaining -= 1; return route.fulfill({ status: 503, contentType: 'application/json', body: '{}' }); }
-      body = { api_version: 'v2', data: kind === 'annual_reports' ? [{
-        reference_id: olderAnnual ? '550e8400-e29b-41d4-a716-446655440003' : '550e8400-e29b-41d4-a716-446655440001', source_id: 'us.aphis.annual-reports', evidence_type: 'annual_reports',
-        event_date: null, event_period: olderAnnual ? '2024' : '2025',
-        source_url: 'https://direct.aphis.usda.gov/awa/research-facility-report/annual-summary',
-        report_url: 'https://www.aphis.usda.gov/sites/default/files/annual-report.pdf', column_e_url: null,
-        reference_origin: 'release_approved_evidence', match_method: 'exact_source_identifier',
-      }] : [{
-        reference_id: '550e8400-e29b-41d4-a716-446655440002', source_id: 'us.inspections', evidence_type: 'inspections',
-        event_date: '2025-02-03', event_period: null,
-        source_url: 'https://direct.aphis.usda.gov/awa/search/inspection-reports',
-        report_url: null, column_e_url: null,
-        reference_origin: 'release_approved_evidence', match_method: 'exact_source_identifier',
-      }], meta: { profile: 'official', release_id: release, ruleset_version: 'synthetic-rules', kind, limit: 20, next_cursor: options.annualHistory && kind === 'annual_reports' && !olderAnnual ? '550e8400-e29b-41d4-a716-446655440001' : null, public_projection: true } };
+      const itemCount = options.annualHistory && (annual ? nextPage : !nextPage) ? limit : 1;
+      const items = Array.from({ length: itemCount }, (_, index) => {
+        const offset = nextPage ? (annual ? 1 : limit) + index : index;
+        return {
+          reference_id: `550e8400-e29b-41d4-a716-${(446655440001 + offset + (annual ? 0 : 100)).toString()}`,
+          source_id: annual ? 'us.aphis.annual-reports' : 'us.inspections', evidence_type: kind,
+          event_date: annual ? null : `2025-02-${String(3 + offset).padStart(2, '0')}`, event_period: annual ? String(2025 - offset) : null,
+          source_url: annual ? 'https://direct.aphis.usda.gov/awa/research-facility-report/annual-summary' : 'https://direct.aphis.usda.gov/awa/search/inspection-reports',
+          report_url: annual ? 'https://www.aphis.usda.gov/sites/default/files/annual-report.pdf' : null, column_e_url: null,
+          reference_origin: 'release_approved_evidence', match_method: 'exact_source_identifier',
+        };
+      });
+      body = { api_version: 'v2', data: items, meta: { profile: 'official', release_id: release, ruleset_version: 'synthetic-rules', kind, limit, next_cursor: options.annualHistory && !nextPage ? items.at(-1)?.reference_id : null, public_projection: true } };
     }
     else if (path.startsWith('/api/v2/graph/')) body = { api_version: 'v2-graph-v1', data: [], meta: { ...meta, limit: 20, page_max: 100, next_cursor: null, public_projection: true } };
     else if (path === '/api/v2/map/feed') body = { api_version: 'v2', data: { type: 'FeatureCollection', features: [] }, meta: {
@@ -218,13 +265,16 @@ for (const width of [320,1440]) test(`APHIS carrier explanation is readable at $
   await mockPublicRecord(page,{provenance_source_id:'us.aphis',category:'other_regulated_premises',taxonomy_display_category:'other_regulated_premises',taxonomy_primary_categories:['other_regulated_premises'],taxonomy_leaf_activities:[{key:'general_food_business',label:'General food business'}],taxonomy_assignments:[],native_activity_code:'Class T',native_activity_label:'Class T - Carrier',processing_activities:{},species_slaughtered:{},derived_source_volume_ranges:undefined});
   await page.goto(`./#/records/${id}?profile=official&release_id=${release}`);
   const detail=page.locator('.public-record'),explanation=detail.locator('[data-classification-explanation]');
+  await expect(detail.locator('.record-category')).toHaveText('Carrier');
   await expect(explanation).toHaveText('APHIS Class T carriers transport regulated animals for hire, including by road, air, rail or sea.');
   await expect(explanation).not.toContainText(/laborator|Recorded activities/);
   await expect(page.getByText('Local V2 list response was rejected.',{exact:true})).toHaveCount(0);
-  const classificationDetails=detail.locator('#record-panel-classification');
+  const classificationTab = detail.getByRole('tab', { name: 'Classification', exact: true });
+  const classificationPanelId = await classificationTab.getAttribute('aria-controls');
+  const classificationDetails = detail.locator('[id="' + classificationPanelId + '"]');
   await expect(classificationDetails).toBeHidden();
   if(process.env.UEC_CLASSIFICATION_CAPTURE_DIR) await page.screenshot({path:`${process.env.UEC_CLASSIFICATION_CAPTURE_DIR}/classification-carrier-${width}.png`});
-  await detail.getByRole('tab', { name: 'Classification', exact: true }).click();
+  await classificationTab.click();
   await expect(classificationDetails).toBeVisible();
   await expect(classificationDetails).toContainText('Class T - Carrier');
   await expect(detail.getByRole('link',{name:'APHIS classification guide',exact:true})).toHaveCount(0);
@@ -239,6 +289,9 @@ test('French research narrative labels the exact reported count and year, withou
   const explanation=page.locator('.public-record [data-classification-explanation]');
   await expect(explanation).toContainText('Le rapport de l’exercice 2025 recense 15 animaux parmi les espèces déclarées.');
   await expect(explanation).not.toContainText(/mort|tués|sacrifi|estimated/);
+  const reportFacts = page.locator('.report-facts');
+  await expect(reportFacts.getByRole('heading')).toBeVisible();
+  await expect(reportFacts.getByText('Synthetic species A: 12', { exact: true })).toBeVisible();
   if(process.env.UEC_CLASSIFICATION_CAPTURE_DIR) await page.screenshot({path:`${process.env.UEC_CLASSIFICATION_CAPTURE_DIR}/classification-research-fr-mobile.png`});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)).toBe(false);
 });
@@ -251,7 +304,7 @@ test('city-level geocoding keeps its approximation and actual provider score in 
   const panel = page.locator('.map-summary');
   await expect(panel).toBeVisible();
   await expect(panel.getByText('Approximate location', { exact: true })).toHaveCount(0);
-  await panel.getByRole('link', { name: 'View full record', exact: true }).click();
+  await panel.getByRole('link', { name: 'Open full record', exact: true }).click();
   const full = page.locator('.public-record');
   await expect(full).toContainText('Approximate location');
   await expect(full.locator('.location-details')).toBeVisible();
@@ -259,11 +312,11 @@ test('city-level geocoding keeps its approximation and actual provider score in 
   await expect(full.getByText('Synthetic geocoder', { exact: true })).toBeVisible();
   await expect(full.getByText('55, 10', { exact: true })).toBeVisible();
   await expect(full.getByText('Address', { exact: true })).toHaveCount(0);
-  await expect(full.locator('.location-preview')).toHaveAttribute('aria-label', 'Satellite location preview');
+  await expect(full.locator('.location-preview')).toHaveAttribute('aria-label', 'Approximate road map preview');
   const pageOrder = await full.evaluate(root => {
     const tabs = root.querySelector('.record-tabs');
     const preview = root.querySelector('.location-preview');
-    const activities = root.querySelector('#activities-heading');
+    const activities = root.querySelector('.classification-overview h2');
     return Boolean(tabs && preview && activities &&
       (activities.compareDocumentPosition(preview) & Node.DOCUMENT_POSITION_FOLLOWING) &&
       (preview.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING));
@@ -285,22 +338,53 @@ test('unmapped public records do not create a location map', async ({ page }) =>
 });
 
 for(const state of ['empty','populated','error'] as const) test(`facility Connections tab reflects for ${state} data`,async({page})=>{
-  await mockPublicRecord(page);
-  await page.route('**/api/v2/graph/**',route=>{
+  await page.setViewportSize({ width: 375, height: 760 });
+  await mockPublicRecord(page, state === 'populated' ? { provenance_source_id: 'us.aphis' } : {});
+  let finishLookup!: () => void;
+  const pendingLookup = new Promise<void>(resolve => { finishLookup = resolve; });
+  let graphCalls = 0;
+  await page.route('**/api/v2/graph/**',async route=>{
+    graphCalls += 1;
+    await pendingLookup;
     if(state==='error')return route.fulfill({status:503,json:{}});
-    const endpoint=(entity_type:string,entity_id:string,display_name:string)=>({entity_type,entity_id,display_name,source_id:'synthetic-source',identifier_type:'synthetic',source_identifier:entity_id});
+    const endpoint=(entity_type:string,entity_id:string,display_name:string | null)=>({entity_type,entity_id,display_name,source_id:'synthetic-source',identifier_type:'synthetic',source_identifier:'synthetic-internal-identifier'});
     const edge={connection_edge_id:'550e8400-e29b-41d4-a716-446655440009',from:endpoint('facility',id,'Synthetic facility'),to:endpoint('organization','550e8400-e29b-41d4-a716-446655440008','Synthetic research organization'),relationship_type:'source_assertion',connection_type:'exact',confidence:1,confidence_band:'exact',match_method:'exact_source_identifier',signals:{},contradictions:[],provenance:{source_ids:['synthetic-source'],observed_at:observed,release_id:release},source_references:[{source_id:'synthetic-source'}],observed_at:observed,computed_at:observed,ruleset:'synthetic-rules',conflicting:false,publication_warning:'Synthetic connection fixture',disclaimer:'Synthetic evidence only'};
-    return route.fulfill({json:{api_version:'v2-graph-v1',data:state==='populated'?[edge]:[],meta:{...meta,limit:20,page_max:100,next_cursor:null,public_projection:true}}});
+    const inferred = {
+      ...edge,
+      connection_edge_id: '550e8400-e29b-41d4-a716-446655440010',
+      to: endpoint('organization', '550e8400-e29b-41d4-a716-446655440011', null),
+      connection_type: 'inferred', confidence: 0.75, confidence_band: 'medium',
+      match_method: 'shared_business_name', signals: { shared_name: true },
+    };
+    return route.fulfill({json:{api_version:'v2-graph-v1',data:state==='populated'?[edge, inferred]:[],meta:{...meta,limit:20,page_max:100,next_cursor:null,public_projection:true}}});
   });
-  const lookup = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v2/graph/connections');
   await page.goto(`./#/records/${id}?profile=official&release_id=${release}`);
-  await lookup;
+  await expect.poll(() => graphCalls).toBe(1);
+  const heading = page.getByRole('heading', { name: row.canonical_name, exact: true });
+  await expect(heading).toHaveCount(0);
+  finishLookup();
+  await expect(heading).toBeVisible();
   const tab = page.getByRole('tab', { name: 'Connections', exact: true });
   if (state === 'empty') { await expect(tab).toHaveCount(0); return; }
   await tab.click();
   const panel = page.getByRole('tabpanel', { name: 'Connections', exact: true });
-  if (state === 'populated') await expect(panel.getByText('Synthetic research organization', { exact: true })).toBeVisible();
-  else await expect(panel.getByRole('button', { name: 'Retry', exact: true })).toBeVisible();
+  await expect(panel.getByRole('combobox')).toHaveCount(0);
+  const tabs = page.getByRole('tab');
+  await expect(tabs).toHaveCount(state === 'populated' ? 6 : 5);
+  const widths = await tabs.evaluateAll(elements => elements.map(element => element.getBoundingClientRect().width));
+  expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(1);
+  if (state === 'populated') {
+    const named = panel.getByRole('listitem').filter({ hasText: 'Synthetic research organization' });
+    const unnamed = panel.getByRole('listitem').filter({ hasText: 'Inferred' });
+    await expect(named.getByText('Exact source', { exact: true })).toBeVisible();
+    await expect(named.getByRole('heading', { name: 'Method and evidence', exact: true })).toBeVisible();
+    await expect(named.getByText('Exact source identifier', { exact: true })).toBeVisible();
+    await expect(unnamed.getByText('Organization', { exact: true })).toBeVisible();
+    await expect(unnamed.getByText(/Inferred · medium confidence/i)).toBeVisible();
+    await expect(unnamed.getByText('Shared name', { exact: true })).toBeVisible();
+    await expect(panel).not.toContainText(/synthetic-internal-identifier|Synthetic evidence only/);
+  } else await expect(panel.getByRole('button', { name: 'Retry', exact: true })).toBeVisible();
+  expect(graphCalls).toBe(1);
 });
 
 test('a failed map image leaves the facility record readable and announces the map limitation', async ({ page }) => {
@@ -340,9 +424,9 @@ test('APHIS source records load both report lists automatically and retry indepe
   await expect(location).toBeFocused();
   await expect(page.getByRole('tabpanel', { name: 'Location', exact: true })).toBeVisible();
   await location.press('End');
-  const source = page.getByRole('tab', { name: 'Source', exact: true });
-  await expect(source).toBeFocused();
-  await source.press('Home');
+  const contributions = page.getByRole('tab', { name: 'Contributions', exact: true });
+  await expect(contributions).toBeFocused();
+  await contributions.press('Home');
   await expect(reports).toBeFocused();
   await expect(annual.getByText('Annual report · FY2025', { exact: true })).toBeVisible();
   expect(kinds).toEqual(['inspections', 'annual_reports', 'annual_reports']);
@@ -355,7 +439,7 @@ for (const [certificateClass, kinds] of [
   const requests: (string | null)[] = [];
   page.on('request', request => {
     const url = new URL(request.url());
-    if (url.pathname === `/api/v2/locations/${id}/aphis-report-links`) requests.push(url.searchParams.get('kind'));
+    if (url.pathname === `/api/v2/locations/${id}/aphis-report-links`) requests.push(`${url.searchParams.get('kind')}:${url.searchParams.get('limit')}`);
   });
   await mockPublicRecord(page, {
     provenance_source_id: 'us.aphis', native_activity_code: certificateClass,
@@ -363,14 +447,25 @@ for (const [certificateClass, kinds] of [
   }, { annualHistory: true });
   await page.goto(`./#/records/${id}?profile=official&release_id=${release}`);
   const annual = page.getByRole('region', { name: 'Annual reports', exact: true });
+  const inspections = page.getByRole('region', { name: 'Inspection reports', exact: true });
   await expect(page.getByText('Inspection · 2025-02-03', { exact: true })).toBeVisible();
+  await expect(inspections.getByRole('listitem')).toHaveCount(5);
+  await expect(inspections.getByRole('button', { name: 'Load more inspection reports' })).toBeVisible();
   if (certificateClass === 'Class R') {
-    await expect(annual.getByText('Annual report · FY2025', { exact: true })).toBeVisible();
-    await expect(annual.getByText('Annual report · FY2024', { exact: true })).toBeVisible();
+    await expect(annual.getByRole('listitem')).toHaveCount(5);
+    const loadAnnual = annual.getByRole('button', { name: 'Load more annual reports' });
+    await expect(loadAnnual).toBeVisible();
+    expect(requests).toEqual(kinds.map(kind => `${kind}:5`));
+    await loadAnnual.click();
+    await expect(annual.getByRole('listitem')).toHaveCount(6);
+    await expect(inspections.getByRole('listitem')).toHaveCount(5);
+    await inspections.getByRole('button', { name: 'Load more inspection reports' }).click();
+    await expect(inspections.getByRole('listitem')).toHaveCount(6);
+    expect(requests).toEqual([...kinds, 'inspections'].map(kind => `${kind}:5`));
   } else {
     await expect(annual).toHaveCount(0);
     const search = page.getByRole('link', { name: 'Search USDA inspection reports', exact: true });
     await expect(search).toHaveAttribute('href', 'https://aphis.my.site.com/PublicSearchTool/s/inspection-reports');
+    expect(requests).toEqual(kinds.map(kind => `${kind}:5`));
   }
-  expect(requests).toEqual(kinds);
 });

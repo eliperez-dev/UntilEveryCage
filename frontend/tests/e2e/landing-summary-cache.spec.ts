@@ -7,11 +7,16 @@ function gate() {
 }
 async function install(page: Page) {
   const releaseId = 'synthetic-landing-cache';
-  const state = { generation: 1, status: 200, completeCountries: true, countryRequests: 0, manifestGate: null as ReturnType<typeof gate> | null,
+  const state = { generation: 1, status: 200, completeCountries: true, countryRequests: 0, exampleRequests: 0, manifestGate: null as ReturnType<typeof gate> | null,
     facetsGate: null as ReturnType<typeof gate> | null, countryGate: null as ReturnType<typeof gate> | null, requests: [] as string[] };
   await page.route('https://**/*', route => route.abort());
   await page.route('**/api/v2/**', async route => {
     const url = new URL(route.request().url()), precision = url.searchParams.get('display_precision');
+    if (url.pathname === '/api/v2/locations' && precision === 'source_reported' && url.searchParams.get('limit') === '32') {
+      state.exampleRequests++;
+      return route.fulfill({ json: { api_version: 'v2', data: [], meta: { profile: 'official', release_id: releaseId,
+        ruleset_version: 'synthetic-rules', coverage_note: 'No synthetic example for this summary check.', total_count: 0, next_cursor: null } } });
+    }
     state.requests.push(url.pathname);
     if (url.pathname === '/api/v2/releases/manifest') {
       await state.manifestGate?.promise;
@@ -72,6 +77,7 @@ test('landing waits for one authoritative response on both first load and refres
   await expect(page.locator('.release-totals dd')).toHaveText(['11', '7', '2', '2']);
   expect(facetsRequests(state)).toBe(before + 1);
   expect(state.requests.every(path => path === '/api/v2/discovery/facets')).toBe(true);
+  await expect.poll(() => state.exampleRequests).toBe(2);
 });
 
 test('landing invalidates changed restrictions before new facets and clears unavailable cached releases', async ({ page }) => {

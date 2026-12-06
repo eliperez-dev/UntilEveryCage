@@ -61,15 +61,6 @@ async function mockSanitizedApi(page: Page) {
   });
 }
 
-async function selectTheme(page: Page, theme: 'dark' | 'light') {
-  await page.getByRole('button', { name: 'More tools', exact: true }).click();
-  const field = page.getByLabel('Theme', { exact: true });
-  await field.selectOption(theme);
-  await expect(field).toHaveValue(theme);
-  await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-  await page.getByRole('button', { name: 'Close more tools', exact: true }).click();
-}
-
 const contrast = (foreground: string, background: string) => {
   const luminance = (color: string) => {
     const channels = color.match(/[\d.]+/g)?.slice(0, 3).map(Number) ?? [];
@@ -93,24 +84,15 @@ async function expectAppSurface(page: Page, selector: string, label: string, pag
   }
 }
 
-test('saved theme is applied before the app module starts', async ({ page }) => {
+test('an old light preference has no effect and the language menu stays dark', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('uec-theme', 'light'));
-  let resumeModule!: () => void;
-  const hold = new Promise<void>(resolve => resumeModule = resolve);
-  await page.route('**/src/main.ts*', async route => { await hold; await route.continue(); });
-  await page.goto('./#/about', { waitUntil: 'commit' });
-  await expect.poll(() => page.locator('html').getAttribute('data-theme')).toBe('light');
-  expect(await page.evaluate(() => document.documentElement.style.colorScheme)).toBe('light');
-  resumeModule();
-  await expect(page.getByRole('heading', { name: 'About Until Every Cage is Empty' })).toBeVisible();
-});
-
-test('the masthead keeps the theme control inside More tools', async ({ page }) => {
   await page.goto('./#/about');
-  const tools = page.getByRole('button', { name: 'More tools', exact: true });
-  await expect(page.getByLabel('Theme', { exact: true })).toHaveCount(0);
-  await tools.click();
-  await expect(page.locator('#shared-tools-menu').getByLabel('Theme', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'About Until Every Cage is Empty' })).toBeVisible();
+  await expect(page.getByRole('banner')).toHaveCSS('color-scheme', 'dark');
+  await expect(page.getByRole('button', { name: 'More tools', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Language', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Language', exact: true })).toHaveCSS('color-scheme', 'dark');
+  await expectReadable(page.getByRole('button', { name: 'English', exact: true }), 'Language menu');
 });
 
 const publicViews = [
@@ -138,31 +120,39 @@ async function expectReadable(locator: ReturnType<Page['locator']>, label: strin
 }
 
 for (const { route, width, surface, label } of publicViews) {
-  for (const theme of ['dark', 'light'] as const) {
-    test(`${label} remains readable in ${theme} theme`, async ({ page }) => {
-      const pageErrors: string[] = [];
-      page.on('pageerror', error => pageErrors.push(error.message));
-      await page.setViewportSize({ width, height: 844 });
-      await mockSanitizedApi(page);
-      await page.goto(route);
-      await expectAppSurface(page, surface, label, pageErrors);
-      await selectTheme(page, theme);
-      await expectReadable(page.locator(surface).first(), label);
+  test(`${label} remains readable in the fixed palette`, async ({ page }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', error => pageErrors.push(error.message));
+    await page.setViewportSize({ width, height: 844 });
+    await mockSanitizedApi(page);
+    await page.goto(route);
+    await expectAppSurface(page, surface, label, pageErrors);
+    await expect(page.getByRole('banner')).toHaveCSS('color-scheme', 'dark');
+    await expect(page.locator(surface).first()).toHaveCSS('color-scheme', label === 'facility' ? 'light' : 'dark');
+    await expectReadable(page.locator(surface).first(), label);
 
-      if (label === 'About') {
-        await expectReadable(page.locator('.faq-page p').first(), 'FAQ body text');
-        await expectReadable(page.locator('.estimate-number').first(), 'About counter');
-      }
-      if (label === 'facility') {
-        await expectReadable(page.locator('.aphis-reports a').first(), 'APHIS report link');
-      }
-      if (label === 'Data') {
-        await expectReadable(page.getByRole('link', { name: 'Download complete CSV' }), 'CSV download');
-        const operation = page.locator('.explorer .swagger-ui .opblock').first();
-        await operation.locator('.opblock-summary-control').click();
-        await expectReadable(operation.locator('table thead th').first(), 'Swagger table heading');
-      }
-      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    });
-  }
+    if (label === 'map search') {
+      await page.getByRole('button', { name: 'More tools', exact: true }).click();
+      await expect(page.locator('#shared-tools-menu')).toHaveCSS('color-scheme', 'dark');
+      await expect(page.getByLabel('Theme', { exact: true })).toHaveCount(0);
+    }
+    if (label === 'About') {
+      await expectReadable(page.locator('.faq-page p').first(), 'FAQ body text');
+    }
+    if (label === 'facility') {
+      await expect(page.locator('.public-record')).toHaveCSS('background-color', 'rgb(242, 240, 232)');
+      const paper = (await page.locator('.public-record').boundingBox())!;
+      expect(paper.width).toBeLessThan(width);
+      expect(paper.x).toBeGreaterThan(0);
+      await expectReadable(page.getByRole('tab', { name: 'Location', exact: true }), 'Record tab');
+      await expectReadable(page.locator('.aphis-reports a').first(), 'APHIS report link');
+    }
+    if (label === 'Data') {
+      await expectReadable(page.getByRole('link', { name: 'Download complete CSV' }), 'CSV download');
+      const operation = page.locator('.explorer .swagger-ui .opblock').first();
+      await operation.locator('.opblock-summary-control').click();
+      await expectReadable(operation.locator('table thead th').first(), 'Swagger table heading');
+    }
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
 }

@@ -115,8 +115,7 @@
 <style>
   .public-identity { display:grid; gap:.25rem; margin-bottom:.15rem; }
   .section-heading { font-size:.8125rem; margin:.3rem 0 0; padding-top:.75rem; border-top:1px solid var(--line); font-weight:600; }
-  .intake { --form-error:#b42318; color:var(--ink); font:.875rem/1.5 var(--ui-font); min-width:0; }
-  :global(html[data-theme=dark]) .intake { --form-error:#ff8686; }
+  .intake { color:var(--ink); font:.875rem/1.5 var(--ui-font); min-width:0; }
   header { display:flex; align-items:baseline; justify-content:space-between; gap:.65rem; margin-bottom:.75rem; }
   h2 { margin:0; font:400 1.25rem/1.2 var(--ui-font); letter-spacing:-.02em; }
   header>span { font-size:.6875rem; color:var(--ink-muted); white-space:nowrap; }

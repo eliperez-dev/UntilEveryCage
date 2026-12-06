@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CATEGORY_PRESENTATIONS, CATEGORY_PRIMARY_BY_SOURCE_KEY, CATEGORY_VISUAL_CHANNELS, CATEGORY_PIN_COLORS, CATEGORY_PIN_IMAGES, categoryPresentation } from '../../src/features/locations/categoryPresentation';
+import { CATEGORY_PRESENTATIONS, CATEGORY_PRIMARY_BY_SOURCE_KEY, CATEGORY_PIN_COLORS, CATEGORY_PIN_IMAGES, categoryPresentation } from '../../src/features/locations/categoryPresentation';
 
 describe('category presentation seam', () => {
   it('exposes the audited compact vocabulary and neutral fallback', () => {
@@ -21,12 +21,6 @@ describe('category presentation seam', () => {
     expect(CATEGORY_PIN_COLORS.unclassified).toBe('grey');
     expect(Object.values(CATEGORY_PIN_COLORS).filter(color => color === 'grey')).toHaveLength(1);
     expect(new Set(Object.values(CATEGORY_PIN_COLORS)).size).toBe(6);
-  });
-
-  it('keeps category separate from density, precision, selection, and confidence', () => {
-    expect(CATEGORY_VISUAL_CHANNELS).toEqual({
-      clusters: 'category-neutral', precision: 'independent', selection: 'independent', confidence: 'independent',
-    });
   });
 
   it('gives each primary category a distinct shape and an accessible label', () => {

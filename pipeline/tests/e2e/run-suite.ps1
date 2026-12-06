@@ -33,7 +33,10 @@ try {
   foreach ($test in $tests) {
     Write-Host "[e2e] running $test"
     & python -m unittest $test -v
-    if ($LASTEXITCODE -ne 0) { throw "E2E module failed: $test (exit $LASTEXITCODE)" }
+    if ($LASTEXITCODE -ne 0) {
+      Write-Output "::error title=API E2E module failed::$test"
+      throw "E2E module failed: $test (exit $LASTEXITCODE)"
+    }
   }
   Write-Host "[e2e] $Suite suite passed ($($tests.Count) isolated modules)"
 }

@@ -2,8 +2,6 @@ import { expect, test, type Page } from '@playwright/test';
 const id = '18c6ef3a-28cd-4c8e-a9bb-3951f45f210d';
 const second = '27d7ef4b-39de-4d9f-bacc-4062f560321e';
 const third = '38e8af5c-40ef-4e0a-adbd-5173f671432f';
-const email = 'synthetic-followup@example.test';
-const secret = 'synthetic-private-receipt';
 const publicWire = {facility_id:id,canonical_name:'Synthetic public record',city:'Synthetic locality',country_code:'DK',category:'Synthetic activity',source_type:'official',publication_profile:'official',factual_review_status:'reviewed',privacy_screening_status:'passed',project_approval:'approved',reviewer_role:null,publication_warning:null,display_precision:'unmapped',latitude:null,longitude:null,first_observed_at:null,last_observed_at:'2026-01-01T00:00:00Z',observation_count:1,lifecycle_status:'active_observed',provenance_source_id:'synthetic.source',provenance_source:null,provenance_source_name:'Synthetic public authority',provenance_source_url:'https://example.test/source',provenance_retrieved_at:'2026-01-01T00:00:00Z',source_rights_status:'cleared',release_id:'synthetic-release',release_ruleset_version:'synthetic-rules'};
 async function isolate(page: Page, publicShell = false) {
   await page.route('**/*', route => { const url = new URL(route.request().url()); return url.protocol.startsWith('http') && !['localhost','127.0.0.1'].includes(url.hostname) ? route.abort() : route.fallback(); });
@@ -16,7 +14,13 @@ const candidate = (candidate_id = id) => ({ candidate_id, source_id:'synthetic.s
 test('direct API and About destinations preserve safe map context and section aliases', async ({ page }) => {
   await isolate(page); await page.goto('./#/about?map=%23%2Fmap%3Flat%3D44.5%26lon%3D8.1%26z%3D5%26release_id%3Drelease-2026-10');
   await expect(page.getByRole('button',{name:'Account menu'})).toHaveCount(0);
-  await expect(page.getByRole('button',{name:'More tools',exact:true})).toBeVisible();
+  await expect(page.locator('.about-intro').getByRole('link')).toHaveCount(0);
+  const guideImages = page.locator('.about-guide').getByRole('img');
+  await expect(guideImages).toHaveCount(2);
+  for (const picture of await guideImages.all()) {
+    await picture.scrollIntoViewIfNeeded();
+    await expect.poll(() => picture.evaluate(node => node.naturalWidth)).toBeGreaterThan(0);
+  }
   const nav = page.getByRole('navigation', { name: 'Primary' });
   await expect(nav.getByRole('link')).toHaveText(['Map','Data','Contribute','About']);
   await nav.getByRole('link',{name:'Data',exact:true}).click();
@@ -158,40 +162,6 @@ test('Downloads distinguishes no release from a service failure and keeps its sp
   await expect(page.getByText('Release availability could not be checked. Try again.',{exact:true})).toBeVisible();
   await expect(page.getByText('No public release is available yet.',{exact:true})).toHaveCount(0);
   await expect(page.getByRole('button',{name:'Retry',exact:true})).toBeVisible();
-});
-
-test('optional email is private and receipt copying, fallback, and status work without persistence', async ({ page }) => {
-  test.skip(process.env.VITE_COMMUNITY_PILOT !== 'true','Requires local intake UI.');
-  await isolate(page,true);
-  await page.route('**/api/community/capabilities', route => route.fulfill({contentType:'application/json',body:JSON.stringify({enabled:true,types:['facility','evidence','correction','duplicate','privacy_removal']})}));
-  await page.addInitScript(() => { Object.defineProperty(navigator,'clipboard',{value:{writeText:async(value:string) => { (window as unknown as {syntheticCopy:string}).syntheticCopy=value; }},configurable:true}); });
-  let submitted: Record<string,unknown> | undefined; let statusBody: Record<string,unknown> | undefined;
-  await page.route('**/api/community/submissions', async route => { submitted=route.request().postDataJSON(); await route.fulfill({status:201,contentType:'application/json',body:JSON.stringify({submission_id:id,receipt_secret:secret,status:'received',contact_email:email})}); });
-  await page.route('**/api/community/status', async route => { statusBody=route.request().postDataJSON(); await route.fulfill({contentType:'application/json',body:JSON.stringify({submission_id:id,status:'screened',contact_email:email})}); });
-  await page.goto('./#/contribute?type=evidence');
-  await page.getByLabel('Post my contribution to the community board',{exact:true}).uncheck();await page.locator('#intake-target').fill(second); await page.getByLabel(/What did you find/).fill('Synthetic evidence');
-  await page.getByLabel('Email for follow-up',{exact:true}).fill(email); await page.getByLabel(/I have permission/).check();
-  await page.getByRole('button',{name:'Send for review'}).click();
-  await expect(page.getByRole('heading',{name:'Contribution received'})).toBeVisible();
-  expect(submitted!.contact_email).toBe(email);
-  await expect(page.getByText(email,{exact:true})).toHaveCount(0);
-  await page.getByRole('button',{name:'Copy tracking link',exact:true}).click();
-  await expect(page.getByRole('button',{name:'Copied',exact:true})).toBeVisible();
-  expect(await page.evaluate(() => (window as unknown as {syntheticCopy:string}).syntheticCopy)).toContain(`#/contribution-status?submission_id=${id}&receipt_secret=${secret}`);
-  await page.evaluate(() => Object.defineProperty(navigator,'clipboard',{value:{writeText:async() => {throw new Error('synthetic unavailable');}},configurable:true}));
-  await page.getByRole('button',{name:'Copied',exact:true}).click();
-  await expect(page.getByRole('alert')).toContainText('The link could not be copied.');
-  expect(page.url()).not.toContain(secret); expect(page.url()).not.toContain(email);
-  expect(await page.evaluate(() => JSON.stringify({...localStorage,...sessionStorage}))).not.toContain(email);
-  expect(await page.evaluate(() => JSON.stringify({...localStorage,...sessionStorage}))).not.toContain(secret);
-  await page.getByRole('link',{name:'Track submission',exact:false}).click();
-  await expect(page.getByRole('heading',{name:'Privacy screened',exact:true})).toBeVisible();
-  await expect(page.getByText(/This does not verify the facts or approve publication/)).toBeVisible();
-  expect(statusBody).toEqual({submission_id:id,receipt_secret:secret});
-  expect(new URL(page.url()).search).not.toContain(secret);
-  await page.getByRole('link',{name:'Contribute',exact:true}).click();
-  await expect(page.getByLabel('Email for follow-up',{exact:true})).toHaveValue('');
-  await expect(page.getByLabel('Private receipt',{exact:true})).toHaveCount(0);
 });
 
 test('record details copy an ID and link and prefill correction and privacy requests', async ({ page }) => {

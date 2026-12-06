@@ -1,8 +1,8 @@
 <script lang="ts">
   import { tick, type Snippet } from "svelte";
   import type { MapDisplaySettings } from '../design-lab/contract';
+  import { DEFAULT_FACILITY_PIN_SCALE } from '../design-lab/components/facilityPinScale';
   import { language, tr, LANGUAGE_OPTIONS, languageLoadState, selectLanguage, type Language } from './language';
-  import ThemeControl from './ThemeControl.svelte';
   let {
     current,
     mapHref,
@@ -37,10 +37,34 @@
   } = $props();
 
   const logo = `${import.meta.env.BASE_URL}assets/icon.png`;
+  let stackedNavigation = $state(false);
+  function fitNavigation(node: HTMLDivElement) {
+    const brand = node.querySelector<HTMLElement>('.wordmark')!;
+    const navigation = node.querySelector<HTMLElement>('nav')!;
+    const actions = node.querySelector<HTMLElement>('.masthead-actions')!;
+    const narrow = matchMedia('(max-width: 38rem)');
+    function measure() {
+      if (narrow.matches) {
+        stackedNavigation = true;
+        return;
+      }
+      const { paddingLeft, paddingRight, columnGap } = getComputedStyle(node);
+      const usableWidth = node.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight);
+      const neededWidth = navigation.offsetWidth + 2 * (Math.max(brand.offsetWidth, actions.offsetWidth) + parseFloat(columnGap));
+      stackedNavigation = neededWidth > usableWidth;
+    }
+    const observer = new ResizeObserver(measure);
+    for (const part of [node, brand, navigation, actions]) observer.observe(part);
+    narrow.addEventListener('change', measure);
+    measure();
+    return { destroy() { observer.disconnect(); narrow.removeEventListener('change', measure); } };
+  }
   const context = $derived(mapHref === '#/map' ? '' : `map=${encodeURIComponent(mapHref)}`);
   const aboutHref = $derived(`#/about${context ? `?${context}` : ''}`);
   const contributeHref = $derived(`#/community${context ? `?${context}` : ''}`);
   const menuHref = (path: string) => `#/${path}${context ? `?${context}` : ''}`;
+  const mapSettingsAvailable = $derived(current === 'map' && Boolean(mapDisplaySettings || onreleasechange));
+  const hasTools = $derived(Boolean(mapTools) || mapSettingsAvailable);
   let toolsOpen = $state(false);
   let languageOpen = $state(false);
   let languageButton = $state<HTMLButtonElement>();
@@ -72,7 +96,7 @@
     if (await selectLanguage(value) && languageOpen) closeLanguages(true);
   }
   const sizeLabel = $derived(mapDisplaySettings?.optimizedPins ? 'Dot size' : 'Icon size');
-  const sizeValue = $derived(mapDisplaySettings?.optimizedPins ? mapDisplaySettings.coordinateRadius : mapDisplaySettings?.pinScale ?? .8);
+  const sizeValue = $derived(mapDisplaySettings?.optimizedPins ? mapDisplaySettings.coordinateRadius : mapDisplaySettings?.pinScale ?? DEFAULT_FACILITY_PIN_SCALE);
   const sizeText = $derived(mapDisplaySettings?.optimizedPins ? `${new Intl.NumberFormat($language, { maximumFractionDigits: 1 }).format(sizeValue)} px` : `${Math.round(sizeValue * 100)}%`);
   function resizePins(value: string) {
     const parsed = Number(value);
@@ -82,10 +106,10 @@
 </script>
 
 <svelte:window onhashchange={() => { closeTools(); closeLanguages(); }} onkeydown={(event) => { if (event.key === 'Escape') { if (languageOpen) { event.preventDefault(); closeLanguages(true); } else if (toolsOpen) { event.preventDefault(); closeTools(true); } } }} onclick={(event) => { if (event.target instanceof Node) { if (!actionArea?.contains(event.target)) closeTools(); if (!languageMenu?.contains(event.target) && !languageButton?.contains(event.target)) closeLanguages(); } }} />
-<div class="masthead" role="banner" style:z-index={toolsOpen || languageOpen ? 20 : undefined}>
-  <a class="wordmark" href="#/" aria-label={tr('Until Every Cage home', $language)}>
+<div class="masthead" class:stacked-navigation={stackedNavigation} use:fitNavigation role="banner" style:z-index={toolsOpen || languageOpen ? 20 : undefined}>
+  <a class="wordmark" href="#/" aria-label={tr('Until Every Cage is Empty home', $language)}>
     <img src={logo} alt="" />
-    <span>Until Every Cage</span>
+    <span>Until Every Cage is Empty</span>
   </a>
   <nav aria-label={tr('Primary', $language)}>
     <a href={mapHref} aria-current={current === "map" ? "page" : undefined}>{tr('Map', $language)}</a>
@@ -98,19 +122,18 @@
     <button bind:this={languageButton} type="button" class="header-action language-action" aria-label={tr('Language', $language)} aria-expanded={languageOpen} aria-controls="shared-language-menu" onclick={toggleLanguages}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 8 6 6M4 5h12M10 3v2M13 5c-1 6-5 10-9 12m11 4 4-10 4 10m-7-3h6" /></svg>
     </button>
-    <button bind:this={toolsButton} type="button" class="header-action tools-action" aria-label={tr('More tools', $language)} title={tr('More tools', $language)} aria-expanded={toolsOpen} aria-controls="shared-tools-menu" onclick={toggleTools}>
+    {#if hasTools}<button bind:this={toolsButton} type="button" class="header-action tools-action" aria-label={tr('More tools', $language)} title={tr('More tools', $language)} aria-expanded={toolsOpen} aria-controls="shared-tools-menu" onclick={toggleTools}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg><span>{tr('More tools', $language)}</span>
-    </button>
+    </button>{/if}
     {#if languageOpen}<div bind:this={languageMenu} id="shared-language-menu" class="header-menu language-menu" role="dialog" tabindex="-1" aria-label={tr('Language', $language)} aria-busy={$languageLoadState.state === 'loading'}>
       <header><strong>{tr('Language', $language)}</strong><button type="button" aria-label={tr('Close', $language)} onclick={() => closeLanguages(true)}>×</button></header>
       <div class="language-options">{#each LANGUAGE_OPTIONS as option}<button type="button" lang={option.code} aria-pressed={$language === option.code} onclick={() => void chooseLanguage(option.code)}><span>{option.name}</span><span aria-hidden="true">{$language === option.code ? '✓' : ''}</span></button>{/each}</div>
       {#if $languageLoadState.state === 'loading'}<p role="status">{tr('Loading…', $language)}</p>{:else if $languageLoadState.state === 'failed'}<div class="language-error"><p role="alert">{tr('Language could not be loaded.', $language)}</p><button type="button" onclick={() => void chooseLanguage($languageLoadState.requested)}>{tr('Retry', $language)}</button></div>{/if}
     </div>{/if}
-    {#if toolsOpen}<aside id="shared-tools-menu" class="header-menu tools-menu" aria-label={tr('More tools', $language)}>
+    {#if toolsOpen && hasTools}<aside id="shared-tools-menu" class="header-menu tools-menu" aria-label={tr('More tools', $language)}>
       <header><strong><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg> {tr('More tools', $language)}</strong><button type="button" aria-label={tr('Close more tools', $language)} onclick={() => closeTools(true)}>×</button></header>
-      <section><ThemeControl /></section>
       {@render mapTools?.()}
-      {#if current === 'map' && (mapDisplaySettings || onreleasechange)}<details class="advanced-tools"><summary>{tr('Advanced', $language)}</summary>
+      {#if mapSettingsAvailable}<details class="advanced-tools"><summary>{tr('Advanced', $language)}</summary>
       {#if mapDisplaySettings && onmapdisplaychange}<section class="map-display-tools" role="group" aria-label={tr('Map display', $language)}>
         <h2>{tr('Map display', $language)}</h2>
         <label for="map-clustering-choice">{tr('Clustering', $language)}</label>
@@ -135,8 +158,8 @@
     align-items: center;
     flex: none;
     gap: 1.375rem;
-    min-height: 4.5rem;
-    padding: .75rem 1.5rem;
+    min-height: 3rem;
+    padding: .125rem 1.5rem;
     border-bottom: 1px solid var(--ui-line);
     background: var(--ui-surface);
     color: var(--ui-ink);
@@ -146,21 +169,23 @@
     align-items: center;
     gap: .5625rem;
     min-width: 0;
+    width: max-content;
     color: inherit;
-    font-size: 1.25rem;
+    font-family: var(--ui-font);
+    font-size: 1.125rem;
     font-weight: 500;
     line-height: 1.1;
     letter-spacing: -.025em;
     text-decoration: none;
     white-space: nowrap;
   }
-  .wordmark img { width: 1.875rem; height: 1.875rem; flex: none; object-fit: contain; }
+  .wordmark img { width: 1.625rem; height: 1.625rem; flex: none; object-fit: contain; }
   nav { display: flex; align-items:center; justify-content:center; justify-self:center; gap: 1.25rem; font: .75rem/1.4 var(--ui-font); }
   nav a { display:flex; align-items:center; min-height:2.75rem; color:var(--ui-muted); text-decoration:none; white-space:nowrap; }
   nav a:hover { color:var(--ui-ink); }
   nav .nav-separator { width:1px; height:.75rem; margin:0 -.5rem; background:var(--ui-line); }
-  nav a[aria-current] { color:var(--ui-ink); font-weight:500; text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:.625rem; }
-  .masthead-actions { position:relative; justify-self:end; display:flex; align-items:center; gap:.3125rem; }
+  nav a[aria-current] { color:var(--ui-ink); font-weight:500; text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:.35rem; }
+  .masthead-actions { position:relative; justify-self:end; display:flex; align-items:center; gap:.3125rem; width:max-content; }
   .header-action { display:flex; align-items:center; justify-content:center; gap:.5625rem; min-height:2.75rem; padding:.5rem .5625rem; border:1px solid transparent; border-radius:0; background:transparent; color:inherit; cursor:pointer; font:400 .75rem/1.4 var(--ui-font); }
   .header-action:hover, .header-action[aria-expanded="true"] { background:var(--ui-hover); }
   .language-action { width:2.75rem; flex:none; padding:.5rem; }
@@ -194,22 +219,22 @@
   .map-display-tools input[type=range] { width:100%; min-width:0; min-height:2.75rem; margin:0; accent-color:var(--ui-ink); cursor:pointer; }
   .tools-menu :is(select,input):disabled { opacity:.58; cursor:default; }
   a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
-  @media (max-width: 60rem) {
-    .masthead { grid-template-columns:minmax(0,1fr) auto; gap:.1875rem 1rem; padding:.5rem 1rem; }
-    nav { grid-column:1 / -1; grid-row:2; width:100%; justify-content:center; gap:1.25rem; }
-    .masthead-actions { grid-column:2; grid-row:1; }
-    .header-menu { max-height:calc(100dvh - 4.75rem); }
-  }
+  .stacked-navigation { grid-template-columns:minmax(0,1fr) auto; row-gap:0; padding-block:0; }
+  .stacked-navigation nav { grid-column:1 / -1; grid-row:2; }
+  .stacked-navigation nav a { min-height:1.75rem; }
+  .stacked-navigation .masthead-actions { grid-column:2; grid-row:1; }
+  .stacked-navigation .header-menu { max-height:calc(100dvh - 4.75rem); }
   @media (max-width: 38rem) {
-    .masthead { padding:.5rem 1rem .25rem; }
+    .masthead { padding-inline:1rem; }
+    .stacked-navigation nav { width:100%; }
     nav { justify-content:space-between; gap:.5rem; font-size:.6875rem; }
     nav .nav-separator { display:none; }
-    .wordmark { font-size:1.125rem; }
-    .wordmark img { width:1.6875rem; height:1.6875rem; }
+    .wordmark { font-size:1.125rem; max-width:100%; }
     .tools-menu select { font-size:1rem; }
   }
   @media (max-width: 25rem) {
-    .masthead { gap:.1875rem .5rem; padding-inline:.75rem; }
+    .masthead { gap:0 .5rem; padding-inline:.75rem; }
+    .wordmark { font-size:clamp(.875rem, 3.9vw, 1.125rem); white-space:normal; }
     .tools-action span { display:none; }
     .tools-action { width:2.75rem; padding:0; }
     .masthead-actions { gap:.25rem; }

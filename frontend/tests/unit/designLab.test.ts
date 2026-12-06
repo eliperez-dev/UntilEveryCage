@@ -19,6 +19,7 @@ describe('F1A shared design lab', () => {
     const muted = decodeLabHash('#/map?basemap=muted');
     expect(muted.basemap).toBe('vector');
     expect(encodeLabHash(muted)).not.toContain('basemap=');
+    expect(encodeLabHash({ ...muted, basemap: 'satellite' })).toContain('basemap=satellite');
   });
 
   it('keeps the map rail closed unless a shared URL explicitly opens it', () => {

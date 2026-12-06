@@ -114,7 +114,7 @@
             {:else}
               <strong>{tr('Record', $language)} {index + 1}</strong>
             {/if}
-            <small>{tr(appearance.label, $language)}</small>
+            <small>{tr(label?.activityLabel ?? appearance.label, $language)}</small>
           </span>
           <span class="chevron" aria-hidden="true">›</span>
         </a>
