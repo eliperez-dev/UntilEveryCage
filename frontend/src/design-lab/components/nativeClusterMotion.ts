@@ -225,8 +225,12 @@ export class NativeClusterMotionController {
       for (const callback of callbacks) callback();
       return;
     }
+    if (phase === 'timer') {
+      this.options.getMap()?.triggerRepaint();
+      return;
+    }
     this.advanceRender();
-    if (phase === 'before' && this.repaintQueued) {
+    if (this.repaintQueued) {
       const map = this.options.getMap();
       if (map) prepareMotionFeatureState(map);
       this.repaintQueued = false; this.repaintPrepared = true;
@@ -511,15 +515,22 @@ export class NativeClusterMotionController {
     const map = this.options.getMap(), scope = this.maskScope;
     if (!map?.getSource('locations') || !scope) return;
     const next = new Map<string, string | number>();
-    const playing = this.queued ? new Set([...(this.motion?.pairs.flatMap(({ parent, child }) => [parent.key, child.key]) ?? []), ...(this.motion?.appearing.map(node => node.key) ?? [])]) : undefined;
+    // Tiles can temporarily drop a participant and place it again mid-cue.
+    // Keep its native ID hidden until the overlay hands off to native paint.
+    if (this.motion && !this.checkpointPending) {
+      for (const node of [...this.motion.parents, ...this.motion.pairs.map(({ child }) => child), ...this.motion.appearing]) {
+        const id = this.presentNodes.get(node.key)?.id ?? node.id;
+        if (id !== undefined) next.set(node.key, id);
+      }
+    }
     for (const node of this.presentNodes.values()) {
-      if (node.id !== undefined && (playing?.has(node.key) || (scope.retain
+      if (node.id !== undefined && (scope.retain
         ? !scope.keys.has(node.key) && this.relatedToHeld(node)
-        : scope.keys.has(node.key)))) next.set(node.key, node.id);
+        : scope.keys.has(node.key))) next.set(node.key, node.id);
     }
     let changed = false;
-    for (const [key, id] of this.hidden) if (!next.has(key)) { map.removeFeatureState({ source: 'locations', id }, CLUSTER_MOTION_HIDDEN_STATE); changed = true; }
-    for (const [key, id] of next) if (!this.hidden.has(key)) { map.setFeatureState({ source: 'locations', id }, { [CLUSTER_MOTION_HIDDEN_STATE]: true }); changed = true; }
+    for (const [key, id] of this.hidden) if (next.get(key) !== id) { map.removeFeatureState({ source: 'locations', id }, CLUSTER_MOTION_HIDDEN_STATE); changed = true; }
+    for (const [key, id] of next) if (this.hidden.get(key) !== id) { map.setFeatureState({ source: 'locations', id }, { [CLUSTER_MOTION_HIDDEN_STATE]: true }); changed = true; }
     this.hidden = next;
     // The first native paint reveals which identities changed. State updates
     // plus a coalesced post-task repaint hide them before browser composition, without
