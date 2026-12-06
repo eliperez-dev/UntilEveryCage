@@ -64,7 +64,7 @@
             {/if}
             {#if href}
               <a class="record-action full-record" {href} aria-label={`${actionLabel}: ${name}`} title={actionLabel} onclick={event => onopenrecord?.(record.id, event)}>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7" /></svg>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" /></svg>
               </a>
             {:else if !mapped}
               <button type="button" class="record-action" aria-label={`${tr('View facility details', $language)}: ${name}`} onclick={() => onselect(record.id)}>

@@ -189,7 +189,7 @@ API schemas own supported fields. They are not additional roadmaps.
   location methods and coordinates, source evidence, and connections.
   Each search result shows its name, locality, activity and actions. Hover
   highlights the row. The pin button closes the record panel, keeps the results
-  open and shows the pin summary. The arrow
+  open and shows the pin summary. The magnifying glass
   opens the floating record viewer and jumps the map to the record. The viewer
   puts the drag grip, Close Record, Open full page, Copy link and any available
   Previous and Next actions in one toolbar. The paper fills the viewer. The
