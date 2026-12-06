@@ -5,8 +5,9 @@
   import { isAphisRelevant } from '../api/AphisReportsRepository';
   import type { DerivedSourceVolumeRange, Location } from '../domain/location';
   import { mapHrefFromParams, safeMapHref } from './routeState';
-  import { resultRecordHref } from './recordResultBrowse';
+  import { neighboringRecordIds, RECORD_PREFETCH_DISTANCE, resultRecordHref } from './recordResultBrowse';
   import { createRecordDetailPrefetch } from './recordDetailPrefetch';
+  import { createDetachedRecordHistory } from './detachedRecordHistory';
   import { precisionPresentation } from '../features/locations/precisionPresentation';
   import AphisReports from './AphisReports.svelte';
   import RecordConnections from './RecordConnections.svelte';
@@ -51,6 +52,7 @@
   const repository = new LocalLocationRepository();
   const prefetch = createRecordDetailPrefetch(repository);
   const previewTiles = createPreviewTileCache();
+  const detachedHistory = createDetachedRecordHistory();
   onMount(() => {
     const clearCaches = () => { prefetch.clear(); previewTiles.clear(); };
     const onVisibilityChange = () => { if (document.visibilityState === 'hidden') clearCaches(); };
@@ -69,9 +71,12 @@
   let copyFeedback = $state<'copied' | 'failed' | undefined>();
   let randomLoading = $state(false);
   let randomError = $state(false);
-  let randomCount: { release: string; count: number } | undefined;
+  let visitedIds = $state.raw<readonly string[]>([]);
+  let randomPool = $state.raw<{ release: string; ids: readonly string[] }>();
   let requestRandom: (() => Promise<string | null>) | undefined;
   const detached = $derived(!embedded && profile === 'official' && !returnResultsHref && !previousResultHref && !nextResultHref);
+  const historyIndex = $derived(record ? visitedIds.indexOf(record.id) : -1);
+  const previousVisitHref = $derived(historyIndex > 0 ? resultRecordHref(visitedIds[historyIndex - 1]!, currentRelease, returnMapHref) : undefined);
   const recordImageReady = $derived(record !== null && (record.lat === null || record.lon === null || preparedTiles !== undefined));
   const cacheAllowed = $derived(profile === 'official' && (!embedded || Boolean(cacheContext)));
   const scopeFor = (release: string | undefined, context: string | null | undefined) => release ? JSON.stringify([release, context]) : undefined;
@@ -141,6 +146,7 @@
       }
       finish();
       untrack(() => {
+        if (detached) visitedIds = detachedHistory.visit(result.releaseId, wantedId);
         onrelease?.(result.releaseId);
         onrecord?.(result.location);
       });
@@ -170,47 +176,59 @@
       if (controller.signal.aborted) return;
       record = null;
       preparedTiles = undefined;
-      error = cause && typeof cause === 'object' && 'kind' in cause && cause.kind === 'restricted'
-        ? 'This record is unavailable in the selected public release.'
-        : 'This record could not be loaded. Try again.';
+      if (cause && typeof cause === 'object' && 'kind' in cause && cause.kind === 'restricted') {
+        if (untrack(() => detached) && wantedRelease) visitedIds = detachedHistory.remove(wantedRelease, wantedId);
+        error = 'This record is unavailable in the selected public release.';
+      } else error = 'This record could not be loaded. Try again.';
       finish();
     });
     return () => controller.abort();
   });
   $effect(() => {
-    if (!cacheAllowed || busy || !recordImageReady || record?.id !== id || !currentRelease || detached) return;
-    prefetch.warm(currentRelease, id, neighborIds);
+    if (!cacheAllowed || busy || record?.id !== id || !currentRelease) return;
+    if (detached) {
+      const queued = randomPool?.release === currentRelease ? randomPool.ids.filter(candidate => !visitedIds.includes(candidate)) : [];
+      prefetch.warm(currentRelease, id, neighboringRecordIds([...visitedIds, ...queued], historyIndex));
+    } else if (recordImageReady) prefetch.warm(currentRelease, id, neighborIds);
   });
   $effect(() => {
     const release = currentRelease;
     const from = id;
-    if (!detached || busy || !recordImageReady || record?.id !== from || !release) return;
+    const trail = visitedIds;
+    const index = historyIndex;
+    if (!detached || busy || record?.id !== from || !release || index < 0) return;
     const controller = new AbortController();
     const { signal } = controller;
-    let pending: Promise<string | null> | undefined;
-    async function prepare() {
-      const first = randomCount?.release === release ? undefined : await repository.list('official', { limit: 1 }, signal, release);
-      const count = Math.min((first ? first.totalCount : randomCount?.count) ?? 0, 1_000_001);
-      if (signal.aborted) return null;
-      randomCount = { release, count };
-      if (count < 2) return null;
-      const offset = Math.floor(Math.random() * count);
-      const pick = async (position: number) => (await repository.list('official', { limit: 1, offset: position }, signal, release)).locations[0]?.id;
-      const candidate = (offset === 0 ? first?.locations[0]?.id : undefined) ?? await pick(offset);
-      const target = candidate === from ? await pick((offset + 1) % count) : candidate;
-      if (signal.aborted) return null;
-      if (!target || target === from) { randomCount = undefined; return null; }
-      prefetch.warm(release, from, [target]);
-      return target;
+    const forward = trail[index + 1];
+    const needed = RECORD_PREFETCH_DISTANCE - (trail.length - index - 1);
+    const seen = new Set(trail);
+    const queued = () => untrack(() => randomPool?.release === release ? randomPool.ids.filter(candidate => !seen.has(candidate)) : []);
+    let pending: Promise<readonly string[]> | undefined;
+    async function prepare(): Promise<readonly string[]> {
+      const candidates = new Set(queued());
+      if (candidates.size >= needed) return [...candidates];
+      // Facility UUIDs are ordered in the public list. A random cursor jumps
+      // directly into that order without walking thousands of rows by offset.
+      const limit = RECORD_PREFETCH_DISTANCE * 2 + 2;
+      const add = (rows: readonly Location[]) => {
+        for (const row of rows) if (!seen.has(row.id)) candidates.add(row.id);
+      };
+      const batch = await repository.list('official', { cursor: crypto.randomUUID(), limit }, signal, release);
+      add(batch.locations);
+      if (candidates.size < needed && !signal.aborted) {
+        add((await repository.list('official', { limit }, signal, release)).locations);
+      }
+      if (signal.aborted) return [];
+      const ids = [...candidates].slice(0, limit);
+      randomPool = { release, ids };
+      return ids;
     }
-    const request = () => pending ??= prepare().then(target => {
-      if (!target) pending = undefined;
-      return target;
-    }, error => { pending = undefined; throw error; });
+    const fill = () => pending ??= prepare().finally(() => { pending = undefined; });
+    const request = async () => forward ?? queued()[0] ?? (await fill())[0] ?? trail.find(visited => visited !== from) ?? null;
     requestRandom = request;
     const background = setTimeout(() => {
-      if (document.visibilityState !== 'hidden') void request().catch(() => {});
-    }, 200);
+      if (document.visibilityState !== 'hidden') void fill().catch(() => {});
+    }, 0);
     return () => {
       controller.abort();
       clearTimeout(background);
@@ -220,7 +238,7 @@
   async function openRandomRecord() {
     const request = requestRandom;
     const release = currentRelease;
-    if (!request || randomLoading) return;
+    if (!request || randomLoading || busy) return;
     randomLoading = true;
     randomError = false;
     try {
@@ -357,7 +375,10 @@
         {#if !nextResultHref && onnextpage}<button class="record-action" type="button" aria-busy={nextPageBusy} disabled={busy || nextPageBusy} onclick={() => { focusAfterResultStep = true; onnextpage?.(); }}>{tr('Next', $language)}</button>{/if}
       </div>
     {:else if detached && record}
-      <button type="button" class="record-action random-record" disabled={randomLoading || !recordImageReady} aria-busy={randomLoading} onclick={openRandomRecord}>{tr('Next (Random Record)', $language)}</button>
+      <div class="result-steps random-record">
+        {#if previousVisitHref}<a class="record-action" href={previousVisitHref} rel="prev" aria-disabled={busy} onclick={event => handleResultStep(event, previousVisitHref)}>{tr('Previous', $language)}</a>{/if}
+        <button type="button" class="record-action" disabled={busy || randomLoading} aria-busy={randomLoading} onclick={openRandomRecord}>{tr('Next (Random Record)', $language)}</button>
+      </div>
     {/if}
     {#if nextPageError}<span class="next-page-error" role="alert">{tr('Search unavailable', $language)}</span>{/if}
     {#if randomError}<span class="next-page-error" role="alert">{tr('Another record could not be opened. Try again.', $language)}</span>{/if}
@@ -562,7 +583,7 @@
     font-size: .75rem;
   }
   .embedded .record-navigation .record-action svg { width: .75rem; height: .75rem; }
-  .random-record { margin-inline-start: auto; }
+  .random-record { grid-auto-columns: max-content; }
   .next-page-error { flex-basis: 100%; font-size: .75rem; }
   .record-action:hover,
   .public-record :global(.location-preview .preview-link:hover > span),

@@ -145,7 +145,8 @@ API schemas own supported fields. They are not additional roadmaps.
   old FAQ links retain their section and map context. API and downloads remain
   available from Data; map search has no CSV shortcut.
   Existing informational/download routes remain compatible aliases.
-- The collapsed public map toolbar shows a Search map magnifier. Opening search places
+- The collapsed public map toolbar shows a compact search field with a magnifier
+  and “Search names, cities, or categories.” Opening search places
   Filters beside the matching-record count and the close action beside the
   input. Filters replace the result list in the same panel. Back to results
   restores the list. Opening or closing filters leaves the facility panel in place.
@@ -185,7 +186,8 @@ API schemas own supported fields. They are not additional roadmaps.
   The summary title opens the release-pinned page for
   location methods and coordinates, source evidence, and connections.
   Search results keep their existing scope and pagination. Rows with eligible
-  published points show satellite imagery as they scroll into view. The search
+  published points show satellite imagery as they scroll into view. Widening
+  the results panel preserves the thumbnail's map scale. The search
   and record previews use the same raster renderer. Approximate
   points use street maps with the red reference circle. Hover highlights the
   result header, and the title is plain text. A pin
@@ -197,9 +199,12 @@ API schemas own supported fields. They are not additional roadmaps.
   Previous and Next align the search list and jump the map after the record
   and its imagery have been shown together. Next can load a further results
   page from the map panel. After the current record loads, the view warms up
-  to five records in either direction, nearest first. The view retains decoded
+  to three records in either direction, nearest first. The view retains decoded
   tiles for imagery it opens so returning to a record can reuse them directly.
-  A standalone curated record offers Next (Random Record) from the same release.
+  A standalone curated record offers Previous and Next (Random Record). Next
+  follows the existing forward history before picking a new record from the same
+  release. The browser stores visited record IDs by release without an expiry.
+  It keeps record details and viewed imagery in memory.
   Search text, result order and list position stay in memory. Search and the
   record panel sit flush against the map workspace edges.
   Show a specific activity for Other premises summaries where one is available.

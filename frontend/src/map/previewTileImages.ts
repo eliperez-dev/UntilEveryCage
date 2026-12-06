@@ -1,4 +1,5 @@
 export type PreviewTileImage = HTMLImageElement | null;
+const MAX_VIEWED_TILES = 63;
 
 export const previewTileReferrerPolicy = (satellite: boolean): ReferrerPolicy =>
   satellite ? 'no-referrer' : 'strict-origin-when-cross-origin';
@@ -38,7 +39,7 @@ export function createPreviewTileCache() {
           if (controller.signal.aborted) return null;
           if (scope && started === generation) {
             tiles.set(url, image);
-            if (tiles.size > 99) tiles.delete(tiles.keys().next().value!);
+            if (tiles.size > MAX_VIEWED_TILES) tiles.delete(tiles.keys().next().value!);
           }
           return image;
         } catch { return null; }

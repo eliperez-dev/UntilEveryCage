@@ -70,13 +70,14 @@
 <style>
   .location-preview { position: relative; isolation: isolate; overflow: hidden; height: 13rem; margin: 1rem 0; border: 1px solid var(--line); background: #202421; }
   .linked { height: 12rem; }
-  .thumbnail { height: clamp(8.3rem, 27vw, 9.9rem); margin: 0 .72rem .675rem; }
+  .thumbnail { max-width: 24rem; height: clamp(8.3rem, 27vw, 9.9rem); margin: 0 .72rem .675rem; }
   .map { width: 100%; height: 100%; }
   .satellite-tiles {
     position: absolute; top: 50%; left: 50%; width: max(150%, 18rem); aspect-ratio: 1;
     transform: translate(var(--tile-x), var(--tile-y)); display: grid;
     grid-template: repeat(var(--tile-columns), minmax(0, 1fr)) / repeat(var(--tile-columns), minmax(0, 1fr));
   }
+  .thumbnail .satellite-tiles { width: 36rem; }
   .satellite-tile, .prepared-tile > :global(img) { display: block; width: 100%; height: 100%; }
   .satellite-area {
     position: absolute; left: calc(-1 * var(--tile-x)); top: calc(-1 * var(--tile-y));

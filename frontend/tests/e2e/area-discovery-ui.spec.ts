@@ -36,7 +36,9 @@ async function install(page:Page, pageSize = 100) {
     let body:unknown;
     if(path === '/api/v2/releases/manifest') body = {api_version:'v2',data:{...identity,manifest:{}}};
     else if(path === '/api/v2/locations') {
-      const start = params.cursor ? pageSize : Number(params.offset ?? 0);
+      const start = params.cursor === 'synthetic-page-two' ? pageSize : params.cursor
+        ? filtered.filter(row => row.facility_id <= params.cursor!).length
+        : Number(params.offset ?? 0);
       body = {api_version:'v2',data:filtered.slice(start, start + Math.min(Number(params.limit ?? pageSize), pageSize)),meta:{...meta,total_count:filtered.length,next_cursor:filtered.length > pageSize && !params.cursor ? 'synthetic-page-two' : null,coverage_note:'Synthetic interface checks.'}};
     }
     else if(path.startsWith('/api/v2/locations/')) body = {api_version:'v2',data:rows.find(row => row.facility_id === path.split('/').pop()),meta};
@@ -64,11 +66,24 @@ test('filters replace desktop search results while the facility panel stays open
   const close = toolbar.getByRole('button', { name: /Close search|Close workspace/ });
   await expect(page.getByRole('button', { name: 'Filters', exact: true })).toHaveCount(0);
   await expect(close).toHaveCount(0);
-  expect((await toolbar.boundingBox())!.width).toBeLessThan(50);
+  const collapsedWidth = (await toolbar.boundingBox())!.width;
+  expect(collapsedWidth).toBeLessThanOrEqual(368);
+  await expect(toolbar.getByRole('combobox')).toHaveAttribute('placeholder', 'Search names, cities, or categories');
   await toolbar.getByRole('button', { name: 'Search map', exact: true }).click();
+  expect((await toolbar.boundingBox())!.width).toBeGreaterThan(collapsedWidth);
   await expect(close).toBeVisible();
   await expect(toolbar.getByRole('button', { name: 'Filters', exact: true })).toHaveCount(0);
   await expect(results).toContainText(/Search Results:?\s*132 matching records/);
+  const image = results.getByRole('figure', { name: 'Satellite location preview' }).first();
+  const thumbWidth = (await image.boundingBox())!.width;
+  const tileGridWidth = (await image.locator('.satellite-tiles').boundingBox())!.width;
+  const rail = results.getByRole('button', { name: 'Resize search panel' });
+  await rail.focus();
+  await page.keyboard.press('End');
+  await expect.poll(async () => (await results.boundingBox())!.width).toBeGreaterThan(1000);
+  expect((await image.boundingBox())!.width).toBeCloseTo(thumbWidth);
+  expect((await image.locator('.satellite-tiles').boundingBox())!.width).toBeCloseTo(tileGridWidth);
+  await page.keyboard.press('Home');
   const filterButton = results.getByRole('button', { name: 'Filters', exact: true });
   await expect(filterButton.locator('svg')).toBeVisible();
   await results.getByRole('link', { name: 'Open full record: Synthetic facility 001' }).click();
@@ -234,8 +249,8 @@ for (const width of [390, 1440]) test(`satellite preview and record browsing pre
   await expect(popup).toHaveCount(0);
   const detailRequests = (index: number) => calls.filter(call => call.path === `/api/v2/locations/${rows[index]!.facility_id}`).length;
   await expect.poll(() => [detailRequests(7), detailRequests(9)]).toEqual([1, 1]);
-  const order = [8, 9, 7, 10, 6, 11, 5, 12, 4, 13, 3].map(index => `/api/v2/locations/${rows[index]!.facility_id}`);
-  await expect.poll(() => calls.filter(call => order.includes(call.path)).map(call => call.path)).toEqual(order);
+  const order = [8, 9, 7, 10, 6, 11, 5].map(index => `/api/v2/locations/${rows[index]!.facility_id}`);
+  await expect.poll(() => calls.filter(call => call.path.startsWith('/api/v2/locations/')).map(call => call.path)).toEqual(order);
   await panel.getByRole('link', { name: 'Next', exact: true }).click();
   await expect(panel.getByRole('heading', { name: 'Synthetic facility 010', exact: true })).toBeVisible();
   await expect.poll(position).toEqual(expectedPosition(9));
@@ -325,18 +340,38 @@ test('record steps wait for imagery and reuse the decoded tiles when returning',
   } finally { releaseTile(); }
 });
 
-test('a detached record warms the next random record from its release', async ({ page }) => {
+test('detached records use a fast random cursor and retain Previous and Next across reloads', async ({ page }) => {
   const calls = await install(page, 20);
-  await page.addInitScript(() => { Math.random = () => .02; });
+  await page.addInitScript(cursor => { crypto.randomUUID = () => cursor as ReturnType<Crypto['randomUUID']>; }, rows[1]!.facility_id);
   await page.goto(`./#/records/${rows[0]!.facility_id}?profile=official&release_id=${release}`);
   const navigation = page.getByRole('navigation', { name: 'Record navigation' });
   await expect(navigation.getByRole('link', { name: 'Back to map', exact: true })).toBeVisible();
-  const nextDetail = `/api/v2/locations/${rows[2]!.facility_id}`;
-  await expect.poll(() => calls.filter(call => call.path === nextDetail)).toHaveLength(1);
-  expect(calls.filter(call => call.path === nextDetail)[0]?.params.release_id).toBe(release);
-  await navigation.getByRole('button', { name: 'Next (Random Record)', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Synthetic facility 003', exact: true })).toBeVisible();
-  expect(calls.filter(call => call.path === nextDetail)).toHaveLength(1);
+  const details = () => calls.filter(call => call.path.startsWith('/api/v2/locations/')).map(call => call.path);
+  const list = () => calls.filter(call => call.path === '/api/v2/locations');
+  const path = (index: number) => `/api/v2/locations/${rows[index]!.facility_id}`;
+  await expect.poll(details).toEqual([0, 2, 3, 4].map(path));
+  expect(list().map(call => call.params)).toEqual([{ profile: 'official', cursor: rows[1]!.facility_id, limit: '8', release_id: release }]);
+  const next = navigation.getByRole('button', { name: 'Next (Random Record)', exact: true });
+  for (const index of [2, 3, 4, 5, 6, 7]) {
+    await next.click();
+    await expect(page.getByRole('heading', { name: rows[index]!.canonical_name, exact: true })).toBeVisible();
+  }
+  const previous = navigation.getByRole('link', { name: 'Previous', exact: true });
+  for (const index of [6, 5, 4]) {
+    await previous.click();
+    await expect(page.getByRole('heading', { name: rows[index]!.canonical_name, exact: true })).toBeVisible();
+  }
+  const saved = await page.evaluate(release => JSON.parse(localStorage.getItem(`uec-detached-record-history:${release}`) ?? '[]'), release);
+  expect(saved).toEqual([0, 2, 3, 4, 5, 6, 7].map(index => rows[index]!.facility_id));
+  calls.length = 0;
+  await page.reload();
+  await expect.poll(details).toEqual([4, 5, 3, 6, 2, 7, 0].map(path));
+  expect(list()).toHaveLength(0);
+  await previous.click();
+  await expect(page.getByRole('heading', { name: rows[3]!.canonical_name, exact: true })).toBeVisible();
+  await next.click();
+  await expect(page.getByRole('heading', { name: rows[4]!.canonical_name, exact: true })).toBeVisible();
+  expect(details().filter(url => url === path(3) || url === path(4))).toEqual([path(4), path(3)]);
   await expect(navigation.getByRole('link', { name: 'Back to results', exact: true })).toHaveCount(0);
 });
 
