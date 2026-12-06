@@ -14,7 +14,7 @@ export type RouteState =
   | Readonly<{ kind: 'bug-report'; returnMapHref?: string }>
   | Readonly<{ kind: 'secure-inbox' | 'secure-review' }>
   | Readonly<{ kind: 'record'; facilityId: string; profile?: 'official' | 'secondary' | 'community'; releaseId?: string; returnMapHref?: string }>
-  | Readonly<{ kind: 'community'; page: 'form' | 'status' | 'claims' | 'claim-detail' | 'review'; formKind?: 'facility' | 'evidence' | 'correction' | 'duplicate' | 'privacy_removal'; claimId?: string; targetRecordId?: string; releaseId?: string; returnMapHref?: string }>
+  | Readonly<{ kind: 'community'; page: 'form' | 'status' | 'hub' | 'contribution-detail' | 'claims' | 'claim-detail' | 'review'; contributionId?: string; formKind?: 'facility' | 'evidence' | 'correction' | 'duplicate' | 'privacy_removal'; claimId?: string; targetRecordId?: string; releaseId?: string; returnMapHref?: string }>
   | Readonly<{ kind: 'not-found'; fragment: string }>;
 
 type RoutableState = Exclude<RouteState, { kind: 'not-found' }>;
@@ -170,7 +170,10 @@ export function parseRoute(hash: string, allowPrivateDatabase = false, allowLoca
     return { kind: 'community', page: 'form', formKind, ...(targetRecordId ? { targetRecordId } : {}), ...(returnMapHref ? { returnMapHref } : {}) };
   }
   if (path === '/contribution-status') return { kind: 'community', page: 'status', ...(returnMapHref ? { returnMapHref } : {}) };
-  if (path === '/community') return { kind: 'community', page: 'claims', ...(returnMapHref ? { returnMapHref } : {}) };
+  if (path === '/community') return { kind: 'community', page: 'hub', ...(returnMapHref ? { returnMapHref } : {}) };
+  if (path === '/community/unreviewed') return { kind: 'community', page: 'claims', ...(returnMapHref ? { returnMapHref } : {}) };
+  const contributionMatch = /^\/community\/contributions\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i.exec(path);
+  if (contributionMatch?.[1]) return { kind: 'community', page: 'contribution-detail', contributionId: contributionMatch[1], ...(returnMapHref ? { returnMapHref } : {}) };
   if (path === '/community/claim') {
     const claimId = params.get('id');
     const releaseId = params.get('release_id');
@@ -210,7 +213,9 @@ export function serializeRoute(route: RoutableState): string {
       return `#/contribute/${path}${params.size ? `?${params}` : ''}`;
     }
     if (route.page === 'status') return `#/contribution-status${context ? `?${context}` : ''}`;
-    if (route.page === 'claims') return `#/community${context ? `?${context}` : ''}`;
+    if (route.page === 'hub') return `#/community${context ? `?${context}` : ''}`;
+    if (route.page === 'claims') return `#/community/unreviewed${context ? `?${context}` : ''}`;
+    if (route.page === 'contribution-detail') return `#/community/contributions/${encodeURIComponent(route.contributionId ?? '')}${context ? `?${context}` : ''}`;
     if (route.page === 'claim-detail') return `#/community/claim?id=${encodeURIComponent(route.claimId ?? '')}${route.releaseId ? `&release_id=${encodeURIComponent(route.releaseId)}` : ''}${context ? `&${context}` : ''}`;
     return `#/contribution-review${context ? `?${context}` : ''}`;
   }

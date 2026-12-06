@@ -9,6 +9,7 @@
   import ContributionStatus from './contributions/ContributionStatus.svelte';
   import ProjectFooter from './ProjectFooter.svelte';
   import PublicRecord from './PublicRecord.svelte';
+  import CommunityHub from './CommunityHub.svelte';
   import { neighboringRecordIds, recordResultBrowse, resultRecordHref } from './recordResultBrowse';
   let ApiPage = $state<typeof import('./ApiPage.svelte').default | null>(null);
   let apiModule: Promise<typeof import('./ApiPage.svelte')> | null = null;
@@ -99,7 +100,7 @@
         apiModule ??= import('./ApiPage.svelte');
         void apiModule.then(module => { if (generation === routeGeneration) ApiPage = module.default; }).catch(() => { apiModule = null; if (generation === routeGeneration) loadError = 'The API page could not be opened.'; });
       }
-      const needsCommunityModule = route.kind === 'community' && route.page !== 'form' && route.page !== 'status';
+      const needsCommunityModule = route.kind === 'community' && ['claims','claim-detail','review'].includes(route.page);
       if (needsCommunityModule && !CommunityContributions) {
         communityModule ??= import('./CommunityContributions.svelte');
         void communityModule.then(module => {
@@ -205,7 +206,9 @@
       <PublicRecord id={route.facilityId} profile={route.profile ?? 'official'} releaseId={route.releaseId} returnMapHref={returnMapHref} {...resultLinks} onrelease={label => verifiedReleaseLabel = label} />
     {:else if route.kind === 'community' && route.page === 'status'}
       <ContributionStatus {returnMapHref} />
-    {:else if route.kind === 'community' && route.page !== 'form' && route.page !== 'status'}
+    {:else if route.kind === 'community' && (route.page === 'hub' || route.page === 'contribution-detail')}
+      <CommunityHub contributionId={route.contributionId ?? ''} {returnMapHref} />
+    {:else if route.kind === 'community' && (route.page === 'claims' || route.page === 'claim-detail' || route.page === 'review')}
       {#if CommunityContributions}
         <CommunityContributions page={route.page} claimId={route.claimId ?? ''} releaseId={route.releaseId ?? ''} />
       {:else}

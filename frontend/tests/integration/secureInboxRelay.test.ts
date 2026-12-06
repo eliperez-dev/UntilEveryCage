@@ -20,7 +20,7 @@ it.skipIf(process.env.UEC_SECURE_RELAY_INTEGRATION !== 'true')('completes real e
   });
   const capabilities = await repository.capabilities();
   expect(capabilities.enabled).toBe(true);
-  const payload = { kind: 'facility', label: 'Synthetic encrypted relay facility', description: 'Synthetic private relay content', consent: true } as const;
+  const payload = { kind: 'facility', claimed_activity: 'unclassified', label: 'Synthetic encrypted relay facility', description: 'Synthetic private relay content', consent: true } as const;
   const prepared = await prepareSecureSubmission(payload, capabilities, bootstrap.reviewer_fingerprint);
   await writeFile(resolve(dir, 'sdk-owned-cases.json'), JSON.stringify([prepared.request.case_id]));
   const receipt = await repository.submit(prepared.request);

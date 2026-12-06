@@ -65,7 +65,7 @@
   }
   const context = $derived(mapHref === '#/map' ? '' : `map=${encodeURIComponent(mapHref)}`);
   const aboutHref = $derived(`#/about${context ? `?${context}` : ''}`);
-  const contributeHref = $derived(`#/contribute${context ? `?${context}` : ''}`);
+  const contributeHref = $derived(`#/community${context ? `?${context}` : ''}`);
   const menuHref = (path: string) => `#/${path}${context ? `?${context}` : ''}`;
   const mapSettingsAvailable = $derived(current === 'map' && Boolean(mapDisplaySettings || onreleasechange));
   let toolsOpen = $state(false);
@@ -138,7 +138,7 @@
     <a href={mapHref} aria-current={current === "map" ? "page" : undefined}>{tr('Map', $language)}</a>
     <a href={menuHref('database/api')} aria-current={current === 'api' ? 'page' : undefined}>{tr('Data', $language)}</a>
     <span class="nav-separator" aria-hidden="true"></span>
-    <a href={contributeHref} aria-current={current === "contribute" ? "page" : undefined}>{tr('Contribute', $language)}</a>
+    <a href={contributeHref} aria-current={current === "contribute" ? "page" : undefined}>{tr('Community', $language)}</a>
     <a href={aboutHref} aria-current={current === 'about' || current === 'methodology' ? 'page' : undefined}>{tr('About', $language)}</a>
   </nav>
   <div class="masthead-actions" bind:this={actionArea}>

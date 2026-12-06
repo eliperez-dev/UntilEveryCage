@@ -15,10 +15,9 @@ test('a bug report is saved, available to operators and privately trackable', as
   try {
     await page.goto('/#/contribute/bug');
     await page.getByLabel('What happened?').fill(report.description);
-    await page.getByText('Additional details (optional)', { exact: true }).click();
     await page.getByLabel('What did you expect?').fill(report.expected_behavior);
     await page.getByLabel('Steps to reproduce').fill(report.reproduction_steps);
-    await page.getByLabel('Page link (optional)').fill(report.page_url);
+    await page.getByLabel('Page link').fill(report.page_url);
     const submitted = page.waitForResponse(response => response.url().endsWith('/api/community/submissions') && response.request().method() === 'POST');
     await page.getByRole('button', { name: 'Send report', exact: true }).click();
     const response = await submitted;

@@ -1,5 +1,5 @@
 use super::{
-    CommunityState, bad, disabled, operator_ok, pool, receipt_not_found, unavailable, valid_email,
+    CommunityState, bad, disabled, operator_identity, record_operator_event, pool, receipt_not_found, unavailable, valid_email,
 };
 use crate::ApiState;
 use axum::{
@@ -99,6 +99,7 @@ pub(super) fn status_message(status: &str) -> Option<&'static str> {
         "screened" => Some("The privacy review of your submission is complete."),
         "rejected" => Some("Your submission was not accepted."),
         "published" => Some("Your submission was linked to a published community record."),
+        "resolved" => Some("A moderator has completed the review of your report."),
         _ => None,
     }
 }
@@ -126,9 +127,10 @@ pub(super) async fn reply(
     path: Result<Path<Uuid>, PathRejection>,
     body: Result<Json<Reply>, JsonRejection>,
 ) -> Response {
-    if cs.config.email.is_none() || !operator_ok(&cs.config, &headers) {
+    if cs.config.email.is_none() {
         return disabled();
     }
+    let Some(actor) = operator_identity(&cs.config, &headers) else { return disabled(); };
     let Ok(Path(submission)) = path else {
         return bad("submission ID is invalid");
     };
@@ -158,8 +160,8 @@ pub(super) async fn reply(
         Ok(None) => return receipt_not_found(),
         Err(_) => return unavailable(),
     }
-    match enqueue(&tx, reply.request_id, submission, "reply", Some(message)).await {
-        Ok(1) => {}
+    let queued_new = match enqueue(&tx, reply.request_id, submission, "reply", Some(message)).await {
+        Ok(1) => true,
         Ok(_) => match tx
             .query_opt(
                 "SELECT 1 FROM uec.community_email_outbox
@@ -168,12 +170,13 @@ pub(super) async fn reply(
             )
             .await
         {
-            Ok(Some(_)) => {}
+            Ok(Some(_)) => false,
             Ok(None) => return bad("email follow-up is unavailable for this submission"),
             Err(_) => return unavailable(),
         },
         Err(_) => return unavailable(),
-    }
+    };
+    if queued_new && record_operator_event(&tx,submission,"email_reply","operator_review",None,None,&actor).await.is_err() { return unavailable(); }
     if tx.commit().await.is_err() {
         return unavailable();
     }
@@ -279,8 +282,8 @@ async fn deliver_next(
     } else {
         tx.execute(
             "UPDATE uec.community_email_outbox SET attempts = attempts + 1,
-             finished_at = now(), content = NULL WHERE id = $1",
-            &[&id],
+             finished_at = now(), content = NULL, delivery_outcome=$2 WHERE id = $1",
+            &[&id,&if delivery==Delivery::Accepted {"accepted"}else{"failed"}],
         )
         .await
         .map_err(|_| ())?;
@@ -375,7 +378,7 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "requires empty loopback PostgreSQL with migrations 066 and 122"]
+    #[ignore = "requires empty loopback PostgreSQL with community migrations through 128"]
     async fn email_intake_reply_and_retry_use_the_restricted_outbox() {
         let dsn = std::env::var("UEC_COMMUNITY_EMAIL_TEST_DATABASE_URL").unwrap();
         assert_eq!(
@@ -453,7 +456,7 @@ mod tests {
         let (status, no_opt_in) = call(
             &app,
             intake,
-            Some(json!({"kind":"facility","label":"Synthetic opted out","contact_email":"opted-out@example.test","consent":true})),
+            Some(json!({"kind":"facility","label":"Synthetic opted out","claimed_activity":"unclassified","contact_email":"opted-out@example.test","consent":true})),
             None,
         )
         .await;
@@ -462,7 +465,7 @@ mod tests {
             &app,
             intake,
             Some(
-                json!({"kind":"facility","label":"Synthetic opted in","consent":true,
+                json!({"kind":"facility","label":"Synthetic opted in","claimed_activity":"unclassified","consent":true,
             "email_updates":true,"contact_email":"contributor@example.test"}),
             ),
             None,
@@ -508,11 +511,12 @@ mod tests {
                 case["submission_id"].as_str().unwrap()
             );
             for _ in 0..2 {
+                let context=call(&app,&path.replace("/disposition","/publication"),None,Some(token)).await.1;
                 assert_eq!(
                     call(
                         &app,
                         &path,
-                        Some(json!({"action":"screen","reason_code":"eligible"})),
+                        Some(json!({"action":"screen","reason_code":"eligible","expected_review_token":context["review_token"]})),
                         Some(token)
                     )
                     .await
@@ -579,6 +583,19 @@ mod tests {
         assert_eq!(confirmations[0].1["subject"], "Contribution received");
         assert!(confirmations[0].1["text"].as_str().unwrap().contains(&tracking_link));
         assert!(calls.iter().all(|(_, body)| body["reply_to"] == "review@example.test"));
+        drop(calls);
+        assert_eq!(client.query_one("SELECT count(*) FROM uec.community_email_outbox WHERE delivery_outcome='accepted'",&[]).await.unwrap().get::<_,i64>(0),5);
+        let failure_provider=Router::new().route("/emails",post(|| async {StatusCode::BAD_REQUEST}));
+        let listener=tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint=format!("http://{}/emails",listener.local_addr().unwrap());
+        let failure_server=tokio::spawn(async move {axum::serve(listener,failure_provider).await.unwrap()});
+        assert_eq!(call(&app,&reply_path,Some(json!({"request_id":Uuid::new_v4(),"message":"Synthetic terminal failure proof"})),Some(token)).await.0,StatusCode::ACCEPTED);
+        assert!(deliver_next(&pool,&http,&mail,&endpoint).await.unwrap());
+        failure_server.abort();
+        assert_eq!(client.query_one("SELECT count(*) FROM uec.community_email_outbox WHERE delivery_outcome='failed'",&[]).await.unwrap().get::<_,i64>(0),1);
+        let (status,health)=call(&app,"/api/private/community/health",None,Some(token)).await;
+        assert_eq!(status,StatusCode::OK);assert_eq!(health["email"]["failed"],1);
+        assert_eq!(health["email"]["retrying"],0);
         assert_eq!(
             client
                 .query_one(
@@ -590,5 +607,18 @@ mod tests {
                 .get::<_, i64>(0),
             0
         );
+        // Atomic approval is retry-safe all the way through the enabled outbox.
+        let (status,case)=call(&app,intake,Some(json!({"kind":"facility","label":"Synthetic approval retry","claimed_activity":"unclassified","description":"Synthetic local retry proof.","publication_consent":true,"consent":true,"email_updates":true,"contact_email":"approval@example.test"})),None).await;
+        assert_eq!(status,StatusCode::CREATED);
+        let submission=case["submission_id"].as_str().unwrap();
+        let context=call(&app,&format!("/api/private/community/submissions/{submission}/publication"),None,Some(token)).await.1;
+        let approval=json!({"request_id":Uuid::new_v4(),"expected_review_token":context["review_token"],"privacy_checked":true,"public_posting_approved":true,"title":"Synthetic retry","body":"Synthetic approved retry text.","facility_name":"Synthetic retry facility","source_urls":[],"review_outcome":"inconclusive","review_summary":"Synthetic email duplication proof."});
+        let path=format!("/api/private/community/submissions/{submission}/publish");
+        let first=call(&app,&path,Some(approval.clone()),Some(token)).await;
+        assert_eq!(first.0,StatusCode::OK);
+        let jobs=client.query_one("SELECT count(*) FROM uec.community_email_outbox WHERE submission_id=$1::text::uuid",&[&submission]).await.unwrap().get::<_,i64>(0);
+        assert_eq!(jobs,3);
+        assert_eq!(call(&app,&path,Some(approval),Some(token)).await,first);
+        assert_eq!(client.query_one("SELECT count(*) FROM uec.community_email_outbox WHERE submission_id=$1::text::uuid",&[&submission]).await.unwrap().get::<_,i64>(0),jobs);
     }
 }

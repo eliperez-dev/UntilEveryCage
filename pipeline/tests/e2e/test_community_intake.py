@@ -124,6 +124,9 @@ class CommunityIntakeProof(unittest.TestCase):
         return receipt
 
     def disposition(self, receipt, action, **fields):
+        if action not in ('remove','restrict') and 'expected_review_token' not in fields:
+            code,context=self.request(f"/api/private/community/submissions/{receipt['submission_id']}/publication",token=self.token)
+            if code==200:fields['expected_review_token']=context['review_token']
         return self.request(
             f"/api/private/community/submissions/{receipt['submission_id']}/disposition",
             {"action": action, "reason_code": "privacy" if action == "remove" else "eligible",
@@ -162,7 +165,7 @@ class CommunityIntakeProof(unittest.TestCase):
                 "WHERE source_record_key='screened-unreviewed'").fetchone()
         other = str(uuid.uuid4())
         marker = "SYNTHETIC_PRIVATE_CLAIM"
-        facility_claim = {"kind": "facility", "label": "Synthetic intake",
+        facility_claim = {"kind": "facility", "claimed_activity": "unclassified", "label": "Synthetic intake",
                           "country_code": "DK", "source_url": "https://example.invalid/evidence",
                           "description": marker, "contact_email": "synthetic@example.invalid",
                           "claimed_latitude": float(0), "claimed_longitude": float(0),
@@ -179,9 +182,9 @@ class CommunityIntakeProof(unittest.TestCase):
             self.submit({"kind": "privacy_removal", "target_record_id": str(facility),
                          "description": marker, "consent": True}),
         ]
-        optional_facility = self.submit({"kind": "facility", "label": "Synthetic no-source facility",
+        optional_facility = self.submit({"kind": "facility", "claimed_activity": "unclassified", "label": "Synthetic no-source facility",
                                          "consent": True})
-        unknown_country_facility = self.submit({"kind": "facility", "label": "Synthetic unknown-country facility",
+        unknown_country_facility = self.submit({"kind": "facility", "claimed_activity": "unclassified", "label": "Synthetic unknown-country facility",
                                                 "country_code": "unknown", "consent": True})
         source_free_evidence = self.submit({"kind": "evidence", "target_record_id": str(facility),
                                             "description": "Synthetic supporting context without a URL",

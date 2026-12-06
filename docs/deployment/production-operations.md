@@ -43,7 +43,8 @@ configure all client networks as trusted proxies.
 | `UEC_DATABASE_URL` | Non-empty `postgres://` or `postgresql://` URL without whitespace. | Startup exits before bind. |
 | `UEC_COMMUNITY_ENABLED` | `true` only after the restricted community role, retention decision, staffed private queue, and maintenance caller are ready; otherwise unset or `false`. | Enabled intake without its restricted URL exits before bind. |
 | `UEC_COMMUNITY_DATABASE_URL` | Non-empty `postgres://` or `postgresql://` URL without whitespace for the restricted community runtime role; it must not be the public serving-role credential. | Enabled intake exits before bind. |
-| `UEC_COMMUNITY_OPERATOR_TOKEN` | Independent 32–512 byte secret for the private queue, disposition, and maintenance endpoints. | Enabled intake exits before bind. |
+| `UEC_COMMUNITY_OPERATOR_TOKEN` / `UEC_COMMUNITY_OPERATOR_TOKENS` | Legacy 32–512 byte secrets. The singular setting accepts one token; the plural setting accepts a JSON array of 1–32 strings. Optional when named credentials are configured. | Invalid configuration or no credential in any setting exits before bind. |
+| `UEC_COMMUNITY_OPERATORS` | Optional JSON array of `{id,label,token}` objects for private moderator attribution. This may replace or coexist with the legacy token settings; at least one credential is required overall. | Invalid or conflicting identities exit before bind. |
 | `UEC_COMMUNITY_RETENTION_DAYS`, `UEC_COMMUNITY_CONTACT_RETENTION_DAYS`, `UEC_COMMUNITY_RECEIPT_DAYS` | Positive, approved bounded retention values; contact and receipt values cannot exceed claim retention. | Enabled intake exits before bind. |
 | `UEC_COMMUNITY_DAILY_INTAKE_CAP`, `UEC_COMMUNITY_PENDING_CAP` | Positive approved abuse/backlog caps (at most 1,000 daily and 10,000 pending). | Enabled intake exits before bind. |
 | `UEC_COMMUNITY_PUBLIC_ENABLED` | `false`/unset unless separately approving the already-screened linkage-read surface; it never publishes new intake content. | Invalid enabled/disabled combination exits before bind. |
@@ -60,6 +61,26 @@ configure all client networks as trusted proxies.
 The legacy singular `UEC_CORS_ORIGIN` is accepted only for compatibility and
 must not conflict with `UEC_CORS_ORIGINS`. Candidate/test-release settings are
 development-only and must never be set in production.
+
+Give each operator a separate random token through the private secret store.
+Both operator settings may coexist during rotation; duplicate tokens are
+deduplicated, with at most 32 distinct accepted values. Remove a token from both
+settings and restart the service to revoke it. Every accepted token has the same
+operator permissions; these are credentials, not accounts or separate roles.
+For attributed decisions, configure `UEC_COMMUNITY_OPERATORS` with stable opaque
+IDs (1–64 ASCII letters, digits, dots, underscores or hyphens, starting with a
+letter/digit), private labels (1–80 characters) and independent tokens. A label
+is an operator alias, not a public contributor identity. Up to 32 distinct
+credentials are accepted overall. Rotation may configure two tokens with the
+same ID and label; conflicting labels for one ID or one token mapped to two IDs
+fail startup. Tokens present in both named and legacy settings resolve to their
+named identity. Credentials configured only through legacy settings still work
+but their decisions remain unattributed. Never derive or backfill identities
+from token hashes. New private decision events retain the ID and label at the
+time of the decision; historical events remain unchanged. The audit endpoint
+contains no submitted text, contact details or credentials.
+Invalid plural configuration fails startup even when the singular token is set.
+Never expose the token list in the browser or in a public capabilities response.
 
 For the existing loopback development pilot only, an enabled community service
 may omit `UEC_COMMUNITY_DATABASE_URL` and reuse `UEC_DATABASE_URL`; this keeps
@@ -141,8 +162,12 @@ access to contributor intake/contact tables. Create a separate
 
 ```sql
 GRANT SELECT, INSERT, UPDATE ON uec.community_submissions TO uec_community_runtime;
+GRANT SELECT, INSERT, UPDATE ON uec.community_maintenance_state TO uec_community_runtime;
+GRANT SELECT ON uec.community_email_outbox TO uec_community_runtime;
 GRANT SELECT, INSERT, DELETE ON uec.community_submission_contacts TO uec_community_runtime;
 GRANT SELECT, INSERT ON uec.community_submission_events TO uec_community_runtime;
+GRANT SELECT, INSERT, UPDATE ON uec.community_contributions TO uec_community_runtime;
+GRANT SELECT, INSERT, DELETE ON uec.community_contribution_versions TO uec_community_runtime;
 GRANT SELECT ON uec.map_facilities_public_discovery_read_model,
   uec.releases, uec.public_discovery_read_models, uec.release_manifests
   TO uec_community_runtime;
@@ -151,9 +176,71 @@ GRANT SELECT ON uec.map_facilities_public_discovery_read_model,
 Do not grant this role `CREATE`, migration/schema ownership, sequence access,
 or access to source records, observations, raw artifacts, geocoder tables,
 curated release writes, or unrelated tables. It needs the four read-model
-relations only to verify that an operator-linked community claim already
-belongs to a currently promoted, privacy-passed community release. It never
+relations to verify eligible facility/source anchors for reviewed contributions
+and that an operator-linked unreviewed claim already belongs to a currently
+promoted, privacy-passed community release. It never
 creates a source record, release member, graph edge, or map pin.
+
+Migrations 123–125 add reviewed evidence, standalone new-facility posts and moderated replies with public display names.
+Migration 129 separates retained moderation state from live source eligibility.
+Reviewed evidence anchors, names, countries and visibility are resolved through
+the read-only serving connection, so the restricted intake database can remain
+separate and need not contain the current dataset. Public reads, approval/retry,
+reply/report admission, tracking links and thread controls fail closed when an
+anchored source is unavailable. Private original/approved review remains private.
+Public feed scanning uses pages of at most 200 private candidates and checks at
+most 20 pages per request; continuation cursors allow further scanning without
+returning hidden post text. No serving metadata is copied into the intake store.
+
+For an existing dedicated community database with the verified intake/bug-report
+schema and already configured migration-122 email tables, use the migration
+runner's explicit scope: `--only 123_reviewed_community_contributions
+124_community_facility_posts 125_moderated_forum_replies 126_operator_review_audit
+127_community_moderation_tools 128_community_approval_safety
+129_community_private_visibility`. Verify those prerequisites and every recorded
+checksum first. Do not replay unrelated graph/geocoding pipeline migrations or
+reexecute an existing email schema merely because its original setup omitted a
+ledger entry. Preserve that history; the selected runner does not rewrite it.
+Full pipeline/disposable development databases still apply the full inventory.
+Migration 126 adds nullable private decision attribution and review pagination
+indexes. Apply it before deploying the attributed moderation backend. Existing
+table-level restricted-role grants cover the added columns; no new public grant
+or operator-table access is required.
+Migration 127 adds private contribution reports, report resolution, reversible
+thread closure, maintenance completion metadata and explicit email outcomes.
+Apply it before this backend, and grant `SELECT,INSERT,UPDATE` on
+`uec.community_maintenance_state` plus `SELECT` on `uec.community_email_outbox`
+to the restricted community role even when email delivery is disabled. Existing
+email-enabled roles retain their outbox write grants. Public serving roles must
+not receive either grant. No scheduler or hosted configuration is installed by
+the migration.
+
+Authenticated `GET /api/private/community/health` reports aggregate waiting
+submissions, active reports, retained email jobs and cleanup completion only.
+Email counters are bounded by outbox retention; accepted means provider
+acceptance, and legacy completed jobs may have unknown outcomes. This is not
+a mail-delivery guarantee. `last_completed_at` records a committed explicit
+maintenance call; `last_intake_cleanup_at` records opportunistic intake cleanup
+separately. Null means no recorded run. A recent intake cleanup is not evidence
+of an idle scheduler; verify the external caller independently. Manual and
+scheduled explicit calls use the same endpoint and are not distinguished.
+
+The invoker-only visibility function uses the same restricted-role table grants.
+Topic removal also erases descendant public versions and private reply payloads,
+contacts and receipt access, with payload-free cascade events.
+New-facility posts publish only the moderator-previewed text, name,
+country and locality; no dataset record or coordinates are created. Grant
+them only to the restricted community runtime role, never the public serving
+role. The version table deliberately has no UPDATE grant: ordinary edits
+append versions, while explicit removal deletes retained public payloads.
+The intake restriction/removal trigger needs the grants above so withdrawal
+and version erasure commit together. Public contribution reads use this
+restricted service connection and return only the approved version allowlist.
+`UEC_COMMUNITY_PUBLIC_ENABLED=true` enables these reads as well as the legacy
+community claim endpoints. Enabling intake alone does not publish submissions.
+Before cutover, verify screened-consent checks, operator publication, tracking,
+source suppression and withdrawal using a disposable v0 copy. Feature
+development does not apply migrations or change permissions on hosting.
 
 Use independent secret-store values for the community database URL and
 operator token. The operator token authenticates the private maintainer queue;
@@ -166,6 +253,21 @@ applies the same expiry policy, but idle data is not deleted merely because
 time passes; a periodic maintenance caller remains required before claiming
 unattended retention enforcement. Record that limitation with the approved
 retention and private-review process.
+
+For a Render Python cron job, the repository provides a standard-library-only
+caller: `python pipeline/scripts/maintenance/run-community-maintenance.py`.
+Use branch `eli/v2`, build command `python --version` (Render requires a nonempty
+command; no dependencies are installed), and the same region as the web
+service. The production job `uec-community-retention` is configured in Oregon
+with schedule `15 3 * * *` (03:15 UTC daily) and Python `3.14.10`. Set
+`UEC_COMMUNITY_MAINTENANCE_ORIGIN` to the web service's bare HTTPS origin and
+`UEC_COMMUNITY_MAINTENANCE_TOKEN` to an independent configured operator token
+in the job's secret environment. No database connection belongs in this job.
+The caller rejects redirects, makes at most three attempts on transient failures,
+prints only the three cleanup counts and exits nonzero on failure. Configure
+failure notifications and verify a manual run plus `maintenance.last_completed_at`
+before claiming the scheduler is operational. Adding this command does not
+create a Render job or change retention periods.
 
 For a rollback to a binary that does not support production intake, first set
 `UEC_COMMUNITY_ENABLED=false`, then deploy that binary with the matching release

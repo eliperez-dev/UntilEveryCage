@@ -54,13 +54,11 @@ test('public contribution countries, validation and location fallback translate 
   await page.addInitScript(()=>{const original=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type:string,...args:unknown[]){if(['webgl','webgl2','experimental-webgl'].includes(type))return null;return original.call(this,type,...(args as []));} as typeof HTMLCanvasElement.prototype.getContext;});
   await page.goto('./#/contribute');
   for(const locale of locales){
-    await select(page,locale.name);await page.locator('input[name=label]').fill('Synthetic unchanged facility');
+    await select(page,locale.name);await page.locator('input[name=label]').fill('Synthetic unchanged facility'); await page.locator('select[name=claimed_activity]').selectOption('unclassified');
     const country=page.locator('select[name=country_code]');await country.selectOption('DE');await expect(country.locator('option:checked')).toHaveText(new Intl.DisplayNames([locale.code],{type:'region'}).of('DE')!);await expect(country).toHaveValue('DE');
-    const contact=page.locator('.intake details').filter({has:page.locator('input[name=contact_email]')});if(await contact.getAttribute('open')===null)await contact.locator('summary').click();
     await page.locator('input[name=contact_email]').fill('invalid-email');await page.locator('.consent input').check();await page.locator('.intake button[type=submit]').click();
     await expect(page.locator('.field-error').filter({hasText:text(locale,'Enter a valid email address or leave it blank.')})).toBeVisible();
     await expect(page.locator('input[name=label]')).toHaveValue('Synthetic unchanged facility');
-    const location=page.locator('.intake details').filter({has:page.locator('input[name=location_text]')});if(await location.getAttribute('open')===null)await location.locator('summary').click();
     await expect(page.locator('.coordinate-inputs label').first()).toContainText(text(locale,'Latitude'));
     await expect(page.locator('.clear-point')).toHaveText(text(locale,'Clear selected point'));
     await expect(page.locator('.picker-shell [role=status]')).toHaveText(text(locale,'The map could not be opened. You can enter coordinates below instead.'));

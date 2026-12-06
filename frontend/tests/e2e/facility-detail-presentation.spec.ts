@@ -79,7 +79,7 @@ for (const width of [1440, 375]) test(`direct evidence access and optional locat
     await page.goto(`./#/records/${id}?profile=official&release_id=${release}`);
   }
   const full = page.locator('.public-record');
-  await expect(full.getByRole('tab')).toHaveText(['Location', 'Classification', 'Source']);
+  await expect(full.getByRole('tab')).toHaveText(['Location', 'Classification', 'Source', 'Contributions']);
   await expect(full.locator('.record-category img')).toHaveCount(0);
   await expect(full.getByText('Category definitions', { exact: true })).toHaveCount(0);
   await expect(full.locator('.record-locality')).toHaveText(width === 375 ? 'Denmark' : 'Synthetic locality, Denmark');
@@ -370,7 +370,7 @@ for(const state of ['empty','populated','error'] as const) test(`facility Connec
   const panel = page.getByRole('tabpanel', { name: 'Connections', exact: true });
   await expect(panel.getByRole('combobox')).toHaveCount(0);
   const tabs = page.getByRole('tab');
-  await expect(tabs).toHaveCount(state === 'populated' ? 5 : 4);
+  await expect(tabs).toHaveCount(state === 'populated' ? 6 : 5);
   const widths = await tabs.evaluateAll(elements => elements.map(element => element.getBoundingClientRect().width));
   expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(1);
   if (state === 'populated') {
@@ -424,9 +424,9 @@ test('APHIS source records load both report lists automatically and retry indepe
   await expect(location).toBeFocused();
   await expect(page.getByRole('tabpanel', { name: 'Location', exact: true })).toBeVisible();
   await location.press('End');
-  const source = page.getByRole('tab', { name: 'Source', exact: true });
-  await expect(source).toBeFocused();
-  await source.press('Home');
+  const contributions = page.getByRole('tab', { name: 'Contributions', exact: true });
+  await expect(contributions).toBeFocused();
+  await contributions.press('Home');
   await expect(reports).toBeFocused();
   await expect(annual.getByText('Annual report · FY2025', { exact: true })).toBeVisible();
   expect(kinds).toEqual(['inspections', 'annual_reports', 'annual_reports']);

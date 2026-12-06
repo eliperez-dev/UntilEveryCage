@@ -54,7 +54,7 @@ class SourceRightsPostgresTests(unittest.TestCase):
             raise unittest.SkipTest("set UEC_RUN_RIGHTS_DB=1 for disposable PostGIS source-rights proof")
         cls.project = f"uec-rights-{uuid.uuid4().hex[:8]}"
         cls.port = _free_port()
-        cls.database_url = f"postgresql://uec:uec-e2e@localhost:{cls.port}/uec"
+        cls.database_url = f"postgresql://uec:uec-e2e@127.0.0.1:{cls.port}/uec"
         cls.compose_env = {**os.environ, "UEC_E2E_DB_PORT": str(cls.port)}
         try:
             cls._compose("up", "-d", "--wait", "postgres", check=True)
@@ -116,14 +116,15 @@ class SourceRightsPostgresTests(unittest.TestCase):
             command,
             cwd=REPOSITORY_ROOT,
             env=cls.compose_env,
-            input=input_text,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
+            # Preserve SQL function bodies across platforms. Text-mode stdin
+            # rewrites LF to CRLF on Windows and breaks migration body guards.
+            input=None if input_text is None else input_text.encode("utf-8"),
             capture_output=True,
             timeout=180,
             check=False,
         )
+        result.stdout = result.stdout.decode("utf-8", errors="replace")
+        result.stderr = result.stderr.decode("utf-8", errors="replace")
         if check and result.returncode:
             raise RuntimeError(f"Docker Compose failed: {' '.join(command)}\n{result.stdout}\n{result.stderr}")
         return result

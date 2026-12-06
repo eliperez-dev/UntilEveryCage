@@ -13,6 +13,7 @@
   --line-strong: #666666;
   --link: #f0efeb;
   --focus: #d49a62;
+  --form-error: #ff8686;
   --uec-color-scheme: dark;
   color: var(--ink);
   background: var(--page);
@@ -52,6 +53,7 @@
   --line-strong: #8b816c;
   --link: #3b4d3b;
   --focus: #89531e;
+  --form-error: #b42318;
   --uec-color-scheme: light;
   color: var(--ink);
   background: var(--page);

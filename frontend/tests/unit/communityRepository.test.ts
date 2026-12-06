@@ -3,7 +3,7 @@ import { CommunityError, communityCapabilities, createCommunityRepository, valid
 import { normalizeClaimedPoint } from '../../src/map/claimedPoint';
 
 const id = '18c6ef3a-28cd-4c8e-a9bb-3951f45f210d';
-const accepted: ContributionDraft = { kind: 'facility', label: 'Synthetic demonstration facility', country_code: 'DK', source_url: 'https://example.test/source', consent: true };
+const accepted: ContributionDraft = { kind: 'facility', label: 'Synthetic demonstration facility', claimed_activity: 'unclassified', country_code: 'DK', source_url: 'https://example.test/source', consent: true };
 
 function response(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -23,7 +23,7 @@ describe('community contribution repository', () => {
   });
   it('submits typed bug fields and reads them back through the private queue', async () => {
     const draft: ContributionDraft = { kind: 'bug', consent: true, description: 'Synthetic issue', expected_behavior: 'Synthetic expectation', reproduction_steps: 'Synthetic steps', page_url: 'https://example.test/page' };
-    const fetcher = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => String(input).includes('/api/private/') ? response({ pending_count: 1, submissions: [{ ...draft, submission_id: id, status: 'received', created_at: '2026-10-19T00:00:00Z' }] }) : response({ submission_id: id, receipt_secret: 'synthetic-private-token', status: 'received' }, 201));
+    const fetcher = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => String(input).includes('/api/private/') ? response({ pending_count: 1, submissions: [{ ...draft, review_token:"a".repeat(64),publication_version:null,submission_id: id, status: 'received', created_at: '2026-10-19T00:00:00Z' }] }) : response({ submission_id: id, receipt_secret: 'synthetic-private-token', status: 'received' }, 201));
     const repository = createCommunityRepository(fetcher);
     await repository.submit(draft);
     expect(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body))).toEqual(draft);
@@ -48,7 +48,8 @@ describe('community contribution repository', () => {
   });
 
   it('accepts minimal facility claims and evidence with either a source or a description', () => {
-    expect(() => validateContributionDraft({ kind: 'facility', label: 'Synthetic name only', consent: true })).not.toThrow();
+    expect(() => validateContributionDraft({ kind: 'facility', label: 'Synthetic name only', consent: true })).toThrow('Choose a primary activity.');
+    expect(() => validateContributionDraft({ kind: 'facility', label: 'Synthetic name', claimed_activity: 'unclassified', consent: true })).not.toThrow();
     expect(() => validateContributionDraft({ kind: 'evidence', target_record_id: id, description: 'Synthetic observation', consent: true })).not.toThrow();
     expect(() => validateContributionDraft({ kind: 'evidence', target_record_id: id, source_url: 'https://example.test/evidence', consent: true })).not.toThrow();
     expect(() => validateContributionDraft({ kind: 'evidence', target_record_id: id, consent: true })).toThrow(CommunityError);
@@ -103,7 +104,7 @@ describe('community contribution repository', () => {
   it('requests an operator-only queue with a bounded limit and excludes private contact and receipt fields', async () => {
     const fetcher = vi.fn(async (_input: RequestInfo | URL) => response({
       pending_count: 1,
-      submissions: [{ submission_id: id, kind: 'correction', status: 'received', created_at: '2026-10-01T12:00:00Z', target_record_id: id, description: 'Synthetic correction', location_text: null, claimed_latitude: null, claimed_longitude: null, claimed_precision: 'unknown', location_input_method: null, contact_email: 'private@example.test', receipt_secret_hash: 'never-return-this' }],
+      submissions: [{ review_token:"a".repeat(64),publication_version:null,submission_id: id, kind: 'correction', status: 'received', created_at: '2026-10-01T12:00:00Z', target_record_id: id, description: 'Synthetic correction', location_text: null, claimed_latitude: null, claimed_longitude: null, claimed_precision: 'unknown', location_input_method: null, contact_email: 'private@example.test', receipt_secret_hash: 'never-return-this' }],
     }));
     const result = await createCommunityRepository(fetcher).queue('synthetic-operator-token', 200);
     expect(String(fetcher.mock.calls[0]?.[0])).toBe('/api/private/community/submissions?limit=50');
@@ -123,7 +124,7 @@ describe('community contribution repository', () => {
   });
 
   it('accepts only same-origin, community-profile links with the requested release scope', async () => {
-    const claim = { submission_id: id, kind: 'facility', record_id: id, release_id: 'pilot-synthetic', public_record_url: `/api/v2/locations/${id}?profile=community&release_id=pilot-synthetic`, origin: 'community-submitted', factual_review_status: 'unreviewed', project_approval: 'not-approved', warning: 'Unreviewed community claim — not verified by Until Every Cage.' };
+    const claim = { review_token:"a".repeat(64),publication_version:null,submission_id: id, kind: 'facility', record_id: id, release_id: 'pilot-synthetic', public_record_url: `/api/v2/locations/${id}?profile=community&release_id=pilot-synthetic`, origin: 'community-submitted', factual_review_status: 'unreviewed', project_approval: 'not-approved', warning: 'Unreviewed community claim — not verified by Until Every Cage.' };
     const fetcher = vi.fn(async (_input: RequestInfo | URL) => response({ claims: [claim], claim_count: 1, warning: claim.warning }));
     const result = await createCommunityRepository(fetcher).claims('pilot-synthetic');
     expect(result.claims[0]?.public_record_url).toBe(claim.public_record_url);
@@ -164,5 +165,36 @@ describe('community contribution repository', () => {
 
     const networkFailure = createCommunityRepository(vi.fn(async () => { throw new Error('synthetic connection detail'); }));
     await expect(networkFailure.submit(accepted)).rejects.toMatchObject({ category: 'network' });
+  });
+});
+
+it('uses the dedicated reply capability and validates text, parent and public permission', async () => {
+  await expect(communityCapabilities(async()=>response({enabled:true,replies_enabled:true,types:['facility','evidence','correction','duplicate','privacy_removal']}))).resolves.toHaveProperty('repliesEnabled',true);
+  const draft:ContributionDraft={kind:'reply',parent_contribution_id:id,description:'Synthetic reply',consent:true,publication_consent:true,public_username:'🌱'.repeat(40)};
+  expect(()=>validateContributionDraft(draft)).not.toThrow();
+  for(const change of [{parent_contribution_id:undefined},{parent_contribution_id:'bad'},{description:' '},{publication_consent:false},{description:'x'.repeat(2001)},{public_username:'x'.repeat(41)},{public_username:'name\ncontrol'}])expect(()=>validateContributionDraft({...draft,...change})).toThrow();
+  const fetcher=vi.fn(async()=>response({submission_id:id,receipt_secret:'synthetic-secret',status:'received'},201));
+  await createCommunityRepository(fetcher).submit(draft);
+  expect(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body))).toEqual(draft);
+});
+
+describe('private operator queue tools and history',()=>{
+  it('preserves named identity and sends bounded filters/cursors without credentials in URLs',async()=>{
+    const fetcher=vi.fn(async(_input:RequestInfo|URL,_init?:RequestInit)=>response({pending_count:91,matching_count:55,next_cursor:'opaque-next-page',operator:{id:'moderator-primary',label:'Primary moderator',token:'never-return-this'},submissions:[]}));
+    const controller=new AbortController();const result=await createCommunityRepository(fetcher).queue('synthetic-secret-token',20,'held',{kind:'reply',q:'  100%_name  ',sort:'newest',after:'opaque-query-bound-cursor',signal:controller.signal});
+    const request=new URL(String(fetcher.mock.calls[0]?.[0]),'http://localhost');expect(request.searchParams.get('status')).toBe('held');expect(request.searchParams.get('kind')).toBe('reply');expect(request.searchParams.get('q')).toBe('100%_name');expect(request.searchParams.get('sort')).toBe('newest');expect(request.searchParams.get('after')).toBe('opaque-query-bound-cursor');expect(request.href).not.toContain('synthetic-secret-token');expect(fetcher.mock.calls[0]?.[1]?.signal).toBe(controller.signal);expect(result).toMatchObject({matching_count:55,pending_count:91,next_cursor:'opaque-next-page',operator:{id:'moderator-primary',label:'Primary moderator'}});expect(JSON.stringify(result)).not.toContain('never-return-this');
+  });
+  it('supports older queue metadata while rejecting malformed fields that are present',async()=>{
+    const legacy=await createCommunityRepository(async()=>response({pending_count:0,submissions:[]})).queue('synthetic-token');expect(legacy).toMatchObject({matching_count:null,next_cursor:null,operator:{id:null,label:'Legacy operator'}});
+    for(const extra of [{matching_count:-1},{matching_count:'4'},{next_cursor:5},{next_cursor:''},{operator:null},{operator:{id:undefined,label:'Primary'}},{operator:{id:'bad id',label:'Primary'}},{operator:{id:'primary',label:'x'.repeat(81)}}])await expect(createCommunityRepository(async()=>response({pending_count:0,submissions:[],...extra})).queue('synthetic-token')).rejects.toMatchObject({category:'invalid'});
+  });
+  it('parses bounded payload-free named, legacy and system history without inventing identities',async()=>{
+    const event={event_id:id,action:'screen',reason_code:'eligible',actor_role:'operator',operator_id:'primary',operator_label:'Primary moderator',occurred_at:'2026-12-01T12:00:00Z'};
+    const fetcher=vi.fn(async(_input:RequestInfo|URL,_init?:RequestInit)=>response({events:[{...event,claim:'never-render-private'},{...event,event_id:'550e8400-e29b-41d4-a716-446655440002',operator_id:null,operator_label:null},{...event,event_id:'550e8400-e29b-41d4-a716-446655440003',action:'expire',actor_role:'system',operator_id:null,operator_label:null},{...event,event_id:'550e8400-e29b-41d4-a716-446655440004',action:'withdraw_contribution'}],next_cursor:'older-history'}));
+    const result=await createCommunityRepository(fetcher).history('synthetic-token',id,{before:'opaque-history',limit:200});expect(result.events).toHaveLength(4);expect(result.events[3]?.action).toBe('withdraw_contribution');expect(result.events[1]?.operator_label).toBeNull();expect(result.events[2]?.actor_role).toBe('system');expect(JSON.stringify(result)).not.toContain('never-render-private');expect(String(fetcher.mock.calls[0]?.[0])).toBe(`/api/private/community/submissions/${id}/history?limit=50&before=opaque-history`);expect(fetcher.mock.calls[0]?.[1]?.cache).toBe('no-store');
+  });
+  it('rejects malformed history rather than treating it as an empty audit trail',async()=>{
+    const event={event_id:id,action:'screen',reason_code:'eligible',actor_role:'operator',operator_id:null,operator_label:null,occurred_at:'2026-12-01T12:00:00Z'};
+    for(const body of [{events:[{...event,event_id:'bad'}],next_cursor:null},{events:[{...event,occurred_at:'not-a-date'}],next_cursor:null},{events:[{...event,actor_role:'visitor'}],next_cursor:null},{events:[{...event,operator_label:123}],next_cursor:null},{events:[event],next_cursor:44}])await expect(createCommunityRepository(async()=>response(body)).history('synthetic-token',id)).rejects.toMatchObject({category:'invalid'});
   });
 });

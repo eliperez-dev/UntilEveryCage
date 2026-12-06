@@ -25,7 +25,7 @@ test.beforeEach(async ({ context }) => isolate(context));
 test('the About masthead exposes four direct destinations', async ({ page }) => {
   await page.goto('./#/about');
   const nav = page.getByRole('navigation', { name: 'Primary' });
-  await expect(nav.getByRole('link')).toHaveText(['Map', 'Data', 'Contribute', 'About']);
+  await expect(nav.getByRole('link')).toHaveText(['Map', 'Data', 'Community', 'About']);
   await expect(page.getByRole('button', { name: /Show (About|Database) pages/ })).toHaveCount(0);
   await expect(page.locator('#shared-about-nav, #shared-database-nav')).toHaveCount(0);
   await nav.getByRole('link', { name: 'Data', exact: true }).click();
@@ -101,7 +101,7 @@ test('compact direct navigation remains usable on a narrow touch screen', async 
   await isolate(context);
   const page = await context.newPage();
   await page.goto('./#/about');
-  for (const label of ['Map', 'Data', 'Contribute', 'About']) {
+  for (const label of ['Map', 'Data', 'Community', 'About']) {
     await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: label, exact: true })).toBeVisible();
   }
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

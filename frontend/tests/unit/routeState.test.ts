@@ -126,7 +126,11 @@ describe('routeState', () => {
 
   it('keeps receipt, review, and published community pages addressable', () => {
     expect(parseRoute('#/contribution-status')).toEqual({ kind: 'community', page: 'status' });
-    expect(parseRoute('#/community')).toEqual({ kind: 'community', page: 'claims' });
+    expect(parseRoute('#/community')).toEqual({ kind: 'community', page: 'hub' });
+    const claimRoute = { kind: 'community' as const, page: 'claim-detail' as const, claimId: 'synthetic-claim', releaseId: 'synthetic-release' };
+    const link = '#/community/claim?id=synthetic-claim&release_id=synthetic-release';
+    expect(parseRoute(link)).toEqual(claimRoute);
+    expect(serializeRoute(claimRoute)).toBe(link);
     expect(parseRoute('#/contribution-review')).toEqual({ kind: 'community', page: 'review' });
   });
 

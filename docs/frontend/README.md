@@ -35,7 +35,7 @@ API schemas own supported fields. They are not additional roadmaps.
 - The interface uses a fixed palette. The header, map controls, menus, filters,
   and landing shell use neutral near-black. The landing record caption and full
   curated records use warm paper. Map imagery, pins and clusters keep their own colors.
-- One centered navigation group: `Map Data | Contribute About`.
+- One centered navigation group: `Map Data | Community About`.
   Brand and logo are on the left. The Language and Settings icons are on every
   page. All four destinations remain usable on mobile.
   No old hover-subpage navigation, disabled account placeholder or extra header strip.
@@ -398,18 +398,151 @@ API schemas own supported fields. They are not additional roadmaps.
 
 ## Contribution behavior
 
-Contribute opens Add a facility. Three main tasks are Add a facility, Update a
-record and Report a problem; Update groups correction, evidence and duplicate.
-Keep Privacy/removal directly accessible and Track submission near the page
-heading. On mobile and narrow tablets, use a compact labeled task chooser in place
-of the desktop task bar, with Privacy/removal included. Put the current form
-directly below it, retain the update subtype links, and keep inputs at 16px.
+Community opens `#/community` as a traditional forum: topic rows show the public
+author (or Anonymous), title, brief excerpt, type/country, reply count and date.
+The index omits the How contributions work/helper-note row. Name icons use the
+first grapheme of each of the first three whitespace-delimited words, with a
+maximum of three initials. Blank names retain the question-mark icon. The same
+rule applies to posts, draft previews and moderator previews.
+Threads show the original post and approved replies in chronological order, with
+text-only reply intake and private tracking after submission.
+Reply sits directly below the conversation; the Join the conversation composer
+is hidden until Reply is clicked. Root feeds contain
+only facility/evidence topics, with
+all types and countries shown by default and newest-first publication order.
+An explicit Filters control opens type/country checkboxes, with Clear filters
+and Show results; there is no source filter. Sorting offers newest to oldest
+and oldest to newest across paginated results. Put a black Track a submission
+button immediately to the right of Contribute, preserving the return-map context.
+Approved evidence contributions also appear in the full
+facility page's Contributions tab, scoped to that record and dataset. Public
+usernames are optional display labels, not accounts or verified identities, and
+are editable/removable in moderator publication preview. Public posts and replies omit review/source disclosures; moderation records and
+publication approval remain in the private review workflow.
+Every reply must pass privacy screening and publication approval; pending replies
+never appear optimistically in the public thread. Publication approval and facility-database approval remain
+separate. Empty, loading and retry states must be explicit.
+
+The operator panel at `#/contribution-review` is a read-first workspace.
+Submitted version is always visible with immutable author/text, source links,
+observation date, facility/context fields and clearly marked moderator-only
+supporting notes. Replies show one parent context card followed by the full
+submitted reply. Original material is never hidden in a disclosure.
+Public version opens only through the Edit public version button; Done editing
+retains edits. Complete submissions can proceed unchanged without opening it.
+Incomplete public text explains the missing field and offers explicit editing,
+without opening the editor automatically. Every entry loads authenticated private
+publication context before approval. Retained approved versions are used even
+when held, declined or screened, preserving redacted title, text, author, links,
+date and location. Unavailable, malformed or missing expected projections block
+approval with Retry publication context; raw intake is never the fallback.
+Never-published submissions use intake fields only after the context confirms
+there is no retained approved version.
+
+Evidence review groups the outcome, required review note, privacy check and
+required I approve this submission for public posting checkbox. Replies use
+Content review and an inconclusive backend outcome without a factual-assessment
+selector. Edits invalidate preview and approval of earlier wording. Preview post
+or Preview reply shows the exact allowlisted draft; Approve and publish is a
+separate final action. Back to review leaves preview predictably. Original
+content remains visible throughout. Final approval atomically records privacy
+checks and publication, with no separate screening request or temporary hiding
+of a currently public version. An ambiguous failure preserves the exact approval
+payload and request ID in page memory; retry sends the same request without
+adding another version. Editing content, review details or either checkbox clears
+that attempt and invalidates preview. Busy controls prevent in-flight edits.
+
+Every queue row carries a mandatory review token and approved-version number.
+Publication, ordinary decisions, report resolve/hide and thread controls send the
+reviewed token. A changed context, refreshed queue or server conflict preserves
+the draft but blocks approval. Reload latest review explicitly discards that
+draft and its checks before loading fresh context; refresh never stamps a newer
+token onto an old review. Report/thread failures require a queue refresh before
+another decision. Protective permanent deletion remains separately confirmed.
+
+Queue tools are compact, use ordinary document scrolling and retain search,
+filters, sort and cursor pagination. Desktop choices stack at full width;
+phones use a native Review submission chooser before the selected content.
+No sticky or nested-scroll panes. Unsaved editor/review state stays in page
+memory across selection and pagination, never browser storage. Private reports
+and submissions without posting permission cannot publish. Keep for later and
+Decline are secondary; irreversible deletion is under a More actions button
+and requires explicit confirmation of content/reply/tracking consequences.
+Private email stays distinct from public replies. History and Advanced tools
+remain optional, while source/date material is always visible (date optional).
+
+Private queue tools show the signed-in moderator label, status/type filters,
+explicit title/public-username search, oldest/newest sorting and cursor-based
+Previous/Next pages. Search runs only when submitted; filter or sort changes
+start again at the first page. Matching results and the global pending count
+are distinct. Applied query context stays visible, and failed requests retain
+the previous page with a clear retry message. Tokens, search terms and drafts
+stay out of URLs and browser storage; named moderator identity is private.
+Each submission has a private Decision history disclosure with actions, actor,
+reason and UTC time, newest first, plus Load more and retry. Historical events
+without recorded identity say Unknown operator (legacy); system actions say
+System. History refreshes after decisions, publication and private email, and
+remains available after submitted content is deleted.
+
+Each public post/reply has a Report control when reporting is enabled. It opens
+a private reason/explanation form with optional follow-up email and a private
+tracking receipt. Reports never become public posts or copy the target body
+into the explanation. The moderator queue shows report reason/context, highlights
+unresolved privacy reports and offers Privacy reports first sorting. Mark resolved
+and Reopen report change the report only. Hide reported post for review is a
+separate explicit, reversible action; it does not resolve the report.
+
+Published root topics have Close thread/Reopen thread controls. Closing pauses
+new reply intake while preserving approved replies and their count; pending
+replies can still be reviewed. Public closed state replaces the reply prompt.
+A stale composer handles a closure conflict without claiming the reply was sent.
+
+Operations health is an explicit operator button showing aggregate queue,
+retained email-outbox and cleanup information. Its loading/error/retry states
+preserve the selected review. Missing cleanup timestamps say no run is recorded;
+intake cleanup is not proof of a scheduled caller. Email-disabled and unknown
+historical outcomes are explicit; outbox counts are neither lifetime totals nor
+confirmed delivery. This view installs no cleanup schedule and performs no writes.
+Missing oldest-pending timestamps with nonzero pending counts say Not recorded,
+not None queued. Expiration counts describe the last explicit cleanup run and
+display Not recorded until that run has a recorded completion timestamp.
+
+Evidence intake adds a title and additional source links. Both evidence and
+new-facility intake show `Post my contribution to the community board`, checked
+by default and allowing opt-out. Store the submitted choice; never infer
+permission for older submissions. Optional private supporting notes stay outside
+the public payload. Moderators prepare a public version after privacy screening
+and must preview it before approval. Preserve old private-only submissions;
+permission cannot be inferred from the original sharing checkbox. New-facility
+posts use moderator-previewed name, country and locality, with no record link
+until a separate curated record workflow exists. Publishing a post never creates
+a facility, source row, map pin or release membership.
+
+Contribute has two top-level categories: Contribute and Report a problem.
+Contribute offers New facility and Evidence. Report a problem offers Correction,
+Duplicate, Privacy/removal and Website bug. Preserve direct old task URLs and
+independent drafts, target/return-map context, tracking and privacy fallback.
+Use the same two category tabs on phones with a compact grouped subtype chooser.
 Mobile forms use the normal page scroll; submit and receipt actions remain fully
 readable without nested frames or fixed overlays. Preserve older task URLs and
 target/return-map context. Bug reports
 save into the system and return confirmation/tracking, never an email draft.
-Use short task-specific forms, with optional location/classification details
-behind a disclosure. Preserve the existing structured fields, category pins,
+Facility and evidence forms put public username, title/name and body first, with
+a live unpublished thread preview that shares the public forum post layout. Only
+those public text fields appear in the preview; private notes, email and precise
+coordinates are excluded. Opting out or disabling publication hides the preview,
+and problem reports have none. Expose every field without collapsed sections. Mark required
+fields with a star; omit optional labels. New facilities require a primary
+activity, including an explicit Other / Unknown choice; observation dates remain
+optional. Keep the posting checkbox above follow-up email, and place the sharing
+permission checkbox immediately below email, in red. Explain that email stays
+private and is used for contribution follow-ups and status updates. Use compact
+headings, text, spacing and text areas, keeping mobile inputs at 16px and touch
+targets usable. Missing required fields use red borders and the red message
+`This is a required field.`; format errors retain their specific explanation.
+The suggested location pin follows the selected primary activity's shared map
+artwork and updates without moving the point. Omit the partial tile-failure banner;
+retain coordinate entry and the map-initialization fallback. Preserve the existing structured fields, category pins,
 precision choices and location picker. Existing-record actions preselect their
 target; allow bounded public facility search or a pasted record link/ID.
 An unavailable public record must not prevent a valid privacy request.
@@ -432,8 +565,9 @@ not implemented. The follow-up email field is visible at the bottom of every
 intake form. With email delivery enabled, entering an address opts the
 contributor into a confirmation with their private tracking link, status
 updates and reviewer replies. The private review queue offers Reply only for a
-currently opted-in contact. Public community browsing is offered only for an
-eligible published community release; intake never automatically changes the
+currently opted-in contact. The legacy unreviewed community browser requires an
+eligible published community release; reviewed evidence browsing uses separately
+approved public versions. Intake never automatically changes the
 curated map, graph or counts. The [contribution contract](../governance/user-submitted-data.md)
 and [production runbook](../deployment/production-operations.md) own operational details.
 Maintainers access `#/contribution-review` with the contribution service's

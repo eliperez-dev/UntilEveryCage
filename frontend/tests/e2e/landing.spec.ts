@@ -74,7 +74,7 @@ test('landing shows a source-backed satellite example without loading the intera
   page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) apiRequests.push(request.url()); });
   await page.goto('./');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Find facilities.Check the evidence.');
-  await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link')).toHaveText(['Map', 'Data', 'Contribute', 'About']);
+  await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link')).toHaveText(['Map', 'Data', 'Community', 'About']);
   await expect(page.locator('.masthead nav [aria-current]')).toHaveCount(0);
   await expect(page.locator('.hero-photo')).toHaveCount(0);
   const heroExample = page.locator('.hero-example');
@@ -116,7 +116,7 @@ test('landing supports narrow screens, keyboard entry and reduced motion', async
   await page.keyboard.press('Enter');
   await expect(page.getByRole('main')).toBeFocused();
   expect(new URL(page.url()).hash).toBe('');
-  for (const link of ['Map', 'Data', 'Contribute', 'About']) await expect(page.getByRole('navigation').getByRole('link', { name: link, exact: true })).toBeVisible();
+  for (const link of ['Map', 'Data', 'Community', 'About']) await expect(page.getByRole('navigation').getByRole('link', { name: link, exact: true })).toBeVisible();
 });
 
 test('landing showcases a stable public record with working evidence tabs and no record navigation', async ({ page }) => {
@@ -158,7 +158,7 @@ test('saved Spanish choice applies to the landing and shared header', async ({ p
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Find facilities.Check the evidence.');
   await expect(page.getByRole('link', { name: 'Abrir el mapa', exact: true }).first()).toBeVisible();
   const nav = page.getByRole('navigation', { name: 'Navegación principal' });
-  await expect(nav.getByRole('link')).toHaveText(['Mapa', 'Datos', 'Contribuir', 'Acerca de']);
+  await expect(nav.getByRole('link')).toHaveText(['Mapa', 'Datos', 'Comunidad', 'Acerca de']);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   for (const link of await nav.getByRole('link').all()) {
     await expect(link).toBeVisible();
@@ -182,7 +182,7 @@ test('landing shared navigation preserves map context without loading map data',
   const nav = page.getByRole('navigation', { name: 'Primary' });
   await expect(nav.getByRole('link', { name: 'Map', exact: true })).toHaveAttribute('href', mapHref);
   await expect(nav.getByRole('link', { name: 'Data', exact: true })).toHaveAttribute('href', `#/database/api?map=${encodeURIComponent(mapHref)}`);
-  await expect(nav.getByRole('link', { name: 'Contribute', exact: true })).toHaveAttribute('href', `#/contribute?map=${encodeURIComponent(mapHref)}`);
+  await expect(nav.getByRole('link', { name: 'Community', exact: true })).toHaveAttribute('href', `#/community?map=${encodeURIComponent(mapHref)}`);
   await expect(page.getByRole('link', { name: 'Open the map', exact: true }).first()).toHaveAttribute('href', mapHref);
   await expect(page.locator('.maplibregl-map:not(.hero-example .maplibregl-map)')).toHaveCount(0);
   expect(onlyLandingRequests(apiRequests)).toBe(true);

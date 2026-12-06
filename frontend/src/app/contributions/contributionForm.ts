@@ -9,19 +9,21 @@ export type IntakeDraft = {
   precision: ClaimedPrecision; locationInputMethod: 'manual_pin' | 'text' | undefined;
   sourceUrl: string; observedOn: string; description: string; expectedBehavior: string;
   reproductionSteps: string; pageUrl: string; contactEmail: string; consent: boolean;
-  detailsOpen: boolean; locationOpen: boolean;
+  publicUsername: string;
+  title: string; additionalSources: string; publicationConsent: boolean; privateNote: string;
 };
 export type IntakeErrors = Partial<Record<keyof IntakeDraft | 'form', string>>;
-export const intakeKinds: readonly SubmissionKind[] = ['facility', 'correction', 'evidence', 'duplicate', 'privacy_removal', 'bug'];
+export const intakeKinds: readonly SubmissionKind[] = ['facility', 'correction', 'evidence', 'duplicate', 'privacy_removal', 'bug', 'reply', 'report'];
 export const intakeTitles: Record<SubmissionKind, string> = {
-  facility: 'Add a facility', correction: 'Suggest a correction', evidence: 'Add evidence',
+  report:'Report a community post', reply: 'Reply', facility: 'Add a facility', correction: 'Suggest a correction', evidence: 'Add evidence',
   duplicate: 'Report a duplicate', privacy_removal: 'Privacy or removal', bug: 'Report a bug',
 };
 export function emptyIntakeDraft(): IntakeDraft {
   return { targetReference: '', duplicateReference: '', label: '', countryCode: '', locality: '', claimedActivity: '',
     locationText: '', latitude: undefined, longitude: undefined, precision: 'unknown', locationInputMethod: undefined,
     sourceUrl: '', observedOn: '', description: '', expectedBehavior: '', reproductionSteps: '', pageUrl: '',
-    contactEmail: '', consent: false, detailsOpen: false, locationOpen: false };
+    contactEmail: '', consent: false,
+    publicUsername: '', title: '', additionalSources: '', publicationConsent: true, privateNote: '' };
 }
 export function createIntakeDrafts(): Record<SubmissionKind, IntakeDraft> {
   return Object.fromEntries(intakeKinds.map(kind => [kind, emptyIntakeDraft()])) as Record<SubmissionKind, IntakeDraft>;
@@ -32,14 +34,23 @@ const httpUrl = (value: string): boolean => {
 };
 export function validateIntakeDraft(kind: SubmissionKind, draft: IntakeDraft): IntakeErrors {
   const errors: IntakeErrors = {};
+  const required = 'This is a required field.';
+  if ([...draft.publicUsername].length > 40) errors.publicUsername = 'Use up to 40 characters for your public username.';
+  if (kind === 'evidence') {
+    if (draft.publicationConsent && !draft.title.trim()) errors.title = required;
+    if (draft.publicationConsent && !draft.description.trim()) errors.description = required;
+    const sources = draft.additionalSources.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
+    if (sources.length > 7 || sources.some(value => !httpUrl(value))) errors.additionalSources = 'Use up to seven additional web links, one per line.';
+  }
   const target = parseRecordReference(draft.targetReference);
   const duplicate = parseRecordReference(draft.duplicateReference);
-  if (kind !== 'facility' && kind !== 'bug' && !target) errors.targetReference = 'Choose a facility or paste its record link.';
-  if (kind === 'facility' && !draft.label.trim()) errors.label = 'Add a facility name or a short description.';
-  if (kind === 'duplicate' && (!duplicate || duplicate === target)) errors.duplicateReference = 'Choose a different record for the possible duplicate.';
-  if (['correction', 'privacy_removal', 'bug'].includes(kind) && !draft.description.trim()) errors.description = 'Add a short explanation.';
-  if (kind === 'evidence' && !draft.sourceUrl.trim() && !draft.description.trim()) errors.description = 'Add a source link or describe what you found.';
-  if (kind === 'bug' && !draft.reproductionSteps.trim()) errors.reproductionSteps = 'Describe how to reproduce the issue.';
+  if (kind !== 'facility' && kind !== 'bug' && !target) errors.targetReference = draft.targetReference.trim() ? 'Choose a facility or paste its record link.' : required;
+  if (kind === 'facility' && !draft.label.trim()) errors.label = required;
+  if (kind === 'facility' && !draft.claimedActivity.trim()) errors.claimedActivity = required;
+  if (kind === 'duplicate' && (!duplicate || duplicate === target)) errors.duplicateReference = draft.duplicateReference.trim() ? 'Choose a different record for the possible duplicate.' : required;
+  if (['correction', 'privacy_removal', 'bug'].includes(kind) && !draft.description.trim()) errors.description = required;
+  if (kind === 'evidence' && !draft.sourceUrl.trim() && !draft.description.trim() && !draft.publicationConsent) errors.description = 'Add a source link or describe what you found.';
+  if (kind === 'bug' && !draft.reproductionSteps.trim()) errors.reproductionSteps = required;
   if (draft.sourceUrl.trim() && !httpUrl(draft.sourceUrl.trim())) errors.sourceUrl = 'Use a complete web link without embedded sign-in details.';
   if (kind === 'bug' && draft.pageUrl.trim() && !httpUrl(draft.pageUrl.trim())) errors.pageUrl = 'Use a complete web link without embedded sign-in details.';
   if (draft.contactEmail.trim() && !/^[^\s@]+@[^\s@]+$/.test(draft.contactEmail.trim())) errors.contactEmail = 'Enter a valid email address or leave it blank.';
@@ -59,6 +70,11 @@ export function buildIntakePayload(kind: SubmissionKind, draft: IntakeDraft, ema
   const hasPoint = locationKind && draft.precision !== 'unmapped' && draft.latitude !== undefined && draft.longitude !== undefined;
   const payload: ContributionDraft = {
     kind, consent: true,
+    ...(['facility','evidence'].includes(kind) && draft.publicationConsent && text(draft.publicUsername) ? { public_username: draft.publicUsername.trim() } : {}),
+    ...(kind === 'evidence' && text(draft.title) ? { title: draft.title.trim() } : {}),
+    ...(['evidence', 'facility'].includes(kind) && draft.publicationConsent ? { publication_consent: true as const } : {}),
+    ...(kind === 'evidence' && text(draft.privateNote) ? { private_note: draft.privateNote.trim() } : {}),
+    ...(kind === 'evidence' && text(draft.additionalSources) ? { source_urls: [...new Set(draft.additionalSources.split(/\r?\n/).map(value => value.trim()).filter(Boolean))] } : {}),
     ...(kind !== 'bug' && target ? { target_record_id: target } : {}),
     ...(kind === 'duplicate' && duplicate ? { duplicate_record_id: duplicate } : {}),
     ...(kind === 'facility' && text(draft.label) ? { label: draft.label.trim() } : {}),

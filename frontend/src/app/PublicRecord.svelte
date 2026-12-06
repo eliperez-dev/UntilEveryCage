@@ -11,6 +11,7 @@
   import { precisionPresentation } from '../features/locations/precisionPresentation';
   import AphisReports from './AphisReports.svelte';
   import RecordConnections from './RecordConnections.svelte';
+  import ContributionFeed from './contributions/ContributionFeed.svelte';
   import { loadInitialConnections, type InitialConnections } from './recordConnectionsData';
   import ClassificationSummary from '../features/locations/ClassificationSummary.svelte';
   import { affirmativeSourceEntries, recordCategoryIdentity } from '../features/locations/classificationSummary';
@@ -89,6 +90,7 @@
     { id: 'location', label: 'Location' },
     { id: 'classification', label: 'Classification' },
     { id: 'source', label: 'Source' },
+    { id: 'contributions', label: 'Contributions' },
   ] as const;
   type TabId = typeof tabItems[number]['id'];
   const tabId = (tab: TabId) => `${instanceId}-tab-${tab}`;
@@ -98,7 +100,7 @@
   let showConnections = $state(false);
   let initialConnections = $state.raw<InitialConnections>();
   const hasReports = $derived(isAphisRelevant(record?.sourceId, record?.sourceFacts));
-  const tabs = $derived(tabItems.filter(tab => (tab.id !== 'reports' || hasReports) && (tab.id !== 'connections' || showConnections)));
+  const tabs = $derived(tabItems.filter(tab => (tab.id !== 'reports' || hasReports) && (tab.id !== 'connections' || showConnections) && (tab.id !== 'contributions' || (profile === 'official' && !example))));
   const activeTab = $derived(tabs.some(tab => tab.id === chosenTab) ? chosenTab : example ? 'source' : hasReports ? 'reports' : 'location');
   const countryNames = $derived(new Intl.DisplayNames($language, { type: 'region' }));
   const locality = $derived.by(() => {
@@ -539,6 +541,14 @@
             {/if}
           </section>
         </div>
+      {#if profile === 'official' && !example}
+        <div class="record-tab-content" class:inactive={activeTab !== 'contributions'} role="tabpanel" id={panelId('contributions')} aria-labelledby={tabId('contributions')} tabindex={activeTab === 'contributions' ? 0 : -1} inert={activeTab !== 'contributions'}>
+          {#if activeTab === 'contributions'}
+            <p><a href={`#/contribute/evidence?target=${encodeURIComponent(record.id)}&map=${encodeURIComponent(returnMapHref)}`}>{tr('Add a contribution', $language)}</a> · <a href="#/community">{tr('Browse all contributions', $language)}</a></p>
+            <ContributionFeed facilityId={record.id} releaseId={currentRelease} />
+          {/if}
+        </div>
+      {/if}
       </div>
       <footer class="record-id"><span>{`${tr('Record ID', $language)} · `}</span>{record.id}</footer>
     {/if}

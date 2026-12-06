@@ -1,10 +1,13 @@
 export type ContributionKind = 'facility' | 'evidence' | 'correction' | 'duplicate' | 'privacy_removal';
-export type SubmissionKind = ContributionKind | 'bug';
+export type SubmissionKind = ContributionKind | 'bug' | 'reply' | 'report';
+export type ReportReason='privacy'|'abuse'|'incorrect'|'other';
 export type ClaimedPrecision = 'unknown' | 'exact' | 'coarse' | 'unmapped';
-export type ContributionStatus = 'received' | 'held' | 'screened' | 'rejected' | 'restricted' | 'removed' | 'published';
+export type ContributionStatus = 'received' | 'held' | 'screened' | 'rejected' | 'restricted' | 'removed' | 'published' | 'resolved';
 
 export type ContributionDraft = Readonly<{
   kind: SubmissionKind;
+  public_username?: string; parent_contribution_id?: string;
+  target_contribution_id?:string;report_reason?:ReportReason;
   target_record_id?: string;
   duplicate_record_id?: string;
   label?: string;
@@ -17,6 +20,10 @@ export type ContributionDraft = Readonly<{
   claimed_precision?: ClaimedPrecision;
   location_input_method?: 'manual_pin' | 'text' | 'unknown';
   source_url?: string;
+  title?: string;
+  source_urls?: readonly string[];
+  publication_consent?: boolean;
+  private_note?: string;
   observed_on?: string;
   description?: string;
   expected_behavior?: string;
@@ -27,8 +34,11 @@ export type ContributionDraft = Readonly<{
   consent: true;
 }>;
 export type Receipt = Readonly<{ submission_id: string; receipt_secret: string; status: 'received' }>;
-export type StatusResult = Readonly<{ submission_id: string; status: ContributionStatus; public_record_url?: string }>;
+export type StatusResult = Readonly<{ submission_id: string; status: ContributionStatus; public_record_url?: string; public_contribution_url?: string }>;
 export type ReviewRow = Readonly<{
+  review_token:string; publication_version:number|null; reported_review_token?:string;
+  target_contribution_id?:string;report_reason?:ReportReason;
+  public_username?: string; parent_contribution_id?: string;
   submission_id: string; kind: SubmissionKind; status: ContributionStatus; created_at: string;
   target_record_id?: string; duplicate_record_id?: string; label?: string; country_code?: string;
   locality?: string; claimed_activity?: string; location_text?: string;
@@ -37,11 +47,19 @@ export type ReviewRow = Readonly<{
   source_url?: string; observed_on?: string; description?: string;
   expected_behavior?: string; reproduction_steps?: string; page_url?: string;
   email_reply_available?: true;
+  title?: string; source_urls?: readonly string[]; publication_consent?: true; private_note?: string;
+  reported_submission_id?:string;replies_closed?:boolean;
+  published_contribution_id?: string;
 }>;
-export type ReviewQueue = Readonly<{ submissions: readonly ReviewRow[]; pending_count: number }>;
+export type OperatorIdentity = Readonly<{ id:string|null; label:string }>;
+export type ReviewQueue = Readonly<{ submissions: readonly ReviewRow[]; pending_count:number; matching_count:number|null; next_cursor:string|null; operator:OperatorIdentity }>;
+export type ReviewQueueOptions = Readonly<{kind?:SubmissionKind;q?:string;sort?:'oldest'|'newest'|'privacy_first';after?:string;signal?:AbortSignal}>;
+export type DecisionEvent = Readonly<{event_id:string;action:string;reason_code:string;actor_role:'operator'|'system';operator_id:string|null;operator_label:string|null;occurred_at:string}>;
+export type DecisionHistory = Readonly<{events:readonly DecisionEvent[];next_cursor:string|null}>;
 export type ReviewQueueFilter = 'pending' | ContributionStatus;
 export type Disposition = Readonly<{
-  action: 'hold' | 'screen' | 'reject' | 'restrict' | 'remove' | 'link_community';
+  expected_review_token?:string;
+  action: 'hold' | 'screen' | 'reject' | 'restrict' | 'remove' | 'link_community' | 'resolve' | 'reopen';
   reason_code: 'privacy' | 'abuse' | 'duplicate' | 'out_of_scope' | 'eligible' | 'other';
   community_record_id?: string;
   release_id?: string;
@@ -54,15 +72,26 @@ export type CommunityClaim = Readonly<{
 export type CommunityClaims = Readonly<{ claims: readonly CommunityClaim[]; claim_count: number; warning: string }>;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const STATUSES = new Set<ContributionStatus>(['received', 'held', 'screened', 'rejected', 'restricted', 'removed', 'published']);
+const STATUSES = new Set<ContributionStatus>(['received', 'held', 'screened', 'rejected', 'restricted', 'removed', 'published', 'resolved']);
 const KINDS = new Set<ContributionKind>(['facility', 'evidence', 'correction', 'duplicate', 'privacy_removal']);
 const PRECISIONS = new Set<ClaimedPrecision>(['unknown', 'exact', 'coarse', 'unmapped']);
 
 export class CommunityError extends Error {
-  constructor(readonly category: 'unavailable' | 'invalid' | 'network' | 'unauthorized', message: string) { super(message); }
+  constructor(readonly category: 'unavailable' | 'invalid' | 'network' | 'unauthorized' | 'closed' | 'conflict' | 'request-conflict' | 'review-required', message: string) { super(message); }
 }
+export function reviewToken(value:unknown):string {if(typeof value!=='string'||! /^[0-9a-f]{64}$/.test(value))throw new CommunityError('invalid','The community service returned an invalid review token.');return value;}
+/** Static messages only; never expose a private server error body. */
+export async function reviewFailure(response:Response):Promise<CommunityError|undefined>{
+  if(response.status===428)return new CommunityError('review-required','Reload the latest review before making this decision.');
+  if(response.status!==409)return;
+  let code:unknown;try{const body=await response.json();code=body?.error?.code;}catch{/* Fail closed. */}
+  if(code==='community_thread_closed')return new CommunityError('closed','This thread is closed to new replies. Your reply was not sent.');
+  if(code==='community_request_conflict')return new CommunityError('request-conflict','This approval request no longer matches its original review. Reload the latest review before approving.');
+  return new CommunityError('conflict','This submission changed since you reviewed it. Reload the latest review before making another decision.');
+}
+export function isReviewConflict(error:unknown):boolean{return error instanceof CommunityError&&['conflict','request-conflict','review-required'].includes(error.category);}
 export type FetchLike = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
-export type CommunityCapabilities = Readonly<{ enabled: boolean; types: readonly ContributionKind[]; emailUpdatesEnabled?: true }>;
+export type CommunityCapabilities = Readonly<{ enabled: boolean; types: readonly ContributionKind[]; emailUpdatesEnabled?: true; repliesEnabled?: true; reportsEnabled?:true }>;
 
 let capabilitiesRequest: Promise<CommunityCapabilities> | undefined;
 
@@ -76,7 +105,9 @@ export function communityCapabilities(fetcher: FetchLike = fetch, refresh = fals
       const value = record(await response.json());
       if (value.enabled !== true || !Array.isArray(value.types) || value.types.length !== KINDS.size || value.types.some(type => typeof type !== 'string' || !KINDS.has(type as ContributionKind))) return { enabled: false, types: [] };
       return { enabled: true, types: value.types as ContributionKind[],
-        ...(value.email_updates_enabled === true ? { emailUpdatesEnabled: true as const } : {}) };
+        ...(value.email_updates_enabled === true ? { emailUpdatesEnabled: true as const } : {}),
+        ...(value.replies_enabled === true ? { repliesEnabled: true as const } : {}),
+        ...(value.reports_enabled === true ? { reportsEnabled:true as const } : {}) };
     } catch { return { enabled: false, types: [] }; }
   })();
   if (fetcher === fetch) capabilitiesRequest = request;
@@ -132,6 +163,7 @@ function parseReceipt(value: unknown): Receipt {
 }
 function parseReviewRow(value: unknown): ReviewRow {
   const row = record(value);
+  if(row.publication_version!==null&&(!Number.isSafeInteger(row.publication_version)||Number(row.publication_version)<1))throw new CommunityError('invalid','The service returned an invalid approved version.');
   const submission_id = string(row, 'submission_id', 36)!;
   const created_at = string(row, 'created_at', 40)!;
   const lat = coordinate(row.claimed_latitude, -90, 90);
@@ -153,7 +185,20 @@ function parseReviewRow(value: unknown): ReviewRow {
   const description = string(row, 'description', 2000, true);
   if (targetRecordId && !UUID.test(targetRecordId) || duplicateRecordId && !UUID.test(duplicateRecordId)) throw new CommunityError('invalid', 'The community service returned an invalid response.');
   return {
-    submission_id, kind: row.kind === 'bug' ? 'bug' : kind(row.kind), status: status(row.status), created_at,
+    review_token:reviewToken(row.review_token),publication_version:row.publication_version as number|null,
+    ...(row.reported_submission_id?{reported_review_token:reviewToken(row.reported_review_token)}:{}),
+    submission_id, kind: row.kind === 'report' ? 'report' : row.kind === 'bug' ? 'bug' : row.kind === 'reply' ? 'reply' : kind(row.kind), status: status(row.status), created_at,
+    ...(row.target_contribution_id ? {target_contribution_id:parseUuid(row.target_contribution_id)}:{}),
+    ...(row.reported_submission_id ? {reported_submission_id:parseUuid(row.reported_submission_id)}:{}),
+    ...(row.report_reason!==undefined&&row.report_reason!==null?{report_reason:parseReportReason(row.report_reason)}:{}),
+    ...(row.replies_closed===undefined?{}:{replies_closed:parseBoolean(row.replies_closed)}),
+    ...(row.public_username ? { public_username: string(row, 'public_username', 160)! } : {}),
+    ...(row.parent_contribution_id ? { parent_contribution_id: string(row, 'parent_contribution_id', 36)! } : {}),
+    ...(row.title ? { title: string(row, 'title', 160)! } : {}),
+    ...(Array.isArray(row.source_urls) ? { source_urls: row.source_urls.map(value => safeHttpUrl(value, 2048)) } : {}),
+    ...(row.publication_consent === true ? { publication_consent: true } : {}),
+    ...(row.private_note ? { private_note: string(row, 'private_note', 2000)! } : {}),
+    ...(typeof row.published_contribution_id === 'string' && UUID.test(row.published_contribution_id) ? { published_contribution_id: row.published_contribution_id } : {}),
     ...(targetRecordId !== undefined ? { target_record_id: targetRecordId } : {}),
     ...(duplicateRecordId !== undefined ? { duplicate_record_id: duplicateRecordId } : {}),
     ...(label !== undefined ? { label } : {}),
@@ -177,6 +222,7 @@ async function request<T>(fetcher: FetchLike, path: string, init: RequestInit, p
   let response: Response;
   try { response = await fetcher(path, { ...init, cache: 'no-store', headers: { 'Content-Type': 'application/json', ...init.headers }, credentials: 'same-origin' }); }
   catch { throw new CommunityError('network', 'The community service is unavailable. Your information was not shown again.'); }
+  const reviewError=await reviewFailure(response);if(reviewError)throw reviewError;
   if (!response.ok) {
     if (response.status === 401 || response.status === 403) throw new CommunityError('unauthorized', 'The operator credential was not accepted.');
     if (response.status === 429) throw new CommunityError('unavailable', 'Submissions are temporarily at capacity. Please try again later.');
@@ -190,6 +236,7 @@ async function request<T>(fetcher: FetchLike, path: string, init: RequestInit, p
         const safeMessages: Record<string, string> = {
           'contact_email is invalid': 'Enter a valid email address or leave it blank.',
           'facility requires a label': 'Add a facility name.',
+          'facility requires a primary activity': 'Choose a primary activity.',
           'evidence requires target_record_id and a description or source_url': 'Add a record ID and either a source link or a short description of what you found.',
           'this submission requires target_record_id and description': 'Add a record ID and a short description.',
           'duplicate requires two distinct record IDs': 'Enter two different record IDs.',
@@ -208,8 +255,16 @@ async function request<T>(fetcher: FetchLike, path: string, init: RequestInit, p
   }
   try { return parse(await response.json()); } catch (error) { if (error instanceof CommunityError) throw error; throw new CommunityError('invalid', 'The community service returned an invalid response.'); }
 }
-export function validateContributionDraft(draft: ContributionDraft): void {
-  if (!draft.consent || (draft.kind !== 'bug' && !KINDS.has(draft.kind))) throw new CommunityError('invalid', 'Consent is required.');
+export function validateContributionDraft(draft: ContributionDraft, requirePrimaryActivity = true): void {
+  if(draft.kind!=='report'&&(draft.target_contribution_id!==undefined||draft.report_reason!==undefined))throw new CommunityError('invalid','Community report fields require a report.');
+  if(draft.kind==='report'){const allowed=new Set(['kind','target_contribution_id','report_reason','description','consent','contact_email','email_updates','publication_consent']);if(!draft.target_contribution_id||!UUID.test(draft.target_contribution_id)||!['privacy','abuse','incorrect','other'].includes(draft.report_reason??'')||!draft.description?.trim()||new TextEncoder().encode(draft.description).length>2000||draft.publication_consent||Object.entries(draft).some(([key,value])=>value!==undefined&&!allowed.has(key)))throw new CommunityError('invalid','Reports need a public post, reason and private explanation.');}
+  if (draft.publication_consent && !['evidence', 'facility', 'reply'].includes(draft.kind)) throw new CommunityError('invalid', 'Only evidence and new facilities can be posted to the community board.');
+  if (draft.publication_consent && draft.kind === 'evidence' && (!draft.title?.trim() || !draft.description?.trim())) throw new CommunityError('invalid', 'Public evidence needs a title and explanation.');
+  if ((draft.title?.length ?? 0) > 160 || (draft.private_note?.length ?? 0) > 2000 || (draft.source_urls?.length ?? 0) > 8) throw new CommunityError('invalid', 'Shorten the contribution details or source list.');
+  draft.source_urls?.forEach(value => safeHttpUrl(value, 2048));
+  if (!draft.consent || (draft.kind !== 'bug' && draft.kind !== 'reply' && draft.kind !== 'report' && !KINDS.has(draft.kind))) throw new CommunityError('invalid', 'Consent is required.');
+  if (draft.public_username !== undefined && ([...draft.public_username].length > 40 || /[\u0000-\u001f\u007f]/.test(draft.public_username))) throw new CommunityError('invalid', 'Use up to 40 characters for your public username.');
+  if (draft.kind === 'reply' && (!draft.parent_contribution_id || !UUID.test(draft.parent_contribution_id) || !draft.description?.trim() || !draft.publication_consent)) throw new CommunityError('invalid', 'Replies need a thread, reply text and publication permission.');
   if (draft.kind === 'bug' && (!draft.description?.trim() || !draft.reproduction_steps?.trim())) throw new CommunityError('invalid', 'Describe the issue and how to reproduce it.');
   if (draft.kind !== 'bug' && (draft.expected_behavior !== undefined || draft.reproduction_steps !== undefined || draft.page_url !== undefined)) throw new CommunityError('invalid', 'Bug report fields require a bug report.');
   if (draft.page_url) safeHttpUrl(draft.page_url, 1000);
@@ -218,6 +273,7 @@ export function validateContributionDraft(draft: ContributionDraft): void {
   if (draft.target_record_id && !UUID.test(draft.target_record_id)) throw new CommunityError('invalid', 'Enter a valid record identifier.');
   if (draft.duplicate_record_id && !UUID.test(draft.duplicate_record_id)) throw new CommunityError('invalid', 'Enter a valid duplicate record identifier.');
   if (draft.kind === 'facility' && !draft.label) throw new CommunityError('invalid', 'Add a facility name.');
+  if (requirePrimaryActivity && draft.kind === 'facility' && !draft.claimed_activity?.trim()) throw new CommunityError('invalid', 'Choose a primary activity.');
   if (draft.kind === 'evidence' && (!draft.target_record_id || (!draft.source_url && !draft.description))) throw new CommunityError('invalid', 'Add a record ID and either a source link or a short description of what you found.');
   if (draft.kind === 'correction' && (!draft.target_record_id || !draft.description)) throw new CommunityError('invalid', 'Corrections need a target record and explanation.');
   if (draft.kind === 'duplicate' && (!draft.target_record_id || !draft.duplicate_record_id || draft.target_record_id === draft.duplicate_record_id)) throw new CommunityError('invalid', 'Choose two different record identifiers.');
@@ -235,6 +291,13 @@ export function validateContributionDraft(draft: ContributionDraft): void {
   if (draft.observed_on && (!/^\d{4}-\d{2}-\d{2}$/.test(draft.observed_on) || Number.isNaN(Date.parse(`${draft.observed_on}T00:00:00Z`)))) throw new CommunityError('invalid', 'Enter a valid observation date.');
 }
 
+function parseUuid(value:unknown):string {if(typeof value!=='string'||!UUID.test(value))throw new CommunityError('invalid','The community service returned an invalid identifier.');return value;}
+function parseReportReason(value:unknown):ReportReason {if(!['privacy','abuse','incorrect','other'].includes(String(value)))throw new CommunityError('invalid','The community service returned an invalid report.');return value as ReportReason;}
+function parseBoolean(value:unknown):boolean {if(typeof value!=='boolean')throw new CommunityError('invalid','The community service returned an invalid flag.');return value;}
+function parsePrivateCursor(value:unknown,allowMissing:boolean):string|null {
+  if(value===null||allowMissing&&value===undefined)return null;
+  if(typeof value!=='string'||!value.trim()||value.length>4096)throw new CommunityError('invalid','The community service returned an invalid cursor.');return value;
+}
 export function createCommunityRepository(fetcher: FetchLike = fetch) {
   return {
     submit(draft: ContributionDraft) {
@@ -246,20 +309,45 @@ export function createCommunityRepository(fetcher: FetchLike = fetch) {
       return request(fetcher, '/api/community/status', { method: 'POST', body: JSON.stringify({ submission_id: submissionId, receipt_secret: receiptSecret }) }, body => {
         const row = record(body); const id = string(row, 'submission_id', 36)!;
         if (!UUID.test(id)) throw new CommunityError('invalid', 'The community service returned an invalid response.');
-        return { submission_id: id, status: status(row.status), ...(row.public_record_url === undefined ? {} : { public_record_url: safeCommunityPublicUrl(row.public_record_url, 2048) }) } satisfies StatusResult;
+        const publicContributionUrl = row.public_contribution_url;
+        if (publicContributionUrl !== undefined && (typeof publicContributionUrl !== 'string' || !/^#\/community\/contributions\/[0-9a-f-]{36}$/i.test(publicContributionUrl))) throw new CommunityError('invalid', 'The service returned an invalid contribution link.');
+        return { submission_id: id, status: status(row.status), ...(row.public_record_url === undefined ? {} : { public_record_url: safeCommunityPublicUrl(row.public_record_url, 2048) }), ...(typeof publicContributionUrl === 'string' ? { public_contribution_url: publicContributionUrl } : {}) } satisfies StatusResult;
       });
     },
-    async queue(token: string, limit = 50, filter: ReviewQueueFilter = 'pending') {
-      if (!token || token.length > 4096) throw new CommunityError('unauthorized', 'Enter the local operator credential.');
-      const boundedLimit = Math.min(50, Math.max(1, Math.floor(limit)));
-      const requestStatus = async (selected?: ContributionStatus) => request(fetcher, `/api/private/community/submissions?limit=${boundedLimit}${selected ? `&status=${selected}` : ''}`, { method: 'GET', headers: { Authorization: `Bearer ${token}` } }, body => {
-        const row = record(body);
-        if (!Array.isArray(row.submissions) || typeof row.pending_count !== 'number' || !Number.isInteger(row.pending_count) || row.pending_count < 0) throw new CommunityError('invalid', 'The community service returned an invalid queue.');
-        return { submissions: row.submissions.map(parseReviewRow), pending_count: row.pending_count } satisfies ReviewQueue;
+    async queue(token:string,limit=50,filter:ReviewQueueFilter='pending',options:ReviewQueueOptions={}):Promise<ReviewQueue> {
+      if(!token||token.length>4096)throw new CommunityError('unauthorized','Enter the local operator credential.');
+      if(filter!=='pending'&&!STATUSES.has(filter))throw new CommunityError('invalid','Choose a supported queue status.');
+      if(options.kind&&!['facility','evidence','reply','correction','duplicate','privacy_removal','bug','report'].includes(options.kind)||options.sort&&!['oldest','newest','privacy_first'].includes(options.sort)||options.q!==undefined&&options.q.trim().length>160||options.after!==undefined&&(!options.after||options.after.length>4096))throw new CommunityError('invalid','Choose valid review queue filters.');
+      const query=new URLSearchParams({limit:String(Math.min(50,Math.max(1,Math.floor(limit))))});
+      if(filter!=='pending')query.set('status',filter);
+      if(options.kind)query.set('kind',options.kind);if(options.q?.trim())query.set('q',options.q.trim());if(options.sort)query.set('sort',options.sort);if(options.after)query.set('after',options.after);
+      return request(fetcher,'/api/private/community/submissions?'+query,{method:'GET',headers:{Authorization:'Bearer '+token},...(options.signal?{signal:options.signal}:{})},body=>{
+        const row=record(body);
+        if(!Array.isArray(row.submissions)||row.submissions.length>50||!Number.isSafeInteger(row.pending_count)||Number(row.pending_count)<0)throw new CommunityError('invalid','The community service returned an invalid queue.');
+        const matching=row.matching_count;
+        if(matching!==undefined&&(!Number.isSafeInteger(matching)||Number(matching)<row.submissions.length))throw new CommunityError('invalid','The community service returned an invalid queue.');
+        const cursor=parsePrivateCursor(row.next_cursor,true);
+        let operator:OperatorIdentity={id:null,label:'Legacy operator'};
+        if(row.operator!==undefined){const identity=record(row.operator),label=string(identity,'label',320)!;if(!label.trim()||[...label].length>80)throw new CommunityError('invalid','The community service returned an invalid operator.');const id=identity.id;if(id!==null&&(typeof id!=='string'||! /^[A-Za-z0-9._-]{1,64}$/.test(id)))throw new CommunityError('invalid','The community service returned an invalid operator.');operator={id:id as string|null,label};}
+        return{submissions:row.submissions.map(parseReviewRow),pending_count:Number(row.pending_count),matching_count:matching===undefined?null:Number(matching),next_cursor:cursor,operator};
       });
-      if (filter === 'pending') return requestStatus();
-      if (!STATUSES.has(filter)) throw new CommunityError('invalid', 'Choose a supported queue status.');
-      return requestStatus(filter);
+    },
+    async history(token:string,submissionId:string,options:{limit?:number;before?:string;signal?:AbortSignal}={}):Promise<DecisionHistory>{
+      if(!token||!UUID.test(submissionId)||options.before!==undefined&&(!options.before||options.before.length>4096))throw new CommunityError('invalid','Choose a valid submission history.');
+      const query=new URLSearchParams({limit:String(Math.min(50,Math.max(1,Math.floor(options.limit??20))))});if(options.before)query.set('before',options.before);
+      return request(fetcher,'/api/private/community/submissions/'+encodeURIComponent(submissionId)+'/history?'+query,{method:'GET',headers:{Authorization:'Bearer '+token},...(options.signal?{signal:options.signal}:{})},body=>{
+        const row=record(body);if(!Array.isArray(row.events)||row.events.length>50)throw new CommunityError('invalid','The community service returned an invalid history.');
+        const events=row.events.map((value):DecisionEvent=>{const event=record(value),eventId=string(event,'event_id',36)!,action=string(event,'action',40)!,reason=string(event,'reason_code',40)!,occurred=string(event,'occurred_at',50)!;
+          if(!UUID.test(eventId)||!['received','hold','screen','reject','restrict','remove','link_community','expire','publish_contribution','withdraw_contribution','email_reply','resolve','reopen','close_thread','reopen_thread'].includes(action)||!['operator','system'].includes(String(event.actor_role))||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(occurred)||!Number.isFinite(Date.parse(occurred)))throw new CommunityError('invalid','The community service returned an invalid history.');
+          const operatorId=event.operator_id,operatorLabel=event.operator_label;
+          if(operatorId!==null&&(typeof operatorId!=='string'||! /^[A-Za-z0-9._-]{1,64}$/.test(operatorId))||operatorLabel!==null&&(typeof operatorLabel!=='string'||!operatorLabel.trim()||[...operatorLabel].length>80))throw new CommunityError('invalid','The community service returned an invalid history.');
+          return{event_id:eventId,action,reason_code:reason,actor_role:event.actor_role as 'operator'|'system',operator_id:operatorId as string|null,operator_label:operatorLabel as string|null,occurred_at:occurred};});
+        return{events,next_cursor:parsePrivateCursor(row.next_cursor,false)};
+      });
+    },
+    async thread(token:string,contributionId:string,repliesClosed:boolean,expectedReviewToken:string){
+      if(!token)throw new CommunityError('unauthorized','Enter the operator credential.');
+      return request(fetcher,'/api/private/community/contributions/'+parseUuid(contributionId)+'/thread',{method:'POST',headers:{Authorization:'Bearer '+token},body:JSON.stringify({replies_closed:repliesClosed,expected_review_token:reviewToken(expectedReviewToken)})},body=>{const row=record(body);return{contribution_id:parseUuid(row.contribution_id),replies_closed:parseBoolean(row.replies_closed),review_token:reviewToken(row.review_token)};});
     },
     currentCommunityReleaseId() {
       return request(fetcher, '/api/v2/releases/manifest?profile=community', { method: 'GET', headers: { Accept: 'application/json' } }, body => {
@@ -279,12 +367,16 @@ export function createCommunityRepository(fetcher: FetchLike = fetch) {
         });
     },
     disposition(token: string, id: string, decision: Disposition) {
-      if (!token || !UUID.test(id) || !['hold','screen','reject','restrict','remove','link_community'].includes(decision.action)
+      if (!token || !UUID.test(id) || !['hold','screen','reject','restrict','remove','link_community','resolve','reopen'].includes(decision.action)
         || !['privacy','abuse','duplicate','out_of_scope','eligible','other'].includes(decision.reason_code)
         || (decision.action === 'link_community' && (!decision.community_record_id || !UUID.test(decision.community_record_id) || !decision.release_id?.trim()))) {
         throw new CommunityError('invalid', 'Select a valid queue item and disposition.');
       }
-      return request(fetcher, `/api/private/community/submissions/${encodeURIComponent(id)}/disposition`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(decision) }, body => record(body));
+      if(!['restrict','remove'].includes(decision.action)||decision.expected_review_token!==undefined)reviewToken(decision.expected_review_token);
+      return request(fetcher, `/api/private/community/submissions/${encodeURIComponent(id)}/disposition`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(decision) }, body => {
+        const row=record(body);if(parseUuid(row.submission_id)!==id)throw new CommunityError('invalid','The service returned an invalid decision.');
+        return{submission_id:id,status:status(row.status),review_token:reviewToken(row.review_token)};
+      });
     },
     claims(releaseId: string) {
       const params = new URLSearchParams({ profile: 'community', release_id: releaseId });
