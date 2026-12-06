@@ -644,10 +644,10 @@ and required public unreviewed-community context.
   Credit `Counter Adapted from ADAPTT.`, linking ADAPTT to
   `https://www.adaptt.org/`. Retain project/support/code links and distinct
   software/data licences; do not restore obsolete country/version claims.
-- About has one FAQ with Contributions, Technology, and Help, support and
-  connect, in that order. Contributions explains the Community form,
-  moderation, and private tracking. Technology explains source preservation,
-  normalization, location precision, and dated releases.
+- About has one FAQ with Contributions, Technology, What are releases?, and
+  Help, support and connect, in that order. Contributions explains the Community
+  form, moderation, and private tracking. Technology explains how source data
+  becomes searchable map records. The release section explains dataset editions.
 
 ## Boundaries and acceptance
 

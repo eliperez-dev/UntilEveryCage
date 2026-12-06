@@ -14,7 +14,7 @@ const candidate = (candidate_id = id) => ({ candidate_id, source_id:'synthetic.s
 test('direct API and About destinations preserve safe map context and section aliases', async ({ page }) => {
   await isolate(page); await page.goto('./#/about?map=%23%2Fmap%3Flat%3D44.5%26lon%3D8.1%26z%3D5%26release_id%3Drelease-2026-10');
   await expect(page.getByRole('button',{name:'Account menu'})).toHaveCount(0);
-  await expect(page.locator('.about-intro').getByRole('link', { name: 'Our code is open source.' })).toBeVisible();
+  await expect(page.locator('.about-intro').getByRole('link', { name: 'Our code is fully open source' })).toBeVisible();
   const guideImages = page.locator('.about-guide').getByRole('img');
   await expect(guideImages).toHaveCount(6);
   for (const picture of await guideImages.all()) {

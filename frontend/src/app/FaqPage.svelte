@@ -22,9 +22,13 @@
   <section id="technology" aria-labelledby="technology-title">
     <span id="records" aria-hidden="true"></span>
     <h3 id="technology-title">{tr('Technology', $language)}</h3>
-    <p>{tr('Python importers retrieve public datasets and preserve the original files with their source URLs, retrieval dates and SHA-256 checksums. Source-specific adapters convert the fields into a common schema and validate the results before import.', $language)}</p>
-    <p>{tr('PostgreSQL and PostGIS store the records and their locations. When a source has no usable coordinates, the pipeline can look up an address or locality and record how precise the match is. Records without a public map point remain searchable.', $language)}</p>
-    <p>{tr('The Rust API serves dated releases for search, record pages and downloads. MapLibre draws the pins and clusters from the same release. The Source tab points to the original publisher where a link is available.', $language)}</p>
+    <p>{tr('We use Python to collect public datasets. We keep the original files, their links, the dates we got them, and a SHA-256 checksum to identify each file. Every source organizes its data differently, so we put the fields into a common format and check them before import.', $language)}</p>
+    <p>{tr('PostgreSQL and PostGIS store the records and map locations. If a source lacks usable coordinates, we can look up an address or town and record how precise the result is. You can still search for records that don’t have a pin.', $language)}</p>
+    <p>{tr('The Rust API serves the records and MapLibre draws the pins and clusters. To see where a record came from, open its Source tab.', $language)}</p>
+  </section>
+  <section aria-labelledby="releases-title">
+    <h3 id="releases-title">{tr('What are releases?', $language)}</h3>
+    <p>{tr('A release is a dated edition of the public dataset. It gives the map, search, and downloads a shared version. When we publish a new edition, it gets its own release ID.', $language)}</p>
   </section>
   <section id="help" aria-labelledby="help-title">
     <h3 id="help-title">{tr('Help, support and connect', $language)}</h3>

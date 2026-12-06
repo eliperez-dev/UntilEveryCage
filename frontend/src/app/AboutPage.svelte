@@ -37,7 +37,7 @@
     <p class="about-principles">
       <strong>{tr('Traceability and credibility come first.', $language)}</strong>
       {tr('Every record names its source and links to it where available.', $language)}
-      <a href="https://github.com/eliperez-dev/UntilEveryCage" target="_blank" rel="noreferrer">{tr('Our code is open source.', $language)}</a>
+      <a href="https://github.com/eliperez-dev/UntilEveryCage" target="_blank" rel="noreferrer">{tr('Our code is fully open source', $language)}</a>
     </p>
   </header>
 
@@ -72,13 +72,19 @@
       <p>{tr('Use Previous and Next to browse the search results. In a narrow panel they appear as arrow buttons. Select Close Record or press Escape while focused in the panel to close it. Copy link shares this record, and Open full page opens it on its own page.', $language)}</p>
     </section>
 
-    <section class="aphis-guide" aria-labelledby="about-aphis">
+    <section aria-labelledby="about-aphis">
       <h2 id="about-aphis">{tr('APHIS research reports', $language)}</h2>
-      <p>{tr('Select Research in Filters and open a facility’s Reports tab to see the available USDA Animal and Plant Health Inspection Service (APHIS) documents.', $language)}</p>
-      {@render screenshot(reportsExample, 'Reports for Oklahoma State University', 'The Research filter is active. The record panel is scrolled to show Open report and Column E narrative links under Annual reports, followed by Inspection reports.', 1280, 950)}
+      <div class="guide-pair report-overview">
+        <div class="report-notes">
+          <p>{tr('Select Research in Filters and open a facility’s Reports tab to see the available USDA Animal and Plant Health Inspection Service (APHIS) documents.', $language)}</p>
+          <dl>
+            <div><dt>{tr('Annual report', $language)}</dt><dd>{tr('The facility’s yearly account of how many animals it held or used, broken down by species and pain or distress category.', $language)}</dd></div>
+            <div><dt>{tr('Inspection report', $language)}</dt><dd>{tr('A USDA inspector’s findings from a visit, including any animal welfare requirements the inspector found were unmet.', $language)}</dd></div>
+          </dl>
+        </div>
+        {@render screenshot(reportsExample, 'Reports for Oklahoma State University', 'The Research filter is active. The record panel is scrolled to show Open report and Column E narrative links under Annual reports, followed by Inspection reports.', 1280, 950)}
+      </div>
       <dl>
-        <div><dt>{tr('Annual report', $language)}</dt><dd>{tr('The facility’s yearly account of how many animals it held or used, broken down by species and pain or distress category.', $language)}</dd></div>
-        <div><dt>{tr('Inspection report', $language)}</dt><dd>{tr('A USDA inspector’s findings from a visit, including any animal welfare requirements the inspector found were unmet.', $language)}</dd></div>
         <div>
           <dt>{tr('Column E narrative', $language)}</dt>
           <dd class="column-e-example">
@@ -121,7 +127,8 @@
   .about-guide > section { display: grid; gap: .6rem; align-items: start; }
   .about-guide h2 { margin: 0; }
   .guide-pair, .column-e-example { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
-  .aphis-guide > .guide-figure { width: min(100%, 35rem); }
+  .report-overview { align-items: start; }
+  .report-notes { display: grid; gap: .6rem; }
   .column-e-example { align-items: start; }
   .column-e-example p + p { margin-top: .45rem; }
   dl { display: grid; gap: .55rem; margin: 0; }
