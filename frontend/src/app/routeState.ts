@@ -1,4 +1,5 @@
 import { TAXONOMY_PRIMARY_KEYS } from '../domain/taxonomy';
+import { parseMapStyle } from '../map/mapStyle';
 
 export type AboutSection = 'overview' | 'sources' | 'questions' | 'technology' | 'records' | 'contributions' | 'help';
 export type ContributionType = 'facility' | 'evidence' | 'correction' | 'duplicate' | 'privacy_removal' | 'bug';
@@ -33,8 +34,8 @@ export function mapHrefFromParams(params: URLSearchParams, releaseOverride?: str
     const value = safeNumeric(params, key, min, max);
     if (value !== undefined) safe.set(key, value);
   }
-  const basemap = params.get('basemap');
-  if (basemap === 'satellite' || basemap === 'vector') safe.set('basemap', basemap);
+  const basemap = parseMapStyle(params.get('basemap'));
+  if (basemap) safe.set('basemap', basemap);
   if (params.get('list') === 'open') safe.set('list', 'open');
   const categories = new Set<string>(TAXONOMY_PRIMARY_KEYS);
   for (const value of new Set(params.getAll('category'))) if (categories.has(value)) safe.append('category', value);

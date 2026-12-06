@@ -5,6 +5,7 @@
   import { recordActivityLabel } from '../features/locations/classificationExplanation';
   import type { LabAction, LabRecord, LabState, MapDiagnostics, PublicPinSummary, PublicPinSummaryResolver } from './contract';
   import { decodeLabHash, encodeLabHash, reduceLabState } from './state';
+  import { readMapStyle } from '../map/mapStyle';
   import { createLabViewModel } from './viewModel';
   import { createRealPreviewRepository, mapRealPreviewCandidate, RealPreviewError, type RealPreviewCounts, type RealPreviewFacet } from '../api/RealPreviewRepository';
   import { LocalLocationRepository } from '../api/LocalLocationRepository';
@@ -35,7 +36,12 @@
   let resumeStatus = $state<'checking' | 'ready' | 'error'>('checking');
   const resumeGuard = createMapResumeGuard();
 
-  const initialState = decodeLabHash(typeof location === 'undefined' ? '' : location.hash);
+  const serverMode = typeof document === 'undefined' ? null : document.querySelector<HTMLMetaElement>('meta[name="uec-local-data-mode"]')?.content ?? null;
+  // A configured candidate server is itself the explicit local preview boundary.
+  const privatePreview = (typeof location !== 'undefined' && new URLSearchParams(location.hash.split('?')[1] ?? '').has('f1a')) || serverMode === 'candidate-preview';
+  const mode = selectDesignLabDataMode(import.meta.env.DEV, serverMode, privatePreview);
+  const decodeMapState = (hash: string) => decodeLabHash(hash, mode === 'public-release' ? readMapStyle() : undefined);
+  const initialState = decodeMapState(typeof location === 'undefined' ? '' : location.hash);
   let labState = $state<LabState>({ ...initialState, query: untrack(() => initialQuery) ?? initialState.query });
   // Only an opaque entry ID reaches browser history. Search text and place scope
   // stay in this session's memory, even when Back and Forward restore them.
@@ -45,14 +51,7 @@
   let currentSearchEntry: string | undefined;
   const overlapFromHash = () => location.hash.startsWith('#/map?') ? new URLSearchParams(location.hash.split('?')[1]).get('overlap') : null;
   let restoreOverlapId = $state(typeof location === 'undefined' ? null : overlapFromHash());
-  let pendingSelectionDismissalCamera: Pick<LabState, 'viewport' | 'basemap' | 'listOpen' | 'filters'> | null = null;
-  const serverMode = typeof document === 'undefined' ? null : document.querySelector<HTMLMetaElement>('meta[name="uec-local-data-mode"]')?.content ?? null;
-  // A configured candidate server is itself the explicit local preview
-  // boundary. Requiring an extra hash flag here accidentally sent the map to
-  // frozen public layers while App routed database and record views to the
-  // candidate workspace.
-  const privatePreview = (typeof location !== 'undefined' && new URLSearchParams(location.hash.split('?')[1] ?? '').has('f1a')) || serverMode === 'candidate-preview';
-  const mode = selectDesignLabDataMode(import.meta.env.DEV, serverMode, privatePreview);
+  let pendingSelectionDismissalCamera: Pick<LabState, 'viewport' | 'basemap' | 'mapStyle' | 'listOpen' | 'filters'> | null = null;
   const dataActive = $derived(active && (mode !== 'public-release' || (resumeStatus === 'ready' && verifiedActivation === activationId)));
   // Fixture projections run only in the synthetic mode.
   let syntheticRecords = $state<readonly LabRecord[]>([]);
@@ -227,7 +226,7 @@
     const wasSelected = labState.selectedId !== null;
     const dismissSelection = wasSelected && ((action.type === 'select' && !action.value) || action.type === 'results' || action.type === 'close-workspace');
     const dismissalCamera = dismissSelection && history.state?.uecMapSelection
-      ? { viewport: labState.viewport, basemap: labState.basemap, listOpen: action.type === 'results' ? true : action.type === 'close-workspace' ? false : labState.listOpen, filters: labState.filters }
+      ? { viewport: labState.viewport, basemap: labState.basemap, mapStyle: labState.mapStyle, listOpen: action.type === 'results' ? true : action.type === 'close-workspace' ? false : labState.listOpen, filters: labState.filters }
       : null;
     const previous = labState;
     const next = reduceLabState(previous, action);
@@ -494,7 +493,7 @@
     const sync = () => {
       if (location.hash.startsWith('#/map')) {
         restoreOverlapId = overlapFromHash();
-        const decodedHash = decodeLabHash(location.hash);
+        const decodedHash = decodeMapState(location.hash);
         const entry = typeof history.state?.uecSearchEntry === 'string' ? history.state.uecSearchEntry as string : undefined;
         const search = entry ? searchHistory.get(entry) : undefined;
         const changedSearch = Boolean(search && entry !== currentSearchEntry);
@@ -507,7 +506,7 @@
         // history entry. Preserve its final camera/style over the older URL.
         const camera = pendingSelectionDismissalCamera
           ?? (!changedSearch && labState.selectedId && !decoded.selectedId
-            ? { viewport: labState.viewport, basemap: labState.basemap }
+            ? { viewport: labState.viewport, basemap: labState.basemap, mapStyle: labState.mapStyle }
             : null);
         pendingSelectionDismissalCamera = null;
         labState = camera ? { ...decoded, ...camera } : decoded;

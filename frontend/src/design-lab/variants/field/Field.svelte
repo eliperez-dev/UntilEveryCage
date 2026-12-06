@@ -2,6 +2,7 @@
   import { tick, untrack } from "svelte";
   import { get, writable } from "svelte/store";
   import { mapDiagnosticsRequested } from '../../../app/mapDiagnostics';
+  import { parseMapStyle, saveMapStyle } from '../../../map/mapStyle';
   import type {
     DirectionViewProps,
     LabRecord,
@@ -178,8 +179,8 @@
   const popupTop = $derived(popupAnchor ? popupAnchor.y + (popupBelow ? 12 : -44) : null);
   const popupMaxHeight = $derived(popupBelow ? popupSpaceBelow : popupSpaceAbove);
   const popupVisible = $derived(Boolean(popupAnchor || (selected?.id === popupId && selected?.latitude === null && selected?.longitude === null)));
-  let mapStyle = $state<'automatic' | 'vector' | 'satellite'>('automatic');
-  const automaticBasemap = $derived(publicMap && mapStyle === 'automatic' && mapState.basemap !== 'satellite');
+  const mapStyle = $derived(mapState.mapStyle ?? (mapState.basemap === 'satellite' ? 'satellite' : 'automatic'));
+  const automaticBasemap = $derived(publicMap && mapStyle === 'automatic');
   const facilityPageHref = $derived(selected ? serializeRoute({
     kind: 'record', facilityId: selected.id,
     ...(mode === 'public-release' ? { profile: 'official', ...(publicReleaseId ? { releaseId: publicReleaseId } : {}) } : {}),
@@ -754,11 +755,19 @@
       if (viewport.pitch) q.set("pitch", String(viewport.pitch));
       if (viewport.bearing) q.set("bearing", String(viewport.bearing));
       if (!mapState.listOpen) q.set("list", "closed");
-      if (mapState.basemap !== "vector") q.set("basemap", mapState.basemap);
+      if (publicMap && mapState.mapStyle) q.set("basemap", mapState.mapStyle);
+      else if (mapState.basemap !== "vector") q.set("basemap", mapState.basemap);
       return `#/database?${q}`;
     })(),
   );
   const mapHref = $derived(encodeMapNavigationHash(databaseHref, mode === "public-release" ? undefined : mapState.scenario));
+  const copyMapHref = $derived.by(() => {
+    if (!publicMap) return undefined;
+    const params = new URLSearchParams(mapHref.split('?')[1]);
+    params.set('basemap', mapStyle);
+    if (mapState.listOpen) params.set('list', 'open');
+    return mapHrefFromParams(params, publicReleaseId ?? undefined, mapState.selectedId ?? undefined);
+  });
   const searchResultsMapHref = $derived.by(() => {
     const params = new URLSearchParams(mapHref.split('?')[1]);
     params.delete('overlap');
@@ -1182,11 +1191,12 @@
   {#if publicMap}
     <section class="map-tool-settings">
       <label>{tr('Map style', $language)}
-        <select aria-label={tr('Map style', $language)} value={mapStyle === 'automatic' && mapState.basemap === 'satellite' ? 'satellite' : mapStyle} onchange={(event) => {
-          const value = event.currentTarget.value as typeof mapStyle;
-          mapStyle = value;
-          if (value !== 'automatic') dispatch({ type: 'basemap', value });
-          else if (mapState.basemap === 'satellite') dispatch({ type: 'basemap', value: 'vector' });
+        <select aria-label={tr('Map style', $language)} value={mapStyle} onchange={(event) => {
+          const value = parseMapStyle(event.currentTarget.value);
+          if (value) {
+            saveMapStyle(value);
+            dispatch({ type: 'map-style', value });
+          }
         }}>
           <option value="automatic">{tr('Automatic', $language)}</option>
           <option value="vector">{tr('Street', $language)}</option>
@@ -1197,7 +1207,7 @@
   {/if}
 {/snippet}
 <section class="field-view" bind:this={fieldElement}>
-  {#if active}<div class="field-masthead" inert={phoneSearchOpen}><PreviewMasthead privateTools={mode === "real-preview" || mode === "candidate-preview"} publicReleaseLabel={mode === "candidate-preview" ? $candidatePreviewLabel : publicReleaseLabel(publicMapMeta?.releaseId, publicMapMeta?.releaseLabel)} releaseDescription={mode === "candidate-preview" && $candidatePreviewLabel ? 'Configured private candidate release.' : null} {releaseOptions} selectedReleaseId={mode === "public-release" ? selectedPublicReleaseId : null} {...(onreleasechange ? { onreleasechange } : {})} current="map" {mapHref} {databaseHref} debugEnabled={$debugEnabled} ondebugchange={(enabled) => { debugEnabled.set(enabled); if (!enabled) debugOpen.set(false); }} mapControlsReady={$mapControlsReady} mapDisplaySettings={$mapDisplaySettings} onmapdisplaychange={changeMapDisplay} {mapTools} /></div>{/if}
+  {#if active}<div class="field-masthead" inert={phoneSearchOpen}><PreviewMasthead privateTools={mode === "real-preview" || mode === "candidate-preview"} publicReleaseLabel={mode === "candidate-preview" ? $candidatePreviewLabel : publicReleaseLabel(publicMapMeta?.releaseId, publicMapMeta?.releaseLabel)} releaseDescription={mode === "candidate-preview" && $candidatePreviewLabel ? 'Configured private candidate release.' : null} {releaseOptions} selectedReleaseId={mode === "public-release" ? selectedPublicReleaseId : null} {...(onreleasechange ? { onreleasechange } : {})} current="map" {mapHref} {databaseHref} {copyMapHref} debugEnabled={$debugEnabled} ondebugchange={(enabled) => { debugEnabled.set(enabled); if (!enabled) debugOpen.set(false); }} mapControlsReady={$mapControlsReady} mapDisplaySettings={$mapDisplaySettings} onmapdisplaychange={changeMapDisplay} {mapTools} /></div>{/if}
   <div class="workspace" use:measureWorkspace class:public-map={publicMap} class:workspace-open={workspaceOpen && !detailCollapsed} class:stacked-popup={publicMap && stackSearchPopup && Boolean(mapState.selectedId)} class:detail-active={showingDetail} class:debug-active={$debugOpen} class:mobile-discovery={$mobileLayout&&mode==='public-release'} style:--mobile-sheet-height={`${$sheetHeight}px`} style:--visual-workspace-height={`${$workspaceHeight}px`} style:--workspace-width={$railWidth === null ? `${searchWidthPercent}vw` : `${$railWidth}px`} style:--search-dock-width={`${searchDockWidth}px`} style:--result-row-padding={`${$layoutTuning.rowPadding}px`} style:--result-type-scale={$layoutTuning.typeScale}>
     <main class="map-stage" inert={phoneSearchOpen} aria-label={tr('Investigative map field', $language)}>
     {#if mode === "synthetic" && mapState.scenario === "loading"}<div class="status" role="status">
@@ -1251,8 +1261,8 @@
         onaggregate={(ids) => dispatch({ type: "aggregate", value: ids })}
         onreference={(key, sourceId) => onMapReference?.(key, sourceId)}
         onbasemap={(value) => {
-          if (publicMap && !automaticBasemap) mapStyle = value === 'satellite' ? 'satellite' : 'vector';
-          dispatch({ type: "basemap", value });
+          if (publicMap && !automaticBasemap) dispatch({ type: 'map-style', value: value === 'satellite' ? 'satellite' : 'vector' });
+          else dispatch({ type: "basemap", value });
         }}
         ondebugopenchange={(open) => debugOpen.set(open)}
         onviewport={(value) => dispatch({ type: "viewport", value })}

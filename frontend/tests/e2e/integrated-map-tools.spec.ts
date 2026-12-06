@@ -46,4 +46,38 @@ for (const width of [320, 1440]) test(`Settings controls the basemap at ${width}
   await style.selectOption('vector');
   await expect.poll(async () => (await page.evaluate(visibleBasemap)).tiles[0]).toContain('tile.openstreetmap.org');
   await expect(page.getByRole('button', { name: 'Search this area', exact: true })).toHaveCount(0);
+  if (width === 1440) {
+    const map = `./#/map?release_id=${release}&lat=39.2&lon=-94.5&z=5&country=US&list=open`;
+    await page.goto(map);
+    await page.reload();
+    await expect(page.locator('.maplibregl-canvas')).toBeVisible();
+    const settings = page.locator('.field-masthead').getByRole('button', { name: 'Settings', exact: true });
+    await settings.click();
+    await expect(style).toHaveValue('vector');
+    await page.getByRole('button', { name: 'Pin legend', exact: true }).click();
+    await expect(page.getByRole('list', { name: 'Pin colors', exact: true })).toContainText('Slaughter');
+    await page.evaluate(() => {
+      history.replaceState(history.state, '', `${location.pathname}?q=private-search${location.hash}`);
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+        writeText: async (value: string) => { document.documentElement.dataset.copiedMap = value; },
+      } });
+    });
+    await page.getByRole('button', { name: 'Copy map link', exact: true }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-copied-map', /#\/map\?/);
+    const copied = new URL((await page.locator('html').getAttribute('data-copied-map'))!);
+    expect(copied.search).toBe('');
+    const params = new URLSearchParams(copied.hash.split('?')[1]);
+    expect(params.get('country')).toBe('US');
+    expect(params.get('list')).toBe('open');
+    expect(params.get('basemap')).toBe('vector');
+    expect(Number(params.get('z'))).toBeCloseTo(5);
+
+    await page.goto(`${map}&basemap=automatic`);
+    await expect(page.locator('.maplibregl-canvas')).toBeVisible();
+    await settings.click();
+    await expect(style).toHaveValue('automatic');
+    await page.goto(map);
+    await settings.click();
+    await expect(style).toHaveValue('vector');
+  }
 });

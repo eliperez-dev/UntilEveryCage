@@ -1,3 +1,5 @@
+import type { MapStyle } from '../map/mapStyle';
+
 export const DIRECTIONS = ['field'] as const;
 export const SCENARIOS = ['default', 'dense', 'loading', 'empty', 'error', 'mobile'] as const;
 export type Direction = (typeof DIRECTIONS)[number];
@@ -43,7 +45,7 @@ export type MapTiming = Readonly<{ sourceMaterializeMs: number; clusterReadyMs: 
 export type LabState = Readonly<{
   direction: Direction; scenario: Scenario; query: string; selectedId: string | null;
   sourceId: string | null;
-  expandedCluster: string | null; aggregateMemberIds: readonly string[] | null; basemap: Basemap; listOpen: boolean; viewport: Viewport;
+  expandedCluster: string | null; aggregateMemberIds: readonly string[] | null; basemap: Basemap; mapStyle?: MapStyle | undefined; listOpen: boolean; viewport: Viewport;
   filters: LabFilters;
   searchScope: SearchScope;
 }>;
@@ -51,6 +53,7 @@ export type LabAction =
   | { type: 'direction'; value: Direction } | { type: 'scenario'; value: Scenario }
   | { type: 'query'; value: string } | { type: 'select'; value: string | null; listOpen?: boolean } | { type: 'source'; value: string | null }
   | { type: 'cluster'; value: string | null } | { type: 'aggregate'; value: readonly string[] | null } | { type: 'basemap'; value: Basemap }
+  | { type: 'map-style'; value: MapStyle }
   | { type: 'list'; value: boolean } | { type: 'viewport'; value: Viewport }
   | { type: 'filters'; value: LabFilters } | { type: 'reset-filters' }
   | { type: 'scope'; value: SearchScope; preserveWorkspace?: boolean }

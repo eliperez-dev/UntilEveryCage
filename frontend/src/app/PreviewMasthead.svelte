@@ -3,10 +3,12 @@
   import type { MapDisplaySettings } from '../design-lab/contract';
   import { DEFAULT_FACILITY_PIN_SCALE } from '../design-lab/components/facilityPinScale';
   import { mapDiagnosticsRequested } from './mapDiagnostics';
+  import MapPinLegend from '../features/locations/MapPinLegend.svelte';
   import { language, tr, LANGUAGE_OPTIONS, languageLoadState, selectLanguage, type Language } from './language';
   let {
     current,
     mapHref,
+    copyMapHref,
     debugEnabled = false,
     privateTools = false,
     publicReleaseLabel = null,
@@ -22,6 +24,7 @@
   }: {
     current: "landing" | "map" | "database" | "api" | "methodology" | "about" | "faq" | "contribute";
     mapHref: string;
+    copyMapHref?: string | undefined;
     databaseHref?: string;
     debugEnabled?: boolean;
     privateTools?: boolean;
@@ -66,6 +69,8 @@
   const menuHref = (path: string) => `#/${path}${context ? `?${context}` : ''}`;
   const mapSettingsAvailable = $derived(current === 'map' && Boolean(mapDisplaySettings || onreleasechange));
   let toolsOpen = $state(false);
+  let legendOpen = $state(false);
+  let copyStatus = $state('');
   let languageOpen = $state(false);
   let languageButton = $state<HTMLButtonElement>();
   let languageMenu = $state<HTMLElement>();
@@ -75,12 +80,26 @@
   let toolsButton = $state<HTMLButtonElement>();
   function closeTools(returnFocus = false) {
     toolsOpen = false;
+    legendOpen = false;
+    copyStatus = '';
     if (returnFocus) void tick().then(() => toolsButton?.focus());
   }
   function toggleTools(event: MouseEvent) {
     event.stopPropagation();
     languageOpen = false;
-    toolsOpen = !toolsOpen;
+    if (toolsOpen) closeTools();
+    else toolsOpen = true;
+  }
+  async function copyMapLink() {
+    if (!copyMapHref) return;
+    try {
+      const url = new URL(copyMapHref, window.location.href);
+      url.search = '';
+      await navigator.clipboard.writeText(url.href);
+      if (toolsOpen) copyStatus = 'Copied';
+    } catch {
+      if (toolsOpen) copyStatus = 'Copy failed';
+    }
   }
   function openDiagnostics() {
     mapDiagnosticsRequested.set(true);
@@ -137,6 +156,16 @@
     {#if toolsOpen}<aside id="shared-tools-menu" class="header-menu tools-menu" aria-label={tr('Settings', $language)}>
       <header><strong>{tr('Settings', $language)}</strong><button type="button" aria-label={tr('Close settings', $language)} onclick={() => closeTools(true)}>×</button></header>
       {@render mapTools?.()}
+      {#if copyMapHref}
+        <section class="map-settings-actions quick-actions">
+          <button type="button" aria-expanded={legendOpen} aria-controls="settings-pin-legend" onclick={() => legendOpen = !legendOpen}>{tr('Pin legend', $language)}</button>
+          <div id="settings-pin-legend" hidden={!legendOpen}>
+            {#if legendOpen}<MapPinLegend />{/if}
+          </div>
+          <button type="button" onclick={copyMapLink}>{tr('Copy map link', $language)}</button>
+          {#if copyStatus}<small role="status">{tr(copyStatus, $language)}</small>{/if}
+        </section>
+      {/if}
       {#if mapSettingsAvailable}<details class="advanced-tools"><summary>{tr('Advanced', $language)}</summary>
       {#if mapDisplaySettings && onmapdisplaychange}<section class="map-display-tools" role="group" aria-label={tr('Map display', $language)}>
         <h2>{tr('Map display', $language)}</h2>
@@ -219,6 +248,7 @@
   .advanced-tools > summary { padding: .85rem 1rem; min-height: 44px; cursor: pointer; font-size: .8125rem; }
   .tools-menu { border-radius: .85rem; }
   .map-settings-actions { border-top: 1px solid var(--ui-line); }
+  .quick-actions { border-top: 0; }
   .map-settings-actions :is(button, a) {
     display: flex;
     align-items: center;
@@ -263,6 +293,7 @@
     .wordmark { font-size:clamp(.875rem, 3.9vw, 1.125rem); white-space:normal; }
     .masthead-actions { gap:.25rem; }
     nav { font-size:.65625rem; gap:.375rem; }
+    nav .nav-separator { margin:0; }
   }
   @media (max-width: 22rem) {
     .masthead { column-gap:.25rem; }

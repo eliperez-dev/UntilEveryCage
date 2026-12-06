@@ -253,7 +253,11 @@ API schemas own supported fields. They are not additional roadmaps.
   Geographically coincident native clusters open the same list. Ordinary
   geographic clusters keep their expansion.
 - Settings holds the public Map style setting with Automatic, Street, and
-  Satellite options. Local preview retains separate camera controls and lazy
+  Satellite options. The choice is saved on the device. An explicit map link
+  style takes precedence without changing the saved preference. Pin legend
+  explains facility colors, clusters and shared pins. Copy map link shares the
+  camera, release, style and filters through the existing public map route.
+  Local preview retains separate camera controls and lazy
   terrain. Terrain failures leave a usable flat map. Keep provider attribution
   and preserve the facility data and geographic focus when changing map style.
 - Clicking a real pin, PNG, cluster or search result must work on cold load.
