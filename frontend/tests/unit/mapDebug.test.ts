@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { safeDiagnosticSnapshot, mapFeedCacheDiagnostics, publicMapLoadingLabel, type DiagnosticInput } from '../../src/design-lab/components/mapDebug';
+import { safeDiagnosticSnapshot, mapFeedCacheDiagnostics, type DiagnosticInput } from '../../src/design-lab/components/mapDebug';
 
 const input: DiagnosticInput = {
   mode: 'public-release', release: 'release-test', manifest: 'a'.repeat(64), restrictionGeneration: 3,
@@ -21,13 +21,6 @@ describe('explicit map diagnostic export', () => {
     expect(mapFeedCacheDiagnostics({ meta: { decodedBytes: 0 } }).decodedBytes).toBe(0);
   });
 
-  it('shows one public loading message and distinguishes a cached restore from a cold index build', () => {
-    expect(publicMapLoadingLabel('unavailable', null)).toBe('Loading map…');
-    expect(publicMapLoadingLabel('hit', null)).toBe('Restoring cached map…');
-    expect(publicMapLoadingLabel('miss', 'lookup')).toBe('Restoring cached map…');
-    expect(publicMapLoadingLabel('hit', 'building')).toBe('First time loading. This may take a while…');
-    expect(publicMapLoadingLabel('hit', 'restored')).toBe('Restoring cached map…');
-  });
   it('includes useful complete matching counts, actual timings and settings', () => {
     const snapshot = safeDiagnosticSnapshot(input);
     expect(snapshot.search).toEqual(input.search);

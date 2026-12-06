@@ -65,7 +65,8 @@ export function createFunnelOutflowPhysics(rate: number) {
   function append(id: number, seconds: number, layout: FunnelLayout) {
     const column = funnelColumn(id, layout), side = columns === 1 ? 0 : column / (columns - 1) * 2 - 1;
     const age = Math.max(0, seconds - id / rate), decay = Math.exp(-DRAG * age), distance = (1 - decay) / DRAG;
-    const vx = (seed(id, 431) * 2 - 1) * width * 1.15 + side * width * .18;
+    const lateralSpan = width < 500 ? width * 2.2 : width;
+    const vx = ((seed(id, 431) * 2 - 1) * 1.15 + side * .18) * lateralSpan;
     const vy = Math.max(minDown, exitSpeed * (.7 + seed(id, 433) * .65));
     const terminal = gravity / DRAG;
     const x = width / 2 + side * throatWidth + vx * distance;

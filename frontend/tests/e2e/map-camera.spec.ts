@@ -70,13 +70,14 @@ test('a reloaded public map reports its cached projection and uses one loading m
   await page.addInitScript(() => {
     const samples: string[] = []; (window as any).__syntheticLoadingLabels = samples;
     new MutationObserver(() => {
-      const label = document.querySelector('.startup-status > span')?.textContent;
+      const label = document.querySelector('.shell-content > .state[role="status"], .resume-status [role="status"], .startup-status > span')?.textContent;
       if (label && samples.at(-1) !== label) samples.push(label);
     }).observe(document, { childList: true, subtree: true, characterData: true });
   });
   await page.goto('./#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=13');
   await page.waitForFunction(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__?.isSourceLoaded('locations'));
   await page.getByRole('button', { name: 'More tools', exact: true }).click();
+  await page.getByText('Advanced', { exact: true }).click();
   await page.getByRole('checkbox', { name: 'Enable debug menu', exact: true }).check();
   await page.getByRole('button', { name: 'Close more tools', exact: true }).click();
   await page.getByRole('button', { name: 'Debug menu', exact: true }).click();
@@ -90,6 +91,7 @@ test('a reloaded public map reports its cached projection and uses one loading m
   await page.reload();
   await page.waitForFunction(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__?.isSourceLoaded('locations'));
   await page.getByRole('button', { name: 'More tools', exact: true }).click();
+  await page.getByText('Advanced', { exact: true }).click();
   await page.getByRole('checkbox', { name: 'Enable debug menu', exact: true }).check();
   await page.getByRole('button', { name: 'Close more tools', exact: true }).click();
   await page.getByRole('button', { name: 'Debug menu', exact: true }).click(); await renderer.click();
@@ -97,9 +99,7 @@ test('a reloaded public map reports its cached projection and uses one loading m
   await expect(metric('Decoded projection')).toHaveText(decoded!);
   expect(requests.feeds).toBe(feedRequests);
   const labels = await page.evaluate(() => (window as any).__syntheticLoadingLabels as string[]);
-  expect(labels.length).toBeGreaterThan(0);
-  expect(labels.every(label => !label.includes('step '))).toBe(true);
-  expect(labels.every(label => ['Loading map…', 'Restoring cached map…', 'First time loading. This may take a while…'].includes(label))).toBe(true);
+  expect([...new Set(labels)]).toEqual(['Loading map…']);
 });
 
 test('world preload controls change actual cached zoom coverage, budget, layers and clear/reset behavior', async ({ page }) => {

@@ -64,6 +64,13 @@ describe('LocalLocationRepository query contract', () => {
 
 describe('current V2 wire edge cases', () => {
   const detailMeta = { release_id: 'rel-1', ruleset_version: 'rules-1', release_created_at: '2026-01-01T00:00:00Z', profile: 'official' };
+  it('accepts a public DBA list published as one long alternate name', async () => {
+    const alternateNames = [Array.from({ length: 16 }, (_, index) => `Synthetic DBA ${index + 1}`).join(', ')];
+    const data = { ...row, alternate_names: alternateNames };
+    const body = { api_version: 'v2', meta: detailMeta, data };
+    const result = await new LocalLocationRepository(vi.fn().mockResolvedValue(response(body))).detail(row.facility_id);
+    expect(result.location.sourceFacts?.alternateNames).toEqual(alternateNames);
+  });
   for (const length of [248, 324]) it(`preserves a ${length}-character provider attribution in list and detail`, async () => {
     const provider = 'Synthetic source reference attribution; '.repeat(12).slice(0, length);
     const record = { ...row, geometry_provenance: { origin: 'verified_coarse_reference', provider, reference_source_id: 'synthetic-reference' } };

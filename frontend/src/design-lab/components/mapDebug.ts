@@ -22,12 +22,6 @@ export function mapFeedCacheDiagnostics(feed: { meta: FeedCacheMetadata } | (Fee
   return { cacheStatus: metadata.cacheStatus ?? 'unavailable', decodedBytes: metadata.decodedBytes ?? null };
 }
 
-export function publicMapLoadingLabel(cacheStatus: string, indexState: string | null): string {
-  if (indexState === 'building') return 'First time loading. This may take a while…';
-  if (cacheStatus === 'hit' || indexState === 'lookup' || indexState === 'restored') return 'Restoring cached map…';
-  return 'Loading map…';
-}
-
 const indexFailureReasons = ['cache-limit', 'compression-unavailable', 'storage-unavailable', 'invalid-snapshot', 'cleared-during-build'];
 export function indexCacheReasonLabel(reason: string | undefined): string | null {
   const labels: Record<string, string> = {

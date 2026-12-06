@@ -85,6 +85,8 @@ for (const width of [1440, 375]) test(`direct evidence access and optional locat
   await expect(locationDetails.getByText('Coordinate review', { exact: true })).toHaveCount(0);
   await expect(full.getByRole('link', { name: 'Open in maps', exact: true })).toHaveCount(0);
   await expect(full.getByRole('link', { name: 'Open in Map', exact: true })).toHaveAttribute('href', new RegExp(`release_id=${release}`));
+  await expect(full.getByRole('link', { name: 'Open in Map', exact: true })).toHaveCSS('text-decoration-line', 'none');
+  await expect(full.getByRole('link', { name: 'Back to map', exact: true })).toHaveCSS('text-decoration-line', 'none');
   const sourceFacts = full.locator('details').filter({ has: page.locator('summary', { hasText: /^Source facts$/ }) });
   const sourceReview = full.locator('details').filter({ has: page.locator('summary', { hasText: /^Source and review$/ }) });
   await expect(sourceFacts).toHaveAttribute('open', '');

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { language, tr } from '../../app/language';
   import MapDebugPanel from './MapDebugPanel.svelte';
-  import { safeDiagnosticSnapshot, mapFeedCacheDiagnostics, publicMapLoadingLabel, indexCacheReasonLabel, type CacheTuning, type LayoutTuning, type SearchDiagnostics, type WorldCacheTuning } from './mapDebug';
+  import { safeDiagnosticSnapshot, mapFeedCacheDiagnostics, indexCacheReasonLabel, type CacheTuning, type LayoutTuning, type SearchDiagnostics, type WorldCacheTuning } from './mapDebug';
   import { clearClusterIndexCache, trimClusterIndexCache, INDEX_CACHE_CHANNEL, INDEX_CACHE_FIELD, type IndexCacheDiagnostic } from '../../map/clusterIndexCache';
   import { clearTileCache, getTileCacheDiagnostics, getTileCacheSettings, resetTileCacheSettings, setTileCachePersistenceAllowed, subscribeTileCacheDiagnostics, updateTileCacheSettings } from '../../map/tileCache';
   import { updateMapTileMemoryCache } from '../../map/mapTileMemoryCache';
@@ -2476,7 +2476,7 @@
     >{:else if isNativeMap() && startupStage !== "ready" && feedStatus !== "error"}<div
       class="map-status startup-status"
       role="status" aria-live="polite">
-        <span>{mode === 'public-release' ? tr(publicMapLoadingLabel(nativeCacheStatus, indexCacheDiagnostic?.state ?? null), $language) : startupStage === "initializing" ? "Preparing map · step 1 of 4" : startupStage === "fetching" ? "Fetching map projection · step 2 of 4" : startupStage === "indexing" ? "Preparing map marks · step 3 of 4" : "Drawing map marks · step 4 of 4"}</span>
+        <span>{mode === 'public-release' ? tr('Loading map…', $language) : startupStage === "initializing" ? "Preparing map · step 1 of 4" : startupStage === "fetching" ? "Fetching map projection · step 2 of 4" : startupStage === "indexing" ? "Preparing map marks · step 3 of 4" : "Drawing map marks · step 4 of 4"}</span>
         <div class="startup-track" role="progressbar" aria-label="Map preparation in progress"><i class:fetching={startupStage === "fetching"} class:indexing={startupStage === "indexing"} class:rendering={startupStage === "rendering"}></i></div>
       </div
     >{:else if mode === "real-preview" && mapTruncated && !usingMvt}<small

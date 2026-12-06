@@ -72,7 +72,7 @@
 
 <section class="location-preview" class:linked={href} aria-label={tr(showSatellite ? 'Satellite location preview' : 'Approximate road map preview', $language)}>
   <div class="map" bind:this={host} data-pin-loaded={pinLoaded}></div>
-  {#if href}<a class="preview-link" {href}><span>{tr('Open in Map', $language)}</span></a>{/if}
+  {#if href}<a class="preview-link" {href}><span>{tr('Open in Map', $language)} <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M8 6h10v10" /></svg></span></a>{/if}
   {#if error}<p class="map-error" role="status">{tr("Location map unavailable.", $language)}</p>{/if}
   {#if !exact}<p class="approx">{tr("Approximate location", $language)}</p>{/if}
 </section>
@@ -80,8 +80,9 @@
 <style>
   .location-preview{position:relative;height:13rem;margin:1rem 0;border:1px solid #414843;background:#202421}.map{width:100%;height:100%}.approx,.map-error{position:absolute;left:.5rem;top:.5rem;margin:0;padding:.25rem .45rem;background:#171a18;color:#f1efe8;font:.75rem var(--ui-font)}.map-error{top:auto;bottom:.5rem}
   .linked { height: clamp(9rem, 27vw, 12rem); border-color: var(--line); }
-  .preview-link { position: absolute; inset: 0; display: flex; align-items: flex-start; justify-content: flex-end; padding: .5rem; color: var(--ink); }
-  .preview-link > span { padding: .35rem .55rem; background: var(--panel); border: 1px solid var(--line); font: 500 .8125rem/1.4 var(--ui-font); text-decoration: underline; text-underline-offset: .17em; }
+  .preview-link { position: absolute; inset: 0; display: flex; align-items: flex-start; justify-content: flex-end; padding: .5rem; color: var(--ink); text-decoration: none; }
+  .preview-link > span { display: inline-flex; align-items: center; min-height: 2.75rem; gap: .4rem; padding: .35rem .65rem; background: var(--panel); border: 1px solid var(--line); border-radius: .25rem; font: 500 .8125rem/1.4 var(--ui-font); }
+  .preview-link svg { width: .875rem; height: .875rem; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .preview-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   .preview-link:hover > span { background: var(--panel-hover); }
   .linked :global(.maplibregl-ctrl-bottom-right) { z-index: 2; }

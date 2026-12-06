@@ -96,7 +96,8 @@ const aphisDatedInspection = z.object({
   }).strict(),
 }).strict();
 const detailFactsShape = {
-  alternate_names: z.array(z.string().min(1).max(200)).min(1).max(32).optional(),
+  // A source can publish a whole list of DBAs as one string.
+  alternate_names: z.array(z.string().min(1)).min(1).max(32).optional(),
   species_slaughtered: sourceFlags.optional(),
   processing_activities: sourceFlags.optional(),
   source_volume_categories: z.array(sourceVolumeCategory).min(1).max(32).optional(),

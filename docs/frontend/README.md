@@ -584,9 +584,8 @@ graph. The original main-thread source data and native queries remain intact.
 This adapter is guarded against the pinned engine version and source-parameter
 method; unsupported values and private/device views use native transport.
 Storage failure, corrupt data or an incompatible snapshot falls back to a new
-build. The cold build displays “First time loading. This may take a while…”;
-cached reloads restore the existing hierarchy with one concise restoring label,
-without repeating numbered startup steps. Projection-cache status and byte
+build. The public map shows “Loading map…” during startup. Cache and index
+states remain in the debug menu. Projection-cache status and byte
 metrics come from public feed metadata. Projection byte measurements are saved
 with newly cached feeds; older entries may show an unmeasured value rather than
 serializing the entire feed again just for a diagnostic. Cache Storage failures use validated

@@ -162,7 +162,7 @@
 
   <main id="main-content" class="shell-content" tabindex="-1">
     {#if loading}
-      <p class="state" role="status">{tr('Loading page…', $language)}</p>
+      <p class="state" role="status">{tr(route.kind === 'map' ? 'Loading map…' : 'Loading page…', $language)}</p>
     {:else if loadError}
       <section class="state" role="alert" aria-labelledby="error-heading">
         <h1 id="error-heading">{tr('Unable to open this page', $language)}</h1>
@@ -186,7 +186,7 @@
     {:else if SECURE_INBOX_LOCAL && route.kind === 'secure-review'}
       {#if SecureReview}<SecureReview />{:else}<p class="state" role="status">{tr('Opening encrypted review…', $language)}</p>{/if}
     {:else if route.kind === 'map'}
-      <p class="state" role="status">{tr('Preparing the map…', $language)}</p>
+      <p class="state" role="status">{tr('Loading map…', $language)}</p>
     {:else if route.kind === 'record'}
       <PublicRecord id={route.facilityId} profile={route.profile ?? 'official'} releaseId={route.releaseId} returnMapHref={returnMapHref} onrelease={label => verifiedReleaseLabel = label} />
     {:else if route.kind === 'community'}

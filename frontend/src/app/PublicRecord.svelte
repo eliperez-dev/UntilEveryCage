@@ -120,7 +120,10 @@
 </script>
 <svelte:head><title>{record ? recordNamePresentation(record, label => tr(label, $language)) : tr('Record', $language)} · Until Every Cage</title></svelte:head>
 <section class="public-record" aria-label={tr('Public record', $language)}>
-  <a class="back-to-map" href={backMapHref}><span aria-hidden="true">←</span> {tr('Back to map', $language)}</a>
+  <a class="back-to-map" href={backMapHref}>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7" /></svg>
+    {tr('Back to map', $language)}
+  </a>
   {#if profile === 'community'}<p class="warning"><strong>{tr("Unreviewed community claim: not verified by Until Every Cage.", $language)}</strong> {tr("Privacy screening is not factual review or project approval. Community counts are separate.", $language)}</p>{/if}
   {#if busy}<p role="status">{tr('Loading record…', $language)}</p>{:else if error}<h1>{tr("Record unavailable", $language)}</h1><p role="alert">{tr(error, $language)}</p><button type="button" onclick={() => retry += 1}>{tr("Retry", $language)}</button><p><a href="#/database">{tr("Browse records", $language)}</a></p>{:else if record}
     <h1>{recordNamePresentation(record, label => tr(label, $language))}</h1>
@@ -215,8 +218,9 @@
 <style>
   .slaughter-estimate { margin: .3rem 0 .5rem; line-height: 1.55; }
   .public-record { width: min(100% - 3rem, 46rem); margin: auto; padding: .65rem 0 2rem; color: var(--ink); font: .9375rem/1.5 var(--ui-font); }
-  .back-to-map { display: inline-flex; align-items: center; min-height: 2.75rem; gap: .45rem; margin-bottom: .35rem; font-size: .875rem; }
-  .back-to-map span { text-decoration: none; }
+  .back-to-map { display: inline-flex; align-items: center; min-height: 2.75rem; gap: .45rem; margin-bottom: .65rem; padding: .35rem .75rem; border: 1px solid var(--line); border-radius: .25rem; background: var(--panel); color: var(--ink); font-size: .875rem; text-decoration: none; }
+  .back-to-map:hover { background: var(--panel-hover); }
+  .back-to-map svg { width: 1rem; height: 1rem; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   h1 { margin: 0 0 .25rem; font-size: clamp(1.5rem, 4vw, 1.875rem); font-weight: 650; line-height: 1.2; overflow-wrap: anywhere; }
   .record-locality { margin: .15rem 0 .85rem; }
   .classification-overview { margin: 0 0 1rem; }
