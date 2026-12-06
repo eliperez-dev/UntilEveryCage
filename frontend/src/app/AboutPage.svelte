@@ -7,18 +7,19 @@
   import reportsExample from '../assets/about/aphis-reports.webp';
   import columnEExample from '../assets/about/column-e-fy2016.webp';
   import MapPinLegend from '../features/locations/MapPinLegend.svelte';
+  import RecordActionIcon from '../features/search/RecordActionIcon.svelte';
   import { language, tr } from './language';
   import type { AboutSection } from './routeState';
 
   let { section = 'overview', returnMapHref = '#/map' }: { section?: AboutSection; returnMapHref?: string } = $props();
   const faqSection = $derived(section === 'overview' || section === 'sources' ? undefined : section);
-  const columnEPdf = 'https://app.arlo.riseforanimals.org/api/records/5419/download';
+  const columnERecord = '#/records/a03d8f95-3743-5de3-9a91-09947a3bfdb2?profile=official&release_id=release-2026-10-31';
 </script>
 
-{#snippet screenshot(src: string, label: string, description: string, height: number, focusSearch = false)}
+{#snippet screenshot(src: string, label: string, description: string, width: number, height: number, focusSearch = false)}
   <figure class="guide-figure">
     <a class="screenshot" class:focus-search={focusSearch} href={src} target="_blank" rel="noopener noreferrer">
-      <img {src} alt={tr(description, $language)} width="1280" {height} loading="lazy" decoding="async" />
+      <img {src} alt={tr(description, $language)} {width} {height} loading="lazy" decoding="async" />
     </a>
     <figcaption>{tr(label, $language)}</figcaption>
   </figure>
@@ -33,6 +34,11 @@
   <header id="overview" class="about-intro">
     <h1>{tr('About Until Every Cage is Empty', $language)}</h1>
     <p>{tr('We use public records to show where animals are bred, confined, used in research, and slaughtered. The map brings those records together so you can find a facility, check its sources, and share what you find.', $language)}</p>
+    <p class="about-principles">
+      <strong>{tr('Traceability and credibility come first.', $language)}</strong>
+      {tr('Every record names its source and links to it where available.', $language)}
+      <a href="https://github.com/eliperez-dev/UntilEveryCage" target="_blank" rel="noreferrer">{tr('Our code is open source.', $language)}</a>
+    </p>
   </header>
 
   <div class="about-guide">
@@ -40,8 +46,8 @@
       <h2 id="about-start">{tr('How to use the map', $language)}</h2>
       <p>{tr('Search for a facility, place, activity, or record ID. Open Filters to narrow the list by activity, country, or source. Filters apply as soon as you select them.', $language)}</p>
       <div class="guide-pair">
-        {@render screenshot(searchExample, 'Search results on the map', 'The open search panel lists matching facilities with a pin and magnifying glass next to each mapped result.', 850, true)}
-        {@render screenshot(filtersExample, 'Animal keeping in Austria', 'Animal keeping is checked under Activity category and Austria is checked under Country.', 850, true)}
+        {@render screenshot(searchExample, 'Search for “slaughterhouses in Ohio”', 'The search panel shows the Ohio and Slaughter filters with red slaughterhouse pins on the Ohio map.', 960, 720, true)}
+        {@render screenshot(filtersExample, 'Animal keeping in Austria', 'Animal keeping and Austria are checked, with yellow pins visible on the map of Austria.', 960, 720, true)}
       </div>
     </section>
 
@@ -52,50 +58,55 @@
 
     <section aria-labelledby="about-evidence">
       <h2 id="about-evidence">{tr('Open and share a record', $language)}</h2>
-      <p>{tr('Click a pin on the map or use the pin button in a search result for a short summary. Use the magnifying glass beside a result to open the full record in a panel on the right.', $language)}</p>
+      <p>
+        {tr('Select a map pin for a short summary.', $language)}
+        <span class="inline-action"><RecordActionIcon kind="pin" /></span>
+        {tr('The pin button in a search result shows that facility on the map.', $language)}
+        <span class="inline-action"><RecordActionIcon kind="preview" /></span>
+        {tr('The magnifying glass opens the full record in a panel on the right.', $language)}
+      </p>
       <div class="guide-pair">
-        {@render screenshot(popupExample, 'Facility summary on the map', 'A white popup above the Ernest Fuchs KG pin shows a short summary and an Open full record link.', 850)}
-        {@render screenshot(previewExample, 'The same facility in the record panel', 'The Ernest Fuchs KG record appears on the right with Previous, Next, Copy link, Open full page, and Close Record controls.', 730)}
+        {@render screenshot(popupExample, 'Facility summary on the map', 'A white popup above the Ernest Fuchs KG pin shows a short summary and an Open full record link.', 1280, 730)}
+        {@render screenshot(previewExample, 'The same facility in the record panel', 'The Ernest Fuchs KG record appears on the right with Previous, Next, Copy link, Open full page, and Close Record controls.', 1280, 730)}
       </div>
       <p>{tr('Use Previous and Next to browse the search results. In a narrow panel they appear as arrow buttons. Select Close Record or press Escape while focused in the panel to close it. Copy link shares this record, and Open full page opens it on its own page.', $language)}</p>
       <h3>{tr('What a record tells you', $language)}</h3>
       <dl>
-          <div>
-            <dt>{tr('Why it’s listed', $language)}</dt>
-            <dd>{tr('The Source tab identifies where the record came from. Use it to check what activity or registration the source documents. Current operations and specific practices need their own evidence.', $language)}</dd>
-          </div>
-          <div>
-            <dt>{tr('Where it’s mapped', $language)}</dt>
-            <dd>{tr('Some pins show an approximate area, such as a town or mailing locality. The Location tab explains the precision of the point.', $language)}</dd>
-          </div>
-          <div>
-            <dt>{tr('What’s covered', $language)}</dt>
-            <dd>{tr('Coverage varies by place and activity. A blank area can reflect gaps in the data or records we couldn’t map. Totals count records, and several records may refer to the same site.', $language)}</dd>
-          </div>
+        <div>
+          <dt>{tr('Location tab', $language)}</dt>
+          <dd>{tr('Shows the location and how precisely the point was mapped. Some pins represent an approximate area such as a town or mailing locality.', $language)}</dd>
+        </div>
+        <div>
+          <dt>{tr('Source tab', $language)}</dt>
+          <dd>{tr('Identifies where the record came from. Use it to check what activity or registration the source documents. Current operations and specific practices need their own evidence.', $language)}</dd>
+        </div>
+        <div>
+          <dt>{tr('What’s covered', $language)}</dt>
+          <dd>{tr('Coverage varies by place and activity. A blank area can reflect gaps in the data or records we couldn’t map. Totals count records, and several records may refer to the same site.', $language)}</dd>
+        </div>
       </dl>
     </section>
 
     <section aria-labelledby="about-aphis">
       <h2 id="about-aphis">{tr('APHIS research reports', $language)}</h2>
       <p>{tr('Select Research in Filters and open a facility’s Reports tab to see the available USDA Animal and Plant Health Inspection Service (APHIS) documents.', $language)}</p>
-      {@render screenshot(reportsExample, 'Reports for Oklahoma State University', 'The Research filter is active. The record panel is scrolled to show Open report and Column E narrative links under Annual reports, followed by Inspection reports.', 950)}
+      {@render screenshot(reportsExample, 'Reports for Oklahoma State University', 'The Research filter is active. The record panel is scrolled to show Open report and Column E narrative links under Annual reports, followed by Inspection reports.', 1280, 950)}
       <dl>
         <div><dt>{tr('Annual report', $language)}</dt><dd>{tr('The facility’s yearly account of how many animals it held or used, broken down by species and pain or distress category.', $language)}</dd></div>
         <div><dt>{tr('Inspection report', $language)}</dt><dd>{tr('A USDA inspector’s findings from a visit, including any animal welfare requirements the inspector found were unmet.', $language)}</dd></div>
         <div><dt>{tr('Column E narrative', $language)}</dt><dd>{tr('An attachment explaining what caused pain or distress and why appropriate pain relief would have affected the research or its results. It can also describe when animals died or were euthanized.', $language)}</dd></div>
       </dl>
       <p><a href="https://www.aphis.usda.gov/awa/annual-inspection-reports" target="_blank" rel="noreferrer">{tr('USDA guide to annual and inspection reports', $language)}</a> · <a href="https://www.aphis.usda.gov/sites/default/files/ar-guidance.pdf" target="_blank" rel="noreferrer">{tr('USDA Column E guidance', $language)}</a></p>
-      <div class="column-e-example">
+      <section class="column-e-example" aria-labelledby="about-column-e">
         <div>
-          <h3>{tr('A Column E example from 2016', $language)}</h3>
+          <h3 id="about-column-e">{tr('A Column E example from 2016', $language)}</h3>
           <p>{tr('This separate example, from registration 22-R-0036, describes animals that died before euthanasia was possible and dogs that were euthanized after complications in a study.', $language)}</p>
-          <a href={columnEPdf} target="_blank" rel="noopener noreferrer">{tr('Read the redacted Column E narrative (PDF)', $language)}</a>
+          <p><a href={columnERecord}>{tr('Open the Merck Sharp and Dohme facility record', $language)}</a></p>
+          <p>{tr('In Reports, select Load more annual reports until FY2016 appears, then select Column E narrative.', $language)}</p>
           <p class="guide-credit">{tr('Public archive copy from Rise for Animals.', $language)}</p>
         </div>
-        <a class="screenshot" href={columnEPdf} target="_blank" rel="noopener noreferrer">
-          <img src={columnEExample} alt={tr('Excerpt from the redacted FY2016 Column E explanation for registration 22-R-0036', $language)} width="960" height="560" loading="lazy" decoding="async" />
-        </a>
-      </div>
+        <img class="report-excerpt" src={columnEExample} alt={tr('Excerpt from the redacted FY2016 Column E explanation for registration 22-R-0036', $language)} width="960" height="560" loading="lazy" decoding="async" />
+      </section>
     </section>
     <p class="guide-credit">
       <a href="https://www.esri.com/" target="_blank" rel="noreferrer">Map imagery © Esri</a> ·
@@ -104,16 +115,6 @@
       <a href="https://protomaps.com/" target="_blank" rel="noreferrer">Protomaps</a>
     </p>
   </div>
-
-  <section class="about-direction" aria-labelledby="about-cite">
-    <h2 id="about-cite">{tr('Cite the data', $language)}</h2>
-    <p>{tr('Each download is a dated snapshot of the full published dataset. When sharing a finding, include the record link, original source, and release date so others can check it.', $language)}</p>
-  </section>
-
-  <section class="about-direction" aria-labelledby="about-next">
-    <h2 id="about-next">{tr('Where we’re heading', $language)}</h2>
-    <p>{tr('We aim to add sources, improve location accuracy, and make it easier to follow what changes between releases.', $language)}</p>
-  </section>
 
   <FaqPage embedded {returnMapHref} section={faqSection} />
 
@@ -131,6 +132,8 @@
   p, dd { color: var(--ink-secondary); }
   p { margin: 0; }
   .about-intro p { font-size: clamp(1rem, 2vw, 1.125rem); line-height: 1.55; }
+  .about-intro .about-principles { margin-top: .7rem; }
+  .about-principles strong { color: var(--ink); font-weight: 650; }
   .about-support { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem 1.25rem; }
   a { color: var(--link); text-underline-offset: .2em; overflow-wrap: anywhere; }
   .about-guide { display: grid; gap: clamp(1.5rem, 4vw, 2.5rem); padding: clamp(1.25rem, 3vw, 1.75rem) 0; border-block: 1px solid var(--line); }
@@ -148,10 +151,11 @@
   .screenshot { display: block; overflow: hidden; border: 1px solid var(--line); border-radius: .45rem; cursor: zoom-in; }
   .screenshot img { display: block; width: 100%; height: auto; }
   .focus-search { aspect-ratio: 6 / 5; }
-  .focus-search img { width: 225%; max-width: none; }
+  .focus-search img { width: 145%; max-width: none; }
+  .report-excerpt { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: .45rem; }
+  .inline-action { --record-action-icon-size: .95em; display: inline-flex; padding: .16em; vertical-align: -.22em; color: var(--ink); border: 1px solid var(--line); border-radius: .2em; }
   .guide-figure figcaption, .guide-credit { margin-top: .35rem; color: var(--ink-muted); font-size: .75rem; }
   .guide-credit a { color: inherit; }
-  .about-direction { max-width: 54ch; margin: 1.75rem 0 0; }
   .about-support { margin: 0 0 1.25rem; }
   .about-support a { display: inline-flex; align-items: center; min-height: 2.75rem; }
   @media (max-width: 43rem) {

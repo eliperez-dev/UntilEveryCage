@@ -14,19 +14,22 @@
 <ul class="groups">
   <li>
     <span class="cluster" aria-hidden="true">12</span>
-    <span>{tr('Clusters group nearby records. The number is the record count. Select one to zoom in.', $language)}</span>
+    <span><strong>{tr('Clusters', $language)}</strong>{tr('Clusters group nearby records. The number is the record count. Select one to zoom in.', $language)}</span>
   </li>
   <li>
     <span class="shared" aria-hidden="true"><img src={pin('shared-point')} width="19" height="31" alt="" /><b>3</b></span>
-    <span>{tr('A numbered pin opens a list of records at the same location.', $language)}</span>
+    <span><strong>{tr('Overlapping records', $language)}</strong>{tr('A numbered pin opens a list of records at the same location.', $language)}</span>
   </li>
 </ul>
 
 <style>
   ul { list-style: none; padding: 0; margin: 0; font-size: .8125rem; }
-  .categories { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .35rem .75rem; }
+  .categories { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(8rem, 29%)), 1fr)); gap: .45rem; }
   li { display: flex; align-items: center; gap: .55rem; }
-  .groups { display: grid; gap: .6rem; margin-top: .75rem; }
+  .categories li { min-height: 2.75rem; padding: .4rem .6rem; border: 1px solid var(--line); border-radius: .4rem; }
+  .groups { display: grid; gap: .45rem; margin-top: .75rem; }
+  .groups li { padding: .6rem 0; border-block-start: 1px solid var(--line); }
+  .groups strong { display: block; margin-bottom: .15rem; font-weight: 600; }
   img { flex: none; object-fit: contain; }
   .cluster, .shared { width: 1.9rem; flex: none; display: grid; place-items: center; position: relative; }
   .cluster { aspect-ratio: 1; border: 4px solid #f2bd86; border-radius: 50%; background: #ed9a49; color: #171717; font-weight: 700; }

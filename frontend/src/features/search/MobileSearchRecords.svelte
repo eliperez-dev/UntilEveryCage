@@ -4,6 +4,7 @@
   import { recordCategoryIdentity } from '../locations/classificationSummary';
   import { recordActivityLabel } from '../locations/classificationExplanation';
   import { recordNamePresentation } from '../locations/recordNamePresentation';
+  import RecordActionIcon from './RecordActionIcon.svelte';
 
   let {
     records, selectedId, publicRelease = true, onselect, recordhref, onopenrecord,
@@ -59,16 +60,16 @@
           <div class="row-actions">
             {#if mapped}
               <button type="button" class="record-action show-on-map" aria-label={`${tr('Show on map', $language)}: ${name}`} title={tr('Show on map', $language)} onclick={() => onselect(record.id)}>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 10c0 4.5-6 9-6 9s-6-4.5-6-9a6 6 0 1 1 12 0Z" /><circle cx="12" cy="10" r="2" /></svg>
+                <RecordActionIcon kind="pin" />
               </button>
             {/if}
             {#if href}
               <a class="record-action full-record" {href} aria-label={`${actionLabel}: ${name}`} title={actionLabel} onclick={event => onopenrecord?.(record.id, event)}>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" /></svg>
+                <RecordActionIcon kind="preview" />
               </a>
             {:else if !mapped}
               <button type="button" class="record-action" aria-label={`${tr('View facility details', $language)}: ${name}`} onclick={() => onselect(record.id)}>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
+                <RecordActionIcon kind="details" />
               </button>
             {/if}
           </div>
@@ -96,7 +97,6 @@
     font: 600 calc(.8rem * var(--result-type-scale, 1))/1.35 var(--ui-font); margin: 0 0 .18rem;
   }
   .record-meta { display: block; color: var(--muted); font-size: calc(.75rem * var(--result-type-scale, 1)); line-height: 1.35; overflow-wrap: anywhere; }
-  svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
   .row-actions { display: flex; align-items: center; flex: none; gap: .225rem; margin-right: .72rem; }
   .record-action {
     appearance: none; box-sizing: border-box; display: grid; place-items: center; flex: none;
@@ -104,10 +104,8 @@
     background: transparent; color: var(--ink-secondary); text-decoration: none; cursor: pointer;
   }
   .record-action:hover { border-color: var(--line-strong); color: var(--ink); }
-  .record-action svg { width: 1rem; height: 1rem; }
   .record-action:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px; }
   @media (pointer: fine) and (min-width: 40rem) {
-    .record-action { width: 2.475rem; height: 2.475rem; }
-    .record-action svg { width: .9rem; height: .9rem; }
+    .record-action { width: 2.475rem; height: 2.475rem; --record-action-icon-size: .9rem; }
   }
 </style>
