@@ -21,7 +21,7 @@
   import type { LayoutTuning } from "../../components/mapDebug";
   import RecordDetail from "../../../app/RecordDetail.svelte";
   import PublicRecord from "../../../app/PublicRecord.svelte";
-  import FloatingRecordViewer from "./FloatingRecordViewer.svelte";
+  import FloatingRecordViewer, { type ViewerFrame } from "./FloatingRecordViewer.svelte";
   import PreviewMasthead from "../../../app/PreviewMasthead.svelte";
   import { encodeMapNavigationHash } from "../../state";
   import type { PlaceSuggestion } from "../../../features/placeSearch/placeSearch";
@@ -206,6 +206,7 @@
   const searchDockWidth = $derived(publicMap ? Math.min(368, Math.max(0, mapWidth - 24))
     : Math.min(Math.max(448, $railWidth ?? mapWidth * searchWidthPercent / 100), mapWidth));
   let recordPanel = $state<HTMLElement>();
+  let recordViewerFrame = $state<ViewerFrame>();
   let recordOpener: HTMLAnchorElement | null = null;
   const drawerResultIndex = $derived(recordDrawer?.ids.indexOf(recordDrawer.id) ?? -1);
   let drawerPageRequest = $state<symbol | null>(null);
@@ -1111,7 +1112,7 @@
             <div class="query-box">
             <label for="field-search">{tr(mode === "public-release" ? 'Search across public release records' : 'Search across preview records', $language)}</label>
             {#if publicMap || !$mobileLayout}<button class="search-toggle" bind:this={$searchToggle} type={publicMap && searchExpanded ? 'submit' : 'button'} aria-label={tr($detailMapPreview ? 'View facility details' : 'Search map', $language)} aria-controls={phoneSearchOpen ? 'phone-record-list' : 'field-record-list'} onclick={publicMap ? (searchExpanded ? undefined : () => searchInputElement()?.focus()) : openMobileSearch}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></button>{:else}<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>{/if}
-            <input id="field-search" type="search" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" maxlength="120" enterkeyhint="search" placeholder={tr(publicMap ? 'Search names, cities, or categories' : !workspaceOpen ? 'Search map' : 'Name, activity, source, or place', $language)}
+            <input id="field-search" type="search" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" maxlength="120" enterkeyhint="search" placeholder={tr(publicMap ? 'Search names, places, categories, or IDs' : !workspaceOpen ? 'Search map' : 'Name, activity, source, or place', $language)}
               value={publicMap ? searchDraft : mapState.query} aria-invalid={shortQuery || undefined} aria-describedby={shortQuery && !$mobileFiltersOpen ? 'search-query-hint' : undefined} aria-activedescendant={showSearchSuggestions && suggestions[$suggestionIndex] ? `field-suggestion-${$suggestionIndex}` : undefined} aria-expanded={showSearchSuggestions} aria-controls={showSearchSuggestions ? 'search-suggestions' : undefined} onfocus={focusSearch} onblur={blurSearch} oninput={(event) => editSearch(event.currentTarget.value)} oncompositionstart={() => { composingSearch = true; }} oncompositionend={() => { composingSearch = false; }} onkeydown={(event) => {
                 if (event.isComposing) return;
                 if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && suggestions.length && !shortQuery) {
@@ -1244,11 +1245,13 @@
         {:else if popupRecord}
           {@const id = popupId}
           {@const origin = resultSelection?.id === id ? resultSelection : null}
-          <a class="summary-title" aria-label={tr('View full record', $language)} href={(origin && searchResultHref(id)) || serializeRoute({ kind: 'record', facilityId: id, profile: 'official', ...(publicReleaseId ? { releaseId: publicReleaseId } : {}), returnMapHref: mapHref })}
-            onclick={event => { if (origin) rememberResults(id, event, origin.phoneSearch, origin.scrollTop); }}><strong>{recordNamePresentation(popupRecord, label => tr(label, $language))}</strong></a>
+          {@const recordHref = (origin && searchResultHref(id)) || serializeRoute({ kind: 'record', facilityId: id, profile: 'official', ...(publicReleaseId ? { releaseId: publicReleaseId } : {}), returnMapHref: mapHref })}
+          <strong class="summary-title">{recordNamePresentation(popupRecord, label => tr(label, $language))}</strong>
           <p class="summary-locality">{popupLocality || tr('Location unavailable', $language)}</p>
           <p class="summary-category">{popupRecord.activityLabel ? tr(popupRecord.activityLabel, $language) : categoryName(popupRecord.categoryKey)}</p>
           {#if popupDescription}<p class="popup-description">{popupDescription}</p>{/if}
+          <a class="summary-record-link" href={recordHref}
+            onclick={event => { if (origin) rememberResults(id, event, origin.phoneSearch, origin.scrollTop); }}>{tr('Open full record', $language)}</a>
         {/if}
       </section>
     {/if}
@@ -1475,9 +1478,9 @@
       {@const previousId = viewerRecord.ids[drawerResultIndex - 1]}
       {@const nextId = viewerRecord.ids[drawerResultIndex + 1]}
       <FloatingRecordViewer width={mapWidth} height={$workspaceHeight} searchWidth={searchDockWidth}
-        hidden={phoneSearchOpen} bind:element={recordPanel} onclose={closeRecordPanel}>
-        {#snippet children(zoom)}
-          <PublicRecord embedded documentZoom={zoom} id={viewerRecord.id} profile="official" releaseId={viewerRecord.releaseId}
+        hidden={phoneSearchOpen} bind:preferredFrame={recordViewerFrame} bind:element={recordPanel} onclose={closeRecordPanel}>
+        {#snippet children(moveControl, closeControl)}
+          <PublicRecord embedded {moveControl} {closeControl} id={viewerRecord.id} profile="official" releaseId={viewerRecord.releaseId}
             neighborIds={neighboringRecordIds(viewerRecord.ids, drawerResultIndex)}
             returnMapHref={viewerRecord.returnMapHref}
             previousResultHref={previousId ? resultRecordHref(previousId, viewerRecord.releaseId, viewerRecord.returnMapHref) : undefined}
@@ -1535,14 +1538,13 @@
   .map-summary { position: absolute; z-index: 4; top: 48%; left: 50%; transform: translate(-50%, -50%); width: min(272px, calc(100% - 24px)); padding: .85rem 1rem; border: 1px solid #d5d1c7; border-radius: .4rem; background: #faf8f1; color: #262421; box-shadow: 0 5px 18px #0003; font: .875rem/1.5 var(--ui-font); overflow-wrap: anywhere; }
   .map-summary-anchored { top: var(--popup-y); left: var(--popup-x); transform: translate(-50%, -100%); }
   .map-summary-anchored::after { position: absolute; top: 100%; left: var(--popup-arrow); width: 0; height: 0; border: .5rem solid transparent; border-top-color: #faf8f1; transform: translateX(-50%); content: ''; }
-  .map-summary .summary-title { display: block; padding-inline-end: 1.5rem; font-size: .9375rem; line-height: 1.2; text-decoration: none; }
-  .summary-title strong { font-weight: 650; }
-  .map-summary .summary-title:hover, .map-summary .summary-title:focus-visible { text-decoration: underline; }
+  .map-summary .summary-title { display: block; padding-inline-end: 1.5rem; font-size: .9375rem; line-height: 1.2; font-weight: 650; }
   .map-summary p { margin: .25rem 0; font-size: .75rem; }
   .map-summary .summary-locality { margin-bottom: .55rem; font-size: .8125rem; }
   .map-summary .summary-category { color: #111; font-weight: 700; }
   .map-summary .popup-description { max-height: 6em; overflow: auto; margin-block-end: 0; }
   .map-summary a, .map-summary button { color: inherit; font: inherit; }
+  .map-summary .summary-record-link { display: inline-block; margin-block-start: .5rem; font-size: .8125rem; text-underline-offset: .16em; }
   .summary-close { border: 0; background: none; cursor: pointer; }
   .map-summary .summary-close { position: absolute; top: 0; right: 0; width: 48px; height: 48px; font-size: 1.55rem; line-height: 1; }
   @media (max-width:40rem) {

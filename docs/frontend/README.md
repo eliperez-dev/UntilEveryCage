@@ -161,8 +161,10 @@ API schemas own supported fields. They are not additional roadmaps.
   zoom 9 and Satellite at zoom 9 and above. Advanced holds clustering, pin
   appearance, release selection, and diagnostics.
 - The map fills the space below the header, including when navigation wraps.
-  The floating facility viewer can be moved and resized within the map. It
-  stays clear of the search field. The map canvas retains its size underneath.
+  The floating facility viewer opens at the available height and can be moved
+  or resized from any edge. It stays clear of the search field and retains its
+  size and position when reopened in the same map session. The map canvas
+  retains its size underneath.
   Temporary record-search failures never unmount the map or replace its basemap with an
   error screen. Show a translated inline Search unavailable / Retry action,
   including above the collapsed sheet. Retry keeps camera, filters and sheet
@@ -182,14 +184,16 @@ API schemas own supported fields. They are not additional roadmaps.
   activity and generated description using the public record data. Map pin
   clicks animate at the current zoom. Facility jumps use zoom 16 for precise
   points and zoom 13 for approximate points.
-  The summary title opens the release-pinned page for
+  Open full record opens the release-pinned page for
   location methods and coordinates, source evidence, and connections.
   Each search result shows its name, locality, activity and actions. Hover
   highlights the row. The pin button closes the record panel, keeps the results
   open and shows the pin summary. The arrow
   opens the floating record viewer and jumps the map to the record. The viewer
-  has a paper zoom control, Close Record, and a link to Open full page. The
-  full page has Back to results. Both views support Previous and Next.
+  puts the drag grip, Close Record, Open full page, Copy link, zoom and any
+  available Previous and Next actions in one toolbar. Both views share the
+  paper and zoom behavior. Zoom changes content size and wrapping while the
+  paper fills the viewer. The full page has square edges and Back to map.
   Previous and Next align the search list and jump the map after the record
   and its imagery have been shown together. Next can load a further results
   page from the map panel. After the current record loads, the view warms up
@@ -277,7 +281,8 @@ API schemas own supported fields. They are not additional roadmaps.
   failed requests offer Retry. Unmapped matches remain in the results.
 - Search supports removable filter chips, keyboard facet suggestions, phrases
   such as `slaughterhouses in Spain`, U.S. state suggestions and named city
-  searches. A city centre is never presented as a facility location.
+  searches. A full record ID searches for that exact record in the selected
+  release. A city centre is never presented as a facility location.
   Free text and state scope stay in memory. Filters show readable source names
   and scroll inside the available panel height. On phones, focused search keeps
   the same two panels within the visible area above the keyboard.
@@ -300,9 +305,9 @@ API schemas own supported fields. They are not additional roadmaps.
 
 - Full pages start with the facility name, location, text category, generated
   summary, available volume estimates and satellite preview. The paper fits
-  the tallest available tab. Both views show the full record ID on its own line
-  above the title at the upper right. The standalone sheet has A4 portrait proportions at minimum and
-  a copyable page link. Copy link also appears in the embedded record toolbar.
+  the tallest available tab. Both views show the full record ID at the bottom
+  right. The standalone sheet has A4 portrait proportions at minimum and a
+  copyable page link. Copy link also appears in the embedded record toolbar.
   Back to map restores the originating map view. Open in Map closes the record
   panel and shows the facility's map popup in the same release.
   Location, Classification, and Source have separate tabs. Each section's
@@ -319,7 +324,7 @@ API schemas own supported fields. They are not additional roadmaps.
   the visitor's origin. Approximate, city, coarse, mailing-locality and unmapped
   records have no external-map action. Existing Show on map remains available
   according to its normal mapped-location behavior.
-- Map summaries have a `View full record` link with the selected release and a
+- Map summaries have an `Open full record` link with the selected release and a
   close control.
 - Full mapped records have `Open in Map`, centering/selecting that facility
   in the same release. Unmapped records have no location map/action.

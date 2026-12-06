@@ -46,7 +46,7 @@ test('since-open totals share document time across navigation and reset on refre
   for(const [population,count] of [['human','2'],['chicken','2'],['land','2779'],['fish','65671']]) await expect(total(population!)).toHaveAttribute('data-total',count!);
   await page.getByRole('navigation',{name:'Primary'}).getByRole('link',{name:'About',exact:true}).click();
   await page.evaluate(() => (window as any).__counterTime(5000));
-  await page.getByRole('link',{name:'Until Every Cage home',exact:true}).click();
+  await page.getByRole('link',{name:'Until Every Cage is Empty home',exact:true}).click();
   await expect(total('land')).toHaveAttribute('data-total','13895');
   await expect(total('fish')).toHaveAttribute('data-total','328355');
   await expect(total('human')).toHaveText('10');

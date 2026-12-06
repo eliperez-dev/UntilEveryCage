@@ -73,7 +73,7 @@ for (const width of [1440, 375]) test(`direct evidence access and optional locat
     await expect(panel.locator('p').nth(1)).toHaveText('Processing');
     await expect(panel.locator('.popup-description')).toContainText(/processing/i);
     await expect(panel.getByRole('link')).toHaveCount(1);
-    await panel.getByRole('link', { name: 'View full record', exact: true }).click();
+    await panel.getByRole('link', { name: 'Open full record', exact: true }).click();
   } else {
     await page.goto(`./#/records/${id}?profile=official&release_id=${release}`);
   }
@@ -108,8 +108,8 @@ for (const width of [1440, 375]) test(`direct evidence access and optional locat
   await expect(recordId).toHaveCSS('white-space', 'nowrap');
   const idBox = (await recordId.boundingBox())!;
   const titleBox = (await full.getByRole('heading', { level: 1 }).boundingBox())!;
-  expect(idBox.y + idBox.height).toBeLessThan(titleBox.y);
-  expect(idBox.x + idBox.width).toBeGreaterThan(titleBox.x + titleBox.width);
+  expect(idBox.y).toBeGreaterThan(titleBox.y + titleBox.height);
+  await expect(recordId).toHaveCSS('text-align', 'end');
   expect(await recordId.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
   const nav = page.getByRole('navigation', { name: 'Record navigation', exact: true });
   const copy = nav.getByRole('button', { name: 'Copy link', exact: true });
@@ -303,7 +303,7 @@ test('city-level geocoding keeps its approximation and actual provider score in 
   const panel = page.locator('.map-summary');
   await expect(panel).toBeVisible();
   await expect(panel.getByText('Approximate location', { exact: true })).toHaveCount(0);
-  await panel.getByRole('link', { name: 'View full record', exact: true }).click();
+  await panel.getByRole('link', { name: 'Open full record', exact: true }).click();
   const full = page.locator('.public-record');
   await expect(full).toContainText('Approximate location');
   await expect(full.locator('.location-details')).toBeVisible();

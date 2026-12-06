@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick, untrack } from 'svelte';
+  import { onMount, tick, untrack, type Snippet } from 'svelte';
   import { language, tr } from './language';
   import { LocalLocationRepository, type LocalProfile } from '../api/LocalLocationRepository';
   import { isAphisRelevant } from '../api/AphisReportsRepository';
@@ -26,7 +26,7 @@
     id, profile = 'official', releaseId, returnMapHref = '#/map',
     previousResultHref, nextResultHref, returnResultsHref, onresultstep,
     onnextpage, nextPageBusy = false, nextPageError = false,
-    embedded = false, example = false, documentZoom = 100, standaloneHref, onopenstandalone, onopenmap, onrecord, cacheContext, onrelease, neighborIds = [],
+    embedded = false, example = false, moveControl, closeControl, standaloneHref, onopenstandalone, onopenmap, onrecord, cacheContext, onrelease, neighborIds = [],
   }: {
     id: string;
     profile?: LocalProfile;
@@ -40,7 +40,8 @@
     nextPageBusy?: boolean;
     nextPageError?: boolean;
     embedded?: boolean;
-    documentZoom?: number;
+    moveControl?: Snippet;
+    closeControl?: Snippet;
     example?: boolean;
     standaloneHref?: string | undefined;
     onopenstandalone?: ((event: MouseEvent) => void) | undefined;
@@ -61,6 +62,17 @@
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => { document.removeEventListener('visibilitychange', onVisibilityChange); clearCaches(); };
   });
+  const zoomMin = 50;
+  const zoomMax = 200;
+  const zoomStep = 25;
+  let zoom = $state(100);
+  const zoomFactor = $derived(zoom / 100);
+  function changeZoom(next: number) {
+    zoom = Math.max(zoomMin, Math.min(zoomMax, next));
+  }
+  let documentWidth = $state(0);
+  let documentHeight = $state(0);
+  const paperHeight = $derived(embedded ? documentHeight : documentWidth * 297 / 210);
   let record = $state<Location | null>(null);
   let preparedTiles = $state.raw<readonly PreviewTileImage[] | undefined>();
   let currentRelease = $state('');
@@ -360,24 +372,73 @@
 <div class="record-layout" class:embedded class:example>
   {#if !example}
   <nav class="record-navigation" aria-label={tr('Record navigation', $language)}>
+    {@render moveControl?.()}
     {#if !embedded}
       <a class="record-action" href={returnResultsHref ?? backMapHref}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7" /></svg>
-        {tr(returnResultsHref ? 'Back to results' : 'Back to map', $language)}
+        {tr('Back to map', $language)}
       </a>
     {/if}
     {#if standaloneHref}
-      <a class="record-action" href={standaloneHref} onclick={event => { if (isPlainLinkClick(event)) onopenstandalone?.(event); }}>{tr('Open full page', $language)}</a>
+      <a class="record-action compact-action" aria-label={tr('Open full page', $language)}
+        title={tr('Open full page', $language)}
+        href={standaloneHref}
+        onclick={event => { if (isPlainLinkClick(event)) onopenstandalone?.(event); }}>
+        <svg class="compact-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 5h6v6m0-6-8 8m5 0v6H5V8h6" /></svg>
+        <span>{tr('Open full page', $language)}</span>
+      </a>
     {/if}
     {#if record}
-      <button class="record-action record-copy" type="button" disabled={busy} onclick={copyRecordLink}>{tr(copyFeedback === 'copied' ? 'Copied' : 'Copy link', $language)}</button>
+      <button class="record-action record-copy compact-action" type="button" aria-label={tr(copyFeedback === 'copied' ? 'Copied' : 'Copy link', $language)}
+        title={tr('Copy link', $language)}
+        disabled={busy}
+        onclick={copyRecordLink}>
+        <svg class="compact-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 7h9v12h-9zM6 15H5V4h10v1" /></svg>
+        <span>{tr(copyFeedback === 'copied' ? 'Copied' : 'Copy link', $language)}</span>
+      </button>
       <span role="status" class:sr-only={copyFeedback !== 'failed'}>{copyFeedback ? tr(copyFeedback === 'copied' ? 'Link copied' : 'Could not copy facility link', $language) : ''}</span>
     {/if}
+    <div class="record-zoom">
+      <button class="record-action" type="button" aria-label={tr('Zoom out', $language)} title={tr('Zoom out', $language)} disabled={zoom <= zoomMin} onclick={() => changeZoom(zoom - zoomStep)}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg>
+      </button>
+      <button class="record-action zoom-value" type="button" aria-label={`${tr('Reset record zoom', $language)} (${zoom}%)`} title={tr('Reset record zoom', $language)} onclick={() => changeZoom(100)}>{zoom}%</button>
+      <button class="record-action" type="button" aria-label={tr('Zoom in', $language)} title={tr('Zoom in', $language)} disabled={zoom >= zoomMax} onclick={() => changeZoom(zoom + zoomStep)}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-7-7v14" /></svg>
+      </button>
+    </div>
     {#if previousResultHref || nextResultHref || onnextpage}
       <div class="result-steps">
-        {#if previousResultHref}<a class="record-action" href={previousResultHref} rel="prev" aria-disabled={busy && Boolean(record)} onclick={event => handleResultStep(event, previousResultHref)}>{tr('Previous', $language)}</a>{/if}
-        {#if nextResultHref}<a class="record-action" href={nextResultHref} rel="next" aria-disabled={busy && Boolean(record)} onclick={event => handleResultStep(event, nextResultHref)}>{tr('Next', $language)}</a>{/if}
-        {#if !nextResultHref && onnextpage}<button class="record-action" type="button" aria-busy={nextPageBusy} disabled={busy || nextPageBusy} onclick={() => { focusAfterResultStep = true; onnextpage?.(); }}>{tr('Next', $language)}</button>{/if}
+        {#if previousResultHref}
+          <a class="record-action compact-action" aria-label={tr('Previous', $language)}
+            title={tr('Previous', $language)}
+            href={previousResultHref} rel="prev"
+            aria-disabled={busy && Boolean(record)}
+            onclick={event => handleResultStep(event, previousResultHref)}>
+            <svg class="compact-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" /></svg>
+            <span>{tr('Previous', $language)}</span>
+          </a>
+        {/if}
+        {#if nextResultHref}
+          <a class="record-action compact-action" aria-label={tr('Next', $language)}
+            title={tr('Next', $language)}
+            href={nextResultHref} rel="next"
+            aria-disabled={busy && Boolean(record)}
+            onclick={event => handleResultStep(event, nextResultHref)}>
+            <svg class="compact-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6" /></svg>
+            <span>{tr('Next', $language)}</span>
+          </a>
+        {/if}
+        {#if !nextResultHref && onnextpage}
+          <button class="record-action compact-action" type="button" aria-label={tr('Next', $language)}
+            title={tr('Next', $language)}
+            aria-busy={nextPageBusy}
+            disabled={busy || nextPageBusy}
+            onclick={() => { focusAfterResultStep = true; onnextpage?.(); }}>
+            <svg class="compact-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6" /></svg>
+            <span>{tr('Next', $language)}</span>
+          </button>
+        {/if}
       </div>
     {:else if detached && record}
       <div class="result-steps random-record">
@@ -385,18 +446,20 @@
         <button type="button" class="record-action" disabled={busy || randomLoading} aria-busy={randomLoading} onclick={openRandomRecord}>{tr('Next (Random Record)', $language)}</button>
       </div>
     {/if}
+    {@render closeControl?.()}
     {#if nextPageError}<span class="next-page-error" role="alert">{tr('Search unavailable', $language)}</span>{/if}
     {#if randomError}<span class="next-page-error" role="alert">{tr('Another record could not be opened. Try again.', $language)}</span>{/if}
   </nav>
   {/if}
-  <div class="record-document" class:map-record-scroll={embedded}>
-  <section class="public-record" class:paper-surface={profile === 'official'} aria-label={tr('Public record', $language)} aria-busy={busy} style:zoom={embedded ? documentZoom / 100 : undefined}>
+  <div class="record-document" class:map-record-scroll={embedded} bind:clientWidth={documentWidth} bind:clientHeight={documentHeight}>
+  <section class="public-record" class:paper-surface={profile === 'official'} aria-label={tr('Public record', $language)} aria-busy={busy} style:zoom={!example ? zoomFactor : undefined}
+    style:width={!example && documentWidth ? `${documentWidth / zoomFactor}px` : undefined}
+    style:min-block-size={!example && paperHeight ? `${paperHeight / zoomFactor}px` : undefined}>
     {#if profile === 'community'}<p class="warning"><strong>{tr("Unreviewed community claim: not verified by Until Every Cage.", $language)}</strong> {tr("Privacy screening is not factual review or project approval. Community counts are separate.", $language)}</p>{/if}
     {#if busy && !record}<p role="status">{tr('Loading record…', $language)}</p>{:else if error}<svelte:element this={example ? 'h3' : 'h1'} class="record-title" tabindex="-1" bind:this={recordTitle}>{tr("Record unavailable", $language)}</svelte:element><p role="alert">{tr(error, $language)}</p><button class="record-action" type="button" onclick={() => retry += 1}>{tr("Retry", $language)}</button><p><a href="#/database">{tr("Browse records", $language)}</a></p>{:else if record}
       {@const method = locationMethod(record)}
       {@const confidence = geocodingConfidence(record)}
       {@const geometry = record.evidence?.geometryProvenance}
-      <p class="record-id"><span>{`${tr('Record ID', $language)} · `}</span>{record.id}</p>
       <svelte:element this={example ? 'h3' : 'h1'} class="record-title" tabindex="-1" bind:this={recordTitle}>{recordNamePresentation(record, label => tr(label, $language))}</svelte:element>
       <p class="record-locality">{locality || tr('Location unavailable', $language)}</p>
       <section class="classification-overview" aria-labelledby={activitiesHeadingId}>
@@ -495,6 +558,7 @@
           </section>
         </div>
       </div>
+      <footer class="record-id"><span>{`${tr('Record ID', $language)} · `}</span>{record.id}</footer>
     {/if}
   </section>
   </div>
@@ -515,18 +579,19 @@
     color: var(--ink);
     font: .9375rem/1.5 var(--ui-font);
   }
-  .record-layout:not(.embedded) .public-record { display: flex; flex-direction: column; }
-  .record-layout:not(.embedded, .example) .public-record.paper-surface { min-block-size: calc(100cqi * 297 / 210); }
+  .public-record { display: flex; flex-direction: column; }
+  .record-layout:not(.example) .public-record { padding-block-start: .65rem; }
+  .public-record.paper-surface { container-type: inline-size; }
   .record-navigation {
     --record-action: #0a0a0a;
     --record-action-hover: #242424;
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: .5rem;
     margin-bottom: .65rem;
   }
   .record-layout.embedded {
-    --record-inset: clamp(.75rem, 3cqi, 1.25rem);
     display: flex;
     flex: 1;
     flex-direction: column;
@@ -534,12 +599,14 @@
     width: 100%;
     margin: 0;
   }
-  .record-document { display: contents; }
+  .record-document { overflow-x: auto; }
+  .example .record-document { display: contents; }
   .map-record-scroll {
     display: block;
     flex: 1;
     min-block-size: 0;
     overflow: auto;
+    scrollbar-gutter: stable;
     overscroll-behavior: contain;
     background: var(--page-sunken);
   }
@@ -559,11 +626,8 @@
   .embedded .public-record {
     --record-padding: clamp(.75rem, 3cqi, 1.75rem);
     box-sizing: border-box;
-    width: var(--record-paper-width);
-    min-height: calc(var(--record-paper-width) * 297 / 210);
-    margin: var(--record-inset) auto;
+    margin: 0 auto;
     font-size: .84375rem;
-    box-shadow: 0 2px 14px #0003;
   }
   .embedded .record-title { font-size: clamp(1.35rem, 3.6vw, 1.6875rem); }
   .embedded .record-tabs button { font-size: .9em; }
@@ -609,7 +673,20 @@
     font-size: .75rem;
   }
   .embedded .record-navigation .record-action { border-radius: .35rem; }
+  .record-zoom { display: inline-flex; gap: 2px; align-items: stretch; }
+  .record-navigation .record-zoom .record-action { min-width: 2rem; padding-inline: .3rem; }
+  .record-navigation .record-zoom .zoom-value { min-width: 2.75rem; font-variant-numeric: tabular-nums; }
+  .record-zoom .record-action:disabled { opacity: .5; cursor: default; }
   .embedded .record-navigation .record-action svg { width: .75rem; height: .75rem; }
+  .compact-icon { display: none; }
+  @container (max-width: 35rem) {
+    .embedded .record-navigation { padding-inline: .25rem; gap: .125rem; }
+    .embedded .record-navigation .compact-action { justify-content: center; width: 1.75rem; padding-inline: 0; }
+    .embedded .compact-action .compact-icon { display: block; }
+    .embedded .compact-action span { display: none; }
+    .embedded .record-zoom .record-action { min-width: 1.4rem; }
+    .embedded .record-zoom .zoom-value { min-width: 2rem; }
+  }
   .random-record { grid-auto-columns: max-content; }
   .next-page-error { flex-basis: 100%; font-size: .75rem; }
   .record-action:hover,
@@ -620,7 +697,8 @@
   .record-action svg { width: 1rem; height: 1rem; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .record-title { margin: 0 0 .25rem; font-size: clamp(1.5rem, 4vw, 1.875rem); font-weight: 650; line-height: 1.2; overflow-wrap: anywhere; }
   .record-id {
-    margin: calc(.45rem - var(--record-padding)) calc(.65rem - var(--record-padding)) .75rem;
+    margin-block-start: auto;
+    padding-block-start: 1rem;
     color: var(--ink-muted);
     font-size: .75rem;
     text-align: end;
@@ -662,7 +740,7 @@
   dt { font-weight: 600; }
   dd { margin: 0; overflow-wrap: anywhere; color: var(--ink-secondary); }
   ul { margin: 0; padding-left: 1.1rem; }
-  a { color: var(--link); text-underline-offset: .2em; }
+  a { color: var(--link); text-underline-offset: .2em; overflow-wrap: anywhere; }
   .sr-only { position: absolute; width: 1px; height: 1px; clip: rect(0, 0, 0, 0); overflow: hidden; white-space: nowrap; }
   .warning { padding: .75rem; border-left: 3px solid var(--focus); background: var(--panel); color: var(--ink); }
   a:focus-visible, button:focus-visible, .record-title:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
@@ -685,7 +763,6 @@
   }
   .record-layout.example { width: 100%; margin: 0; }
   .example .public-record { --record-padding: clamp(.85rem, 4cqi, 1.25rem); font-size: .875rem; }
-  .example .record-id { margin: 0 0 .45rem; }
   .example .record-title { font-size: clamp(1.125rem, 4.3cqi, 1.375rem); }
   .example .record-locality { margin: .15rem 0 .55rem; font-size: .875rem; }
   .example .classification-overview { margin-bottom: .7rem; }

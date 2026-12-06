@@ -64,7 +64,7 @@ test('pointer movement leaves the map quiet and a cold approximate click opens t
   await expect(summary.locator('strong')).toHaveText('Synthetic <img src=x onerror=alert(1)> facility');
   await expect(summary.locator('img')).toHaveCount(0);
   await expect(summary.locator('p')).toHaveText(['Slaughter', 'Synthetic city, Belgium']);
-  await expect(summary.getByRole('link', { name: 'View full record' })).toBeVisible();
+  await expect(summary.getByRole('link', { name: 'Open full record' })).toBeVisible();
 });
 test('pin-size tuning changes art without changing the source', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });

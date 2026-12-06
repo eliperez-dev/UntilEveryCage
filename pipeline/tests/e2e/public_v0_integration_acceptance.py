@@ -85,6 +85,7 @@ class PublicV0IntegrationAcceptance(unittest.TestCase):
         features = feed["data"]["features"]
         feed_ids = {feature["id"] for feature in features}
         checks = [({}, len(feed_ids)), ({"q": "farm"}, None),
+                  ({"q": features[0]["id"].upper()}, 1),
                   ({"q": "uec-acceptance-no-match-9f4f641bb77c"}, 0),
                   ({"min_lon": "-180", "min_lat": "-90", "max_lon": "180", "max_lat": "90", "category_keys": "slaughter"}, None),
                   ({"latitude": "50", "longitude": "5", "radius_km": "100"}, None),
@@ -106,6 +107,10 @@ class PublicV0IntegrationAcceptance(unittest.TestCase):
             self.assertTrue(mapped_page <= set(ids))
             if expected_mapped is not None:
                 self.assertEqual(len(ids), expected_mapped)
+            if filters.get("q") == features[0]["id"].upper():
+                # Do not include real facility IDs in failure output.
+                self.assertTrue(ids == [features[0]["id"]])
+                self.assertTrue([row["facility_id"] for row in listing["data"]] == ids)
             if filters.get("q") == "farm":
                 self.assertGreater(len(ids), 100)
 

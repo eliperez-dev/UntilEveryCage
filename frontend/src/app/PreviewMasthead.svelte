@@ -85,9 +85,9 @@
 
 <svelte:window onhashchange={() => { closeTools(); closeLanguages(); }} onkeydown={(event) => { if (event.key === 'Escape') { if (languageOpen) { event.preventDefault(); closeLanguages(true); } else if (toolsOpen) { event.preventDefault(); closeTools(true); } } }} onclick={(event) => { if (event.target instanceof Node) { if (!actionArea?.contains(event.target)) closeTools(); if (!languageMenu?.contains(event.target) && !languageButton?.contains(event.target)) closeLanguages(); } }} />
 <div class="masthead" role="banner" style:z-index={toolsOpen || languageOpen ? 20 : undefined}>
-  <a class="wordmark" href="#/" aria-label={tr('Until Every Cage home', $language)}>
+  <a class="wordmark" href="#/" aria-label={tr('Until Every Cage is Empty home', $language)}>
     <img src={logo} alt="" />
-    <span>Until Every Cage</span>
+    <span>Until Every Cage is Empty</span>
   </a>
   <nav aria-label={tr('Primary', $language)}>
     <a href={mapHref} aria-current={current === "map" ? "page" : undefined}>{tr('Map', $language)}</a>
@@ -136,8 +136,8 @@
     align-items: center;
     flex: none;
     gap: 1.375rem;
-    min-height: 4.5rem;
-    padding: .75rem 1.5rem;
+    min-height: 3rem;
+    padding: .125rem 1.5rem;
     border-bottom: 1px solid var(--ui-line);
     background: var(--ui-surface);
     color: var(--ui-ink);
@@ -149,19 +149,19 @@
     min-width: 0;
     color: inherit;
     font-family: var(--ui-font);
-    font-size: 1.25rem;
+    font-size: 1.125rem;
     font-weight: 500;
     line-height: 1.1;
     letter-spacing: -.025em;
     text-decoration: none;
     white-space: nowrap;
   }
-  .wordmark img { width: 1.875rem; height: 1.875rem; flex: none; object-fit: contain; }
+  .wordmark img { width: 1.625rem; height: 1.625rem; flex: none; object-fit: contain; }
   nav { display: flex; align-items:center; justify-content:center; justify-self:center; gap: 1.25rem; font: .75rem/1.4 var(--ui-font); }
   nav a { display:flex; align-items:center; min-height:2.75rem; color:var(--ui-muted); text-decoration:none; white-space:nowrap; }
   nav a:hover { color:var(--ui-ink); }
   nav .nav-separator { width:1px; height:.75rem; margin:0 -.5rem; background:var(--ui-line); }
-  nav a[aria-current] { color:var(--ui-ink); font-weight:500; text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:.625rem; }
+  nav a[aria-current] { color:var(--ui-ink); font-weight:500; text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:.35rem; }
   .masthead-actions { position:relative; justify-self:end; display:flex; align-items:center; gap:.3125rem; }
   .header-action { display:flex; align-items:center; justify-content:center; gap:.5625rem; min-height:2.75rem; padding:.5rem .5625rem; border:1px solid transparent; border-radius:0; background:transparent; color:inherit; cursor:pointer; font:400 .75rem/1.4 var(--ui-font); }
   .header-action:hover, .header-action[aria-expanded="true"] { background:var(--ui-hover); }
@@ -197,21 +197,21 @@
   .tools-menu :is(select,input):disabled { opacity:.58; cursor:default; }
   a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
   @media (max-width: 60rem) {
-    .masthead { grid-template-columns:minmax(0,1fr) auto; gap:.1875rem 1rem; padding:.5rem 1rem; }
+    .masthead { grid-template-columns:minmax(0,1fr) auto; gap:0 1rem; padding:0 1rem; }
     nav { grid-column:1 / -1; grid-row:2; width:100%; justify-content:center; gap:1.25rem; }
+    nav a { min-height:1.75rem; }
     .masthead-actions { grid-column:2; grid-row:1; }
     .header-menu { max-height:calc(100dvh - 4.75rem); }
   }
   @media (max-width: 38rem) {
-    .masthead { padding:.5rem 1rem .25rem; }
     nav { justify-content:space-between; gap:.5rem; font-size:.6875rem; }
     nav .nav-separator { display:none; }
     .wordmark { font-size:1.125rem; }
-    .wordmark img { width:1.6875rem; height:1.6875rem; }
     .tools-menu select { font-size:1rem; }
   }
   @media (max-width: 25rem) {
-    .masthead { gap:.1875rem .5rem; padding-inline:.75rem; }
+    .masthead { gap:0 .5rem; padding-inline:.75rem; }
+    .wordmark { font-size:clamp(.875rem, 3.9vw, 1.125rem); white-space:normal; }
     .tools-action span { display:none; }
     .tools-action { width:2.75rem; padding:0; }
     .masthead-actions { gap:.25rem; }

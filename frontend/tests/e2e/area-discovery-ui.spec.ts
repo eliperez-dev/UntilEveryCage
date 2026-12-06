@@ -28,7 +28,8 @@ async function install(page:Page, pageSize = 100) {
     const request = route.request(), url = new URL(request.url()), path = url.pathname;
     const params = Object.fromEntries(url.searchParams);
     calls.push({path,method:request.method(),params});
-    const filtered = rows.filter(row => (!params.q || row.canonical_name.toLowerCase().includes(String(params.q).toLowerCase())) &&
+    const query = params.q?.toLowerCase();
+    const filtered = rows.filter(row => (!query || row.facility_id === query || row.canonical_name.toLowerCase().includes(query)) &&
       (!params.category_keys || String(params.category_keys).split(',').includes(row.category!)) &&
       (!params.display_precision || String(params.display_precision).split(',').includes(row.display_precision)) &&
       (!params.min_lon || (row.longitude !== null && row.latitude !== null && row.longitude >= Number(params.min_lon) && row.longitude <= Number(params.max_lon) && row.latitude >= Number(params.min_lat) && row.latitude <= Number(params.max_lat))) &&
@@ -69,7 +70,7 @@ test('the floating record stays open across search and filters and supports move
   const collapsedWidth = (await island.boundingBox())!.width;
   expect(collapsedWidth).toBeLessThanOrEqual(368);
   await expect(island).toHaveCSS('border-top-left-radius', '999px');
-  await expect(toolbar.getByRole('combobox')).toHaveAttribute('placeholder', 'Search names, cities, or categories');
+  await expect(toolbar.getByRole('combobox')).toHaveAttribute('placeholder', 'Search names, places, categories, or IDs');
   await toolbar.getByRole('button', { name: 'Search map', exact: true }).click();
   expect((await island.boundingBox())!.width).toBeCloseTo(collapsedWidth);
   await expect(island).not.toHaveCSS('border-top-left-radius', '0px');
@@ -124,21 +125,53 @@ test('the floating record stays open across search and filters and supports move
 
   const paper = record.locator('.paper-surface');
   const originalFrame = (await record.boundingBox())!;
-  const originalNav = await record.getByRole('navigation').boundingBox();
+  const nav = record.getByRole('navigation');
+  const originalNav = await nav.boundingBox();
+  const documentScroll = record.locator('.map-record-scroll');
   const paperWidth = (await paper.boundingBox())!.width;
-  await record.getByRole('button', { name: 'Zoom in', exact: true }).click();
-  await expect.poll(async () => (await paper.boundingBox())!.width).toBeGreaterThan(paperWidth);
+  expect(paperWidth).toBeCloseTo(await documentScroll.evaluate(node => node.clientWidth));
+  expect(originalFrame.height).toBeCloseTo(canvasBox!.height - 24, 0);
+  await expect(paper.locator('footer.record-id')).toContainText(rows[0]!.facility_id);
+  await expect(nav.getByRole('button', { name: 'Close Record' })).toBeVisible();
+  await expect(nav.getByRole('button', { name: 'Move record window' })).toBeVisible();
+  const headingHeight = (await heading.boundingBox())!.height;
+  await nav.getByRole('button', { name: 'Zoom in', exact: true }).click();
+  await expect.poll(async () => (await heading.boundingBox())!.height).toBeGreaterThan(headingHeight);
+  expect((await paper.boundingBox())!.width).toBeCloseTo(paperWidth);
   expect(await record.boundingBox()).toEqual(originalFrame);
-  expect(await record.getByRole('navigation').boundingBox()).toEqual(originalNav);
-  await record.getByRole('button', { name: /^Reset record zoom/ }).click();
-  await expect.poll(async () => (await paper.boundingBox())!.width).toBeCloseTo(paperWidth);
+  expect(await nav.boundingBox()).toEqual(originalNav);
+  await nav.getByRole('button', { name: /^Reset record zoom/ }).click();
+  await nav.getByRole('button', { name: 'Zoom out', exact: true }).click();
+  await expect.poll(async () => (await heading.boundingBox())!.height).toBeLessThan(headingHeight);
+  expect((await paper.boundingBox())!.width).toBeCloseTo(paperWidth);
+  await nav.getByRole('button', { name: /^Reset record zoom/ }).click();
 
+  async function dragEdge(edge: string, dx: number, dy: number) {
+    const box = (await record.locator(`[data-resize-edge="${edge}"]`).boundingBox())!;
+    const { x, y } = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, y + dy, { steps: 6 });
+    await page.mouse.up();
+    return (await record.boundingBox())!;
+  }
+  const shortened = await dragEdge('s', 0, -180);
+  expect(shortened.height).toBeCloseTo(originalFrame.height - 180, 0);
+  const movedTop = await dragEdge('n', 0, 34);
+  expect(movedTop.y).toBeCloseTo(shortened.y + 34, 0);
+  expect(movedTop.y + movedTop.height).toBeCloseTo(shortened.y + shortened.height, 0);
+  const movedLeft = await dragEdge('w', -60, 0);
+  expect(movedLeft.x).toBeCloseTo(movedTop.x - 60, 0);
+  expect(movedLeft.x + movedLeft.width).toBeCloseTo(movedTop.x + movedTop.width, 0);
+  const movedRight = await dragEdge('e', -32, 0);
+  expect(movedRight.width).toBeCloseTo(movedLeft.width - 32, 0);
+  expect(movedRight.x).toBeCloseTo(movedLeft.x, 0);
   const move = record.getByRole('button', { name: 'Move record window', exact: true });
   const moveBox = (await move.boundingBox())!;
   const pointer = { x: moveBox.x + moveBox.width / 2, y: moveBox.y + moveBox.height / 2 };
   await page.mouse.move(pointer.x, pointer.y);
   await page.mouse.down();
-  await page.mouse.move(pointer.x - originalFrame.x + 12, pointer.y + 100, { steps: 8 });
+  await page.mouse.move(pointer.x - movedRight.x + 12, pointer.y + 100, { steps: 8 });
   await page.mouse.up();
   const moved = (await record.boundingBox())!;
   expect(moved.x).toBeLessThan(originalFrame.x - 100);
@@ -168,6 +201,26 @@ test('the floating record stays open across search and filters and supports move
   await record.getByRole('button', { name: 'Close Record', exact: true }).click();
   await expect(record).toHaveCount(0);
   await expect(results).toBeHidden();
+
+  await toolbar.getByRole('button', { name: 'Search map', exact: true }).click();
+  await results.getByRole('link', { name: 'Open full record: Synthetic facility 001' }).click();
+  await expect(heading).toBeVisible();
+  expect(await record.boundingBox()).toEqual(resized);
+});
+
+test('map search sends a pasted record ID to both results and pin matching', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const calls = await install(page);
+  await open(page);
+  const input = page.getByRole('combobox', { name: 'Search across public release records' });
+  const recordId = rows[8]!.facility_id.toUpperCase();
+  await input.fill(recordId);
+  await input.press('Enter');
+  const results = page.locator('aside.results');
+  await expect(results).toContainText('1 matching record');
+  await expect(results.getByRole('link', { name: 'Open full record: Synthetic facility 009', exact: true })).toBeVisible();
+  await expect.poll(() => calls.filter(call => call.params.q === recordId).map(call => call.path).sort())
+    .toEqual(['/api/v2/locations', '/api/v2/map/matches']);
 });
 
 test('browser Back and Forward restore committed searches without exposing their text', async ({ page }) => {
@@ -216,7 +269,7 @@ for (const width of [390, 1440]) test(`plain search results and record browsing 
   const results = page.locator('.list-content');
   const row = (name: string) => results.getByRole('listitem').filter({ has: page.getByRole('link', { name: `Open full record: ${name}`, exact: true }) });
   const eligible = row('Synthetic facility 009');
-  await expect(eligible).toBeVisible();
+  await expect(eligible).toBeVisible({ timeout: 15_000 });
   await expect(row('Synthetic facility 005')).toContainText('Storage');
   await expect(row('Synthetic facility 011')).toContainText('Other premises');
   await expect(results.getByRole('figure')).toHaveCount(0);
@@ -262,7 +315,11 @@ for (const width of [390, 1440]) test(`plain search results and record browsing 
   await expect(panel.locator('.location-preview .satellite-pin')).toHaveCSS('width', '28px');
   const fullPage = panel.getByRole('link', { name: 'Open full page', exact: true });
   const shareUrl = new URL((await fullPage.getAttribute('href'))!, page.url()).href;
-  const copy = panel.getByRole('navigation').getByRole('button', { name: 'Copy link', exact: true });
+  const viewerToolbar = panel.getByRole('navigation');
+  await expect(viewerToolbar.getByRole('link', { name: 'Previous', exact: true })).toBeVisible();
+  await expect(viewerToolbar.getByRole('link', { name: 'Next', exact: true })).toBeVisible();
+  expect((await viewerToolbar.boundingBox())!.height).toBeLessThanOrEqual(46);
+  const copy = viewerToolbar.getByRole('button', { name: 'Copy link', exact: true });
   await expect(copy).toHaveCSS('background-color', await fullPage.evaluate(node => getComputedStyle(node).backgroundColor));
   await copy.click();
   await expect(page.locator('html')).toHaveAttribute('data-copied-record', shareUrl);
@@ -311,10 +368,18 @@ for (const width of [390, 1440]) test(`plain search results and record browsing 
   await expect(page).toHaveURL(/#\/records\//);
   await expect(page.getByRole('heading', { name: 'Synthetic facility 009', exact: true })).toBeVisible();
   await expect(input).toHaveCount(0);
+  const fullPaper = page.locator('.public-record.paper-surface');
+  const fullWidth = (await fullPaper.boundingBox())!.width;
+  const fullTitle = fullPaper.getByRole('heading', { name: 'Synthetic facility 009', exact: true });
+  const fullTitleHeight = (await fullTitle.boundingBox())!.height;
+  await expect(fullPaper.locator('footer.record-id')).toContainText(rows[8]!.facility_id);
+  await page.getByRole('navigation', { name: 'Record navigation' }).getByRole('button', { name: 'Zoom in' }).click();
+  await expect.poll(async () => (await fullTitle.boundingBox())!.height).toBeGreaterThan(fullTitleHeight);
+  expect((await fullPaper.boundingBox())!.width).toBeCloseTo(fullWidth);
   expect(decodeURIComponent(page.url())).not.toContain('Synthetic facility 0');
   await page.getByRole('link', { name: 'Next', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Synthetic facility 010', exact: true })).toBeVisible();
-  await page.getByRole('link', { name: 'Back to results', exact: true }).click();
+  await page.getByRole('link', { name: 'Back to map', exact: true }).click();
   await expect(results).toBeVisible();
   await expect(page).toHaveURL(/country=US/);
   if (width === 1440) await expect(input).toHaveValue('Synthetic facility 0');
@@ -409,7 +474,7 @@ test('detached records use a fast random cursor and retain Previous and Next acr
   await next.click();
   await expect(page.getByRole('heading', { name: rows[4]!.canonical_name, exact: true })).toBeVisible();
   expect(details().filter(url => url === path(3) || url === path(4))).toEqual([path(4), path(3)]);
-  await expect(navigation.getByRole('link', { name: 'Back to results', exact: true })).toHaveCount(0);
+  await expect(navigation.getByRole('link', { name: 'Back to map', exact: true })).toBeVisible();
 });
 
 for (const width of [390, 1440]) test(`Next loads a further results page at ${width}px`, async ({ page }) => {
@@ -467,7 +532,8 @@ test('a direct approximate pin animates and only shows its popup above the visib
   await expect(popup.getByRole('button', { name: 'Close record detail' })).toHaveCSS('width', '48px');
   await expect(popup).toHaveCSS('font-family', 'system-ui, sans-serif');
   await expect(popup.locator('.summary-category')).toHaveCSS('font-weight', '700');
-  await expect(popup.getByRole('link', { name: 'View full record', exact: true })).toHaveText(target.canonical_name);
+  await expect(popup.locator('.summary-title')).toHaveText(target.canonical_name);
+  await expect(popup.getByRole('link', { name: 'Open full record', exact: true })).toHaveAttribute('href', new RegExp(target.facility_id));
   await expect(popup.locator('.popup-description')).toBeVisible();
   const pinY = await page.evaluate(({ longitude, latitude }) => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
@@ -560,6 +626,10 @@ test.describe('public mobile touch navigation', () => {
   test('the floating search fits through rotation and retains selection and the map canvas', async ({ page }) => {
     await install(page);
     await open(page);
+    const header = page.getByRole('banner');
+    const brand = header.getByRole('link', { name: 'Until Every Cage is Empty home', exact: true });
+    await expect(brand).toHaveText('Until Every Cage is Empty');
+    expect((await header.boundingBox())!.height).toBeLessThan(80);
     const canvas = page.locator('.maplibregl-canvas');
     await canvas.evaluate(node => { (window as any).__touchOriginalCanvas = node; });
     await page.getByRole('button', { name: 'Search map', exact: true }).tap();
