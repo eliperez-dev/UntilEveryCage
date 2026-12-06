@@ -70,25 +70,31 @@ for (const width of [1440, 375]) test(`direct evidence access and optional locat
     await page.goto(`./#/records/${id}?profile=official&release_id=${release}`);
   }
   const full = page.locator('.public-record');
-  await expect(full.getByText('Activity classification', { exact: true })).toBeVisible();
+  await expect(full.getByRole('tab')).toHaveText(['Location', 'Classification', 'Source']);
+  await expect(full.locator('.record-category img')).toHaveCount(0);
   await expect(full.getByText('Category definitions', { exact: true })).toHaveCount(0);
   await expect(full.locator('.record-locality')).toHaveText(width === 375 ? 'Denmark' : 'Synthetic locality, Denmark');
-  await expect(full.locator('.compact-source .direct-source')).toHaveAttribute('href', row.provenance_source_url);
-  await expect(full.locator('.compact-source .direct-source')).toBeVisible();
+  const location = full.getByRole('tabpanel', { name: 'Location', exact: true });
+  await expect(location).toBeVisible();
   await expect(full.getByText('Precision', { exact: true })).toBeVisible();
-  await expect(full.locator('.location-details')).toHaveAttribute('open', '');
   await expect(full.getByText('Geocoding provider', { exact: true })).toBeVisible();
   await expect(full.getByText('Geoapify', { exact: true })).toBeVisible();
   const locationDetails = full.locator('.location-details');
   await expect(locationDetails).toContainText('provider score');
   await expect(locationDetails.getByText('Source precision', { exact: true })).toHaveCount(0);
   await expect(locationDetails.getByText('Coordinate review', { exact: true })).toHaveCount(0);
-  await expect(full.getByRole('link', { name: 'Open in maps', exact: true })).toHaveCount(0);
+  await expect(location.getByRole('link', { name: 'Open in Google Maps', exact: true })).toHaveCount(0);
   await expect(full.getByRole('link', { name: 'Open in Map', exact: true })).toHaveAttribute('href', new RegExp(`release_id=${release}`));
   await expect(full.getByRole('link', { name: 'Open in Map', exact: true })).toHaveCSS('text-decoration-line', 'none');
   await expect(full.getByRole('link', { name: 'Back to map', exact: true })).toHaveCSS('text-decoration-line', 'none');
-  const sourceFacts = full.locator('details').filter({ has: page.locator('summary', { hasText: /^Source facts$/ }) });
-  const sourceReview = full.locator('details').filter({ has: page.locator('summary', { hasText: /^Source and review$/ }) });
+  await full.getByRole('tab', { name: 'Classification', exact: true }).click();
+  const classification = full.getByRole('tabpanel', { name: 'Classification', exact: true });
+  await expect(classification.getByText('Activity classification', { exact: true })).toBeVisible();
+  await full.getByRole('tab', { name: 'Source', exact: true }).click();
+  const source = full.getByRole('tabpanel', { name: 'Source', exact: true });
+  await expect(source.locator('.compact-source .direct-source')).toHaveAttribute('href', row.provenance_source_url);
+  const sourceFacts = source.locator('.source-facts');
+  const sourceReview = source.locator('details').filter({ has: page.locator('summary', { hasText: /^Source and review$/ }) });
   await expect(sourceFacts).toHaveAttribute('open', '');
   await expect(sourceReview).toHaveAttribute('open', '');
   await expect(sourceReview.getByText(/^(Observed|Retrieved|Publication)\b/)).toHaveCount(0);
@@ -120,8 +126,14 @@ for(const [bounds,lower,upper,text] of [['exclusive_upper',null,1000,'Less than 
     const full=page.locator('.public-record');
     await expect(full.locator('.slaughter-estimate')).toHaveText(`Estimated animals slaughtered (last 360 days) · ${text}`);
     await expect(full.locator('.slaughter-estimate a')).toHaveCount(0);
+    await expect(full.locator('.classification-overview .processing-estimate')).toHaveText('Estimated product volume (pounds/month) · 10,000 to less than 100,000');
+    const maps = full.getByRole('tabpanel', { name: 'Location', exact: true }).getByRole('link', { name: 'Open in Google Maps', exact: true });
+    await expect(maps).toHaveAttribute('href', 'https://www.google.com/maps/search/?api=1&query=55%2C10');
+    await expect(maps).toHaveCSS('text-decoration-line', 'none');
+    await full.getByRole('tab', { name: 'Source', exact: true }).click();
     await expect(full.locator('.source-facts').getByRole('link',{name:'Source codebook',exact:true})).toHaveAttribute('href','https://example.test/codebook');
-    await expect(full.locator('.source-facts')).toContainText('10,000 to less than 100,000 pounds/month');await expect(full.locator('.source-facts dt').filter({hasText:'Estimated animals slaughtered'})).toHaveCount(0);
+    await expect(full.locator('.source-facts')).not.toContainText('Estimated product volume');
+    await expect(full.locator('.source-facts dt').filter({hasText:'Estimated animals slaughtered'})).toHaveCount(0);
     await expect(full.locator('.slaughter-estimate')).not.toContainText(/365|per year|annually/);
 });
 
@@ -131,7 +143,7 @@ test('missing slaughter range never becomes an estimate from processing volume',
   const full=page.locator('.public-record');
   await expect(full.getByRole('heading',{name:row.canonical_name,exact:true})).toBeVisible();
   await expect(full.locator('.slaughter-estimate')).toHaveCount(0);
-  await expect(full.locator('.source-facts')).toContainText('10,000 to less than 100,000 pounds/month');
+  await expect(full.locator('.processing-estimate')).toContainText('10,000 to less than 100,000');
 });
 
 test('a verified slaughter range keeps its codebook in Source facts even without other source rows', async ({ page }) => {
@@ -140,7 +152,8 @@ test('a verified slaughter range keeps its codebook in Source facts even without
     derived_source_volume_ranges: [facts.derived_source_volume_ranges[0]],
   });
   await page.goto(`./#/records/${id}?profile=official&release_id=${release}`);
-  const sourceFacts = page.getByRole('tabpanel', { name: 'Details' }).locator('.source-facts');
+  await page.getByRole('tab', { name: 'Source', exact: true }).click();
+  const sourceFacts = page.getByRole('tabpanel', { name: 'Source', exact: true }).locator('.source-facts');
   await expect(sourceFacts).toHaveAttribute('open', '');
   await expect(sourceFacts.getByRole('link', { name: 'Source codebook' })).toHaveAttribute('href', 'https://example.test/codebook');
   await expect(sourceFacts.locator('dl')).toHaveCount(0);
@@ -194,13 +207,13 @@ test('Spanish processing summary is deduplicated in the full record', async ({ p
   await mockPublicRecord(page);
   await page.goto(`./#/records/${id}?profile=official&release_id=${release}`);
   const full = page.locator('.public-record');
-  await expect(full.getByText('Procesamiento y preparación', { exact: true })).toHaveCount(1);
+  await expect(full.locator('.record-category')).toHaveText('Procesamiento y preparación');
   const fullActivities = full.locator('.classification-summary .summary');
   await expect(fullActivities).toHaveText(expectedSummary);
   await expect(fullActivities).not.toHaveText(/(?:^|,\s*)Procesamiento(?:,\s*|$)/);
 });
 
-for (const width of [320,1440]) test(`APHIS carrier explanation is readable at ${width}px with original classification in Details`,async({page})=>{
+for (const width of [320,1440]) test(`APHIS carrier explanation is readable at ${width}px with original classification in its own tab`,async({page})=>{
   await page.setViewportSize({width,height:900});
   await mockPublicRecord(page,{provenance_source_id:'us.aphis',category:'other_regulated_premises',taxonomy_display_category:'other_regulated_premises',taxonomy_primary_categories:['other_regulated_premises'],taxonomy_leaf_activities:[{key:'general_food_business',label:'General food business'}],taxonomy_assignments:[],native_activity_code:'Class T',native_activity_label:'Class T - Carrier',processing_activities:{},species_slaughtered:{},derived_source_volume_ranges:undefined});
   await page.goto(`./#/records/${id}?profile=official&release_id=${release}`);
@@ -208,11 +221,11 @@ for (const width of [320,1440]) test(`APHIS carrier explanation is readable at $
   await expect(explanation).toHaveText('APHIS Class T carriers transport regulated animals for hire, including by road, air, rail or sea.');
   await expect(explanation).not.toContainText(/laborator|Recorded activities/);
   await expect(page.getByText('Local V2 list response was rejected.',{exact:true})).toHaveCount(0);
-  const classificationDetails=detail.locator('.classification-disclosure details');
+  const classificationDetails=detail.locator('#record-panel-classification');
   await expect(classificationDetails).toBeHidden();
   if(process.env.UEC_CLASSIFICATION_CAPTURE_DIR) await page.screenshot({path:`${process.env.UEC_CLASSIFICATION_CAPTURE_DIR}/classification-carrier-${width}.png`});
-  await detail.getByRole('tab', { name: 'Details', exact: true }).click();
-  await expect(classificationDetails).toHaveAttribute('open','');
+  await detail.getByRole('tab', { name: 'Classification', exact: true }).click();
+  await expect(classificationDetails).toBeVisible();
   await expect(classificationDetails).toContainText('Class T - Carrier');
   await expect(detail.getByRole('link',{name:'APHIS classification guide',exact:true})).toHaveCount(0);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)).toBe(false);
@@ -241,7 +254,7 @@ test('city-level geocoding keeps its approximation and actual provider score in 
   await panel.getByRole('link', { name: 'View full record', exact: true }).click();
   const full = page.locator('.public-record');
   await expect(full).toContainText('Approximate location');
-  await expect(full.locator('.location-details')).toHaveAttribute('open', '');
+  await expect(full.locator('.location-details')).toBeVisible();
   await expect(full.getByText('Geoapify forward', { exact: true })).toBeVisible();
   await expect(full.getByText('Synthetic geocoder', { exact: true })).toBeVisible();
   await expect(full.getByText('55, 10', { exact: true })).toBeVisible();
@@ -258,7 +271,7 @@ test('city-level geocoding keeps its approximation and actual provider score in 
   expect(pageOrder).toBe(true);
   await expect(full.locator('.location-preview .map')).toHaveAttribute('data-pin-loaded', 'true');
   await expect(full.getByText('0.72 (provider score) · Medium', { exact: true })).toBeVisible();
-  await expect(full.locator('#location-heading')).toHaveText('Location');
+  await expect(full.getByRole('tab', { name: 'Location', exact: true })).toHaveAttribute('aria-selected', 'true');
   await full.locator('.location-preview').getByRole('link', { name: 'Open in Map', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`#/map\\?.*selected=${id}.*release_id=${release}`));
   await expect(page.locator('.map-summary strong')).toHaveText(row.canonical_name);
@@ -323,10 +336,13 @@ test('APHIS source records load both report lists automatically and retry indepe
   await reports.press('ArrowRight');
   await expect(page.getByRole('tab', { name: 'Connections', exact: true })).toHaveCount(0);
   await expect(annual).not.toBeVisible();
-  const details = page.getByRole('tab', { name: 'Details', exact: true });
-  await expect(details).toBeFocused();
-  await expect(page.getByRole('tabpanel', { name: 'Details' })).toBeVisible();
-  await details.press('Home');
+  const location = page.getByRole('tab', { name: 'Location', exact: true });
+  await expect(location).toBeFocused();
+  await expect(page.getByRole('tabpanel', { name: 'Location', exact: true })).toBeVisible();
+  await location.press('End');
+  const source = page.getByRole('tab', { name: 'Source', exact: true });
+  await expect(source).toBeFocused();
+  await source.press('Home');
   await expect(reports).toBeFocused();
   await expect(annual.getByText('Annual report · FY2025', { exact: true })).toBeVisible();
   expect(kinds).toEqual(['inspections', 'annual_reports', 'annual_reports']);

@@ -7,9 +7,8 @@
   import { precisionPresentation } from '../features/locations/precisionPresentation';
   import AphisReports from './AphisReports.svelte';
   import RecordConnections from './RecordConnections.svelte';
-  import CategoryBadge from '../features/locations/CategoryBadge.svelte';
   import ClassificationSummary from '../features/locations/ClassificationSummary.svelte';
-  import { affirmativeSourceEntries } from '../features/locations/classificationSummary';
+  import { affirmativeSourceEntries, recordCategoryIdentity } from '../features/locations/classificationSummary';
   import LocationPreview from './LocationPreview.svelte';
   import { locationPreviewZoom } from '../features/locations/locationPreview';
   import { recordNamePresentation } from '../features/locations/recordNamePresentation';
@@ -24,14 +23,16 @@
   const tabItems = [
     { id: 'reports', label: 'Reports' },
     { id: 'connections', label: 'Connections' },
-    { id: 'details', label: 'Details' },
+    { id: 'location', label: 'Location' },
+    { id: 'classification', label: 'Classification' },
+    { id: 'source', label: 'Source' },
   ] as const;
   type TabId = typeof tabItems[number]['id'];
   let chosenTab = $state<TabId>();
   let showConnections = $state(false);
   const hasReports = $derived(isAphisRelevant(record?.sourceId, record?.sourceFacts));
   const tabs = $derived(tabItems.filter(tab => (tab.id !== 'reports' || hasReports) && (tab.id !== 'connections' || showConnections)));
-  const activeTab = $derived(tabs.some(tab => tab.id === chosenTab) ? chosenTab : hasReports ? 'reports' : 'details');
+  const activeTab = $derived(tabs.some(tab => tab.id === chosenTab) ? chosenTab : hasReports ? 'reports' : 'location');
   const countryNames = $derived(new Intl.DisplayNames($language, { type: 'region' }));
   const locality = $derived.by(() => {
     const region = record?.region?.trim();
@@ -95,14 +96,17 @@
     if (range.bounds === 'inclusive_lower_exclusive_upper' && range.lower !== null && range.upper !== null) return `${number(range.lower)} ${tr('to less than', $language)} ${number(range.upper)}`;
     return null;
   };
-  const slaughterRanges = (ranges: readonly DerivedSourceVolumeRange[] | undefined) => ranges?.filter(range => range.unit === 'head' && range.period === 'trailing_360_days' && range.verificationState === 'source_codebook_verified') ?? [];
-  const slaughterRangeText = $derived(slaughterRanges(record?.sourceFacts?.derivedSourceVolumeRanges).map(range => formattedRangeLocalized(range) ? `${formattedRangeLocalized(range)} ${tr('animals', $language)}` : null).filter(Boolean).join(', '));
-  const slaughterCodebooks = $derived([...new Set(slaughterRanges(record?.sourceFacts?.derivedSourceVolumeRanges).map(range => safeHttps(range.sourceCodebookUrl)).filter((url): url is string => url !== null))]);
-  const processingRanges = (ranges: readonly DerivedSourceVolumeRange[] | undefined) => ranges?.filter(range => range.unit === 'pounds' && range.period === 'month') ?? [];
   const sourceFacts = $derived(record?.sourceFacts);
+  const slaughterRanges = $derived(sourceFacts?.derivedSourceVolumeRanges?.filter(range => range.unit === 'head' && range.period === 'trailing_360_days' && range.verificationState === 'source_codebook_verified') ?? []);
+  const processingRanges = $derived(sourceFacts?.derivedSourceVolumeRanges?.filter(range => range.unit === 'pounds' && range.period === 'month') ?? []);
+  const slaughterRangeText = $derived(slaughterRanges.map(range => {
+    const formatted = formattedRangeLocalized(range);
+    return formatted ? `${formatted} ${tr('animals', $language)}` : null;
+  }).filter(Boolean).join(', '));
+  const processingRangeText = $derived(processingRanges.map(formattedRangeLocalized).filter(Boolean).join(', '));
+  const volumeCodebooks = $derived([...new Set([...slaughterRanges, ...processingRanges].map(range => safeHttps(range.sourceCodebookUrl)).filter((url): url is string => url !== null))]);
   const slaughteredSpecies = $derived(affirmativeEntries(sourceFacts?.speciesSlaughtered));
-  const processingRangeText = $derived(processingRanges(sourceFacts?.derivedSourceVolumeRanges).map(formattedRangeLocalized).filter(Boolean).map(range => `${range} ${tr('pounds/month', $language)}`).join(', '));
-  const hasSourceFactRows = $derived(Boolean(sourceFacts?.alternateNames?.length || sourceFacts?.establishmentId || sourceFacts?.establishmentNumber || sourceFacts?.grantDate || slaughteredSpecies.length || processingRangeText));
+  const hasSourceFactRows = $derived(Boolean(sourceFacts?.alternateNames?.length || sourceFacts?.establishmentId || sourceFacts?.establishmentNumber || sourceFacts?.grantDate || slaughteredSpecies.length));
   const annualSpeciesCount = (count: number) => new Intl.NumberFormat($language).format(count);
   const mapContext = $derived((safeMapHref(returnMapHref) ?? '#/map').split('?')[1]);
   const openMapHref = $derived(record && record.lat !== null && record.lon !== null ? (() => {
@@ -126,17 +130,21 @@
   </a>
   {#if profile === 'community'}<p class="warning"><strong>{tr("Unreviewed community claim: not verified by Until Every Cage.", $language)}</strong> {tr("Privacy screening is not factual review or project approval. Community counts are separate.", $language)}</p>{/if}
   {#if busy}<p role="status">{tr('Loading record…', $language)}</p>{:else if error}<h1>{tr("Record unavailable", $language)}</h1><p role="alert">{tr(error, $language)}</p><button type="button" onclick={() => retry += 1}>{tr("Retry", $language)}</button><p><a href="#/database">{tr("Browse records", $language)}</a></p>{:else if record}
+    {@const method = locationMethod(record)}
+    {@const confidence = geocodingConfidence(record)}
+    {@const geometry = record.evidence?.geometryProvenance}
     <h1>{recordNamePresentation(record, label => tr(label, $language))}</h1>
     <p class="record-locality">{locality || tr('Location unavailable', $language)}</p>
     <section class="classification-overview" aria-labelledby="activities-heading">
       <h2 id="activities-heading" class="sr-only">{tr('Classification', $language)}</h2>
-      <div class="record-category"><CategoryBadge {record} /></div>
+      <p class="record-category">{tr(recordCategoryIdentity(record).label, $language)}</p>
       <ClassificationSummary {record} presentation="summary" />
       {#if slaughterRangeText}<p class="slaughter-estimate">{tr('Estimated animals slaughtered (last 360 days)', $language)} · {slaughterRangeText}</p>{/if}
+      {#if processingRangeText}<p class="processing-estimate">{tr('Estimated product volume (pounds/month)', $language)} · {processingRangeText}</p>{/if}
     </section>
     {#if openMapHref && record.lat !== null && record.lon !== null}<LocationPreview latitude={record.lat} longitude={record.lon} precision={record.evidence?.displayPrecision ?? 'unmapped'} category={record.taxonomy?.primaryCategories[0] ?? record.category} href={openMapHref} satellite />{/if}
 
-    <div class="record-tabs" role="tablist" aria-label={tr('Record sections', $language)}>
+    <div class="record-tabs" class:many-tabs={tabs.length > 3} role="tablist" aria-label={tr('Record sections', $language)}>
       {#each tabs as tab, index (tab.id)}
         <button type="button" role="tab" id={`record-tab-${tab.id}`} aria-controls={`record-panel-${tab.id}`} aria-selected={activeTab === tab.id} tabindex={activeTab === tab.id ? 0 : -1} onclick={() => chosenTab = tab.id} onkeydown={event => handleTabKey(event, index)}>{tr(tab.label, $language)}</button>
       {/each}
@@ -166,26 +174,28 @@
       <RecordConnections facilityId={record.id} releaseId={currentRelease} {profile}
         onstatechange={({ available, loading }) => { if (available || !loading) showConnections = available; }} />
     </div>
-    <div class="record-tab-content" role="tabpanel" id="record-panel-details" aria-labelledby="record-tab-details" tabindex="0" hidden={activeTab !== 'details'}>
-      <details class="source-disclosure" open>
-        <summary id="location-heading">{tr('Location', $language)}</summary>
-        <dl>
-          <div><dt>{tr('Locality', $language)}</dt><dd>{locality || tr('Location unavailable', $language)}</dd></div>
-          <div><dt>{tr('Precision', $language)}</dt><dd>{tr(precision, $language)}</dd></div>
-          {#if record.evidence?.sourceLocationRole === 'aphis_mailing_locality'}<div><dt>{tr('Location role', $language)}</dt><dd>{tr('APHIS mailing locality: approximate locality, not an operating-site location', $language)}</dd></div>{/if}
-        </dl>
-        {#if record.lat !== null && record.lon !== null || locationMethod(record) || record.evidence?.geometryProvenance?.provider || geocodingConfidence(record) !== null || record.evidence?.geometryProvenance?.confidence_band}
-          <details class="location-details" open><summary>{tr('Location details', $language)}</summary><dl>
-            {#if record.lat !== null && record.lon !== null}<div><dt>{tr('Coordinates', $language)}</dt><dd>{coordinate(record.lat)}, {coordinate(record.lon)}</dd></div>{/if}
-            {#if locationMethod(record)}<div><dt>{tr('Location method', $language)}</dt><dd>{locationMethod(record)}</dd></div>{/if}
-            {#if record.evidence?.geometryProvenance?.provider}<div><dt>{tr('Geocoding provider', $language)}</dt><dd>{record.evidence.geometryProvenance.provider}</dd></div>{/if}
-            {#if geocodingConfidence(record) !== null || record.evidence?.geometryProvenance?.confidence_band}<div><dt>{tr('Geocoding confidence', $language)}</dt><dd>{#if geocodingConfidence(record) !== null}{geocodingConfidence(record)} ({tr('provider score', $language)}){/if}{#if record.evidence?.geometryProvenance?.confidence_band}{geocodingConfidence(record) !== null ? ' · ' : ''}{translatedGenerated(record.evidence.geometryProvenance.confidence_band)}{/if}</dd></div>{/if}
-          </dl></details>
-        {/if}
-        {#if externalMapHref}<p class="map-action"><a href={externalMapHref} target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">{tr('Open in maps', $language)}</a></p>{/if}
-      </details>
-      <div class="classification-disclosure"><ClassificationSummary {record} presentation="details" detailsOpen showReferences={false} /></div>
-      {#if hasSourceFactRows || slaughterCodebooks.length}
+    <div class="record-tab-content" role="tabpanel" id="record-panel-location" aria-labelledby="record-tab-location" tabindex="0" hidden={activeTab !== 'location'}>
+      <dl class="location-details">
+        <div><dt>{tr('Locality', $language)}</dt><dd>{locality || tr('Location unavailable', $language)}</dd></div>
+        <div><dt>{tr('Precision', $language)}</dt><dd>{tr(precision, $language)}</dd></div>
+        {#if record.evidence?.sourceLocationRole === 'aphis_mailing_locality'}<div><dt>{tr('Location role', $language)}</dt><dd>{tr('APHIS mailing locality: approximate locality, not an operating-site location', $language)}</dd></div>{/if}
+        {#if record.lat !== null && record.lon !== null}<div><dt>{tr('Coordinates', $language)}</dt><dd>{coordinate(record.lat)}, {coordinate(record.lon)}</dd></div>{/if}
+        {#if method}<div><dt>{tr('Location method', $language)}</dt><dd>{method}</dd></div>{/if}
+        {#if geometry?.provider}<div><dt>{tr('Geocoding provider', $language)}</dt><dd>{geometry.provider}</dd></div>{/if}
+        {#if confidence !== null || geometry?.confidence_band}<div><dt>{tr('Geocoding confidence', $language)}</dt><dd>{#if confidence !== null}{confidence} ({tr('provider score', $language)}){/if}{#if geometry?.confidence_band}{confidence !== null ? ' · ' : ''}{translatedGenerated(geometry.confidence_band)}{/if}</dd></div>{/if}
+      </dl>
+      {#if externalMapHref}
+        <a class="google-maps" href={externalMapHref} target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">
+          {tr('Open in Google Maps', $language)}
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10" /></svg>
+        </a>
+      {/if}
+    </div>
+    <div class="record-tab-content" role="tabpanel" id="record-panel-classification" aria-labelledby="record-tab-classification" tabindex="0" hidden={activeTab !== 'classification'}>
+      <ClassificationSummary {record} presentation="details" inlineDetails showReferences={false} />
+    </div>
+    <div class="record-tab-content" role="tabpanel" id="record-panel-source" aria-labelledby="record-tab-source" tabindex="0" hidden={activeTab !== 'source'}>
+      {#if hasSourceFactRows || volumeCodebooks.length}
         <details class="source-disclosure source-facts" open>
           <summary>{tr('Source facts', $language)}</summary>
           {#if hasSourceFactRows}
@@ -195,11 +205,10 @@
               {#if sourceFacts?.establishmentNumber}<div><dt>{tr('Establishment number', $language)}</dt><dd>{sourceFacts.establishmentNumber}</dd></div>{/if}
               {#if sourceFacts?.grantDate}<div><dt>{tr('Grant date', $language)}</dt><dd>{sourceFacts.grantDate}</dd></div>{/if}
               {#if slaughteredSpecies.length}<div><dt>{tr('Species slaughtered', $language)}</dt><dd>{slaughteredSpecies.map(([key, value]) => `${sourceFlagLabel(key)}${typeof value === 'string' ? `: ${sourceFlag(value)}` : ''}`).join(', ')}</dd></div>{/if}
-              {#if processingRangeText}<div><dt>{tr('Estimated product volume (pounds/month)', $language)}</dt><dd>{processingRangeText}</dd></div>{/if}
             </dl>
           {/if}
-          {#if slaughterCodebooks.length}
-            <p class="codebook-links">{#each slaughterCodebooks as href, index (href)}<a {href} target="_blank" rel="noopener noreferrer">{tr('Source codebook', $language)}{slaughterCodebooks.length > 1 ? ` ${index + 1}` : ''}</a>{/each}</p>
+          {#if volumeCodebooks.length}
+            <p class="codebook-links">{#each volumeCodebooks as href, index (href)}<a {href} target="_blank" rel="noopener noreferrer">{tr('Source codebook', $language)}{volumeCodebooks.length > 1 ? ` ${index + 1}` : ''}</a>{/each}</p>
           {/if}
         </details>
       {/if}
@@ -216,11 +225,13 @@
   {/if}
 </section>
 <style>
-  .slaughter-estimate { margin: .3rem 0 .5rem; line-height: 1.55; }
+  .slaughter-estimate, .processing-estimate { margin: .3rem 0 .5rem; line-height: 1.55; }
   .public-record { width: min(100% - 3rem, 46rem); margin: auto; padding: .65rem 0 2rem; color: var(--ink); font: .9375rem/1.5 var(--ui-font); }
-  .back-to-map { display: inline-flex; align-items: center; min-height: 2.75rem; gap: .45rem; margin-bottom: .65rem; padding: .35rem .75rem; border: 1px solid var(--line); border-radius: .25rem; background: var(--panel); color: var(--ink); font-size: .875rem; text-decoration: none; }
-  .back-to-map:hover { background: var(--panel-hover); }
-  .back-to-map svg { width: 1rem; height: 1rem; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .back-to-map, .google-maps { display: inline-flex; align-items: center; min-height: 2.75rem; gap: .45rem; padding: .35rem .75rem; border: 1px solid var(--line); border-radius: .25rem; background: var(--panel); color: var(--ink); font-size: .875rem; text-decoration: none; }
+  .back-to-map { margin-bottom: .65rem; }
+  .google-maps { margin-top: .5rem; }
+  .back-to-map:hover, .google-maps:hover { background: var(--panel-hover); }
+  .back-to-map svg, .google-maps svg { width: 1rem; height: 1rem; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   h1 { margin: 0 0 .25rem; font-size: clamp(1.5rem, 4vw, 1.875rem); font-weight: 650; line-height: 1.2; overflow-wrap: anywhere; }
   .record-locality { margin: .15rem 0 .85rem; }
   .classification-overview { margin: 0 0 1rem; }
@@ -238,14 +249,12 @@
   .direct-source { display:inline-flex;align-items:center;gap:.35rem;min-width:0;max-width:100%;min-height:44px;padding:.25rem 0; }
   .direct-source > span:first-child { min-width:0;overflow-wrap:anywhere; }
   .direct-source svg { width:.9rem;height:.9rem;flex:none;fill:none;stroke:currentColor;stroke-width:1.5; }
-  .source-disclosure, .classification-disclosure { border-bottom:1px solid var(--line); }
-  .classification-disclosure :global(summary) { width: auto; margin: 0; font-size: .875rem; }
+  .source-disclosure { border-bottom:1px solid var(--line); }
   details > summary { min-height:2.75rem;padding:.65rem 0;cursor:pointer;font-size:.875rem; }
   details > dl { margin:0 0 .7rem; }
   .codebook-links { display:flex;flex-wrap:wrap;gap:0 1rem;margin:0; }
   .codebook-links a { display:inline-flex;align-items:center;min-height:2.75rem; }
-  .map-action { margin:0; }.map-action a { display:inline-flex;align-items:center;min-height:2.75rem; }
-  .record-category { margin: .25rem 0; }
+  .record-category { margin: .25rem 0; font-size: .875rem; font-weight: 600; }
   dl { margin: .25rem 0; }
   dl div { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: .75rem; padding: .3rem 0; }
   dt { font-weight: 600; }
@@ -258,4 +267,5 @@
   .warning { padding: .75rem; border-left: 3px solid var(--focus); background: var(--panel); color: var(--ink); }
   a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
   @media (max-width: 40rem) { .public-record { width: calc(100% - 2rem); } .record-tabs button { flex: 1 1 0; min-width: 0; padding-inline: .3rem; } dl div { grid-template-columns: 1fr; gap: .15rem; } }
+  @media (max-width: 28rem) { .record-tabs.many-tabs { flex-wrap: wrap; } .record-tabs.many-tabs button { flex-basis: 33%; } }
 </style>

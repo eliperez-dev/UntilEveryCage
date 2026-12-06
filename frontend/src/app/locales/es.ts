@@ -140,6 +140,7 @@ export const es = {
   "Within 100 miles": "En un radio de 100 millas",
   "Fit results": "Encuadrar resultados",
   "Open in maps": "Abrir en mapas",
+  "Open in Google Maps": "Abrir en Google Maps",
   "Find locations near me": "Buscar lugares cerca de mí",
   "Records in this release": "Registros de esta versión",
   "With map locations": "Con ubicación en el mapa",

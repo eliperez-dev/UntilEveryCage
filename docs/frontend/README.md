@@ -306,22 +306,22 @@ API schemas own supported fields. They are not additional roadmaps.
 - A verified source-codebook slaughter range appears directly below the
   classification summary when available, including for a processing-classified
   record with slaughter evidence. Preserve exclusive upper and unbounded lower
-  values and the exact `last 360 days` period. Link the HTTPS codebook in
-  Source facts. Preserve processing monthly volume there.
+  values and the exact `last 360 days` period. Monthly product volume also
+  appears below the summary. Link the HTTPS codebooks in Source facts.
 
-- Full pages start with the facility name, location, classification summary and
-  satellite preview. Back to map restores the originating map view. The
+- Full pages start with the facility name, location, text category, generated
+  summary, available volume estimates and satellite preview. Back to map restores the originating map view. The
   preview centers the map on the selected facility in the same release.
-  Reports, Connections and Details use tabs, with Reports
-  available for applicable APHIS facilities. Location information, detailed
-  classification, Source facts and Source and review open expanded under Details.
+  Location, Classification, and Source have separate tabs. Source facts and
+  Source and review open expanded in Source. Reports appears for applicable
+  APHIS facilities, and Connections appears when available.
   The full page keeps released annual counts and dated inspection evidence in
   the Report details disclosure within APHIS reports.
   Source and review shows the source and its origin. The source name links to
   the validated HTTPS source URL when available. Missing links stay plain text.
   The facility heading shows the name.
-- Public source-reported and exact facility points also offer `Open in maps`
-  in Location. It sends only the public destination to the external map, never
+- Public source-reported and exact facility points also offer `Open in Google Maps`
+  in the full record's Location tab. It sends only the public destination to the external map, never
   the visitor's origin. Approximate, city, coarse, mailing-locality and unmapped
   records have no external-map action. Existing Show on map remains available
   according to its normal mapped-location behavior.
