@@ -89,7 +89,7 @@ test('an old light preference has no effect and the language menu stays dark', a
   await page.goto('./#/about');
   await expect(page.getByRole('heading', { name: 'About Until Every Cage is Empty' })).toBeVisible();
   await expect(page.getByRole('banner')).toHaveCSS('color-scheme', 'dark');
-  await expect(page.getByRole('button', { name: 'More tools', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Language', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Language', exact: true })).toHaveCSS('color-scheme', 'dark');
   await expectReadable(page.getByRole('button', { name: 'English', exact: true }), 'Language menu');
@@ -132,7 +132,7 @@ for (const { route, width, surface, label } of publicViews) {
     await expectReadable(page.locator(surface).first(), label);
 
     if (label === 'map search') {
-      await page.getByRole('button', { name: 'More tools', exact: true }).click();
+      await page.getByRole('button', { name: 'Settings', exact: true }).click();
       await expect(page.locator('#shared-tools-menu')).toHaveCSS('color-scheme', 'dark');
       await expect(page.getByLabel('Theme', { exact: true })).toHaveCount(0);
     }

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
   import { get, writable } from "svelte/store";
+  import { mapDiagnosticsRequested } from '../../../app/mapDiagnostics';
   import type {
     DirectionViewProps,
     LabRecord,
@@ -159,6 +160,7 @@
   });
   let overlapOpen = $state(false);
   let popupAnchor = $state<{ x: number; y: number } | null>(null);
+  let resultsBounds = $state<{ right: number; bottom: number } | null>(null);
   let mapSummary = $state<HTMLElement>();
   let mapWidth = $state(0);
   const workspaceHeight = writable(0);
@@ -167,7 +169,14 @@
   const popupWidth = $derived(shortMapLayout ? Math.min(272, mapWidth - 264) : 272);
   const popupInset = $derived(Math.min(12 + popupWidth / 2, mapWidth / 2));
   const popupLeft = $derived(popupAnchor ? Math.max(popupInset, Math.min(mapWidth - popupInset, popupAnchor.x)) : mapWidth / 2);
-  const popupTop = $derived(popupAnchor ? popupAnchor.y - 44 : null);
+  const popupSearchEnd = $derived.by(() => searchExpanded && resultsBounds &&
+    popupLeft - popupWidth / 2 < resultsBounds.right + 8 ? resultsBounds.bottom + 8 : 8);
+  const popupSpaceAbove = $derived(popupAnchor ? popupAnchor.y - 44 - popupSearchEnd : 0);
+  const popupSpaceBelow = $derived(popupAnchor ? $workspaceHeight - popupAnchor.y - 24 : 0);
+  const popupBelow = $derived(Boolean(popupAnchor && popupSearchEnd > 8 &&
+    popupAnchor.y + 12 >= popupSearchEnd && popupSpaceAbove < 192 && popupSpaceBelow > popupSpaceAbove));
+  const popupTop = $derived(popupAnchor ? popupAnchor.y + (popupBelow ? 12 : -44) : null);
+  const popupMaxHeight = $derived(popupBelow ? popupSpaceBelow : popupSpaceAbove);
   const popupVisible = $derived(Boolean(popupAnchor || (selected?.id === popupId && selected?.latitude === null && selected?.longitude === null)));
   let mapStyle = $state<'automatic' | 'vector' | 'satellite'>('automatic');
   const automaticBasemap = $derived(publicMap && mapStyle === 'automatic' && mapState.basemap !== 'satellite');
@@ -209,6 +218,7 @@
   const searchWidthPercent = $derived($layoutTuning.panelWidthPercent);
   const searchDockWidth = $derived(publicMap ? Math.min(368, Math.max(0, mapWidth - (shortMapLayout ? popupWidth + 48 : 24)))
     : Math.min(Math.max(448, $railWidth ?? mapWidth * searchWidthPercent / 100), mapWidth));
+  const stackSearchPopup = $derived(mapWidth < searchDockWidth + popupWidth + 36);
   let recordPanel = $state<HTMLElement>();
   let recordViewerFrame = $state<ViewerFrame>();
   let recordOpener: HTMLAnchorElement | null = null;
@@ -247,6 +257,21 @@
     window.visualViewport?.addEventListener('scroll', measure);
     measure();
     return { destroy() { observer.disconnect(); window.removeEventListener('resize', measure); window.visualViewport?.removeEventListener('resize', measure); window.visualViewport?.removeEventListener('scroll', measure); } };
+  }
+  function measureResults(node: HTMLElement) {
+    const workspace = node.closest('.workspace');
+    if (!workspace) return;
+    const measure = () => {
+      if (!node.offsetHeight) { resultsBounds = null; return; }
+      const bounds = node.getBoundingClientRect();
+      const frame = workspace.getBoundingClientRect();
+      resultsBounds = { right: bounds.right - frame.left, bottom: bounds.bottom - frame.top };
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    observer.observe(workspace);
+    measure();
+    return { destroy: () => observer.disconnect() };
   }
   function fitFilterViewport(node: HTMLDivElement) {
     let frame = 0;
@@ -374,6 +399,9 @@
   const searchToggle = writable<HTMLButtonElement | undefined>(undefined);
   const debugOpen = writable(false);
   const debugEnabled = writable(false);
+  $effect(() => {
+    if (active && mode !== 'synthetic' && $mapDiagnosticsRequested) debugEnabled.set(true);
+  });
   const initialSelectedId = (() => {
     if (typeof location === "undefined") return null;
     const route = new URLSearchParams(location.hash.split("?")[1] ?? "");
@@ -514,11 +542,17 @@
   function jumpToLocation(longitude: number, latitude: number, zoom?: number, offset?: [number, number]) {
     jumpTarget.set({ id: ++jumpSequence, longitude, latitude, zoom, offset });
   }
-  function jumpBesideResults(longitude: number, latitude: number, precision?: string) {
-    const height = fieldElement?.querySelector('.map-stage')?.clientHeight ?? $workspaceHeight;
+  async function jumpBesideResults(id: string, longitude: number, latitude: number, precision?: string) {
+    await tick();
+    if (!active || mapState.selectedId !== id) return;
+    const stage = fieldElement?.querySelector('.map-stage');
+    const height = stage?.clientHeight ?? $workspaceHeight;
+    const results = fieldElement?.querySelector('.results:not(.rail-collapsed)');
+    const resultsBottom = stage && results ? results.getBoundingClientRect().bottom - stage.getBoundingClientRect().top : 0;
     const offset: [number, number] = [
-      $mobileLayout && !shortMapLayout ? 0 : Math.max(0, Math.round(searchDockWidth + popupWidth / 2 + 28 - mapWidth / 2)),
-      shortMapLayout ? Math.round(height * .33) : $mobileLayout ? Math.round(height * .25) : 0,
+      stackSearchPopup ? 0 : Math.max(0, Math.round(searchDockWidth + popupWidth / 2 + 28 - mapWidth / 2)),
+      stackSearchPopup ? Math.round(Math.max(resultsBottom + 48, height * .45) - height / 2)
+        : shortMapLayout ? Math.round(height * .33) : 0,
     ];
     jumpToLocation(longitude, latitude, facilityMapZoom(precision), offset[0] || offset[1] ? offset : undefined);
   }
@@ -531,12 +565,12 @@
   });
   function selectSearchRecord(id: string, fromPhone = false, scrollTop = listContent?.scrollTop ?? 0) {
     const record = recordPool.find((item) => item.id === id);
+    selectRecord(id, true);
     if (record?.latitude !== null && record?.longitude !== null &&
         record?.latitude !== undefined && record?.longitude !== undefined) {
-      if (publicMap) jumpBesideResults(record.longitude, record.latitude, record.precision);
+      if (publicMap) void jumpBesideResults(id, record.longitude, record.latitude, record.precision);
       else jumpToLocation(record.longitude, record.latitude, facilityMapZoom(record.precision));
     }
-    selectRecord(id, true);
     resultSelection = { id, phoneSearch: fromPhone, scrollTop };
     if (fromPhone) void tick().then(() => { if (listContent) listContent.scrollTop = scrollTop; });
   }
@@ -870,8 +904,8 @@
       closePhoneSearch();
       dispatch({ type: 'list', value: true });
     }
-    jumpBesideResults(record.lon, record.lat, record.evidence?.displayPrecision);
     selectRecord(record.id, true);
+    void jumpBesideResults(record.id, record.lon, record.lat, record.evidence?.displayPrecision);
     resultSelection = { id: record.id, phoneSearch: fromPhone, scrollTop };
     if (fromPhone) void tick().then(() => { if (listContent) listContent.scrollTop = scrollTop; });
   }
@@ -1164,7 +1198,7 @@
 {/snippet}
 <section class="field-view" bind:this={fieldElement}>
   {#if active}<div class="field-masthead" inert={phoneSearchOpen}><PreviewMasthead privateTools={mode === "real-preview" || mode === "candidate-preview"} publicReleaseLabel={mode === "candidate-preview" ? $candidatePreviewLabel : publicReleaseLabel(publicMapMeta?.releaseId, publicMapMeta?.releaseLabel)} releaseDescription={mode === "candidate-preview" && $candidatePreviewLabel ? 'Configured private candidate release.' : null} {releaseOptions} selectedReleaseId={mode === "public-release" ? selectedPublicReleaseId : null} {...(onreleasechange ? { onreleasechange } : {})} current="map" {mapHref} {databaseHref} debugEnabled={$debugEnabled} ondebugchange={(enabled) => { debugEnabled.set(enabled); if (!enabled) debugOpen.set(false); }} mapControlsReady={$mapControlsReady} mapDisplaySettings={$mapDisplaySettings} onmapdisplaychange={changeMapDisplay} {mapTools} /></div>{/if}
-  <div class="workspace" use:measureWorkspace class:public-map={publicMap} class:workspace-open={workspaceOpen && !detailCollapsed} class:selection-with-results={publicMap && searchExpanded && Boolean(mapState.selectedId)} class:detail-active={showingDetail} class:debug-active={$debugOpen} class:mobile-discovery={$mobileLayout&&mode==='public-release'} style:--mobile-sheet-height={`${$sheetHeight}px`} style:--visual-workspace-height={`${$workspaceHeight}px`} style:--workspace-width={$railWidth === null ? `${searchWidthPercent}vw` : `${$railWidth}px`} style:--search-dock-width={`${searchDockWidth}px`} style:--result-row-padding={`${$layoutTuning.rowPadding}px`} style:--result-type-scale={$layoutTuning.typeScale}>
+  <div class="workspace" use:measureWorkspace class:public-map={publicMap} class:workspace-open={workspaceOpen && !detailCollapsed} class:stacked-popup={publicMap && stackSearchPopup && Boolean(mapState.selectedId)} class:detail-active={showingDetail} class:debug-active={$debugOpen} class:mobile-discovery={$mobileLayout&&mode==='public-release'} style:--mobile-sheet-height={`${$sheetHeight}px`} style:--visual-workspace-height={`${$workspaceHeight}px`} style:--workspace-width={$railWidth === null ? `${searchWidthPercent}vw` : `${$railWidth}px`} style:--search-dock-width={`${searchDockWidth}px`} style:--result-row-padding={`${$layoutTuning.rowPadding}px`} style:--result-type-scale={$layoutTuning.typeScale}>
     <main class="map-stage" inert={phoneSearchOpen} aria-label={tr('Investigative map field', $language)}>
     {#if mode === "synthetic" && mapState.scenario === "loading"}<div class="status" role="status">
         {tr('Loading records…', $language)}
@@ -1242,12 +1276,14 @@
       >
         {dataError}
       </div>{/if}
-    {#if active && publicMap && popupId && popupVisible && !overlapOpen && (popupRecord || popupError)}
-      <section class="map-summary" class:map-summary-anchored={popupTop !== null} class:landscape-summary={shortMapLayout}
+    {#if active && publicMap && popupId && popupVisible && !overlapOpen && (popupRecord || popupError) && (popupTop === null || popupMaxHeight >= 48)}
+      <section class="map-summary" class:map-summary-anchored={popupTop !== null} class:map-summary-below={popupBelow} class:landscape-summary={shortMapLayout}
         bind:this={mapSummary} tabindex="-1" aria-label={tr('Location', $language)}
         style:--popup-width={`${popupWidth}px`} style:--popup-x={`${popupLeft}px`} style:--popup-y={popupTop === null ? undefined : `${popupTop}px`}
+        style:--popup-height={popupTop === null ? undefined : `${popupMaxHeight}px`}
         style:--popup-arrow={popupAnchor ? `clamp(12px, calc(50% + ${popupAnchor.x - popupLeft}px), 100% - 12px)` : undefined}>
         <button class="summary-close" type="button" aria-label={tr('Close record detail', $language)} onclick={dismissSelection}>×</button>
+        <div class="map-summary-content">
         {#if popupError}
           <p role="alert">{tr(detailError, $language)}</p>
         {:else if popupRecord}
@@ -1261,6 +1297,7 @@
           <a class="summary-record-link" href={recordHref}
             onclick={event => { if (origin) rememberResults(id, event, origin.phoneSearch, origin.scrollTop); }}>{tr('Open full record', $language)}</a>
         {/if}
+        </div>
       </section>
     {/if}
     </main>
@@ -1299,7 +1336,7 @@
       {/if}
       {#if active && !publicMap}<MapNavigation ready={$mapControlsReady} basemap={mapState.basemap} pitch={$mapCameraPitch} onbasemap={(value) => dispatch({type:'basemap',value})} onviewtoggle={toggleMapCameraView} />{/if}
       </div>
-    <aside class="results" inert={overlapOpen || phoneSearchOpen || ($debugOpen && $mobileLayout)} aria-hidden={$debugOpen && $mobileLayout ? true : undefined} class:rail-collapsed={(publicMap ? resultsHidden : !workspaceOpen) || overlapOpen} class:map-preview={!publicMap && detailCollapsed} class:typing={phoneSearchOpen} style:--results-height={mapState.selectedId && !shortMapLayout ? '32%' : $resultsSheetSnap === 'expanded' ? '78%' : '55%'} id="field-record-list" aria-label={tr('Search, filters, and results', $language)}>
+    <aside class="results" use:measureResults inert={overlapOpen || phoneSearchOpen || ($debugOpen && $mobileLayout)} aria-hidden={$debugOpen && $mobileLayout ? true : undefined} class:rail-collapsed={(publicMap ? resultsHidden : !workspaceOpen) || overlapOpen} class:map-preview={!publicMap && detailCollapsed} class:typing={phoneSearchOpen} style:--results-height={mapState.selectedId && !shortMapLayout ? '32%' : $resultsSheetSnap === 'expanded' ? '78%' : '55%'} id="field-record-list" aria-label={tr('Search, filters, and results', $language)}>
       {#if !publicMap}<div class="mobile-sheet-control"><MobileSearchSheet open={workspaceOpen && !detailCollapsed} snap={mapState.selectedId ? $detailSheetSnap : $resultsSheetSnap} detail={Boolean(mapState.selectedId)} preview={Boolean(mapState.selectedId)} available={$workspaceHeight} middlePercent={$layoutTuning.mobileSheetPercent ?? 60} expandedPercent={$layoutTuning.mobileExpandedPercent ?? 90} onchange={changeMobileSheet} onheight={height => sheetHeight.set(height)} /></div>{/if}
       {#if !publicMap}<button class="rail-resize" type="button" aria-label={tr('Resize search panel', $language)} title={tr('Use left and right arrows to resize', $language)} onpointerdown={resizeRail} onkeydown={resizeRailKey}></button>{/if}
       {#if publicMap && !phoneSearchOpen && searchExpanded}
@@ -1534,7 +1571,7 @@
     border: 1px solid var(--line); border-radius: var(--search-radius); overflow: hidden;
   }
   .workspace.public-map .results.rail-collapsed { display: none; }
-  .selection-with-results .map-summary { z-index: 6; }
+  .workspace.stacked-popup .map-tool-shell .results { max-height: min(var(--results-height), max(0px, calc(var(--visual-workspace-height) - 4.25rem))); }
   .public-results-heading { display: flex; align-items: center; justify-content: space-between; gap: .35rem; min-height: 44px; flex: none; padding-inline-start: .8rem; border-bottom: 1px solid var(--line); }
   .public-results-heading p { min-width: 0; margin: 0; font-size: .8125rem; line-height: 1.35; }
   .public-results-heading p { color: var(--ink-secondary); font-variant-numeric: tabular-nums; }
@@ -1543,15 +1580,18 @@
   .results-actions button { font-size: .8125rem; }
   .results-expand { display: inline-flex; align-items: center; gap: .25rem; max-width: 6.5rem; color: var(--muted); }
   .results-expand svg { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; }
-  .map-summary { position: absolute; z-index: 4; top: 48%; left: 50%; transform: translate(-50%, -50%); width: min(var(--popup-width), calc(100% - 24px)); padding: .85rem 1rem; border: 1px solid #d5d1c7; border-radius: .4rem; background: #faf8f1; color: #262421; box-shadow: 0 5px 18px #0003; font: .875rem/1.5 var(--ui-font); overflow-wrap: anywhere; }
+  .map-summary { position: absolute; z-index: 4; top: 48%; left: 50%; transform: translate(-50%, -50%); width: min(var(--popup-width), calc(100% - 24px)); border: 1px solid #d5d1c7; border-radius: .4rem; background: #faf8f1; color: #262421; box-shadow: 0 5px 18px #0003; font: .875rem/1.5 var(--ui-font); overflow-wrap: anywhere; }
+  .map-summary-content { box-sizing: border-box; max-height: var(--popup-height, none); overflow: auto; overscroll-behavior: contain; padding: .85rem 1rem; }
   .map-summary-anchored { top: var(--popup-y); left: var(--popup-x); transform: translate(-50%, -100%); }
   .map-summary-anchored::after { position: absolute; top: 100%; left: var(--popup-arrow); width: 0; height: 0; border: .5rem solid transparent; border-top-color: #faf8f1; transform: translateX(-50%); content: ''; }
+  .map-summary-below { transform: translateX(-50%); }
+  .map-summary-below::after { top: auto; bottom: 100%; border-top-color: transparent; border-bottom-color: #faf8f1; }
   .map-summary .summary-title { display: block; padding-inline-end: 1.5rem; font-size: .9375rem; line-height: 1.2; font-weight: 650; }
   .map-summary p { margin: .25rem 0; font-size: .75rem; }
   .map-summary .summary-locality { margin-bottom: .55rem; font-size: .8125rem; }
   .map-summary .summary-category { color: #111; font-weight: 700; }
   .map-summary .popup-description { max-height: 6em; overflow: auto; margin-block-end: 0; }
-  .map-summary.landscape-summary { padding: .55rem .65rem; }
+  .landscape-summary .map-summary-content { padding: .55rem .65rem; }
   .landscape-summary .popup-description { max-height: 3em; }
   .map-summary a, .map-summary button { color: inherit; font: inherit; }
   .map-summary .summary-record-link { display: inline-block; margin-block-start: .5rem; font-size: .8125rem; text-underline-offset: .16em; }

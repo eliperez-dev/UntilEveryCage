@@ -87,15 +87,15 @@
   @media (hover: hover) { .record-row:hover { background: var(--panel-hover); } }
   .record-label {
     display: flex; align-items: flex-start; gap: .54rem; flex: 1; min-width: 0;
-    min-height: 56px; padding: .54rem .72rem; text-align: left; align-self: stretch;
+    min-height: 56px; padding: calc(var(--result-row-padding, 16px) - 7px) .72rem; text-align: left; align-self: stretch;
   }
   .record-label img { width: 14px; height: 23px; flex: none; object-fit: contain; margin-top: 1px; }
   .row-copy { flex: 1; min-width: 0; display: block; }
   strong {
     display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    font: 600 .8rem/1.35 var(--ui-font); margin: 0 0 .18rem;
+    font: 600 calc(.8rem * var(--result-type-scale, 1))/1.35 var(--ui-font); margin: 0 0 .18rem;
   }
-  .record-meta { display: block; color: var(--muted); font-size: .75rem; line-height: 1.35; overflow-wrap: anywhere; }
+  .record-meta { display: block; color: var(--muted); font-size: calc(.75rem * var(--result-type-scale, 1)); line-height: 1.35; overflow-wrap: anywhere; }
   svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
   .row-actions { display: flex; align-items: center; flex: none; gap: .225rem; margin-right: .72rem; }
   .record-action {
