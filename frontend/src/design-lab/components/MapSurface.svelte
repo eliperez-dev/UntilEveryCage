@@ -9,6 +9,7 @@
   import { BASE_RASTER_FADE_MS, baseRasterSource } from '../../map/baseMapStyle';
   import { applyWorldBaselineBasemap, applyWorldBaselineOpacity, getWorldBaselineSettings, updateWorldBaselineSettings, resetWorldBaselineSettings, getWorldBaselineDiagnostics, subscribeWorldBaselineDiagnostics, warmWorldBaseline, cancelWorldBaselineWarmup, clearWorldBaselineCache } from '../../map/worldBaseline';
   import { syncSelectionOverlayWhenReady } from './selectionOverlay';
+  import { searchBoundaryBounds, syncSearchBoundary } from './searchBoundary';
   import { RASTER_READY_TIMEOUT_MS, waitForSourceReady, waitForTerrainSource } from './terrainReady';
   import { settleTerrainSelection, useCameraZoomLod, type CameraLodSource } from './selectionCamera';
   /**
@@ -78,7 +79,7 @@
   import { applyFacilityPinScale, DEFAULT_FACILITY_PIN_SCALE } from './facilityPinScale';
   import { mergeMapDisplaySettings } from './mapDisplaySettings';
   import { emptyAreaSummary, summarizeMappedArea } from '../../features/search/areaSummary';
-  import { canSearchRecords, publicSearchFilters } from '../../features/search/powerSearch';
+  import { canSearchRecords, publicSearchFilters, stateSearchBoundary } from '../../features/search/powerSearch';
   import PublicOverlapList from './PublicOverlapList.svelte';
   import { createPublicOverlapIndex, OVERLAP_BADGE_LAYER, OVERLAP_BADGE_SOURCE, publicOverlapMember, sharedPointPinImage, SHARED_POINT_PIN_IMAGE_PREFIX, SHARED_POINT_PIN_SCALE, type OverlapMember, type PublicOverlapIndex, type OverlapBounds, type ScreenPoint } from './publicPinOverlap';
 
@@ -1339,6 +1340,12 @@
     mapState.query, mapState.sourceId, mapState.filters, searchScope,
   ]));
   const areaSummaryNeedsMatches = $derived(canSearchRecords(mapState.query) || searchScope !== null);
+  const searchBoundary = $derived(mode === 'public-release' && searchScope?.kind === 'state'
+    ? stateSearchBoundary(searchScope.code) : null);
+  const boundaryBounds = $derived(searchBoundary && searchBoundaryBounds(searchBoundary));
+  $effect(() => {
+    if (mode === 'public-release' && active && nativeStyleReady && map) syncSearchBoundary(map, searchBoundary);
+  });
   const areaSummary = $derived.by((): AreaSummary => {
     // Match results must describe this exact release, restrictions and query.
     // A newly changed scope cannot briefly display the previous area's figures.
@@ -1382,10 +1389,10 @@
   $effect(() => {
     const request = fitResultsRequest;
     const value = areaSummary;
-    if (!active || !map || request <= handledFitResultsRequest || value.status !== 'ready' || !value.bounds) return;
+    const bounds = boundaryBounds ?? (value.status === 'ready' ? value.bounds : null);
+    if (!active || !map || request <= handledFitResultsRequest || !bounds) return;
     handledFitResultsRequest = request;
     pendingSelectionFocus = null; selectionFocus = null;
-    const bounds = value.bounds;
     // Fitting never changes membership. A single point keeps a useful limit.
     activeFlight = true;
     map.fitBounds([[bounds.west, bounds.south], [bounds.east, bounds.north]], {

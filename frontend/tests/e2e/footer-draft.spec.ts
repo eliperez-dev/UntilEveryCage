@@ -27,13 +27,11 @@ test('the disclosure and credits preserve data context and appear once per non-m
   await expect(footer.locator('p').first()).toHaveText('An independent, open-source, ad-free project.');
   await expect(footer).toContainText('Counter Adapted from ADAPTT. Original website inspired by Final Nail.');
   await expect(footer.getByRole('navigation')).toHaveCount(0);
-  await expect(footer.getByRole('link')).toHaveCount(9);
+  await expect(footer.getByRole('link', { name: /^(Contact|Vegan resources)$/ })).toHaveCount(0);
   const destinations = [
-    ['Contact', 'mailto:untileverycageproject@protonmail.com'],
     ['GitHub', 'https://github.com/eliperez-dev/UntilEveryCage'],
     ['Discord', 'https://discord.gg/wbdTHzAZ4b'],
     ['Support the project', 'https://ko-fi.com/untileverycageisempty'],
-    ['Vegan resources', 'https://linktr.ee/veganresource'],
     ['AGPLv3 or later', 'https://www.gnu.org/licenses/agpl-3.0.html'],
     ['ADAPTT', 'https://www.adaptt.org/'],
     ['Final Nail', 'https://finalnail.com/'],
@@ -41,19 +39,22 @@ test('the disclosure and credits preserve data context and appear once per non-m
   for (const [name, href] of destinations) {
     const link = footer.getByRole('link', { name, exact: true });
     await expect(link).toHaveAttribute('href', href);
-    if (!href.startsWith('mailto:')) { await expect(link).toHaveAttribute('target', '_blank'); await expect(link).toHaveAttribute('rel', 'noreferrer'); }
+    await expect(link).toHaveAttribute('target', '_blank');
+    await expect(link).toHaveAttribute('rel', 'noreferrer');
   }
   const data = footer.getByRole('link', { name: 'Data reuse terms' });
   await expect(data).toHaveAttribute('href', `#/database/downloads${suffix}`);
-  const contact = footer.getByRole('link', { name: 'Contact', exact: true });
-  await contact.focus(); await expect(contact).toBeFocused();
-  expect(await contact.evaluate(element => getComputedStyle(element).outlineStyle)).toBe('solid');
+  const github = footer.getByRole('link', { name: 'GitHub', exact: true });
+  await github.focus(); await expect(github).toBeFocused();
+  expect(await github.evaluate(element => getComputedStyle(element).outlineStyle)).toBe('solid');
   await page.keyboard.press('Tab');
-  await expect(footer.getByRole('link', { name: 'GitHub', exact: true })).toBeFocused();
+  await expect(footer.getByRole('link', { name: 'Discord', exact: true })).toBeFocused();
   await page.screenshot({ path: '../target/footer-copy-desktop-1440.png', fullPage: true });
   await data.click();
   await expect(page.getByRole('heading', { name: 'Data', exact: true })).toBeVisible();
   await expect(footer).toHaveCount(1);
+  await expect(footer.getByRole('link', { name: 'Contact', exact: true })).toBeVisible();
+  await expect(footer.getByRole('link', { name: 'Vegan resources', exact: true })).toBeVisible();
   expect(new URL(page.url()).hash).toContain(`map=${encodeURIComponent(map)}`);
   await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Map', exact: true })).toHaveAttribute('href', map);
   for (const route of ['about', 'about/sources', 'contribute/bug', 'records/synthetic-record']) {

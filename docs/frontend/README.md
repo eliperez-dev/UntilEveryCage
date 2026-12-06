@@ -257,6 +257,8 @@ API schemas own supported fields. They are not additional roadmaps.
   style takes precedence without changing the saved preference. Pin legend
   explains facility colors, clusters and shared pins. Copy map link shares the
   camera, release, style and filters through the existing public map route.
+  Selecting a U.S. state outlines the same Natural Earth geometry used by
+  the API to filter public map points. Country filters have no outline.
   Local preview retains separate camera controls and lazy
   terrain. Terrain failures leave a usable flat map. Keep provider attribution
   and preserve the facility data and geographic focus when changing map style.

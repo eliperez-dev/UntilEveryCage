@@ -27,8 +27,8 @@
   .categories { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(8rem, 29%)), 1fr)); gap: .45rem; }
   li { display: flex; align-items: center; gap: .55rem; }
   .categories li { min-height: 2.75rem; padding: .4rem .6rem; border: 1px solid var(--line); border-radius: .4rem; }
-  .groups { display: grid; gap: .45rem; margin-top: .75rem; }
-  .groups li { padding: .6rem 0; border-block-start: 1px solid var(--line); }
+  .groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .45rem; margin-top: .75rem; }
+  .groups li { padding: .6rem .7rem; border: 1px solid var(--line); border-radius: .4rem; }
   .groups strong { display: block; margin-bottom: .15rem; font-weight: 600; }
   img { flex: none; object-fit: contain; }
   .cluster, .shared { width: 1.9rem; flex: none; display: grid; place-items: center; position: relative; }
