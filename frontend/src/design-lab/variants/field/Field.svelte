@@ -509,10 +509,11 @@
       activeSelectionId = null;
       pendingRailFocusId = null;
       void tick().then(() => {
-        const restoredRecord = selectionOriginRecordId
+        const restoredRow = selectionOriginRecordId
           ? [...document.querySelectorAll<HTMLElement>("[data-record-id]")]
-              .find((item) => item.dataset.recordId === selectionOriginRecordId)
+              .find((item) => item.dataset.recordId === selectionOriginRecordId && item.getClientRects().length)
           : null;
+        const restoredRecord = restoredRow?.matches('a, button') ? restoredRow : restoredRow?.querySelector<HTMLElement>('button, a');
         const target = selectionOrigin?.isConnected && selectionOrigin.getClientRects().length
           ? selectionOrigin
           : restoredRecord ?? (publicMap ? $searchToggle : matchMedia('(max-width:40rem)').matches ? document.querySelector<HTMLButtonElement>('.mobile-sheet-handle') : $searchToggle);
@@ -538,7 +539,7 @@
     selectionOrigin = document.activeElement instanceof HTMLElement && document.activeElement !== document.body
       ? document.activeElement
       : null;
-    selectionOriginRecordId = selectionOrigin?.dataset.recordId ?? null;
+    selectionOriginRecordId = selectionOrigin?.closest<HTMLElement>('[data-record-id]')?.dataset.recordId ?? null;
     dispatch({ type: "select", value: id });
   }
   function jumpToLocation(longitude: number, latitude: number, zoom?: number) {
@@ -1623,7 +1624,7 @@
   .record-covers-workspace .map-tool-shell { visibility: hidden; }
   .record-covers-workspace .map-record-panel { inset: 0; width: 100%; border: 0; }
   .workspace.public-map .results.map-preview, .workspace.public-map .results.rail-collapsed { display: none; }
-  .public-results-heading { display: flex; align-items: center; justify-content: space-between; gap: .35rem; min-height: 44px; flex: none; padding: 0 .4rem 0 .8rem; border-bottom: 1px solid var(--line); }
+  .public-results-heading { display: flex; align-items: center; justify-content: space-between; gap: .35rem; min-height: 44px; flex: none; padding-inline-start: .8rem; border-bottom: 1px solid var(--line); }
   .public-results-heading p { min-width: 0; margin: 0; font-size: .8125rem; line-height: 1.35; }
   .public-results-heading p span { color: var(--ink-secondary); font-variant-numeric: tabular-nums; }
   .results-actions { display: flex; align-items: center; flex: none; }

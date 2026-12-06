@@ -174,7 +174,7 @@ API schemas own supported fields. They are not additional roadmaps.
   results sheet opens at middle height and expands through its Expand action.
   Closing it returns to Search map. The
   existing result scroller owns records and pagination.
-  Selecting a public pin or result opens a compact summary over the map.
+  Selecting a public pin or using a result's pin button opens a compact summary over the map.
   Mapped summaries sit above the selected point and disappear when it leaves
   the camera view. Unmapped
   results use the same summary without a pin. Show the name, locality,
@@ -186,7 +186,8 @@ API schemas own supported fields. They are not additional roadmaps.
   Search results keep their existing scope and pagination. Rows with eligible
   published points show satellite imagery as they scroll into view. The search
   and record previews use the same raster renderer. Approximate
-  points use street maps with the red reference circle. A pin
+  points use street maps with the red reference circle. Hover highlights the
+  result header, and the title is plain text. A pin
   action moves the map to a published location and opens its summary. An arrow
   opens the full record in a resizable right-hand map panel on desktop, or
   across the workspace on phones. It also jumps the map to the record without

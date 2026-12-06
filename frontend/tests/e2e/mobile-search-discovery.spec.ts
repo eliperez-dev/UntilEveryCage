@@ -233,9 +233,18 @@ test('filters apply immediately and use readable activity and source labels', as
   const panel = page.getByRole('region', { name: 'Filters', exact: true });
   const slaughter = panel.getByRole('checkbox', { name: 'Slaughter', exact: true });
   const before = count();
+  const [filterBox, headingBox] = await Promise.all([filters.boundingBox(), page.locator('.public-results-heading').boundingBox()]);
+  expect(filterBox!.x + filterBox!.width).toBeCloseTo(headingBox!.x + headingBox!.width);
   await filters.click();
   await expect(panel).toBeVisible();
-  expect(await slaughter.locator('..').evaluate(node => getComputedStyle(node).fontSize)).toBe('15px');
+  await expect(slaughter.locator('..')).toHaveCSS('font-size', '12px');
+  await expect(slaughter.locator('..').locator('.swatch')).toHaveCSS('width', '12px');
+  const title = panel.getByText('Activity category', { exact: true });
+  const titleStyle = await title.evaluate(node => ({ color: getComputedStyle(node).color, size: getComputedStyle(node).fontSize }));
+  for (const summary of await panel.locator('summary').all()) {
+    await expect(summary).toHaveCSS('color', titleStyle.color);
+    await expect(summary).toHaveCSS('font-size', titleStyle.size);
+  }
   await slaughter.check();
   await expect(panel.getByText('Location precision', { exact: true })).toHaveCount(0);
   await expect.poll(count).toBe(before + 1);

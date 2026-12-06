@@ -142,8 +142,8 @@ for (const width of [390, 1440]) test(`satellite preview and record browsing pre
   const eligible = row('Synthetic facility 009');
   const image = eligible.getByRole('figure', { name: 'Satellite location preview' });
   await expect(image).toBeVisible();
-  await expect(results.getByRole('button', { name: /Synthetic facility 005 Storage/ })).toHaveCount(1);
-  await expect(results.getByRole('button', { name: /Synthetic facility 011 Other premises/ })).toHaveCount(1);
+  await expect(row('Synthetic facility 005')).toContainText('Storage');
+  await expect(row('Synthetic facility 011')).toContainText('Other premises');
   await expect(results.getByRole('button', { name: /satellite preview|Preview satellite image/i })).toHaveCount(0);
   const streets = row('Synthetic facility 010').getByRole('figure', { name: 'Approximate road map preview' });
   await expect(streets.locator('.satellite-area')).toBeVisible();
@@ -167,6 +167,23 @@ for (const width of [390, 1440]) test(`satellite preview and record browsing pre
   const [pinBox, arrowBox] = await Promise.all([pin.boundingBox(), open.boundingBox()]);
   expect(pinBox!.x).toBeLessThan(arrowBox!.x);
   await open.evaluate(node => node.scrollIntoView({ block: 'center' }));
+  expect(pinBox!.width).toBeCloseTo(arrowBox!.width);
+  expect(pinBox!.height).toBeCloseTo(arrowBox!.height);
+  const name = eligible.getByText('Synthetic facility 009', { exact: true });
+  if (width === 1440) {
+    const resultHeader = eligible.locator('.record-row');
+    const resting = await resultHeader.evaluate(node => getComputedStyle(node).backgroundColor);
+    await name.hover();
+    await expect(resultHeader).not.toHaveCSS('background-color', resting);
+    const highlighted = await resultHeader.evaluate(node => getComputedStyle(node).backgroundColor);
+    await pin.hover();
+    await expect(resultHeader).toHaveCSS('background-color', highlighted);
+    await image.hover();
+    await expect(resultHeader).toHaveCSS('background-color', resting);
+  }
+  await name.click();
+  await expect(page.locator('.map-record-panel, .map-summary')).toHaveCount(0);
+  await open.evaluate(node => node.scrollIntoView({ block: 'center' }));
   const scrollTop = await results.evaluate(node => node.scrollTop);
   expect(await page.evaluate(() => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
@@ -175,11 +192,11 @@ for (const width of [390, 1440]) test(`satellite preview and record browsing pre
   await open.click();
   const panel = page.locator('.map-record-panel');
   await expect(panel.getByRole('heading', { name: 'Synthetic facility 009', exact: true })).toBeVisible();
-  await expect(panel.locator('.location-preview .satellite-pin')).toHaveCSS('width', '56.25px');
+  await expect(panel.locator('.location-preview .satellite-pin')).toHaveCSS('width', '28px');
   const fullPage = panel.getByRole('link', { name: 'Open full page', exact: true });
   const shareUrl = new URL((await fullPage.getAttribute('href'))!, page.url()).href;
   const copy = panel.getByRole('navigation').getByRole('button', { name: 'Copy link', exact: true });
-  await expect(copy).toHaveCSS('background-color', 'rgb(10, 10, 10)');
+  await expect(copy).toHaveCSS('background-color', await fullPage.evaluate(node => getComputedStyle(node).backgroundColor));
   await copy.click();
   await expect(page.locator('html')).toHaveAttribute('data-copied-record', shareUrl);
   const recordId = panel.locator('.record-id');
@@ -392,13 +409,13 @@ test('area overview uses the complete mapped set, category narrows both views, a
 test('public exact destinations offer external maps while approximate records do not', async ({page}) => {
   await page.setViewportSize({width:390,height:844}); await install(page); await open(page);
   const handle = page.locator('.mobile-sheet-handle'); await handle.click(); await handle.focus(); await page.keyboard.press('End');
-  await page.locator('[data-record-id]').nth(0).click(); await expect(handle).toHaveAttribute('data-sheet-state','expanded');
+  await page.locator('[data-record-id]').nth(0).locator('.show-on-map').click(); await expect(handle).toHaveAttribute('data-sheet-state','expanded');
   const maps = page.getByRole('link',{name:'Open in maps',exact:true});
   await expect(maps).toHaveAttribute('href','https://www.google.com/maps/search/?api=1&query=39.2%2C-94.5');
   await expect(maps).toHaveAttribute('rel','noopener noreferrer'); await expect(maps).toHaveAttribute('referrerpolicy','no-referrer');
   if(process.env.UEC_AREA_CAPTURE_DIR) await page.screenshot({path:`${process.env.UEC_AREA_CAPTURE_DIR}/maps-mobile.png`});
   await page.locator('.back-to-results').click();
-  await page.locator('[data-record-id]').nth(1).click(); await expect(maps).toHaveCount(0); await expect(page.getByRole('button',{name:'Show on map',exact:true})).toBeVisible();
+  await page.locator('[data-record-id]').nth(1).locator('.show-on-map').click(); await expect(maps).toHaveCount(0); await expect(page.getByRole('button',{name:'Show on map',exact:true})).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
 });
 
@@ -504,7 +521,7 @@ test.describe('public mobile touch navigation', () => {
     }
     await drag(135); await expect(handle).toHaveAttribute('data-sheet-state','expanded');
     const record = page.locator('[data-record-id]').first(), id = await record.getAttribute('data-record-id');
-    await record.tap(); await expect(handle).toHaveAttribute('data-sheet-state','expanded');
+    await record.locator('.show-on-map').tap(); await expect(handle).toHaveAttribute('data-sheet-state','expanded');
     expect(page.url()).toContain(`selected=${id}`);
     await drag(height!-12); await expect(handle).toHaveAttribute('data-sheet-state','collapsed');
     await expect(page.locator('.dossier')).toBeHidden();

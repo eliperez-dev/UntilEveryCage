@@ -5,7 +5,7 @@
   import { approximateLocationDiameterPercent, APPROXIMATE_LOCATION_FILL, APPROXIMATE_LOCATION_OUTLINE, isApproximateLocation } from '../map/approximateLocation';
   import { locationTileWindow } from '../map/satelliteTiles';
 
-  let { latitude, longitude, precision, category, href, onclick, satellite = false, thumbnail = false }: {
+  let { latitude, longitude, precision, category, href, onclick, satellite = false, thumbnail = false, compactPin = false }: {
     latitude: number;
     longitude: number;
     precision: string;
@@ -14,6 +14,7 @@
     onclick?: (event: MouseEvent) => void;
     satellite?: boolean;
     thumbnail?: boolean;
+    compactPin?: boolean;
   } = $props();
 
   const exact = $derived(locationPreviewMode(precision) === 'satellite');
@@ -29,7 +30,7 @@
   $effect(() => { void imagery; failedTiles = 0; });
 </script>
 
-<svelte:element this={thumbnail ? 'figure' : 'section'} class="location-preview" class:linked={href} class:thumbnail class:result-satellite-preview={thumbnail}
+<svelte:element this={thumbnail ? 'figure' : 'section'} class="location-preview" class:linked={href} class:thumbnail class:result-satellite-preview={thumbnail} class:compact-pin={compactPin}
   aria-label={tr(showSatellite ? 'Satellite location preview' : 'Approximate road map preview', $language)}>
   <div class="map" aria-hidden="true" data-pin-loaded={pinLoaded}>
     <span class="satellite-tiles" style:--tile-columns={imagery.columns} style:--tile-x={`${imagery.offsetX}%`} style:--tile-y={`${imagery.offsetY}%`}>
@@ -71,6 +72,7 @@
     border: 2px solid var(--area-outline); border-radius: 50%; background: color-mix(in srgb, var(--area-fill) 16%, transparent);
   }
   .satellite-pin { position: absolute; top: 50%; left: 50%; width: 56.25px; height: auto; transform: translate(-50%, -100%); }
+  .compact-pin .satellite-pin { width: 28px; }
   .thumbnail .satellite-pin { width: 40px; }
   .approx, .map-error, .attribution { position: absolute; z-index: 2; margin: 0; padding: .25rem .45rem; background: #171a18; color: #f1efe8; font: .75rem var(--ui-font); }
   .approx, .map-error { left: .5rem; max-width: 48%; pointer-events: none; }

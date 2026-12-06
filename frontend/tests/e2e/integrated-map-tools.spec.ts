@@ -77,7 +77,7 @@ for(const width of [320,390])test(`mobile tools and three sheet positions keep s
   await expect(page.locator('#field-search')).toBeHidden();await expect(handle).toHaveAttribute('data-sheet-state','collapsed');
   const toolbar=(await page.locator('.map-toolbar').boundingBox())!;expect(toolbar.x+toolbar.width/2).toBeCloseTo(width/2,0);
   for(const button of await page.locator('.map-navigation .navigation-stack button:visible').all()){const box=(await button.boundingBox())!;expect(box.width).toBeGreaterThanOrEqual(44);expect(box.height).toBeGreaterThanOrEqual(44)}
-  const canvas=await page.locator('.map-stage').boundingBox();await handle.click();await handle.focus();await page.keyboard.press('End');await page.locator('[data-record-id]').first().click();await expect(handle).toHaveAttribute('data-sheet-state','expanded');await expect(page.locator('.show-on-map svg')).toBeVisible();
+  const canvas=await page.locator('.map-stage').boundingBox();await handle.click();await handle.focus();await page.keyboard.press('End');await page.locator('[data-record-id]').first().locator('.show-on-map').click();await expect(handle).toHaveAttribute('data-sheet-state','expanded');await expect(page.locator('.show-on-map svg')).toBeVisible();
   const grip=(await handle.boundingBox())!;await page.mouse.move(width/2,grip.y+9);await page.mouse.down();await page.mouse.move(width/2,825,{steps:12});await page.mouse.up();await expect(handle).toHaveAttribute('data-sheet-state','collapsed');
   expect(await page.locator('.map-stage').boundingBox()).toEqual(canvas);await handle.click();await expect(handle).toHaveAttribute('data-sheet-state','middle');expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)).toBe(false);
 });

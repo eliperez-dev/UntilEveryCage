@@ -279,7 +279,7 @@
         {#if slaughterRangeText}<p class="slaughter-estimate">{tr('Estimated animals slaughtered (last 360 days)', $language)} · {slaughterRangeText}</p>{/if}
         {#if processingRangeText}<p class="processing-estimate">{tr('Estimated product volume (pounds/month)', $language)} · {processingRangeText}</p>{/if}
       </section>
-      {#if openMapHref && record.lat !== null && record.lon !== null}<LocationPreview latitude={record.lat} longitude={record.lon} precision={record.evidence?.displayPrecision ?? 'unmapped'} category={record.taxonomy?.primaryCategories[0] ?? record.category} href={openMapHref} onclick={handleOpenMap} satellite />{/if}
+      {#if openMapHref && record.lat !== null && record.lon !== null}<LocationPreview latitude={record.lat} longitude={record.lon} precision={record.evidence?.displayPrecision ?? 'unmapped'} category={record.taxonomy?.primaryCategories[0] ?? record.category} href={openMapHref} onclick={handleOpenMap} satellite compactPin />{/if}
 
       <div class="record-tabs" class:many-tabs={tabs.length > 3} role="tablist" aria-label={tr('Record sections', $language)}>
         {#each tabs as tab, index (tab.id)}
@@ -469,8 +469,7 @@
     white-space: nowrap;
     overflow-x: auto;
   }
-  .record-navigation .record-copy { background: #0a0a0a; color: #fff; cursor: pointer; }
-  .record-navigation .record-copy:hover { background: #242424; }
+  .record-copy { cursor: pointer; }
   .record-locality { margin: .15rem 0 .85rem; font-size: 1rem; }
   .classification-overview { margin: 0 0 1rem; }
   .record-tabs { display: flex; border-bottom: 1px solid var(--line); }

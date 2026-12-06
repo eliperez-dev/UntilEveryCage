@@ -51,28 +51,32 @@
       {@const meta = [tr(recordActivityLabel(record) ?? short[category.key] ?? category.label, $language), location,
         ...(!publicRelease || !['exact', 'source_reported'].includes(record.precision) ? [precision(record)] : [])].filter(Boolean).join(' · ')}
       {@const href = publicRelease ? recordhref?.(record.id) : undefined}
+      {@const mapped = canShowOnMap(record)}
       {@const actionLabel = tr('Open full record', $language)}
       <li>
-        <div class="record-row">
-          <button type="button" class="select-record" data-record-id={record.id} class:active={record.id === selectedId} onclick={() => onselect(record.id)}>
+        <div class="record-row" data-record-id={record.id} class:active={record.id === selectedId}>
+          <div class="record-label">
             <img src={`${import.meta.env.BASE_URL}v1-pins/${category.pinFile}`} alt="" width="16" height="26" />
             <span class="row-copy"><strong>{name}</strong><span class="record-meta">{meta}</span></span>
-            {#if !href}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>{/if}
-          </button>
-          {#if href}
-            <div class="row-actions">
-              {#if canShowOnMap(record)}
-                <button type="button" class="record-action show-on-map" aria-label={`${tr('Show on map', $language)}: ${name}`} title={tr('Show on map', $language)} onclick={() => onselect(record.id)}>
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z" /><circle cx="12" cy="10" r="2.5" /></svg>
-                </button>
-              {/if}
+          </div>
+          <div class="row-actions">
+            {#if mapped}
+              <button type="button" class="record-action show-on-map" aria-label={`${tr('Show on map', $language)}: ${name}`} title={tr('Show on map', $language)} onclick={() => onselect(record.id)}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 10c0 4.5-6 9-6 9s-6-4.5-6-9a6 6 0 1 1 12 0Z" /><circle cx="12" cy="10" r="2" /></svg>
+              </button>
+            {/if}
+            {#if href}
               <a class="record-action full-record" {href} aria-label={`${actionLabel}: ${name}`} title={actionLabel} onclick={event => onopenrecord?.(record.id, event)}>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7" /></svg>
               </a>
-            </div>
-          {/if}
+            {:else if !mapped}
+              <button type="button" class="record-action" aria-label={`${tr('View facility details', $language)}: ${name}`} onclick={() => onselect(record.id)}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
+              </button>
+            {/if}
+          </div>
         </div>
-        {#if href && record.latitude !== null && record.longitude !== null && canShowOnMap(record) && (isApproximateLocation(record.precision) || externalMapLink(record))}
+        {#if href && mapped && record.latitude !== null && record.longitude !== null && (isApproximateLocation(record.precision) || externalMapLink(record))}
           <LocationPreview thumbnail latitude={record.latitude} longitude={record.longitude} precision={record.precision} category={category.key} />
         {/if}
       </li>
@@ -85,13 +89,13 @@
   ol { list-style: none; margin: 0; padding: 0; }
   li { border-bottom: 1px solid var(--line); }
   .record-row { display: flex; align-items: center; }
-  button { border: 0; background: none; color: var(--ink); cursor: pointer; font: inherit; }
-  .select-record {
+  .record-row.active, .record-row:focus-within { background: var(--panel-hover); }
+  @media (hover: hover) { .record-row:hover { background: var(--panel-hover); } }
+  .record-label {
     display: flex; align-items: flex-start; gap: .54rem; flex: 1; min-width: 0;
     min-height: 56px; padding: .54rem .72rem; text-align: left; align-self: stretch;
   }
-  button:hover, button.active { background: var(--panel-hover); }
-  .select-record img { width: 14px; height: 23px; flex: none; object-fit: contain; margin-top: 1px; }
+  .record-label img { width: 14px; height: 23px; flex: none; object-fit: contain; margin-top: 1px; }
   .row-copy { flex: 1; min-width: 0; display: block; }
   strong {
     display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -99,15 +103,15 @@
   }
   .record-meta { display: block; color: var(--muted); font-size: .75rem; line-height: 1.35; overflow-wrap: anywhere; }
   svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-  .select-record svg { width: 12px; height: 12px; color: var(--muted); margin-top: 3px; }
   .row-actions { display: flex; align-items: center; flex: none; gap: .225rem; margin-right: .72rem; }
   .record-action {
-    display: grid; place-items: center; flex: none; width: 2.75rem; height: 2.75rem; padding: 0;
-    border: 1px solid var(--line); border-radius: .25rem; background: var(--panel); color: var(--ink-secondary); text-decoration: none;
+    appearance: none; box-sizing: border-box; display: grid; place-items: center; flex: none;
+    width: 2.75rem; height: 2.75rem; min-height: 0; padding: 0; border: 1px solid var(--line); border-radius: .25rem;
+    background: transparent; color: var(--ink-secondary); text-decoration: none; cursor: pointer;
   }
-  .record-action:hover { background: var(--panel-hover); color: var(--ink); }
+  .record-action:hover { border-color: var(--line-strong); color: var(--ink); }
   .record-action svg { width: 1rem; height: 1rem; }
-  button:focus-visible, .record-action:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px; }
+  .record-action:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px; }
   @media (pointer: fine) and (min-width: 40rem) {
     .record-action { width: 2.475rem; height: 2.475rem; }
     .record-action svg { width: .9rem; height: .9rem; }
