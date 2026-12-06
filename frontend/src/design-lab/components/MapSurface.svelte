@@ -80,7 +80,6 @@
   import { mergeMapDisplaySettings } from './mapDisplaySettings';
   import { emptyAreaSummary, summarizeMappedArea } from '../../features/search/areaSummary';
   import { canSearchRecords, publicSearchFilters } from '../../features/search/powerSearch';
-  import { nearbyCameraBounds } from '../../features/search/nearbySearch';
   import PublicOverlapList from './PublicOverlapList.svelte';
   import { createPublicOverlapIndex, OVERLAP_BADGE_LAYER, OVERLAP_BADGE_SOURCE, publicOverlapMember, sharedPointPinImage, SHARED_POINT_PIN_IMAGE_PREFIX, SHARED_POINT_PIN_SCALE, type OverlapMember, type PublicOverlapIndex, type OverlapBounds, type ScreenPoint } from './publicPinOverlap';
 
@@ -209,7 +208,6 @@
   let nativeStyleReady = $state(false);
   let resumePending = false;
   let lifecyclePaused = false;
-  let privateCameraWasActive = false;
   let nativeStyleGeneration = 0;
   let appliedBasemap = $state<Basemap | undefined>();
   let cameraPitch = $state(0);
@@ -471,7 +469,6 @@
   });
   const matchingIdSet = $derived(mapMatchingIds === null ? null : new Set(mapMatchingIds));
   let handledFitResultsRequest = 0;
-  let handledDeviceScope: SearchScope = null;
   let appliedMvtTileSignature: string | undefined;
   let feedStatus = $state<"loading" | "ready" | "error">("loading");
   // These are milestones, not a guessed byte or worker percentage.
@@ -1178,7 +1175,7 @@
     void updatePinMode();
   }
   function withPersistentIndexIdentity(data: JsonMapCollection): JsonMapCollection {
-    if (mode !== 'public-release' || !publicReleaseManifestIdentity || mapState.navigationViewport) return data;
+    if (mode !== 'public-release' || !publicReleaseManifestIdentity) return data;
     return { ...data, [INDEX_CACHE_FIELD]: { ...publicReleaseManifestIdentity, profile: 'official',
       session: indexCacheSession, maxMiB: cacheTuning.indexMaxMiB, enabled: cacheTuning.indexEnabled } } as JsonMapCollection;
   }
@@ -1423,18 +1420,6 @@
     activeFlight = true;
     map.fitBounds([[bounds.west, bounds.south], [bounds.east, bounds.north]], {
       padding: resultCameraPadding(), maxZoom: 14, bearing: map.getBearing(),
-      duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 450,
-    });
-  });
-  $effect(() => {
-    const scope = searchScope;
-    if (!active || !map || !nativeStyleReady || scope?.kind !== 'radius' || !scope.deviceDerived || scope === handledDeviceScope) return;
-    handledDeviceScope = scope;
-    // Location is already private in the atomic state before this camera move.
-    setTileCachePersistenceAllowed(false); cancelWorldBaselineWarmup();
-    map.stop(); pendingSelectionFocus = null; selectionFocus = null; activeFlight = true;
-    map.fitBounds(nearbyCameraBounds(scope, scope.radiusKm), {
-      padding: resultCameraPadding(), bearing: map.getBearing(),
       duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 450,
     });
   });
@@ -2267,28 +2252,10 @@
     };
   });
   $effect(() => {
-    nativeStyleReady;
-    if (mapState.navigationViewport) {
-      privateCameraWasActive = true;
-      setTileCachePersistenceAllowed(false);
-      return;
-    }
-    if (privateCameraWasActive) {
-      // Explore full map restores its prior public camera atomically in state.
-      // Restore the live camera before reopening persistent tile writes, even
-      // when it interrupts a still-running nearby or selected-record flight.
-      setTileCachePersistenceAllowed(false);
-      if (!active || !map) return;
-      syncing = true; map.stop(); activeFlight = false;
-      pendingSelectionFocus = null; selectionFocus = null;
-      const view = mapState.viewport;
-      map.jumpTo({ center: [view.centerLon, view.centerLat], zoom: view.zoom, pitch: view.pitch ?? 0, bearing: view.bearing ?? 0 });
-      syncing = false; privateCameraWasActive = false;
-    }
     setTileCachePersistenceAllowed(!active || mode === 'public-release');
   });
   $effect(() => {
-    const enabled = active && mode === 'public-release' && !mapState.navigationViewport && worldTuning.enabled;
+    const enabled = active && mode === 'public-release' && worldTuning.enabled;
     worldTuning.maxZoom; worldTuning.maxMiB;
     const instance = map;
     if (!enabled || !instance || !nativeStyleReady || startupStage !== 'ready') return;

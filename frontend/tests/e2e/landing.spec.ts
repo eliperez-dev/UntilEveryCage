@@ -57,7 +57,7 @@ test('landing shows a source-backed satellite example without loading the intera
   await expect(record).not.toHaveAttribute('href', firstRecord!);
   await expect(heroExample).not.toContainText('Synthetic approximate facility');
   await expect(heroExample).not.toContainText('Source-provided coordinates');
-  await expect(page.locator('.scale-story')).toHaveCount(0);
+  await expect(page.locator('.scale-story')).toBeVisible();
   await expect(page.locator('.maplibregl-map:not(.hero-example .maplibregl-map)')).toHaveCount(0);
   expect(onlyLandingRequests(apiRequests)).toBe(true);
   await expect(page.locator('.motion-toggle')).toHaveCount(0);
@@ -129,6 +129,10 @@ test('landing shows release-scoped totals and category shortcuts without fetchin
   await page.addInitScript(() => { (window as any).__locationRequests = 0; Object.defineProperty(navigator, 'geolocation', { value: { getCurrentPosition() { (window as any).__locationRequests += 1; } }, configurable: true }); });
   const requests: string[] = []; page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) requests.push(request.url()); });
   await page.goto('./#/?lat=12&lon=3&z=5&release_id=synthetic-selected-release');
+  await expect(page.getByRole('heading', { name: 'What the map covers', exact: true })).toBeVisible();
+  await expect(page.getByText('Coverage varies by place and activity. Some records have no map location.', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'How to read the map', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Find locations near me', exact: true })).toHaveCount(0);
   await expect(page.locator('.release-totals dd')).toHaveText(['12,345', '10,005', '3', '2']);
   const links = page.getByRole('navigation', { name: 'Explore by activity' }).getByRole('link');
   await expect(links).toHaveCount(6);
@@ -138,28 +142,6 @@ test('landing shows release-scoped totals and category shortcuts without fetchin
   expect(await page.evaluate(() => (window as any).__locationRequests)).toBe(0);
   expect(onlyLandingRequests(requests)).toBe(true);
   if(process.env.UEC_AREA_CAPTURE_DIR){await page.locator('.discovery').screenshot({path:`${process.env.UEC_AREA_CAPTURE_DIR}/landing-totals-desktop.png`});await page.setViewportSize({width:320,height:760});await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.locator('.release-totals').screenshot({path:`${process.env.UEC_AREA_CAPTURE_DIR}/landing-totals-mobile.png`});}
-});
-
-test('nearby landing action requests location explicitly, blocks duplicate taps and reports denial', async ({ page }) => {
-  await page.addInitScript(() => { (window as any).__locationRequests = 0; Object.defineProperty(navigator, 'geolocation', { value: { getCurrentPosition(_success: unknown, failure: (error: {code:number}) => void) { (window as any).__locationRequests += 1; (window as any).__denyLocation = () => failure({ code: 1 }); } }, configurable: true }); });
-  await page.goto('./');
-  const nearby = page.getByRole('button', { name: 'Find locations near me', exact: true });
-  await expect(nearby).toBeVisible(); expect(await page.evaluate(() => (window as any).__locationRequests)).toBe(0);
-  await nearby.click();
-  await expect(page.getByRole('button', { name: 'Finding your location…', exact: true })).toBeDisabled();
-  expect(await page.evaluate(() => (window as any).__locationRequests)).toBe(1);
-  await page.evaluate(() => (window as any).__denyLocation());
-  await expect(page.getByRole('alert')).toHaveText('Location permission was denied.');
-  await expect(nearby).toBeEnabled(); expect(new URL(page.url()).hash).toBe('');
-});
-
-test('a late landing location reply cannot navigate after leaving the page', async ({ page }) => {
-  await page.addInitScript(() => { Object.defineProperty(navigator, 'geolocation', { value: { getCurrentPosition(success: (position: unknown) => void) { (window as any).__finishLocation = () => success({ coords: { latitude: 12.345678, longitude: 65.432109 } }); } }, configurable: true }); });
-  await page.goto('./'); await page.getByRole('button', { name: 'Find locations near me', exact: true }).click();
-  await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'About', exact: true }).click();
-  await expect(page.locator('.landing-page')).toHaveCount(0);
-  await page.evaluate(() => (window as any).__finishLocation());
-  expect(new URL(page.url()).hash.split('?')[0]).toBe('#/about'); expect(page.url()).not.toContain('12.345678');
 });
 
 test('landing aggregate failure offers retry without removing map entry', async ({ page }) => {

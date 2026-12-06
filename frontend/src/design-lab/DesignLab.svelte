@@ -2,7 +2,8 @@
   import { onMount, untrack } from 'svelte';
   import { language, tr } from '../app/language';
   import { writable } from 'svelte/store';
-  import type { LabAction, LabRecord, LabState, MapDiagnostics, NearbySearchCommand, PublicPinSummary, PublicPinSummaryResolver } from './contract';
+  import { recordActivityLabel } from '../features/locations/classificationExplanation';
+  import type { LabAction, LabRecord, LabState, MapDiagnostics, PublicPinSummary, PublicPinSummaryResolver } from './contract';
   import { decodeLabHash, encodeLabHash, reduceLabState } from './state';
   import { createLabViewModel } from './viewModel';
   import { createRealPreviewRepository, mapRealPreviewCandidate, RealPreviewError, type RealPreviewCounts, type RealPreviewFacet } from '../api/RealPreviewRepository';
@@ -25,10 +26,9 @@
   import { createMapResumeGuard, releaseIdentityKey } from './mapResume';
   import { createPublicPinSummaries } from './publicPinSummaries';
 
-  let { active = true, activationId = 0, initialQuery, nearbyCommand = null, onnearbyconsumed }: {
-    active?: boolean; activationId?: number; initialQuery?: string | undefined; nearbyCommand?: NearbySearchCommand | null; onnearbyconsumed?(id: number): void;
+  let { active = true, activationId = 0, initialQuery }: {
+    active?: boolean; activationId?: number; initialQuery?: string | undefined;
   } = $props();
-  let handledNearbyCommand = -1;
   let mounted = $state(false);
   let verifiedActivation = $state(-1);
   let resumeStatus = $state<'checking' | 'ready' | 'error'>('checking');
@@ -38,7 +38,7 @@
   let labState = $state<LabState>({ ...initialState, query: untrack(() => initialQuery) ?? initialState.query });
   const overlapFromHash = () => location.hash.startsWith('#/map?') ? new URLSearchParams(location.hash.split('?')[1]).get('overlap') : null;
   let restoreOverlapId = $state(typeof location === 'undefined' ? null : overlapFromHash());
-  let pendingSelectionDismissalCamera: Pick<LabState, 'viewport' | 'navigationViewport' | 'basemap' | 'listOpen' | 'filters'> | null = null;
+  let pendingSelectionDismissalCamera: Pick<LabState, 'viewport' | 'basemap' | 'listOpen' | 'filters'> | null = null;
   const serverMode = typeof document === 'undefined' ? null : document.querySelector<HTMLMetaElement>('meta[name="uec-local-data-mode"]')?.content ?? null;
   // A configured candidate server is itself the explicit local preview
   // boundary. Requiring an extra hash flag here accidentally sent the map to
@@ -82,6 +82,7 @@
     name: record.name,
     ...(record.nameProvided === undefined ? {} : { nameProvided: record.nameProvided }),
     categoryKey: record.taxonomy?.displayCategory ?? 'unclassified',
+    activityLabel: recordActivityLabel(record),
     ...(record.locality ? { locality: record.locality } : {}),
     ...(record.country ? { country: record.country } : {}),
   });
@@ -217,7 +218,7 @@
     const wasSelected = labState.selectedId !== null;
     const dismissSelection = wasSelected && ((action.type === 'select' && !action.value) || action.type === 'results' || action.type === 'close-workspace');
     const dismissalCamera = dismissSelection && history.state?.uecMapSelection
-      ? { viewport: labState.viewport, ...(labState.navigationViewport ? { navigationViewport: labState.navigationViewport } : {}), basemap: labState.basemap, listOpen: action.type === 'results' ? true : action.type === 'close-workspace' ? false : labState.listOpen, filters: labState.filters }
+      ? { viewport: labState.viewport, basemap: labState.basemap, listOpen: action.type === 'results' ? true : action.type === 'close-workspace' ? false : labState.listOpen, filters: labState.filters }
       : null;
     labState = reduceLabState(labState, action);
     const nextHash = `${encodeLabHash(labState, mode !== 'public-release', mode === 'public-release')}${$pinnedPublicReleaseId ? `&release_id=${encodeURIComponent($pinnedPublicReleaseId)}` : ''}`;
@@ -234,14 +235,6 @@
       history.replaceState(wasSelected && !labState.selectedId ? { ...history.state, uecMapSelection: false } : history.state, '', nextHash);
     }
   }
-
-  $effect(() => {
-    const command = nearbyCommand;
-    if (!active || mode !== 'public-release' || !command || command.id === handledNearbyCommand) return;
-    handledNearbyCommand = command.id;
-    dispatch({ type: 'near-device', value: { latitude: command.latitude, longitude: command.longitude } });
-    onnearbyconsumed?.(command.id);
-  });
 
   function errorState(error: unknown): 'error' | 'unauthorized' {
     return error instanceof RealPreviewError && error.kind === 'unauthorized' ? 'unauthorized' : 'error';
@@ -474,12 +467,12 @@
       if (location.hash.startsWith('#/map')) {
         restoreOverlapId = overlapFromHash();
         const decodedHash = decodeLabHash(location.hash);
-        const decoded = { ...decodedHash, query: new URLSearchParams(location.hash.split('?')[1] ?? '').has('q') ? decodedHash.query : labState.query, searchScope: labState.searchScope, ...(labState.navigationViewport ? { navigationViewport: labState.navigationViewport, viewport: labState.viewport } : {}) };
+        const decoded = { ...decodedHash, query: new URLSearchParams(location.hash.split('?')[1] ?? '').has('q') ? decodedHash.query : labState.query, searchScope: labState.searchScope };
         // Browser Back and the dossier close button both leave a selected
         // history entry. Preserve its final camera/style over the older URL.
         const camera = pendingSelectionDismissalCamera
           ?? (labState.selectedId && !decoded.selectedId
-            ? { viewport: labState.viewport, ...(labState.navigationViewport ? { navigationViewport: labState.navigationViewport } : {}), basemap: labState.basemap }
+            ? { viewport: labState.viewport, basemap: labState.basemap }
             : null);
         pendingSelectionDismissalCamera = null;
         labState = camera ? { ...decoded, ...camera } : decoded;

@@ -9,14 +9,13 @@
   import ContributionStatus from './contributions/ContributionStatus.svelte';
   import ProjectFooter from './ProjectFooter.svelte';
   import PublicRecord from './PublicRecord.svelte';
+  import { recordResultBrowse, resultRecordHref } from './recordResultBrowse';
   let ApiPage = $state<typeof import('./ApiPage.svelte').default | null>(null);
   let apiModule: Promise<typeof import('./ApiPage.svelte')> | null = null;
   import PreviewMasthead from './PreviewMasthead.svelte';
   import { publicReleaseLabel } from '../features/locations/releasePresentation';
   import { language, tr } from './language';
   import { SECURE_INBOX_LOCAL } from '../features/contributions/secureInboxMode';
-  import { requestDeviceLocation } from '../features/search/nearbySearch';
-  import type { NearbySearchCommand } from '../design-lab/contract';
   let SecureInbox = $state<typeof import('./contributions/secure/SecureInbox.svelte').default | null>(null);
   let SecureReview = $state<typeof import('./contributions/secure/SecureReview.svelte').default | null>(null);
   let DesignLab = $state<typeof import('../design-lab/DesignLab.svelte').default | null>(null);
@@ -29,8 +28,6 @@
   let publicMapActivation = $state(0);
   let wasPublicMap = false;
   let verifiedReleaseLabel = $state<string | null>(null);
-  let nearbyCommand = $state<NearbySearchCommand | null>(null);
-  let nearbyCommandId = 0;
 
   const legacyBookmark = legacyMapBookmark(window.location);
   if (legacyBookmark) window.history.replaceState(window.history.state, '', legacyBookmark.href);
@@ -47,12 +44,19 @@
     const query = returnMapHref.split('?')[1];
     return query ? `#/database?${query}` : '#/database';
   });
-  async function findNearby(signal: AbortSignal) {
-    const coordinates = await requestDeviceLocation(signal);
-    if (signal.aborted || route.kind !== 'landing') return;
-    nearbyCommand = { id: ++nearbyCommandId, ...coordinates };
-    window.location.hash = returnMapHref;
-  }
+  const resultLinks = $derived.by(() => {
+    const browse = $recordResultBrowse;
+    if (!browse || route.kind !== 'record' || route.profile !== 'official' || route.releaseId !== browse.releaseId || route.returnMapHref !== browse.returnMapHref) return {};
+    const index = browse.ids.indexOf(route.facilityId);
+    if (index < 0) return {};
+    const previous = browse.ids[index - 1];
+    const next = browse.ids[index + 1];
+    return {
+      returnResultsHref: browse.returnMapHref,
+      previousResultHref: previous ? resultRecordHref(previous, browse.releaseId, browse.returnMapHref) : undefined,
+      nextResultHref: next ? resultRecordHref(next, browse.releaseId, browse.returnMapHref) : undefined,
+    };
+  });
 
   const syncRoute = () => {
     const generation = ++routeGeneration;
@@ -63,6 +67,7 @@
       const canonicalHref = canonicalRouteHref(window.location.hash, privateDatabase);
       if (canonicalHref && canonicalHref !== window.location.hash) window.history.replaceState(null, '', canonicalHref);
       route = parseRoute(window.location.hash, privateDatabase, SECURE_INBOX_LOCAL);
+      if (route.kind !== 'record' && route.kind !== 'map') recordResultBrowse.set(null);
       if (import.meta.env.DEV && import.meta.env.VITE_SECURE_INBOX_EXPERIMENT === 'true') {
         if (route.kind === 'secure-inbox' && !SecureInbox) void import('./contributions/secure/SecureInbox.svelte')
           .then(module => { if (generation === routeGeneration) SecureInbox = module.default; })
@@ -144,12 +149,12 @@
 
 {#if DesignLab && publicMapVisited && !reviewMode}
   <div class="retained-public-map" hidden={route.kind !== 'map'} inert={route.kind !== 'map'}>
-    <DesignLab active={route.kind === 'map'} activationId={publicMapActivation} initialQuery={legacyBookmark?.query} {nearbyCommand} onnearbyconsumed={id => { if (nearbyCommand?.id === id) nearbyCommand = null; }} />
+    <DesignLab active={route.kind === 'map'} activationId={publicMapActivation} initialQuery={legacyBookmark?.query} />
   </div>
 {/if}
 
 {#if route.kind === 'landing'}
-  <LandingPage mapHref={returnMapHref} onfindnearby={findNearby} />
+  <LandingPage mapHref={returnMapHref} />
 {:else if route.kind === 'map' && DesignLab}
   {#if reviewMode}<DesignLab />{/if}
 {:else if reviewMode && route.kind === 'database' && DatabaseResearch}
@@ -162,7 +167,7 @@
 <div class="shell">
   <PreviewMasthead publicReleaseLabel={publicReleaseLabel(verifiedReleaseLabel)} current={route.kind === 'about' ? 'about' : route.kind === 'contribute' || route.kind === 'bug-report' || route.kind === 'community' || route.kind === 'secure-inbox' || route.kind === 'secure-review' ? 'contribute' : route.kind === 'api' || route.kind === 'downloads' ? 'api' : 'map'} mapHref={returnMapHref} {databaseHref} />
 
-  <main id="main-content" class="shell-content" class:paper-surface={route.kind === 'record' && (route.profile ?? 'official') === 'official'} tabindex="-1">
+  <main id="main-content" class="shell-content" tabindex="-1">
     {#if loading}
       <p class="state" role="status">{tr(route.kind === 'map' ? 'Loading map…' : 'Loading page…', $language)}</p>
     {:else if loadError}
@@ -190,7 +195,7 @@
     {:else if route.kind === 'map'}
       <p class="state" role="status">{tr('Loading map…', $language)}</p>
     {:else if route.kind === 'record'}
-      <PublicRecord id={route.facilityId} profile={route.profile ?? 'official'} releaseId={route.releaseId} returnMapHref={returnMapHref} onrelease={label => verifiedReleaseLabel = label} />
+      <PublicRecord id={route.facilityId} profile={route.profile ?? 'official'} releaseId={route.releaseId} returnMapHref={returnMapHref} {...resultLinks} onrelease={label => verifiedReleaseLabel = label} />
     {:else if route.kind === 'community' && route.page === 'status'}
       <ContributionStatus {returnMapHref} />
     {:else if route.kind === 'community' && route.page !== 'form' && route.page !== 'status'}

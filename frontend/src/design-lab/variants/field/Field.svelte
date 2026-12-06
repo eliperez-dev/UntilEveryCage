@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import { get, writable } from "svelte/store";
   import type {
     DirectionViewProps,
@@ -29,8 +29,10 @@
   import { sourceDisplayName } from '../../../features/locations/sourcePresentation';
   import { CATEGORY_PRESENTATIONS } from "../../../features/locations/categoryPresentation";
   import { classificationLabel } from "../../../features/locations/classificationSummary";
+  import { recordActivityLabel } from "../../../features/locations/classificationExplanation";
   import { language, tr } from '../../../app/language';
-  import { serializeRoute } from "../../../app/routeState";
+  import { mapHrefFromParams, serializeRoute } from "../../../app/routeState";
+  import { recordResultBrowse, resultRecordHref } from "../../../app/recordResultBrowse";
   import { canSearchRecords, parseSearch, searchSuggestions, applySearchSuggestion, areaScopeFromBounds, stateSearchName, type SearchSuggestion } from "../../../features/search/powerSearch";
   import AreaSummary from '../../../features/search/AreaSummary.svelte';
   import type { TaxonomyPrimaryKey } from '../../../domain/taxonomy';
@@ -38,7 +40,6 @@
   import { PUBLIC_SEARCH_PAGE_SIZE } from '../../dataMode';
   import MobileSearchRecords from '../../../features/search/MobileSearchRecords.svelte';
   import { recordNamePresentation } from '../../../features/locations/recordNamePresentation';
-  import { requestDeviceLocation } from '../../../features/search/nearbySearch';
   let {
     active = true,
     state: mapState,
@@ -140,7 +141,7 @@
     ? { longitude: selected.longitude, latitude: selected.latitude } : null);
   const popupRecord = $derived(selected?.id === mapState.selectedId && selected ? {
     name: selected.name, nameProvided: selected.nameProvided, categoryKey: selected.taxonomy?.displayCategory ?? selected.category,
-    locality: selected.locality, country: selected.country,
+    locality: selected.locality, country: selected.country, activityLabel: recordActivityLabel(selected),
   } : selectedPinSummary?.id === mapState.selectedId ? selectedPinSummary.label : null);
   const popupError = $derived(detailStatus === 'error' || detailStatus === 'unauthorized');
   const popupLocality = $derived.by(() => {
@@ -195,33 +196,9 @@
   const resultsSheetSnap = writable<SheetSnap>('middle');
   const detailSheetSnap = writable<SheetSnap>('middle');
   const mobileFiltersOpen = writable(false);
-  let locationRequest: AbortController | undefined;
-  let locationError = $state('');
-  let locating = $state(false);
   $effect(() => {
-    if (!active) {
-      locationRequest?.abort();
-      if (get(mobileFiltersOpen)) mobileFiltersOpen.set(false);
-    }
-    return () => locationRequest?.abort();
+    if (!active && get(mobileFiltersOpen)) mobileFiltersOpen.set(false);
   });
-  async function locateFromTools() {
-    if (locating) return;
-    const request = new AbortController();
-    locationRequest = request;
-    locationError = '';
-    locating = true;
-    try {
-      const position = await requestDeviceLocation(request.signal);
-      if (request.signal.aborted) return;
-      searchMode.set('radius');
-      dispatch({ type: 'near-device', value: { ...position, radiusKm: $radiusMiles * 1.609344 } });
-    } catch (error) {
-      if (!request.signal.aborted) locationError = error instanceof Error ? error.message : 'Your location is unavailable.';
-    } finally {
-      if (locationRequest === request) { locationRequest = undefined; locating = false; }
-    }
-  }
   let previousResultsOpen = $state(false);
   const detailCollapsed = $derived((publicMap && Boolean(mapState.selectedId)) || $detailMapPreview || ($mobileLayout && Boolean(mapState.selectedId) && $detailSheetSnap === 'collapsed'));
   const showingDetail = $derived(Boolean(mapState.selectedId) && !detailCollapsed);
@@ -484,7 +461,11 @@
       });
     }
   });
+  let listContent = $state<HTMLDivElement>();
+  let phoneResults = $state<HTMLElement>();
+  let resultSelection = $state<{ id: string; phoneSearch: boolean; scrollTop: number } | null>(null);
   function selectRecord(id: string) {
+    resultSelection = null;
     if (!mapState.selectedId) previousResultsOpen = mapState.listOpen || aggregateOpen;
     detailSheetSnap.set(selectionSheetSnap());
     detailMapPreview.set(false);
@@ -507,7 +488,7 @@
         detailRecord.precision === "city" ? 10 : 14);
     }
   });
-  function selectSearchRecord(id: string) {
+  function selectSearchRecord(id: string, fromPhone = false, scrollTop = listContent?.scrollTop ?? 0) {
     const record = recordPool.find((item) => item.id === id);
     if (record?.latitude !== null && record?.longitude !== null &&
         record?.latitude !== undefined && record?.longitude !== undefined) {
@@ -516,6 +497,7 @@
         record.precision === "city" ? 10 : 14);
     }
     selectRecord(id);
+    resultSelection = { id, phoneSearch: fromPhone, scrollTop };
   }
   function selectPlace(place: PlaceSuggestion) {
     // Natural Earth supplies a city-centre navigation point, not a facility.
@@ -673,7 +655,7 @@
   const databaseHref = $derived(
     (() => {
       const q = new URLSearchParams();
-      const navigationViewport = mapState.navigationViewport ?? mapState.viewport;
+      const viewport = mapState.viewport;
       if (mode === "real-preview" || mode === "candidate-preview") q.set("f1a", "field");
       if (mode === "public-release" && selectedPublicReleaseId) q.set("release_id", selectedPublicReleaseId);
       if (mapState.sourceId) q.set("source", mapState.sourceId);
@@ -683,17 +665,54 @@
       for (const value of mapState.filters.sources) q.append('source_filter', value);
       for (const value of mapState.filters.activities) q.append('activity', value);
       if (mapState.selectedId) q.set("selected", mapState.selectedId);
-      q.set("lat", String(navigationViewport.centerLat));
-      q.set("lon", String(navigationViewport.centerLon));
-      q.set("z", String(navigationViewport.zoom));
-      if (navigationViewport.pitch) q.set("pitch", String(navigationViewport.pitch));
-      if (navigationViewport.bearing) q.set("bearing", String(navigationViewport.bearing));
+      q.set("lat", String(viewport.centerLat));
+      q.set("lon", String(viewport.centerLon));
+      q.set("z", String(viewport.zoom));
+      if (viewport.pitch) q.set("pitch", String(viewport.pitch));
+      if (viewport.bearing) q.set("bearing", String(viewport.bearing));
       if (!mapState.listOpen) q.set("list", "closed");
       if (mapState.basemap !== "vector") q.set("basemap", mapState.basemap);
       return `#/database?${q}`;
     })(),
   );
   const mapHref = $derived(encodeMapNavigationHash(databaseHref, mode === "public-release" ? undefined : mapState.scenario));
+  const searchResultsMapHref = $derived.by(() => {
+    const params = new URLSearchParams(mapHref.split('?')[1]);
+    params.delete('overlap');
+    params.set('list', 'open');
+    return mapHrefFromParams(params, publicReleaseId ?? undefined);
+  });
+  const canBrowseResults = $derived(publicMap && Boolean(publicReleaseId && publicReleaseIdentity) && dataStatus === "ready" && !listRefreshing);
+  const previewContext = $derived(JSON.stringify([publicReleaseIdentity, mapState.query, mapState.filters, mapState.sourceId, mapState.searchScope]));
+  const phoneRecords = $derived(records.slice(0, PUBLIC_SEARCH_PAGE_SIZE));
+  function searchResultHref(id: string): string | undefined {
+    if (!canBrowseResults || !publicReleaseId) return undefined;
+    return resultRecordHref(id, publicReleaseId, searchResultsMapHref);
+  }
+  function rememberResults(id: string, event: MouseEvent, fromPhone = false, scrollTop?: number) {
+    if (!canBrowseResults || !publicReleaseId || !publicReleaseIdentity || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const ids = [...new Set((fromPhone ? phoneRecords : aggregateRecords).map(record => record.id))];
+    if (!ids.includes(id)) return;
+    recordResultBrowse.set({
+      ids, releaseId: publicReleaseId, releaseIdentity: publicReleaseIdentity, returnMapHref: searchResultsMapHref, phoneSearch: fromPhone,
+      scrollTop: scrollTop ?? (fromPhone ? phoneResults : listContent)?.scrollTop ?? 0,
+    });
+  }
+  $effect(() => {
+    if (!active || !canBrowseResults) return;
+    const browse = untrack(() => get(recordResultBrowse));
+    if (!browse || !location.hash.startsWith('#/map')) return;
+    recordResultBrowse.set(null);
+    if (browse.releaseIdentity !== publicReleaseIdentity || browse.returnMapHref !== searchResultsMapHref) return;
+    if (browse.phoneSearch && $mobileLayout) {
+      searchDraft = committedQuery;
+      phoneSearchOpen = true;
+    }
+    void tick().then(() => {
+      const scroller = browse.phoneSearch && $mobileLayout ? phoneResults : listContent;
+      if (scroller) scroller.scrollTop = browse.scrollTop;
+    });
+  });
   function overlapRecordHref(facilityId: string, groupId: string) {
     const params = new URLSearchParams(mapHref.split('?')[1]);
     params.set('overlap', groupId);
@@ -849,7 +868,7 @@
     const prior = mapState.searchScope?.kind === 'radius' ? mapState.searchScope : null;
     dispatch({type:'scope',value:{kind:'radius', label:prior?.label ?? 'This map area',
       latitude:prior?.latitude ?? mapState.viewport.centerLat, longitude:prior?.longitude ?? mapState.viewport.centerLon,
-      radiusKm:$radiusMiles * 1.609344, ...(prior?.deviceDerived ? {deviceDerived:true} : {})}});
+      radiusKm:$radiusMiles * 1.609344}});
     dispatch({type:'results'});
   }
   function openMobileFilters() {
@@ -871,15 +890,16 @@
     openSearchResults();
   }
   function choosePhoneRecord(id: string) {
+    const scrollTop = phoneResults?.scrollTop ?? 0;
     closePhoneSearch();
-    selectSearchRecord(id);
+    selectSearchRecord(id, true, scrollTop);
   }
   const mobileScopeLabel = $derived.by(() => {
     const scope = mapState.searchScope;
     if (!scope) return tr('Everywhere', $language);
     if (scope.kind === 'state') return stateSearchName(scope.code) ?? scope.code;
     if (scope.kind === 'area') return tr('This map area', $language);
-    return `${scope.deviceDerived ? tr('Near me', $language) : scope.label} · ${nearbyRadiusLabel(scope.radiusKm)}`;
+    return `${scope.label} · ${nearbyRadiusLabel(scope.radiusKm)}`;
   });
   const retainedFilterCount=$derived(mapState.filters.categories.length+mapState.filters.countries.length+mapState.filters.sources.length+(mapState.sourceId?1:0));
   function searchSettings(value: {mode:'box'|'radius';radiusMiles:number}) {
@@ -983,8 +1003,6 @@
         }} />
       </label>{/if}
       <button type="button" disabled={!$mapControlsReady || !$currentBounds} onclick={searchArea}>{tr(mapState.searchScope ? 'Clear map area' : 'Search this area', $language)}</button>
-      <button type="button" disabled={!$mapControlsReady || locating} onclick={locateFromTools}>{tr(locating ? 'Finding your location…' : 'Your location', $language)}</button>
-      {#if locationError}<small role="alert">{tr(locationError, $language)}</small>{/if}
     </section>
   {/if}
 {/snippet}
@@ -1078,9 +1096,12 @@
           <p role="alert">{tr(detailError, $language)}</p>
         {:else if popupRecord}
           <strong>{recordNamePresentation(popupRecord, label => tr(label, $language))}</strong>
-          <p>{categoryName(popupRecord.categoryKey)}</p>
+          <p>{popupRecord.activityLabel ? tr(popupRecord.activityLabel, $language) : categoryName(popupRecord.categoryKey)}</p>
           <p>{popupLocality || tr('Location unavailable', $language)}</p>
-          <a href={serializeRoute({ kind: 'record', facilityId: mapState.selectedId, profile: 'official', ...(publicReleaseId ? { releaseId: publicReleaseId } : {}), returnMapHref: mapHref })}>{tr('View full record', $language)}</a>
+          {@const id = mapState.selectedId}
+          {@const origin = resultSelection?.id === id ? resultSelection : null}
+          <a href={(origin && searchResultHref(id)) || serializeRoute({ kind: 'record', facilityId: id, profile: 'official', ...(publicReleaseId ? { releaseId: publicReleaseId } : {}), returnMapHref: mapHref })}
+            onclick={event => { if (origin) rememberResults(id, event, origin.phoneSearch, origin.scrollTop); }}>{tr('View full record', $language)}</a>
         {/if}
       </section>
     {/if}
@@ -1097,13 +1118,13 @@
           {#if $mobileFiltersOpen}
             {@render publicFilters()}
           {:else if !shortQuery && !showSearchSuggestions && (!searchDraft.trim() || searchDraft.trim() === committedQuery)}
-            <section class="phone-search-results" aria-label={tr('Search records', $language)}>
+            <section class="phone-search-results" bind:this={phoneResults} aria-label={tr('Search records', $language)}>
               {@render publicFilterChips()}
               <div class="public-results-heading" role="status">{listRefreshing ? tr('Searching…', $language) : tr('{count} records', $language).replace('{count}', new Intl.NumberFormat($language).format(candidateTotalCount ?? resultCount))}</div>
               {#if dataStatus === 'error' || dataStatus === 'unauthorized'}
                 <p class="search-error search-list-recovery" role="alert"><span>{tr(resultCount ? 'Search unavailable · showing previous results' : 'Search unavailable', $language)}</span>{#if onRetrySearch}<button type="button" disabled={listRefreshing} onclick={onRetrySearch}>{tr('Retry', $language)}</button>{/if}</p>
               {/if}
-              <MobileSearchRecords records={records.slice(0, PUBLIC_SEARCH_PAGE_SIZE)} selectedId={mapState.selectedId} onselect={choosePhoneRecord}/>
+              <MobileSearchRecords records={phoneRecords} selectedId={mapState.selectedId} onselect={choosePhoneRecord} recordhref={searchResultHref} onopenrecord={(id, event) => rememberResults(id, event, true)} {previewContext} />
               {#if !listRefreshing && dataStatus === 'empty'}<p class="list-empty" role="status">{tr('No records match this search and these filters.', $language)}</p>{/if}
               {#if records.length > 0}<button type="button" class="load-more" onclick={showPhoneResults}>{tr('Show results', $language)}</button>{/if}
             </section>
@@ -1174,8 +1195,8 @@
       {#if mapMatchesStatus === 'error' && dataStatus !== 'error'}<p class="search-error" hidden={Boolean(mapState.selectedId) || !workspaceOpen} role="alert">{mapMatchesError} {#if onRetryMapMatches}<button type="button" onclick={() => onRetryMapMatches?.()}>{tr('Retry', $language)}</button>{/if}</p>{/if}
       {#if !aggregateOpen && mode !== "synthetic" && (dataStatus === "unauthorized" || dataStatus === "error")}<p class="search-error search-list-recovery" hidden={Boolean(mapState.selectedId) || !workspaceOpen || $mobileFiltersOpen} role="alert"><span>{mode === 'public-release' ? tr(resultCount ? 'Search unavailable · showing previous results' : 'Search unavailable', $language) : tr(dataError, $language)}</span>{#if onRetrySearch}<button type="button" disabled={listRefreshing} onclick={onRetrySearch}>{tr('Retry', $language)}</button>{/if}</p>{/if}
       <div class="workspace-body" id="field-detail-content" hidden={$mobileFiltersOpen}>
-        <div class="list-content" hidden={Boolean(mapState.selectedId) || !workspaceOpen}>
-        {#if !$mobileLayout&&mode === 'public-release' && mapState.searchScope && !aggregateOpen}<AreaSummary summary={$areaSummary} selectedCategories={mapState.filters.categories} nearby={mapState.searchScope.kind === 'radius' && Boolean(mapState.searchScope.deviceDerived)} radiusKm={mapState.searchScope.kind === 'radius' ? mapState.searchScope.radiusKm : null} oncategory={summaryCategory} />{/if}
+        <div class="list-content" bind:this={listContent} hidden={Boolean(mapState.selectedId) || !workspaceOpen}>
+        {#if !$mobileLayout&&mode === 'public-release' && mapState.searchScope && !aggregateOpen}<AreaSummary summary={$areaSummary} selectedCategories={mapState.filters.categories} radiusKm={mapState.searchScope.kind === 'radius' ? mapState.searchScope.radiusKm : null} oncategory={summaryCategory} />{/if}
 {#if aggregateOpen}<details
         class="reading-sheet aggregate-sheet"
         aria-labelledby="aggregate-title"
@@ -1251,7 +1272,7 @@
               ? "record"
               : "records"} from this map reference. Members remain private-preview
             records.
-          </p>{/if}{#if publicMap}<MobileSearchRecords records={aggregateRecords} selectedId={mapState.selectedId} onselect={selectSearchRecord}/>{:else}<RecordList
+          </p>{/if}{#if publicMap}<MobileSearchRecords records={aggregateRecords} selectedId={mapState.selectedId} onselect={selectSearchRecord} recordhref={searchResultHref} onopenrecord={rememberResults} {previewContext} />{:else}<RecordList
           records={aggregateRecords}
           selectedId={mapState.selectedId}
           onselect={selectSearchRecord}

@@ -12,11 +12,7 @@ async function installAggregates(page: Page) {
 }
 test.beforeEach(async ({ page }) => installAggregates(page));
 
-async function openScaleStory(page: Page) {
-  await page.locator('.scale-section > summary').click();
-}
-
-test('offscreen story graphics do not initialize canvas or physics before totals load', async ({page}) => {
+test('story graphics initialize canvas and physics only when scrolled into view', async ({page}) => {
   await page.setViewportSize({width:390,height:560});
   await page.addInitScript(()=>{
     (window as any).__storyContexts=0;
@@ -27,9 +23,9 @@ test('offscreen story graphics do not initialize canvas or physics before totals
     } as typeof get;
   });
   await page.goto('./');await expect(page.locator('.release-totals')).toBeVisible();
-  await expect(page.locator('.scale-story canvas')).toHaveCount(0);
+  const canvases=page.locator('.scale-story canvas');await expect(canvases).toHaveCount(3);
+  for(const canvas of await canvases.all()) await expect(canvas).toHaveAttribute('data-initialized','false');
   expect(await page.evaluate(()=>(window as any).__storyContexts)).toBe(0);
-  await openScaleStory(page);
   const land=page.locator('.throughput[data-population="land"] canvas');await land.scrollIntoViewIfNeeded();
   await expect(land).toHaveAttribute('data-initialized','true');await expect(land).toHaveAttribute('data-state','running');
   await expect.poll(()=>land.evaluate(node=>Number(node.dataset.physicsAlive))).toBeGreaterThan(0);
@@ -44,7 +40,6 @@ test('since-open totals share document time across navigation and reset on refre
     (window as any).__counterTime = (value:number) => milliseconds=value;
   });
   await page.goto('./');
-  await openScaleStory(page);
   const total = (population:string) => page.locator(`[data-counter="${population}"]`);
   for(const population of ['human','chicken','land','fish']) await expect(total(population)).toHaveAttribute('data-total','0');
   await page.evaluate(() => (window as any).__counterTime(1000));
@@ -52,7 +47,6 @@ test('since-open totals share document time across navigation and reset on refre
   await page.getByRole('navigation',{name:'Primary'}).getByRole('link',{name:'About',exact:true}).click();
   await page.evaluate(() => (window as any).__counterTime(5000));
   await page.getByRole('link',{name:'Until Every Cage home',exact:true}).click();
-  await openScaleStory(page);
   await expect(total('land')).toHaveAttribute('data-total','13895');
   await expect(total('fish')).toHaveAttribute('data-total','328355');
   await expect(total('human')).toHaveText('10');
@@ -60,13 +54,11 @@ test('since-open totals share document time across navigation and reset on refre
   await expect(total('land')).toHaveText('13,895');
   await expect(total('fish')).toHaveText('328,355');
   await page.reload();
-  await openScaleStory(page);
   for(const population of ['human','chicken','land','fish']) await expect(total(population)).toHaveAttribute('data-total','0');
 });
 
 test('physics is the default outflow and preserves complete emission after reload', async ({page}) => {
   await page.setViewportSize({width:390,height:844}); await page.goto('./');
-  await openScaleStory(page);
   for(const population of ['land','fish']) {
     const section=page.locator(`.throughput[data-population="${population}"]`),canvas=section.locator('canvas');
     await expect(section.getByRole('checkbox')).toHaveCount(0);
@@ -77,7 +69,7 @@ test('physics is the default outflow and preserves complete emission after reloa
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   }
   await page.reload();
-  await openScaleStory(page);
+  await expect(page.locator('.throughput canvas')).toHaveCount(2);
   for(const canvas of await page.locator('.throughput canvas').all()) await expect(canvas).toHaveAttribute('data-physics','enabled');
 });
 
@@ -89,10 +81,9 @@ function comparisonStatements(text: StoryMessages) {
 test('direct dot comparison leads into both funnels while preserving the route, header and discovery', async ({ page }) => {
   await page.goto('./#/?release_id=synthetic-story'); const route = page.url();
   await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link')).toHaveText(['Map', 'Data', 'Contribute', 'About']);
-  await expect(page.getByRole('button', { name: 'Find locations near me', exact: true })).toBeVisible();
   expect((await page.locator('.hero-copy').boundingBox())!.height).toBeLessThan(600);
   await expect(page.getByRole('button', { name: 'See the scale', exact: true })).toHaveCount(0);
-  await openScaleStory(page);
+  await expect(page.getByRole('heading', { name: 'Scale of Animal Use', level: 2, exact: true })).toBeVisible();
   const story = page.locator('.scale-story'); await story.scrollIntoViewIfNeeded(); expect(page.url()).toBe(route);
   await expect(story.locator('.story-intro')).toHaveCount(0);
   await expect(story.locator('.line-chapter > h3')).toHaveText(englishStoryMessages.lineClaim);
@@ -134,7 +125,6 @@ test('direct dot comparison leads into both funnels while preserving the route, 
 
 test('all chapters have static reduced-motion equivalents and mobile controls', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' }); await page.setViewportSize({ width: 320, height: 760 }); await page.goto('./');
-  await openScaleStory(page);
   const story = page.locator('.scale-story'); await story.scrollIntoViewIfNeeded();
   expect((await page.locator('.hero-copy').boundingBox())!.height).toBeLessThan(650);
   for (const canvas of await story.locator('canvas').all()) await expect(canvas).toHaveAttribute('data-state', 'static');
@@ -165,19 +155,18 @@ test('all chapters have static reduced-motion equivalents and mobile controls', 
 
 test('all offscreen chapters and route departure stop animation callbacks', async ({ page }) => {
   await page.addInitScript(() => { const request = window.requestAnimationFrame.bind(window); (window as unknown as { storyRaf: number }).storyRaf = 0; window.requestAnimationFrame = callback => request(time => { (window as unknown as { storyRaf: number }).storyRaf++; callback(time); }); });
-  await page.goto('./'); await openScaleStory(page); const canvases = page.locator('.scale-story canvas');
+  await page.goto('./'); const canvases = page.locator('.scale-story canvas');
   await canvases.nth(1).scrollIntoViewIfNeeded(); await expect(canvases.nth(1)).toHaveAttribute('data-state', 'running');
   await page.locator('.hero').scrollIntoViewIfNeeded(); for (const canvas of await canvases.all()) await expect(canvas).toHaveAttribute('data-state', 'offscreen');
   await page.waitForTimeout(50); const before = await page.evaluate(() => (window as unknown as { storyRaf: number }).storyRaf); await page.waitForTimeout(100); expect(await page.evaluate(() => (window as unknown as { storyRaf: number }).storyRaf)).toBe(before);
   await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'About', exact: true }).click(); await expect(canvases).toHaveCount(0); await page.waitForTimeout(50);
   const left = await page.evaluate(() => (window as unknown as { storyRaf: number }).storyRaf); await page.waitForTimeout(100); expect(await page.evaluate(() => (window as unknown as { storyRaf: number }).storyRaf)).toBe(left);
-  await page.goBack(); await openScaleStory(page); await expect(page.locator('.scale-story')).toBeVisible();
+  await page.goBack(); await expect(page.locator('.scale-story')).toBeVisible();
 });
 
-test('direct opening and funnel chapters translate in every supported language at 320px', async ({ page }) => {
+test('scale chapters translate in every supported language at 320px', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' }); await page.setViewportSize({ width: 320, height: 760 });
   await page.goto('./', { waitUntil: 'commit' });
-  await openScaleStory(page);
   await page.locator('.scale-story').waitFor();
   for (const language of ['en', 'es', 'fr', 'de', 'nl', 'da', 'zh-Hans'] as const) {
     if (language !== 'en') { await page.locator('.masthead .language-action').click(); await page.locator(`#shared-language-menu button[lang="${language}"]`).click(); await expect(page.locator('#shared-language-menu')).toHaveCount(0); }
@@ -252,7 +241,7 @@ test('direct opening and funnel chapters translate in every supported language a
 
 test('hidden-tab time freezes both comparison lanes and resumes without catchup', async ({ page }) => {
   await page.addInitScript(() => { let hidden = false; Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden }); (window as unknown as { storyVisibility: (value: boolean) => void }).storyVisibility = value => { hidden = value; document.dispatchEvent(new Event('visibilitychange')); }; });
-  await page.goto('./'); await openScaleStory(page); const canvas = page.locator('.mortality-comparison canvas'); await canvas.scrollIntoViewIfNeeded(); await expect(canvas).toHaveAttribute('data-state', 'running');
+  await page.goto('./'); const canvas = page.locator('.mortality-comparison canvas'); await canvas.scrollIntoViewIfNeeded(); await expect(canvas).toHaveAttribute('data-state', 'running');
   await expect.poll(async () => Number(await canvas.getAttribute('data-emitted'))).toBeGreaterThan(0);
   await page.evaluate(() => (window as unknown as { storyVisibility: (value: boolean) => void }).storyVisibility(true)); await expect(canvas).toHaveAttribute('data-state', 'offscreen');
   const pixels = await canvas.evaluate(node => node.toDataURL()); await page.waitForTimeout(350); expect(await canvas.evaluate(node => node.toDataURL())).toBe(pixels);

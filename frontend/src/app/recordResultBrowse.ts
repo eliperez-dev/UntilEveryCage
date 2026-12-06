@@ -1,0 +1,18 @@
+import { writable } from 'svelte/store';
+import { serializeRoute } from './routeState';
+
+type RecordResultBrowse = Readonly<{
+  releaseId: string;
+  releaseIdentity: string;
+  returnMapHref: string;
+  ids: readonly string[];
+  scrollTop: number;
+  phoneSearch: boolean;
+}>;
+
+// Keep the result sequence and scroll position only for this in-app visit.
+export const recordResultBrowse = writable<RecordResultBrowse | null>(null);
+
+export function resultRecordHref(id: string, releaseId: string, returnMapHref: string): string {
+  return serializeRoute({ kind: 'record', facilityId: id, profile: 'official', releaseId, returnMapHref });
+}

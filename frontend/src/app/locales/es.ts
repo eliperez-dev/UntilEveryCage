@@ -1,5 +1,12 @@
 // English source labels are the stable interface keys.
 export const es = {
+  "Scale of Animal Use": "Escala del uso de animales",
+  "Preview satellite image": "Vista previa por satélite",
+  "Hide satellite preview": "Ocultar vista por satélite",
+  "Open full record": "Abrir ficha completa",
+  "Record navigation": "Navegación entre fichas",
+  "Previous": "Anterior",
+  "Next": "Siguiente",
   "Name not provided": "Nombre no proporcionado",
   "Explore documented facilities and related businesses in the countries our sources cover.": "Explora instalaciones y empresas relacionadas documentadas en los países que abarcan nuestras fuentes.",
   "{count} matching records · {shown} shown": "{count} registros coincidentes · {shown} mostrados",

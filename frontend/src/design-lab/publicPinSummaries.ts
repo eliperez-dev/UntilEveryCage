@@ -9,6 +9,7 @@ function displayLabel(value: PublicPinSummary | null): PublicPinSummary | null {
   // Keep text as text. Svelte's normal text interpolation performs escaping;
   // this helper never creates HTML or carries source/detail fields into a label.
   return Object.freeze({ name: value.name.trim(), categoryKey: value.categoryKey,
+    ...(typeof value.activityLabel === 'string' && value.activityLabel.trim() && value.activityLabel.length <= 500 ? { activityLabel: value.activityLabel.trim() } : {}),
     ...(typeof value.nameProvided === 'boolean' ? { nameProvided: value.nameProvided } : {}),
     ...(typeof value.locality === 'string' && value.locality.trim() && value.locality.length <= 512 ? { locality: value.locality.trim() } : {}),
     ...(typeof value.country === 'string' && /^[A-Z]{2}$/.test(value.country) ? { country: value.country } : {}),

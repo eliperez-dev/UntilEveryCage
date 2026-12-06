@@ -1,5 +1,4 @@
 import { expect, test, type Page } from '@playwright/test';
-import { expectNearbyScope } from './nearbyMapAssertions';
 import releaseManifest from '../fixtures/release-map/manifest.json' with { type: 'json' };
 
 // Actual records must not become test output or trace artifacts.
@@ -206,17 +205,10 @@ test('filter membership and radius change the cache, and corrupt persisted data 
   await ready(page, 'stored');
   expect((await clusterSnapshot(page, pointCount))?.leaves).toHaveLength(pointCount);
 
-  // Device-derived camera sessions bypass persistent index writes. An explicit
-  // area search still applies its membership in memory without storing bounds.
+  // An explicit area search applies membership in memory without storing bounds.
   await page.getByRole('button', { name: 'Close debug menu', exact: true }).click();
-  const device = { latitude: 50.9521234567, longitude: 4.4527654321 };
-  await page.context().grantPermissions(['geolocation']);
-  await page.context().setGeolocation(device);
-  await page.getByRole('button', { name: 'Your location', exact: true }).click();
-  await expectNearbyScope(page, device);
   const beforeArea = (await storedSummary(page)).key;
-  await page.getByRole('button', { name: 'Clear map area', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Search this area', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'More tools', exact: true }).click();
   await page.getByRole('button', { name: 'Search this area', exact: true }).click();
   await expect.poll(() => page.evaluate(async () => {
     const data = await (window as any).__UEC_LOCAL_PREVIEW_MAP__.getSource('locations').getData();
@@ -224,8 +216,6 @@ test('filter membership and radius change the cache, and corrupt persisted data 
   })).toBe(3000);
   const area = await storedSummary(page);
   expect(area.key).toBe(beforeArea);
-  expect(area.serialized).not.toContain(String(device.latitude));
-  expect(area.serialized).not.toContain(String(device.longitude));
   expect(area.serialized).not.toContain(QUERY);
   expect(area.serialized).not.toMatch(/"(?:query|bbox|scope|viewport|navigationViewport)"/);
 });

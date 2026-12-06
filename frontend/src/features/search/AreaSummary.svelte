@@ -3,10 +3,9 @@
   import type { TaxonomyPrimaryKey } from '../../domain/taxonomy';
   import { CATEGORY_PRESENTATIONS } from '../locations/categoryPresentation';
   import { language, tr } from '../../app/language';
-  let { summary, selectedCategories, nearby = false, radiusKm = null, oncategory }: {
+  let { summary, selectedCategories, radiusKm = null, oncategory }: {
     summary: AreaSummary | null;
     selectedCategories: readonly string[];
-    nearby?: boolean;
     radiusKm?: number | null;
     oncategory(key: TaxonomyPrimaryKey): void;
   } = $props();
@@ -18,7 +17,7 @@
 </script>
 
 <section class="area-summary" aria-labelledby="area-summary-title" aria-busy={!summary || summary.status === 'loading'}>
-  <div class="area-heading"><div class="scope-context"><h2 id="area-summary-title">{tr(nearby ? 'Near you' : 'In this area', $language)}</h2>{#if radiusKm !== null}<span class="scope-radius">{tr('{count} mile radius', $language).replace('{count}', number(Math.round(radiusKm / 1.609344)))}</span>{/if}</div></div>
+  <div class="area-heading"><div class="scope-context"><h2 id="area-summary-title">{tr('In this area', $language)}</h2>{#if radiusKm !== null}<span class="scope-radius">{tr('{count} mile radius', $language).replace('{count}', number(Math.round(radiusKm / 1.609344)))}</span>{/if}</div></div>
   {#if summary?.status === 'ready'}
     <p class="area-total"><strong>{number(summary.total)}</strong><span>{tr('matching mapped records', $language)}</span></p>
     <details class="area-details"><summary title={tr('Activity breakdown', $language)}><span>{tr('Activity breakdown', $language)}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>

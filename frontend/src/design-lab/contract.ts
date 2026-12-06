@@ -34,12 +34,10 @@ export type AreaSummary = Readonly<{
   approximateCount: number;
   bounds: ViewportBounds | null;
 }>;
-/** Consumed once; never encoded in a route or browser storage. */
-export type NearbySearchCommand = Readonly<{ id: number; latitude: number; longitude: number }>;
 export type SearchScope = null
   | Readonly<{ kind: 'area'; bounds: ViewportBounds }>
   | Readonly<{ kind: 'state'; code: string }>
-  | Readonly<{ kind: 'radius'; label: string; latitude: number; longitude: number; radiusKm: number; deviceDerived?: true }>;
+  | Readonly<{ kind: 'radius'; label: string; latitude: number; longitude: number; radiusKm: number }>;
 export type Viewport = Readonly<{ centerLat: number; centerLon: number; zoom: number; pitch?: number; bearing?: number }>;
 export type MapDiagnostics = Readonly<{
   zoom: number; currentTiles: number; readyTiles: number; cacheEntries: number; cacheCapacity: number;
@@ -54,22 +52,18 @@ export type LabState = Readonly<{
   expandedCluster: string | null; aggregateMemberIds: readonly string[] | null; basemap: Basemap; listOpen: boolean; viewport: Viewport;
   filters: LabFilters;
   searchScope: SearchScope;
-  /** Memory-only camera to use in links while the live view follows device location. */
-  navigationViewport?: Viewport;
 }>;
 export type LabAction =
   | { type: 'direction'; value: Direction } | { type: 'scenario'; value: Scenario }
   | { type: 'query'; value: string } | { type: 'select'; value: string | null } | { type: 'source'; value: string | null }
   | { type: 'cluster'; value: string | null } | { type: 'aggregate'; value: readonly string[] | null } | { type: 'basemap'; value: Basemap }
   | { type: 'list'; value: boolean } | { type: 'viewport'; value: Viewport }
-  | { type: 'private-camera'; value: Viewport }
-  | { type: 'near-device'; value: Readonly<{ latitude: number; longitude: number; radiusKm?: number }> }
   | { type: 'filters'; value: LabFilters } | { type: 'reset-filters' }
   | { type: 'scope'; value: SearchScope; preserveWorkspace?: boolean }
   | { type: 'search'; value: { query: string; filters: LabFilters; scope?: SearchScope; sourceId?: string | null } }
   | { type: 'results' } | { type: 'close-workspace' } | { type: 'explore-map' };
 
-export type PublicPinSummary = Readonly<{ name: string; nameProvided?: boolean; categoryKey: string; locality?: string; country?: string }>;
+export type PublicPinSummary = Readonly<{ name: string; nameProvided?: boolean; categoryKey: string; activityLabel?: string | undefined; locality?: string; country?: string }>;
 export type PublicPinSummaryResolver = (id: string, signal: AbortSignal) => PublicPinSummary | null | Promise<PublicPinSummary | null>;
 export type MapDisplaySettings = Readonly<{ clusterMode: 'auto' | 'on' | 'off'; pinScale: number; optimizedPins: boolean; coordinateRadius: number }>;
 export type MapDisplaySettingsRequest = Readonly<{ id: number; patch: Partial<MapDisplaySettings> }>;

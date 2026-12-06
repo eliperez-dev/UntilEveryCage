@@ -15,7 +15,8 @@ const rows = Array.from({length:132}, (_, index) => ({
   last_observed_at:stamp, observation_count:1, lifecycle_status:'active_observed', provenance_source_id:`synthetic-source-${index % 2}`,
   provenance_source:null, provenance_source_name:'Example register', provenance_source_url:'https://example.test/register',
   provenance_retrieved_at:stamp, source_rights_status:'cleared', release_id:release, release_ruleset_version:'synthetic-rules',
-  taxonomy_display_category:categories[index % 6], taxonomy_primary_categories:[categories[index % 6]], taxonomy_leaf_activities:[], taxonomy_assignments:[],
+  taxonomy_display_category:categories[index % 6], taxonomy_primary_categories:[categories[index % 6]],
+  taxonomy_leaf_activities:index === 4 ? [{ key:'logistics_and_storage', label:'Storage' }] : [], taxonomy_assignments:[],
 }));
 
 async function install(page:Page) {
@@ -50,6 +51,42 @@ async function open(page:Page) {
   await expect(page.locator('.maplibregl-canvas')).toBeVisible({timeout:15_000});
   await expect(page.locator('.map-navigation .dimension-button')).toBeEnabled();
 }
+
+for (const width of [390, 1440]) test(`satellite preview and record browsing preserve the filtered results at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 844 });
+  await install(page);
+  await page.goto(`./#/map?release_id=${release}&list=open&country=US&lat=39.25&lon=-94.45&z=8`);
+  const results = page.locator('.list-content');
+  const preview = results.getByRole('button', { name: 'Preview satellite image: Synthetic facility 009' });
+  await expect(preview).toBeVisible();
+  await expect(results.getByRole('button', { name: /Synthetic facility 005 Storage/ })).toHaveCount(1);
+  await expect(results.getByRole('button', { name: /Synthetic facility 011 Other premises/ })).toHaveCount(1);
+  await expect(results.getByRole('button', { name: 'Preview satellite image: Synthetic facility 010' })).toHaveCount(0);
+  const camera = await page.evaluate(() => {
+    const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
+    return [map.getCenter().toArray(), map.getZoom()];
+  });
+  await preview.click();
+  const image = results.getByRole('region', { name: 'Satellite location preview' });
+  await expect(image).toBeVisible();
+  const open = results.getByRole('link', { name: 'Open full record', exact: true });
+  await open.evaluate(node => node.scrollIntoView({ block: 'center' }));
+  const scrollTop = await results.evaluate(node => node.scrollTop);
+  expect(await page.evaluate(() => {
+    const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
+    return [map.getCenter().toArray(), map.getZoom()];
+  })).toEqual(camera);
+  await open.click();
+  await expect(page.getByRole('heading', { name: 'Synthetic facility 009', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Next', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Synthetic facility 010', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Previous', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Synthetic facility 009', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Back to results', exact: true }).click();
+  await expect(results).toBeVisible();
+  await expect(page).toHaveURL(/country=US/);
+  await expect.poll(() => results.evaluate((node, start) => Math.abs(node.scrollTop - start), scrollTop)).toBeLessThanOrEqual(2);
+});
 
 for(const width of [390,1280])test(`a failed first search retains the map and retries without resetting it at ${width}px`,async({page})=>{
   const runtimeErrors:Error[]=[];page.on('pageerror',error=>runtimeErrors.push(error));
@@ -132,29 +169,6 @@ test('public exact destinations offer external maps while approximate records do
   await page.locator('.back-to-results').click();
   await page.locator('[data-record-id]').nth(1).click(); await expect(maps).toHaveCount(0); await expect(page.getByRole('button',{name:'Show on map',exact:true})).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
-});
-
-test('Your location searches 50 miles with existing query and keeps coordinates out of the route', async ({page}) => {
-  await page.setViewportSize({width:320,height:844});
-  await page.addInitScript(() => { (window as any).__locationCalls = 0; Object.defineProperty(navigator,'geolocation',{value:{getCurrentPosition(success:PositionCallback){(window as any).__locationCalls++; success({coords:{latitude:39.2777,longitude:-94.4333}} as GeolocationPosition)}}}); });
-  const calls = await install(page); await open(page);
-  expect(await page.evaluate(() => (window as any).__locationCalls)).toBe(0);
-  await page.locator('.mobile-sheet-handle').click(); await page.locator('#field-search').fill('Synthetic');
-  await page.getByRole('button',{name:'Your location',exact:true}).click();
-  await expect(page.locator('.mobile-scope-toggle')).toContainText('Near me');
-  await expect(page.locator('.mobile-scope-toggle')).toContainText('50 miles');
-  await expect(page.locator('.mobile-results-heading strong')).toHaveText('130 records');
-  await expect.poll(() => calls.filter(call => call.path === '/api/v2/locations').at(-1)?.params.radius_km).toBe('80.4672');
-  expect(calls.filter(call => call.path === '/api/v2/locations').at(-1)?.params.q).toBe('Synthetic');
-  expect(await page.evaluate(() => (window as any).__locationCalls)).toBe(1);
-  expect(page.url()).not.toMatch(/39\.2777|94\.4333|radius|latitude|longitude/);
-  expect(await page.evaluate(() => JSON.stringify({local:{...localStorage},session:{...sessionStorage},state:history.state}))).not.toMatch(/39\.2777|94\.4333/);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
-  if(process.env.UEC_AREA_CAPTURE_DIR) {
-    await page.screenshot({path:`${process.env.UEC_AREA_CAPTURE_DIR}/nearby-mobile.png`});
-    await page.locator('.mobile-sheet-handle').focus(); await page.keyboard.press('End');
-    await page.screenshot({path:`${process.env.UEC_AREA_CAPTURE_DIR}/nearby-mobile-expanded.png`});
-  }
 });
 
 test('pending and failed matching never leave a previous ready overview visible', async ({page}) => {
@@ -276,25 +290,4 @@ test.describe('public mobile touch navigation', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await session.detach();
   });
-});
-
-test('search settings rerun radius at the same private center and scope-only clear retains the private camera',async({page})=>{
-  await page.setViewportSize({width:1440,height:850});await page.addInitScript(()=>Object.defineProperty(navigator,'geolocation',{value:{getCurrentPosition(success:PositionCallback){success({coords:{latitude:39.2777,longitude:-94.4333}}as GeolocationPosition)}}}));
-  const calls=await install(page);await open(page);await page.locator('#field-search').fill('Synthetic');
-  const settings=page.getByRole('button',{name:'Search settings',exact:true});await settings.click();const initialPanel=page.locator('#map-search-settings');
-  const visibleMap=initialPanel.getByRole('radio',{name:'Visible map',exact:true}),radius=initialPanel.getByRole('radio',{name:'Radius',exact:true});
-  await expect(visibleMap).toBeChecked();await expect(initialPanel.getByRole('slider',{name:'Search radius',exact:true})).toHaveCount(0);await expect(initialPanel.locator('output')).toHaveCount(0);
-  await visibleMap.focus();await page.keyboard.press('ArrowRight');await expect(radius).toBeChecked();await expect(initialPanel.getByRole('slider',{name:'Search radius',exact:true})).toBeVisible();await expect(initialPanel.locator('output')).toHaveText('50 miles');
-  await page.keyboard.press('ArrowLeft');await expect(visibleMap).toBeChecked();await expect(initialPanel.getByRole('slider',{name:'Search radius',exact:true})).toHaveCount(0);
-  await page.keyboard.press('Escape');await expect(settings).toHaveAttribute('aria-expanded','false');await page.getByRole('button',{name:'Your location',exact:true}).click();
-  await expect(page.locator('.scope-radius')).toHaveText('50 mile radius');await settings.click();
-  await expect(settings).toHaveAttribute('aria-expanded','true');const panel=page.locator('#map-search-settings');await panel.getByRole('slider',{name:'Search radius',exact:true}).fill('75');
-  await expect(page.locator('.scope-radius')).toHaveText('75 mile radius');await expect.poll(()=>Number(calls.filter(call=>call.path==='/api/v2/locations').at(-1)?.params.radius_km)).toBeCloseTo(120.7008,6);
-  const parameters=calls.filter(call=>call.path==='/api/v2/locations').at(-1)!.params;expect(parameters.latitude).toBe('39.2777');expect(parameters.longitude).toBe('-94.4333');expect(parameters.q).toBe('Synthetic');
-  await page.keyboard.press('Escape');await expect(settings).toHaveAttribute('aria-expanded','false');await expect(settings).toBeFocused();
-  await expect.poll(()=>page.evaluate(()=>(window as any).__UEC_LOCAL_PREVIEW_MAP__.isMoving())).toBe(false);
-  const camera=()=>page.evaluate(()=>{const m=(window as any).__UEC_LOCAL_PREVIEW_MAP__,c=m.getCenter();return[c.lat,c.lng,m.getZoom()]});const before=await camera();
-  await page.locator('.scope-chip').click();await expect(page.locator('.results')).toBeVisible();await expect(page.locator('.scope-chip')).toHaveCount(0);await expect(page.locator('.area-summary')).toHaveCount(0);expect(await camera()).toEqual(before);
-  await page.evaluate(()=>(window as any).__UEC_LOCAL_PREVIEW_MAP__.panBy([30,0],{duration:0}));await expect.poll(()=>new URLSearchParams(page.url().split('?')[1]).get('lat')).toBe('39.25');expect(page.url()).not.toMatch(/39\.2777|94\.4333/);
-  await expect(page.locator('#field-search')).toHaveValue('Synthetic');
 });

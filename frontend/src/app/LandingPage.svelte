@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte';
+  import { onMount } from 'svelte';
   import { language, tr } from './language';
   import { CATEGORY_PRESENTATIONS, categoryPresentation } from '../features/locations/categoryPresentation';
   import { classificationSummary, recordCategoryKey } from '../features/locations/classificationSummary';
+  import { recordActivityLabel } from '../features/locations/classificationExplanation';
   import { externalMapLink } from '../features/locations/externalMapLink';
   import { locationPreviewZoom } from '../features/locations/locationPreview';
   import { LocalLocationRepository } from '../api/LocalLocationRepository';
@@ -15,7 +16,7 @@
   import ScaleStory from './scale-story/ScaleStory.svelte';
   import mapPreview from '../assets/landing/map-preview.jpg';
 
-  let { mapHref = '#/map', onfindnearby }: { mapHref?: string; onfindnearby?: (signal: AbortSignal) => Promise<void> } = $props();
+  let { mapHref = '#/map' }: { mapHref?: string } = $props();
   const databaseHref = $derived.by(() => {
     const query = mapHref.split('?')[1];
     return query ? `#/database?${query}` : '#/database';
@@ -49,14 +50,9 @@
     const map = mapHrefFromParams(params, releaseId, location.id);
     return { map, record: serializeRoute({ kind: 'record', facilityId: location.id, profile: 'official', releaseId, returnMapHref: map }) };
   });
-  let nearbyBusy = $state(false);
-  let nearbyError = $state('');
-  let nearbyController: AbortController | null = null;
   let summary = $state<LandingReleaseSummary | null>(null);
   let summaryState = $state<'loading' | 'ready' | 'unavailable'>('loading');
   let countriesPending = $state(false);
-  let scaleVisited = $state(false);
-  let summaryController: AbortController | null = null;
   let summaryRetry = $state(0);
   const categoryLinks: readonly { key: TaxonomyPrimaryKey; label: string }[] = [
     { key: 'slaughter', label: 'Slaughter' }, { key: 'animal_keeping_and_production', label: 'Animal keeping' },
@@ -142,7 +138,7 @@
   });
   $effect(() => {
     void summaryRetry;
-    const controller = new AbortController(); summaryController = controller;
+    const controller = new AbortController();
     summary = null; summaryState = 'loading'; countriesPending = false;
     void loadLandingReleaseSummary(controller.signal, requestedRelease, globalThis.fetch, value => {
       if (!controller.signal.aborted) { summary = value; summaryState = 'ready'; countriesPending = true; }
@@ -151,16 +147,6 @@
     }).catch(() => { if (!controller.signal.aborted) { summary = null; summaryState = 'unavailable'; countriesPending = false; } });
     return () => controller.abort();
   });
-  async function findNearby() {
-    if (!onfindnearby || nearbyBusy) return;
-    const controller = new AbortController(); nearbyController = controller;
-    nearbyBusy = true; nearbyError = '';
-    try { await onfindnearby(controller.signal); }
-    catch (error) {
-      if (!controller.signal.aborted) nearbyError = error instanceof Error ? error.message : 'Your location is unavailable.';
-    } finally { if (!controller.signal.aborted) nearbyBusy = false; }
-  }
-  onDestroy(() => { nearbyController?.abort(); summaryController?.abort(); });
 
 </script>
 
@@ -180,11 +166,6 @@
           <a class="action" href={mapHref}>{tr('Open the map', $language)} {@render arrow()}</a>
           <a class="data-action" href={serializeRoute({ kind: 'api', returnMapHref: mapHref })}>{tr('Download data', $language)} {@render arrow()}</a>
         </div>
-        {#if onfindnearby}<button class="nearby-action" type="button" disabled={nearbyBusy} aria-busy={nearbyBusy} onclick={findNearby}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="6" /><circle cx="12" cy="12" r="2" /><path d="M12 2v3m0 14v3M2 12h3m14 0h3" /></svg>
-          {tr(nearbyBusy ? 'Finding your location…' : 'Find locations near me', $language)}
-        </button>{/if}
-        {#if nearbyError}<p class="nearby-error" role="alert">{tr(nearbyError, $language)}</p>{/if}
       </div>
       <figure class="hero-example" aria-label={tr('Example facility records', $language)} bind:this={heroFigure}
         onpointerenter={() => pointerOver = true} onpointerleave={() => pointerOver = false}
@@ -194,6 +175,7 @@
           {@const location = example}
           {@const category = recordCategoryKey(location)}
           {@const precision = location.evidence?.displayPrecision}
+          {@const activity = recordActivityLabel(location)}
           {@const activitySummary = classificationSummary(location, label => tr(label, $language)).summary}
           {#if location.lat !== null && location.lon !== null}
             <div class="example-imagery">
@@ -203,8 +185,8 @@
           {/if}
           <figcaption class="paper-surface">
             <h2>{location.name}</h2>
-            <p>{tr(categoryPresentation(category).label, $language)}{location.region ? ` · ${location.region}` : ''}</p>
-            {#if activitySummary}<p class="example-summary">{activitySummary}</p>{/if}
+            <p>{tr(activity ?? categoryPresentation(category).label, $language)}{location.region ? ` · ${location.region}` : ''}</p>
+            {#if activitySummary && (!activity || activitySummary !== tr('Recorded activities', $language) + ': ' + tr(activity, $language) + '.')}<p class="example-summary">{activitySummary}</p>{/if}
             <div class="example-actions">
               <a href={exampleLinks.record}>{tr('View example record', $language)} {@render arrow()}</a>
               {#if examples.length > 1}
@@ -229,15 +211,7 @@
       </figure>
     </section>
     <section class="discovery" aria-labelledby="discovery-title">
-      <div class="discovery-heading">
-        <h2 id="discovery-title">{tr('What the map covers', $language)}</h2>
-        <div>
-          <p>{tr('Coverage varies by place and activity. Some records have no map location.', $language)}</p>
-          <div class="data-links">
-            <a href={serializeRoute({ kind: 'about', section: 'overview', returnMapHref: mapHref })}>{tr('How to read the map', $language)}</a>
-          </div>
-        </div>
-      </div>
+      <h2 id="discovery-title">{tr('What the map covers', $language)}</h2>
       <div class="release-discovery">
         {#if summaryState === 'ready' && summary}
           <dl class="release-totals">
@@ -273,10 +247,10 @@
         <a href={serializeRoute({ kind: 'about', section: 'contributions', returnMapHref: mapHref })}>{tr('How public evidence works', $language)}</a>
       </div>
     </section>
-    <details class="scale-section" ontoggle={event => { if (event.currentTarget.open) scaleVisited = true; }}>
-      <summary>{tr('Scale of animal use', $language)}</summary>
-      {#if scaleVisited}<ScaleStory {mapHref} />{/if}
-    </details>
+    <section class="scale-section" aria-labelledby="scale-heading">
+      <h2 id="scale-heading">{tr('Scale of Animal Use', $language)}</h2>
+      <ScaleStory {mapHref} />
+    </section>
   </main>
   <footer class="landing-footer">
     <span>{tr('Until every cage is empty.', $language)}</span>
@@ -296,10 +270,9 @@
   h1{font:500 clamp(41px,4.7vw,70px)/1 var(--ui-font);letter-spacing:-.055em;margin:0 0 22px;overflow-wrap:anywhere}
   .hero-copy p{max-width:45ch;font-size:clamp(15px,1.35vw,18px);line-height:1.55;margin:0 0 22px;color:var(--landing-muted)}
   .hero-actions{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center}
-  .action,.data-action,.nearby-action{display:inline-flex;gap:9px;align-items:center;min-height:44px;font-weight:600}
+  .action,.data-action{display:inline-flex;gap:9px;align-items:center;min-height:44px;font-weight:600}
   .action{padding:10px 16px;background:var(--landing-paper);color:var(--landing-paper-ink)}.action:hover{background:#fffbed;text-decoration:none}
   .data-action{text-decoration:underline;text-underline-offset:4px}
-  .nearby-action{padding:0;background:none;border:0;color:var(--landing-muted);font:500 14px/1.4 var(--ui-font);cursor:pointer}.nearby-action:hover{text-decoration:underline;text-underline-offset:4px;color:var(--landing-ink)}.nearby-action:disabled{opacity:.7;cursor:wait}.hero-copy .nearby-error{margin:6px 0 0;font-size:13px}
   .hero-example{--ink:var(--landing-paper-ink);--line:#d0d4c8;--panel:var(--landing-paper);--panel-hover:#fffbed;--example-height:clamp(220px,25vw,370px);min-width:0;margin:0}
   .hero-example :global(.location-preview),.example-placeholder{height:var(--example-height);margin:0}
   .example-imagery{position:relative}
@@ -315,9 +288,8 @@
   .hero-example p{margin:0;color:var(--ink-secondary);overflow-wrap:anywhere}
   .hero-example .example-summary{margin-top:6px}
   .hero-example figcaption a{display:inline-flex;align-items:center;gap:8px;min-height:44px;text-decoration:underline;text-underline-offset:4px;font-size:13px;font-weight:600}
-  .discovery{padding:36px 48px 32px}.discovery-heading{display:grid;grid-template-columns:1fr 1fr;gap:32px;align-items:end;margin-bottom:22px}
-  h2{font-size:clamp(34px,4.5vw,52px);font-weight:600;line-height:1.02;letter-spacing:-.035em;margin:0}.discovery-heading p{max-width:38ch;margin:0;font-size:16px;line-height:1.55;color:var(--landing-muted)}
-  .discovery-heading a{color:var(--landing-ink);text-decoration:underline;text-underline-offset:4px}
+  .discovery{padding:36px 48px 32px}.discovery>h2{margin-bottom:12px}
+  h2{font-size:clamp(34px,4.5vw,52px);font-weight:600;line-height:1.02;letter-spacing:-.035em;margin:0}
   .data-links{display:flex;flex-wrap:wrap;gap:0 20px;margin-top:4px}
   .data-links a{display:inline-flex;gap:7px;align-items:center;min-height:44px;font-weight:600}
   .community-evidence .data-links a{text-decoration:underline;text-underline-offset:4px}
@@ -330,8 +302,7 @@
   .community-evidence h2{font-size:24px;margin:0 0 6px}
   .community-evidence p{max-width:55ch;margin:0;color:var(--landing-muted)}
   .scale-section{border-top:1px solid var(--landing-line)}
-  .scale-section>summary{box-sizing:border-box;cursor:pointer;min-height:56px;padding:16px 48px;font-size:16px;font-weight:600}
-  .scale-section>summary:focus-visible{outline:3px solid var(--focus);outline-offset:-4px}
+  .scale-section>h2{padding:32px max(48px,calc((100% - 1100px)/2)) 0}
   .landing-footer{padding:16px 48px;border-top:1px solid var(--landing-line);display:flex;gap:24px;align-items:center;justify-content:space-between}.landing-footer>span{font-size:23px;font-weight:600}.landing-footer>div{display:flex;gap:24px;font-size:12px;color:var(--landing-muted)}.landing-footer a{display:flex;align-items:center;min-height:44px}
   @media(max-width:700px){
     .hero{grid-template-columns:minmax(0,1fr);gap:16px;padding:26px 20px 20px}
@@ -339,12 +310,12 @@
     .hero-copy p{font-size:15px;margin-bottom:15px}
     .hero-example{--example-height:clamp(180px,51vw,285px)}
     .hero-example figcaption{padding:12px 13px 4px}
-    .discovery{padding:28px 20px}.discovery-heading{grid-template-columns:minmax(0,1fr);gap:10px;margin-bottom:16px}h2{font-size:34px}.discovery-heading p{font-size:14px}
+    .discovery{padding:28px 20px}h2{font-size:34px}
     .preview{height:230px}.preview>img{width:185%;max-width:none;height:100%;margin-top:0;margin-left:-40%;object-position:center}.preview-action{right:10px;bottom:20px;font-size:12px;gap:18px}
-    .scale-section>summary{padding-inline:20px}
+    .scale-section>h2{padding:24px 20px 0}
     .community-evidence{padding:20px}
     .landing-footer{padding:16px 20px;align-items:flex-start;flex-direction:column;gap:8px}.landing-footer>span{font-size:22px}
-    .hero-actions{gap:6px 14px}.hero-actions .action{padding:10px 12px;font-size:13px}.nearby-action{font-size:13px}
+    .hero-actions{gap:6px 14px}.hero-actions .action{padding:10px 12px;font-size:13px}
     .release-totals{grid-template-columns:1fr 1fr;gap:14px 16px}.release-totals dt{font-size:12px}.release-totals dd{font-size:37px}.activity-links{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.activity-links a{font-size:12px;gap:6px}.activity-links a svg{margin-left:auto}
   }
 </style>

@@ -48,7 +48,7 @@ API schemas own supported fields. They are not additional roadmaps.
   record. The carousel provides Pause and Next, suspends rotation while offscreen
   or in use, and starts static with reduced motion. Location precision stays in
   the full record. The landing page leaves the four shared destinations inactive.
-  The scale visualizations are available at the bottom in a collapsed section.
+  The scale visualizations are visible below the Scale of Animal Use heading.
   Use the shared system sans-serif across the public site. The comparison opens
   with the U.S. slaughter-line claim and two bold running totals.
   Every counter shows its total, a label saying what was counted since opening
@@ -104,9 +104,7 @@ API schemas own supported fields. They are not additional roadmaps.
   This locally implemented story uses a private-validated statistics edition;
   publication approval remains governed by the
   [aggregate statistics specification](../statistics/aggregate-statistics-spec.md).
-  Keep `Open the map` primary and `Find locations near me` secondary. Only that
-  explicit nearby click requests device permission. A one-time in-memory command
-  opens the map and searches within 50 miles; reloads and links never replay it.
+  Keep the Open the map action primary.
   The discovery section shows current release totals, mapped records and public
   source counts from validated public aggregates, with activity links into map
   results. Discovery copy names documented source-country coverage; initial
@@ -178,7 +176,12 @@ API schemas own supported fields. They are not additional roadmaps.
   results use the same summary without a pin. Show the name, activity and
   locality on separate lines. View full record opens the release-pinned page for
   location methods and coordinates, source evidence, and connections.
-  Search results keep their existing scope and pagination. Filters include
+  Search results keep their existing scope and pagination. A facility with an
+  eligible published point can open a satellite preview within its row. Records
+  opened from results offer Back to results and Previous or Next among the
+  loaded records. Search text, result order and list position stay in memory.
+  Show a specific activity for Other premises summaries where one is available.
+  The broad category still governs pin colors and filtering. Filters include
   Activity category, Country, and Source. Each checkbox applies immediately.
   Clear filters resets the selections, and closing keeps the applied filters.
   Opening search shows the current filters and a paginated first set of records,
@@ -362,13 +365,12 @@ API schemas own supported fields. They are not additional roadmaps.
   `Source-provided coordinates`; do not invent confidence or validation.
 - Hide unknown lifecycle and internal taxonomy/crosswalk versions from UI.
   Do not hide useful original classifications or source evidence.
-- Exact and inferred connections remain public and filterable at all available
-  confidence bands. Use `Exact source`, `Inferred`, and `Source` for the
+- Exact and inferred connections appear together in the record at every
+  available confidence band. Use `Exact source`, `Inferred`, and `Source` for the
   source-assertion method. Keep real evidence/signals accessible, not repeated
   general disclaimer paragraphs. No human-confirmed connection state.
 - A successful, unfiltered empty connection lookup omits the Connections section
   on the full page. The existing rail disclosure retains `None` without filters.
-  Keep controls when filters caused an otherwise nonempty list to have no matches.
   Loading, errors and empty results remain distinct.
 - Use only public graph routes and supported entity mappings. An organization
   summary does not gain a fabricated facility page. A canvas limit or API page
@@ -511,10 +513,8 @@ and required public unreviewed-community context.
 Release/profile eligibility and current restrictions apply to UI, APIs, caches,
 history and exports. Never expose private routes/tokens/raw evidence in the
 public bundle. Keep community submissions separate from curated records.
-Device location is optional and is not persisted by default.
-Request it only after Your location or Find locations near me is clicked. Keep its live camera in memory;
-links and browser history retain the prior public camera, including subsequent
-zoom/pan and navigation actions.
+The map does not request device location. Explicit city and visible-area searches
+remain available.
 
 Debug controls operate in memory with Reset defaults. Show current renderer,
 release identity, aggregate list/map matching state, meaningful timings and

@@ -62,6 +62,7 @@ for (const width of [1440, 375]) test(`direct evidence access and optional locat
   const panel = page.locator('.map-summary');
   if (width === 1440) {
     await page.goto(`./#/map?selected=${id}&release_id=${release}`);
+    await expect(page.getByRole('button', { name: 'Search map' })).toBeVisible({ timeout: 15_000 });
     await expect(panel.locator('strong')).toHaveText(row.canonical_name);
     await expect(panel.locator('p')).toHaveText(['Processing', 'Synthetic locality, Denmark']);
     await expect(panel.getByRole('link')).toHaveCount(1);
@@ -86,13 +87,21 @@ for (const width of [1440, 375]) test(`direct evidence access and optional locat
   await expect(location.getByRole('link', { name: 'Open in Google Maps', exact: true })).toHaveCount(0);
   await expect(full.getByRole('link', { name: 'Open in Map', exact: true })).toHaveAttribute('href', new RegExp(`release_id=${release}`));
   await expect(full.getByRole('link', { name: 'Open in Map', exact: true })).toHaveCSS('text-decoration-line', 'none');
-  await expect(full.getByRole('link', { name: 'Back to map', exact: true })).toHaveCSS('text-decoration-line', 'none');
+  const back = page.getByRole('navigation', { name: 'Record navigation', exact: true }).getByRole('link', { name: 'Back to map', exact: true });
+  await expect(back).toHaveCSS('text-decoration-line', 'none');
+  await expect(back).toHaveCSS('background-color', 'rgb(250, 248, 241)');
+  await expect(full.getByRole('link', { name: 'Back to map', exact: true })).toHaveCount(0);
   await full.getByRole('tab', { name: 'Classification', exact: true }).click();
   const classification = full.getByRole('tabpanel', { name: 'Classification', exact: true });
   await expect(classification.getByText('Activity classification', { exact: true })).toBeVisible();
   await full.getByRole('tab', { name: 'Source', exact: true }).click();
   const source = full.getByRole('tabpanel', { name: 'Source', exact: true });
-  await expect(source.locator('.compact-source .direct-source')).toHaveAttribute('href', row.provenance_source_url);
+  const openSource = source.getByRole('link', { name: 'Open source', exact: true });
+  await expect(openSource).toBeVisible();
+  await expect(openSource).toHaveAttribute('href', row.provenance_source_url);
+  await expect(openSource).toHaveAttribute('target', '_blank');
+  await expect(openSource).toHaveCSS('background-color', 'rgb(250, 248, 241)');
+  await expect(source.locator('a').filter({ hasText: row.provenance_source_name ?? '' })).toHaveCount(0);
   const sourceReview = source.locator('.source-review');
   await expect(source.getByRole('heading', { name: 'Source facts', exact: true })).toBeVisible();
   await expect(sourceReview.getByRole('heading', { name: 'Source and review', exact: true })).toBeVisible();
@@ -101,9 +110,10 @@ for (const width of [1440, 375]) test(`direct evidence access and optional locat
   await expect(sourceReview.locator('time')).toHaveCount(0);
   await expect(full.getByText('Synthetic former name', { exact: true })).toBeVisible();
   await expect(full.getByText('Government-sourced', { exact: true })).toBeVisible();
-  await expect(full.locator('.compact-source .direct-source')).toBeVisible();
+  await expect(full.getByRole('navigation', { name: 'Record contribution actions' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /^(Previous|Next)$/ })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await full.getByRole('link', { name: 'Back to map', exact: true }).click();
+  await back.click();
   await expect(page).toHaveURL(new RegExp(`#/map\\?.*release_id=${release}`));
   await expect(page.getByRole('button', { name: 'Search map' })).toBeVisible();
 });
@@ -216,6 +226,7 @@ for (const width of [320,1440]) test(`APHIS carrier explanation is readable at $
   await mockPublicRecord(page,{provenance_source_id:'us.aphis',category:'other_regulated_premises',taxonomy_display_category:'other_regulated_premises',taxonomy_primary_categories:['other_regulated_premises'],taxonomy_leaf_activities:[{key:'general_food_business',label:'General food business'}],taxonomy_assignments:[],native_activity_code:'Class T',native_activity_label:'Class T - Carrier',processing_activities:{},species_slaughtered:{},derived_source_volume_ranges:undefined});
   await page.goto(`./#/records/${id}?profile=official&release_id=${release}`);
   const detail=page.locator('.public-record'),explanation=detail.locator('[data-classification-explanation]');
+  await expect(detail.locator('.record-category')).toHaveText('Carrier');
   await expect(explanation).toHaveText('APHIS Class T carriers transport regulated animals for hire, including by road, air, rail or sea.');
   await expect(explanation).not.toContainText(/laborator|Recorded activities/);
   await expect(page.getByText('Local V2 list response was rejected.',{exact:true})).toHaveCount(0);
@@ -286,7 +297,8 @@ test('unmapped public records do not create a location map', async ({ page }) =>
 });
 
 for(const state of ['empty','populated','error'] as const) test(`facility Connections tab reflects for ${state} data`,async({page})=>{
-  await mockPublicRecord(page);
+  await page.setViewportSize({ width: 375, height: 760 });
+  await mockPublicRecord(page, state === 'populated' ? { provenance_source_id: 'us.aphis' } : {});
   await page.route('**/api/v2/graph/**',route=>{
     if(state==='error')return route.fulfill({status:503,json:{}});
     const endpoint=(entity_type:string,entity_id:string,display_name:string)=>({entity_type,entity_id,display_name,source_id:'synthetic-source',identifier_type:'synthetic',source_identifier:entity_id});
@@ -300,6 +312,11 @@ for(const state of ['empty','populated','error'] as const) test(`facility Connec
   if (state === 'empty') { await expect(tab).toHaveCount(0); return; }
   await tab.click();
   const panel = page.getByRole('tabpanel', { name: 'Connections', exact: true });
+  await expect(panel.getByRole('combobox')).toHaveCount(0);
+  const tabs = page.getByRole('tab');
+  await expect(tabs).toHaveCount(state === 'populated' ? 5 : 4);
+  const widths = await tabs.evaluateAll(elements => elements.map(element => element.getBoundingClientRect().width));
+  expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(1);
   if (state === 'populated') {
     await expect(panel.getByText('Synthetic research organization', { exact: true })).toBeVisible();
     await expect(panel.getByRole('heading', { name: 'Method and evidence', exact: true })).toBeVisible();

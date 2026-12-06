@@ -140,7 +140,10 @@ for (const { route, width, surface, label } of publicViews) {
       await expectReadable(page.locator('.faq-page p').first(), 'FAQ body text');
     }
     if (label === 'facility') {
-      await expect(page.locator('main')).toHaveCSS('background-color', 'rgb(242, 240, 232)');
+      await expect(page.locator('.public-record')).toHaveCSS('background-color', 'rgb(242, 240, 232)');
+      const paper = (await page.locator('.public-record').boundingBox())!;
+      expect(paper.width).toBeLessThan(width);
+      expect(paper.x).toBeGreaterThan(0);
       await expectReadable(page.getByRole('tab', { name: 'Location', exact: true }), 'Record tab');
       await expectReadable(page.locator('.aphis-reports a').first(), 'APHIS report link');
     }
