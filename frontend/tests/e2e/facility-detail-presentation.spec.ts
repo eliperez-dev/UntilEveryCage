@@ -346,9 +346,16 @@ for(const state of ['empty','populated','error'] as const) test(`facility Connec
     graphCalls += 1;
     await pendingLookup;
     if(state==='error')return route.fulfill({status:503,json:{}});
-    const endpoint=(entity_type:string,entity_id:string,display_name:string)=>({entity_type,entity_id,display_name,source_id:'synthetic-source',identifier_type:'synthetic',source_identifier:entity_id});
+    const endpoint=(entity_type:string,entity_id:string,display_name:string | null)=>({entity_type,entity_id,display_name,source_id:'synthetic-source',identifier_type:'synthetic',source_identifier:'synthetic-internal-identifier'});
     const edge={connection_edge_id:'550e8400-e29b-41d4-a716-446655440009',from:endpoint('facility',id,'Synthetic facility'),to:endpoint('organization','550e8400-e29b-41d4-a716-446655440008','Synthetic research organization'),relationship_type:'source_assertion',connection_type:'exact',confidence:1,confidence_band:'exact',match_method:'exact_source_identifier',signals:{},contradictions:[],provenance:{source_ids:['synthetic-source'],observed_at:observed,release_id:release},source_references:[{source_id:'synthetic-source'}],observed_at:observed,computed_at:observed,ruleset:'synthetic-rules',conflicting:false,publication_warning:'Synthetic connection fixture',disclaimer:'Synthetic evidence only'};
-    return route.fulfill({json:{api_version:'v2-graph-v1',data:state==='populated'?[edge]:[],meta:{...meta,limit:20,page_max:100,next_cursor:null,public_projection:true}}});
+    const inferred = {
+      ...edge,
+      connection_edge_id: '550e8400-e29b-41d4-a716-446655440010',
+      to: endpoint('organization', '550e8400-e29b-41d4-a716-446655440011', null),
+      connection_type: 'inferred', confidence: 0.75, confidence_band: 'medium',
+      match_method: 'shared_business_name', signals: { shared_name: true },
+    };
+    return route.fulfill({json:{api_version:'v2-graph-v1',data:state==='populated'?[edge, inferred]:[],meta:{...meta,limit:20,page_max:100,next_cursor:null,public_projection:true}}});
   });
   await page.goto(`./#/records/${id}?profile=official&release_id=${release}`);
   await expect.poll(() => graphCalls).toBe(1);
@@ -366,9 +373,15 @@ for(const state of ['empty','populated','error'] as const) test(`facility Connec
   const widths = await tabs.evaluateAll(elements => elements.map(element => element.getBoundingClientRect().width));
   expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(1);
   if (state === 'populated') {
-    await expect(panel.getByText('Synthetic research organization', { exact: true })).toBeVisible();
-    await expect(panel.getByRole('heading', { name: 'Method and evidence', exact: true })).toBeVisible();
-    await expect(panel.getByText('Exact source identifier', { exact: true })).toBeVisible();
+    const named = panel.getByRole('listitem').filter({ hasText: 'Synthetic research organization' });
+    const unnamed = panel.getByRole('listitem').filter({ hasText: 'Inferred' });
+    await expect(named.getByText('Exact source', { exact: true })).toBeVisible();
+    await expect(named.getByRole('heading', { name: 'Method and evidence', exact: true })).toBeVisible();
+    await expect(named.getByText('Exact source identifier', { exact: true })).toBeVisible();
+    await expect(unnamed.getByText('Organization', { exact: true })).toBeVisible();
+    await expect(unnamed.getByText(/Inferred · medium confidence/i)).toBeVisible();
+    await expect(unnamed.getByText('Shared name', { exact: true })).toBeVisible();
+    await expect(panel).not.toContainText(/synthetic-internal-identifier|Synthetic evidence only/);
   } else await expect(panel.getByRole('button', { name: 'Retry', exact: true })).toBeVisible();
   expect(graphCalls).toBe(1);
 });

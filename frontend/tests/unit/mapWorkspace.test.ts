@@ -46,22 +46,16 @@ describe('map workspace population', () => {
 });
 
 describe('map workspace resize', () => {
-  it('resizes without replacing a shared or manually panned camera or touching sources', () => {
+  it('resizes during a flight and after deselection without replacing the camera or touching sources', () => {
     const map = { resize: vi.fn(), jumpTo: vi.fn(), getSource: vi.fn(), addSource: vi.fn() };
+    resizeWorkspaceMap(map, [0, 51], true);
     resizeWorkspaceMap(map, null, false);
-    expect(map.resize).toHaveBeenCalledOnce();
+    expect(map.resize).toHaveBeenCalledTimes(2);
     expect(map.jumpTo).not.toHaveBeenCalled();
     expect(map.getSource).not.toHaveBeenCalled();
     expect(map.addSource).not.toHaveBeenCalled();
   });
 
-  it('leaves repeated panel layout changes to the existing renderer', () => {
-    const map = { resize: vi.fn(), jumpTo: vi.fn() };
-    resizeWorkspaceMap(map, [0, 51], true);
-    resizeWorkspaceMap(map, null, false);
-    expect(map.resize).toHaveBeenCalledTimes(2);
-    expect(map.jumpTo).not.toHaveBeenCalled();
-  });
   it('keeps an explicitly selected pin centered after its flight has finished', () => {
     const map = { resize: vi.fn(), jumpTo: vi.fn() };
     resizeWorkspaceMap(map, [0, 51], false);

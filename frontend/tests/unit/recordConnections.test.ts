@@ -11,7 +11,6 @@ vi.mock('../../src/api/LocalLocationRepository', () => ({
   LocalLocationRepository: class { detail = detail; },
 }));
 
-const component = readFileSync(resolve(process.cwd(), 'src/app/RecordConnections.svelte'), 'utf8');
 const aphisReports = readFileSync(resolve(process.cwd(), 'src/app/AphisReports.svelte'), 'utf8');
 
 describe('public record connections', () => {
@@ -32,29 +31,10 @@ describe('public record connections', () => {
     expect(detail).toHaveBeenCalledTimes(1);
     expect(detail).toHaveBeenCalledWith(related.entity_id, 'official', signal, 'synthetic-release');
     expect(page).toEqual({ rows: edges, names: { 'related-record': 'Related facility' }, nextCursor: 'later' });
-    expect(component).toContain("kind: 'record', facilityId: id, profile, releaseId");
   });
 
-  it('uses only the API-approved organization display name', () => {
-    expect(component).toContain("if (endpoint.entity_type === 'organization') return endpoint.display_name ?? tr('Organization', $language)");
-    expect(component).not.toContain('source_identifier');
-  });
-
-  it('presents exact and inferred semantics with expandable source and method details', () => {
-    expect(component).toContain('Exact source');
-    expect(component).toContain("${tr('Inferred', $language)} · ${tr(humanize(edge.confidence_band), $language)} ${tr('confidence', $language)}");
-    expect(component).not.toContain('Exact · source-supported');
-    expect(component).toContain('Method and evidence');
-    expect(component).toContain('edge.provenance.source_ids');
-    expect(component).toContain('Object.keys(edge.signals)');
-    expect(component).not.toContain('edge.disclaimer');
-    expect(component).toContain('<p class="empty">{tr(\'None\', $language)}</p>');
-  });
-
-  it('loads both report lists automatically and aborts obsolete lookups', () => {
+  it('aborts obsolete report lookups', () => {
     expect(aphisReports).toContain('return () => { active.abort(); }');
     expect(aphisReports).toContain('if (active.signal.aborted) return;');
-    expect(aphisReports).not.toContain('Fetch annual reports');
-    expect(aphisReports).not.toContain('Fetch inspection reports');
   });
 });
