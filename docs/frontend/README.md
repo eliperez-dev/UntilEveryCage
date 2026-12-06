@@ -312,11 +312,12 @@ API schemas own supported fields. They are not additional roadmaps.
 - Full pages start with the facility name, location, text category, generated
   summary, available volume estimates and satellite preview. Back to map restores the originating map view. The
   preview centers the map on the selected facility in the same release.
-  Location, Classification, and Source have separate tabs. Source facts and
-  Source and review open expanded in Source. Reports appears for applicable
-  APHIS facilities, and Connections appears when available.
+  Location, Classification, and Source have separate tabs. Each section's
+  contents are visible under regular headings within the selected tab.
+  Reports appears for applicable APHIS facilities, and Connections appears
+  when available.
   The full page keeps released annual counts and dated inspection evidence in
-  the Report details disclosure within APHIS reports.
+  Report details within APHIS reports.
   Source and review shows the source and its origin. The source name links to
   the validated HTTPS source URL when available. Missing links stay plain text.
   The facility heading shows the name.

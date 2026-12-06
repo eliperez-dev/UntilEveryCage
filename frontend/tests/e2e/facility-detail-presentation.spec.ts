@@ -93,15 +93,13 @@ for (const width of [1440, 375]) test(`direct evidence access and optional locat
   await full.getByRole('tab', { name: 'Source', exact: true }).click();
   const source = full.getByRole('tabpanel', { name: 'Source', exact: true });
   await expect(source.locator('.compact-source .direct-source')).toHaveAttribute('href', row.provenance_source_url);
-  const sourceFacts = source.locator('.source-facts');
-  const sourceReview = source.locator('details').filter({ has: page.locator('summary', { hasText: /^Source and review$/ }) });
-  await expect(sourceFacts).toHaveAttribute('open', '');
-  await expect(sourceReview).toHaveAttribute('open', '');
+  const sourceReview = source.locator('.source-review');
+  await expect(source.getByRole('heading', { name: 'Source facts', exact: true })).toBeVisible();
+  await expect(sourceReview.getByRole('heading', { name: 'Source and review', exact: true })).toBeVisible();
+  await expect(full.locator('.record-tab-content details, .record-tab-content summary')).toHaveCount(0);
   await expect(sourceReview.getByText(/^(Observed|Retrieved|Publication)\b/)).toHaveCount(0);
   await expect(sourceReview.locator('time')).toHaveCount(0);
   await expect(full.getByText('Synthetic former name', { exact: true })).toBeVisible();
-  await sourceFacts.locator('summary').click();
-  await expect(full.getByText('Synthetic former name', { exact: true })).toBeHidden();
   await expect(full.getByText('Government-sourced', { exact: true })).toBeVisible();
   await expect(full.locator('.compact-source .direct-source')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -154,7 +152,7 @@ test('a verified slaughter range keeps its codebook in Source facts even without
   await page.goto(`./#/records/${id}?profile=official&release_id=${release}`);
   await page.getByRole('tab', { name: 'Source', exact: true }).click();
   const sourceFacts = page.getByRole('tabpanel', { name: 'Source', exact: true }).locator('.source-facts');
-  await expect(sourceFacts).toHaveAttribute('open', '');
+  await expect(sourceFacts.getByRole('heading', { name: 'Source facts', exact: true })).toBeVisible();
   await expect(sourceFacts.getByRole('link', { name: 'Source codebook' })).toHaveAttribute('href', 'https://example.test/codebook');
   await expect(sourceFacts.locator('dl')).toHaveCount(0);
 });
@@ -239,6 +237,9 @@ test('French research narrative labels the exact reported count and year, withou
   const explanation=page.locator('.public-record [data-classification-explanation]');
   await expect(explanation).toContainText('Le rapport de l’exercice 2025 recense 15 animaux parmi les espèces déclarées.');
   await expect(explanation).not.toContainText(/mort|tués|sacrifi|estimated/);
+  const reportFacts = page.locator('.report-facts');
+  await expect(reportFacts.getByRole('heading')).toBeVisible();
+  await expect(reportFacts.getByText('Synthetic species A: 12', { exact: true })).toBeVisible();
   if(process.env.UEC_CLASSIFICATION_CAPTURE_DIR) await page.screenshot({path:`${process.env.UEC_CLASSIFICATION_CAPTURE_DIR}/classification-research-fr-mobile.png`});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)).toBe(false);
 });
@@ -299,8 +300,11 @@ for(const state of ['empty','populated','error'] as const) test(`facility Connec
   if (state === 'empty') { await expect(tab).toHaveCount(0); return; }
   await tab.click();
   const panel = page.getByRole('tabpanel', { name: 'Connections', exact: true });
-  if (state === 'populated') await expect(panel.getByText('Synthetic research organization', { exact: true })).toBeVisible();
-  else await expect(panel.getByRole('button', { name: 'Retry', exact: true })).toBeVisible();
+  if (state === 'populated') {
+    await expect(panel.getByText('Synthetic research organization', { exact: true })).toBeVisible();
+    await expect(panel.getByRole('heading', { name: 'Method and evidence', exact: true })).toBeVisible();
+    await expect(panel.getByText('Exact source identifier', { exact: true })).toBeVisible();
+  } else await expect(panel.getByRole('button', { name: 'Retry', exact: true })).toBeVisible();
 });
 
 test('a failed map image leaves the facility record readable and announces the map limitation', async ({ page }) => {

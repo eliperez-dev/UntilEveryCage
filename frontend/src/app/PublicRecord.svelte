@@ -153,8 +153,8 @@
       <div class="record-tab-content" role="tabpanel" id="record-panel-reports" aria-labelledby="record-tab-reports" tabindex="0" hidden={activeTab !== 'reports'}>
         <AphisReports facilityId={record.id} releaseId={currentRelease} {profile} sourceId={record.sourceId} {sourceFacts}>
           {#if sourceFacts?.aphisAnnualReports?.length || sourceFacts?.aphisDatedInspections?.length}
-            <details class="report-facts">
-              <summary>{tr('Report details', $language)}</summary>
+            <section class="record-section report-facts">
+              <h3>{tr('Report details', $language)}</h3>
               <dl>
                 {#each sourceFacts.aphisAnnualReports ?? [] as report (report.fiscalYear)}
                   {@const href = safeHttps(report.sourceUrl)}
@@ -165,13 +165,13 @@
                   <div><dt>{tr('APHIS inspection', $language)}</dt><dd>{inspection.inspectionDate}{#if href} <a href={href} target="_blank" rel="noopener noreferrer">{tr('Source record', $language)}</a>{/if}</dd></div>
                 {/each}
               </dl>
-            </details>
+            </section>
           {/if}
         </AphisReports>
       </div>
     {/if}
     <div class="record-tab-content" role="tabpanel" id="record-panel-connections" aria-labelledby={showConnections ? 'record-tab-connections' : undefined} tabindex="0" hidden={activeTab !== 'connections'}>
-      <RecordConnections facilityId={record.id} releaseId={currentRelease} {profile}
+      <RecordConnections facilityId={record.id} releaseId={currentRelease} {profile} inlineEvidence
         onstatechange={({ available, loading }) => { if (available || !loading) showConnections = available; }} />
     </div>
     <div class="record-tab-content" role="tabpanel" id="record-panel-location" aria-labelledby="record-tab-location" tabindex="0" hidden={activeTab !== 'location'}>
@@ -196,8 +196,8 @@
     </div>
     <div class="record-tab-content" role="tabpanel" id="record-panel-source" aria-labelledby="record-tab-source" tabindex="0" hidden={activeTab !== 'source'}>
       {#if hasSourceFactRows || volumeCodebooks.length}
-        <details class="source-disclosure source-facts" open>
-          <summary>{tr('Source facts', $language)}</summary>
+        <section class="record-section source-facts">
+          <h2>{tr('Source facts', $language)}</h2>
           {#if hasSourceFactRows}
             <dl>
               {#if sourceFacts?.alternateNames?.length}<div><dt>{tr('Also known as', $language)}</dt><dd>{sourceFacts.alternateNames.join(' · ')}</dd></div>{/if}
@@ -210,16 +210,16 @@
           {#if volumeCodebooks.length}
             <p class="codebook-links">{#each volumeCodebooks as href, index (href)}<a {href} target="_blank" rel="noopener noreferrer">{tr('Source codebook', $language)}{volumeCodebooks.length > 1 ? ` ${index + 1}` : ''}</a>{/each}</p>
           {/if}
-        </details>
+        </section>
       {/if}
-      <details class="source-disclosure" open>
-        <summary>{tr('Source and review', $language)}</summary>
+      <section class="record-section source-review">
+        <h2>{tr('Source and review', $language)}</h2>
         {#if record.source || directSourceUrl}<p class="compact-source">{#if directSourceUrl}<a class="direct-source" href={directSourceUrl} target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"><span>{record.source || tr('Source', $language)}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6m0-6L10 14M10 4H4v16h16v-6"/></svg><span class="sr-only"> ({tr('opens in a new tab', $language)})</span></a>{:else if record.source}<span>{record.source}</span>{/if}</p>{/if}
         <dl>
           <div><dt>{tr('Source', $language)}</dt><dd>{record.source} {#if directSourceUrl}<a href={directSourceUrl} target="_blank" rel="noopener noreferrer">{tr('Open source', $language)}</a>{/if}</dd></div>
           <div><dt>{tr('Source origin', $language)}</dt><dd>{record.evidence?.sourceType === 'user_submitted' ? tr('Community-submitted', $language) : record.evidence?.sourceType === 'secondary' ? tr('Secondary source', $language) : tr('Government-sourced', $language)}</dd></div>
         </dl>
-      </details>
+      </section>
     </div>
     <nav aria-label={tr('Record contribution actions', $language)}>{#each [['evidence','Add evidence'],['correction','Suggest a correction'],['privacy-removal','Privacy or removal']] as [type,label]}<a href={`#/contribute/${type}?target=${encodeURIComponent(record.id)}`}>{tr(label ?? '', $language)}</a>{/each}</nav>
   {/if}
@@ -249,9 +249,9 @@
   .direct-source { display:inline-flex;align-items:center;gap:.35rem;min-width:0;max-width:100%;min-height:44px;padding:.25rem 0; }
   .direct-source > span:first-child { min-width:0;overflow-wrap:anywhere; }
   .direct-source svg { width:.9rem;height:.9rem;flex:none;fill:none;stroke:currentColor;stroke-width:1.5; }
-  .source-disclosure { border-bottom:1px solid var(--line); }
-  details > summary { min-height:2.75rem;padding:.65rem 0;cursor:pointer;font-size:.875rem; }
-  details > dl { margin:0 0 .7rem; }
+  .record-section { padding: .45rem 0 .75rem; }
+  .record-section + .record-section, .report-facts { border-top: 1px solid var(--line); margin-top: .35rem; padding-top: .8rem; }
+  .record-section :is(h2, h3) { margin: 0 0 .35rem; font-size: .9375rem; font-weight: 650; }
   .codebook-links { display:flex;flex-wrap:wrap;gap:0 1rem;margin:0; }
   .codebook-links a { display:inline-flex;align-items:center;min-height:2.75rem; }
   .record-category { margin: .25rem 0; font-size: .875rem; font-weight: 600; }
@@ -265,7 +265,7 @@
   button { min-height: 2.75rem; padding: .4rem .6rem; background: var(--panel); border: 1px solid var(--line); color: var(--ink); font: inherit; }
   .sr-only { position: absolute; width: 1px; height: 1px; clip: rect(0, 0, 0, 0); overflow: hidden; white-space: nowrap; }
   .warning { padding: .75rem; border-left: 3px solid var(--focus); background: var(--panel); color: var(--ink); }
-  a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+  a:focus-visible, button:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
   @media (max-width: 40rem) { .public-record { width: calc(100% - 2rem); } .record-tabs button { flex: 1 1 0; min-width: 0; padding-inline: .3rem; } dl div { grid-template-columns: 1fr; gap: .15rem; } }
   @media (max-width: 28rem) { .record-tabs.many-tabs { flex-wrap: wrap; } .record-tabs.many-tabs button { flex-basis: 33%; } }
 </style>

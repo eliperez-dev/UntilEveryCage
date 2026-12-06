@@ -6,7 +6,7 @@
   import type { PublicGraphConnection } from '../api/publicGraphSchema';
   import { serializeRoute } from './routeState';
 
-  let { facilityId, releaseId, profile = 'official', rail = false, hideWhenEmpty = false, onstatechange }: { facilityId: string; releaseId: string; profile?: LocalProfile; rail?: boolean; hideWhenEmpty?: boolean; onstatechange?: ((state: { count:number; loading:boolean; error:boolean; available:boolean }) => void) | undefined } = $props();
+  let { facilityId, releaseId, profile = 'official', rail = false, hideWhenEmpty = false, inlineEvidence = false, onstatechange }: { facilityId: string; releaseId: string; profile?: LocalProfile; rail?: boolean; hideWhenEmpty?: boolean; inlineEvidence?: boolean; onstatechange?: ((state: { count:number; loading:boolean; error:boolean; available:boolean }) => void) | undefined } = $props();
   const graph = new PublicGraphRepository();
   const locations = new LocalLocationRepository();
   let rows = $state<readonly PublicGraphConnection[]>([]);
@@ -111,6 +111,16 @@
   });
 </script>
 
+{#snippet evidence(edge: PublicGraphConnection)}
+  <dl>
+    <div><dt>{tr('Method', $language)}</dt><dd>{tr(humanize(edge.match_method), $language)}</dd></div>
+    <div><dt>{tr('Source', $language)}</dt><dd>{edge.provenance.source_ids.join(', ')}</dd></div>
+    <div><dt>{tr('Observed', $language)}</dt><dd><time datetime={edge.observed_at}>{new Date(edge.observed_at).toLocaleDateString($language)}</time></dd></div>
+    {#if Object.keys(edge.signals).length}<div><dt>{tr('Signals', $language)}</dt><dd>{Object.keys(edge.signals).map(value => tr(humanize(value), $language)).join(', ')}</dd></div>{/if}
+    {#if edge.contradictions.length}<div><dt>{tr('Contradictions', $language)}</dt><dd>{edge.contradictions.length} {tr('recorded', $language)}</dd></div>{/if}
+  </dl>
+{/snippet}
+
 {#if !hideWhenEmpty || loading || error || rows.length || hasFilters || nextCursor}
 <section class="connections" class:rail aria-labelledby="connections-heading">
   <h2 id="connections-heading">{tr('Connections', $language)}</h2>
@@ -130,16 +140,15 @@
           <span class="relationship">{tr(humanize(edge.relationship_type), $language)}</span>
         </div>
         <p class="meta"><span>{edge.connection_type === 'exact' ? tr('Exact source', $language) : `${tr('Inferred', $language)} · ${tr(humanize(edge.confidence_band), $language)} ${tr('confidence', $language)}`}</span>{#if edge.connection_type === 'inferred'}<span>{Math.round(edge.confidence * 100)}%</span>{/if}</p>
-        <details>
-          <summary>{tr('Method and evidence', $language)}</summary>
-          <dl>
-            <div><dt>{tr('Method', $language)}</dt><dd>{tr(humanize(edge.match_method), $language)}</dd></div>
-            <div><dt>{tr('Source', $language)}</dt><dd>{edge.provenance.source_ids.join(', ')}</dd></div>
-            <div><dt>{tr('Observed', $language)}</dt><dd><time datetime={edge.observed_at}>{new Date(edge.observed_at).toLocaleDateString($language)}</time></dd></div>
-            {#if Object.keys(edge.signals).length}<div><dt>{tr('Signals', $language)}</dt><dd>{Object.keys(edge.signals).map(value => tr(humanize(value), $language)).join(', ')}</dd></div>{/if}
-            {#if edge.contradictions.length}<div><dt>{tr('Contradictions', $language)}</dt><dd>{edge.contradictions.length} {tr('recorded', $language)}</dd></div>{/if}
-          </dl>
-        </details>
+        {#if inlineEvidence}
+          <h3>{tr('Method and evidence', $language)}</h3>
+          {@render evidence(edge)}
+        {:else}
+          <details>
+            <summary>{tr('Method and evidence', $language)}</summary>
+            {@render evidence(edge)}
+          </details>
+        {/if}
       </li>
     {/each}
   </ul>
@@ -151,6 +160,7 @@
 <style>
   .connections { margin-top: 1rem; padding-top: .8rem; border-top: 1px solid var(--line); color: var(--ink); }
   .connections h2 { margin: 0 0 .35rem; font-size: 1rem; font-weight: 600; }
+  .connections h3 { margin: .65rem 0 .25rem; font-size: .875rem; font-weight: 650; }
   .empty { margin: .35rem 0; }
   .controls { display: flex; flex-wrap: wrap; gap: .6rem 1rem; margin: .5rem 0; }
   .controls label { display: flex; align-items: center; gap: .35rem; font-size: .8125rem; }
