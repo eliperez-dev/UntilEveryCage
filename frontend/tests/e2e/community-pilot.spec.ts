@@ -21,7 +21,7 @@ const publicRelease = 'synthetic-public-release';
 const claimWarning = 'Unreviewed community claim: not verified by Until Every Cage.';
 const secret = 'synthetic-one-time-receipt-secret';
 const claimDto = { submission_id:id, kind:'facility', record_id:recordId, release_id:release, public_record_url:`/api/v2/locations/${recordId}?profile=community&release_id=${release}`, origin:'community-submitted', factual_review_status:'unreviewed', project_approval:'not-approved', warning:claimWarning };
-const rowDto = { submission_id:id, kind:'facility', status:'received', created_at:'2026-10-01T12:00:00Z', label:'Synthetic facility claim', country_code:'DK', locality:'Sample locality', claimed_activity:'Synthetic activity', source_url:'https://example.test/synthetic-source', observed_on:'2026-09-20', description:'Synthetic queue context', location_text:'Broad synthetic area', claimed_precision:'coarse', location_input_method:'manual_pin', claimed_latitude:55.7, claimed_longitude:12.5, target_record_id:recordId, duplicate_record_id:null, contact_email:'private-synthetic@example.test', receipt_secret_hash:'synthetic-never-render' };
+const rowDto = {review_token:'a'.repeat(64),publication_version:null, submission_id:id, kind:'facility', status:'received', created_at:'2026-10-01T12:00:00Z', label:'Synthetic facility claim', country_code:'DK', locality:'Sample locality', claimed_activity:'Synthetic activity', source_url:'https://example.test/synthetic-source', observed_on:'2026-09-20', description:'Synthetic queue context', location_text:'Broad synthetic area', claimed_precision:'coarse', location_input_method:'manual_pin', claimed_latitude:55.7, claimed_longitude:12.5, target_record_id:recordId, duplicate_record_id:null, contact_email:'private-synthetic@example.test', receipt_secret_hash:'synthetic-never-render' };
 const publicWire = {facility_id:recordId,canonical_name:'Synthetic public facility',city:'Synthetic locality',country_code:'DK',category:'processing_and_preparation',source_type:'official',publication_profile:'official',factual_review_status:'reviewed',privacy_screening_status:'passed',project_approval:'approved',reviewer_role:null,publication_warning:null,display_precision:'unmapped',latitude:null,longitude:null,first_observed_at:null,last_observed_at:'2026-01-01T00:00:00Z',observation_count:1,lifecycle_status:'active_observed',provenance_source_id:'synthetic.source',provenance_source:null,provenance_source_name:'Synthetic public authority',provenance_source_url:'https://example.test/source',provenance_retrieved_at:'2026-01-01T00:00:00Z',source_rights_status:'cleared',release_id:publicRelease,release_ruleset_version:'synthetic-rules'};
 async function mockCommunityApi(page: Page) {
   // Every API request is intercepted. No test can reach the configured hosted intake.
@@ -34,7 +34,7 @@ async function mockCommunityApi(page: Page) {
     if(path==='/api/community/submissions'&&request.method()==='POST') return json({submission_id:id,receipt_secret:secret,status:'received'},201);
     if(path==='/api/community/status'&&request.method()==='POST') return json({submission_id:id,status:'published',public_record_url:claimDto.public_record_url});
     if(path==='/api/private/community/submissions'&&request.method()==='GET') return json({pending_count:1,submissions:[{...rowDto,status:url.searchParams.get('status')==='screened'?'screened':'received'}]});
-    if(path.endsWith('/disposition')&&request.method()==='POST') return json({status:'screened'});
+    if(path.endsWith('/disposition')&&request.method()==='POST') return json({submission_id:id,status:'screened',review_token:'a'.repeat(64)});
     if(path==='/api/v2/releases/manifest') return json({api_version:'v2',data:{profile:'community',release_id:release}});
     if(path==='/api/community/claims') return json({claims:[claimDto],claim_count:1,warning:claimWarning});
     if(path===`/api/community/claims/${id}`) return json(claimDto);
@@ -48,8 +48,8 @@ test('email is optional and an eligible reviewer can queue one reply', async ({p
   await page.route('**/api/community/capabilities', route => route.fulfill({json:{enabled:true,
     types:['facility','evidence','correction','duplicate','privacy_removal'],email_updates_enabled:true}}));
   await page.goto('#/contribute');
-  await page.getByLabel('Facility name').fill('Synthetic email test');
-  const email = page.getByLabel('Email for follow-up (optional)');
+  await page.getByLabel('Facility name').fill('Synthetic email test'); await page.locator('select[name=claimed_activity]').selectOption('unclassified');
+  const email = page.getByLabel('Email for follow-up');
   await expect(email).toBeVisible();
   await expect(email).not.toHaveAttribute('required');
   await page.getByRole('checkbox',{name:'I have permission to share this information.'}).check();
@@ -68,10 +68,10 @@ test('email is optional and an eligible reviewer can queue one reply', async ({p
   });
   await page.goto('#/contribution-review');
   await page.getByLabel('Operator token').fill('synthetic-operator-token');
-  await page.getByRole('button',{name:'Open restricted queue'}).click();
-  await page.getByRole('button',{name:'Reply',exact:true}).click();
-  await page.getByLabel('Reply to contributor').fill('Synthetic reviewer reply.');
-  const send = page.getByRole('button',{name:'Send reply',exact:true});
+  await page.getByRole('button',{name:'Open review queue'}).click();
+  await page.getByRole('button',{name:'Email contributor',exact:true}).click();
+  await page.getByLabel('Message to contributor').fill('Synthetic reviewer reply.');
+  const send = page.getByRole('button',{name:'Send email',exact:true});
   await send.click();
   await expect(page.getByRole('alert')).toBeVisible();
   await send.click();
@@ -81,17 +81,19 @@ test('email is optional and an eligible reviewer can queue one reply', async ({p
   await expect(page.getByText(rowDto.contact_email,{exact:true})).toHaveCount(0);
 });
 
-const task=(page:Page,name:string)=>({click:async()=>{
+async function chooseKind(page:Page,kind:string){
   const chooser=page.locator('#contribution-task');
-  if(await chooser.isVisible()){
-    const kind:Record<string,string>={'Add a facility':'facility','Update a record':'correction','Report a problem':'bug','Privacy / removal':'privacy_removal'};
-    await chooser.selectOption(kind[name]!);
-  }else await page.getByRole('navigation',{name:'Contribution tasks'}).getByRole('link',{name,exact:false}).click();
-}});
-const subtype=(page:Page,name:string)=>page.getByRole('navigation',{name:'Type of update'}).getByRole('link',{name,exact:true});
+  if(await chooser.isVisible())return void await chooser.selectOption(kind);
+  const contribute=['facility','evidence'].includes(kind);
+  await page.getByRole('navigation',{name:'Contribution categories'}).getByRole('link',{name:contribute?/^Contribute/:/^Report a problem/}).click();
+  const labels:Record<string,string>={facility:'New facility',evidence:'Evidence',correction:'Correction',duplicate:'Duplicate',privacy_removal:'Privacy / removal',bug:'Website bug'};
+  await page.getByRole('navigation',{name:contribute?'Contribution type':'Problem type',exact:true}).getByRole('link',{name:labels[kind],exact:true}).click();
+}
+const task=(page:Page,name:string)=>({click:()=>chooseKind(page,({'Add a facility':'facility','Update a record':'correction','Report a problem':'bug','Privacy / removal':'privacy_removal'} as Record<string,string>)[name]!)});
+const subtype=(page:Page,name:string)=>({click:()=>chooseKind(page,name.toLowerCase())});
 async function submitAndTrack(page:Page,bug=false){await page.getByRole('button',{name:bug?'Send report':'Send for review',exact:true}).click();await expect(page.getByRole('heading',{name:'Contribution received',exact:true})).toBeVisible();return page.getByRole('link',{name:bug?'Track report':'Track submission',exact:true});}
 
-test('legacy entry and task switches retain each draft in page memory without loading a map',async({page})=>{
+test('legacy entry and task switches retain each draft with location fields exposed',async({page})=>{
   const pageErrors:string[]=[];page.on('pageerror',error=>pageErrors.push(error.message));
   const map='#/map?lat=44.5&lon=8.1&z=5&basemap=satellite&release_id='+publicRelease;
   await page.goto(`#/contribute/evidence?target=${recordId}&map=${encodeURIComponent(map)}`);
@@ -101,8 +103,8 @@ test('legacy entry and task switches retain each draft in page memory without lo
   await subtype(page,'Correction').click();
   await page.getByLabel('What should be corrected?').fill('Synthetic retained correction');
   await task(page,'Add a facility').click();
-  await page.getByLabel('Facility name').fill('Synthetic retained facility');
-  await expect(page.locator('.pin-map')).toHaveCount(0);
+  await page.getByLabel('Facility name').fill('Synthetic retained facility'); await page.locator('select[name=claimed_activity]').selectOption('unclassified');
+  await expect(page.locator('.pin-map')).toHaveCount(1);
   await task(page,'Report a problem').click();
   await page.getByLabel('What happened?').fill('Synthetic retained bug');
   await task(page,'Update a record').click();
@@ -121,19 +123,18 @@ test('legacy entry and task switches retain each draft in page memory without lo
   expect(JSON.stringify(storage)).not.toContain('Synthetic retained');expect(pageErrors).toEqual([]);
 });
 
-test('optional location opens only on request, supports map fallback and preserves points between tasks',async({page})=>{
+test('location is exposed, supports map fallback and preserves points between tasks',async({page})=>{
   await page.addInitScript(()=>{const original=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type:string,...args:unknown[]){if(['webgl','webgl2','experimental-webgl'].includes(type))return null;return original.call(this,type,...(args as []));} as typeof HTMLCanvasElement.prototype.getContext;});
   let submitted:Record<string,unknown>|undefined;
   await page.route('**/api/community/submissions',async route=>{submitted=route.request().postDataJSON();await route.fulfill({status:201,contentType:'application/json',body:JSON.stringify({submission_id:id,receipt_secret:secret,status:'received'})});});
   await page.goto('#/contribute');
-  await expect(page.locator('.pin-map')).toHaveCount(0);
-  await page.getByText('Add location details (optional)',{exact:true}).click();
+  await expect(page.locator('.pin-map')).toHaveCount(1);
   await expect(page.getByText('The map could not be opened. You can enter coordinates below instead.')).toBeVisible();
   await page.getByLabel('Latitude',{exact:true}).fill('55.7');await page.getByLabel('Longitude',{exact:true}).fill('12.5');
   await task(page,'Update a record').click();await task(page,'Add a facility').click();
   await expect(page.getByLabel('Latitude',{exact:true})).toHaveValue('55.7');
-  await page.getByLabel('Facility name').fill('Synthetic fallback facility');
-  await page.getByLabel('Country (optional)').selectOption('DK');await page.getByLabel('Locality (optional)').fill('Synthetic town');
+  await page.getByLabel('Facility name').fill('Synthetic fallback facility'); await page.locator('select[name=claimed_activity]').selectOption('unclassified');
+  await page.getByLabel('Country').selectOption('DK');await page.getByLabel('Locality').fill('Synthetic town');
   await page.getByLabel(/I have permission/).check();await submitAndTrack(page);
   expect(submitted).toMatchObject({claimed_latitude:55.7,claimed_longitude:12.5,location_input_method:'text',country_code:'DK',locality:'Synthetic town'});
 });
@@ -159,9 +160,9 @@ for(const kind of ['facility','evidence','correction','duplicate','privacy_remov
   page.on('request',r=>urls.push(r.url()+' '+(r.headers().referer??'')));
   await page.route('**/api/community/submissions',async route=>{submitted=route.request().postDataJSON();await route.fulfill({status:201,contentType:'application/json',body:JSON.stringify({submission_id:id,receipt_secret:secret,status:'received'})});});
   await page.goto(`#/contribute?type=${kind}`);
-  if(kind==='facility'){await page.getByLabel('Facility name').fill('Synthetic name only');await page.getByText('Additional details (optional)',{exact:true}).click();await page.getByLabel('Primary activity (optional)').selectOption('slaughter');}
-  else if(kind==='bug'){await page.getByLabel('What happened?').fill('Synthetic issue');await page.getByLabel('Steps to reproduce').fill('Synthetic steps');await page.getByText('Additional details (optional)',{exact:true}).click();await page.getByLabel('What did you expect?').fill('Synthetic expectation');await page.getByLabel('Page link (optional)').fill('https://example.test/issue');}
-  else {await page.locator('#intake-target').fill(`#/records/${recordId}`);if(kind==='duplicate')await page.locator('#intake-duplicate').fill(`#/records/${secondId}`);else if(kind==='evidence')await page.getByLabel('Source link (optional)').fill('https://example.test/evidence');else await page.getByLabel(kind==='correction'?'What should be corrected?':'What should we review?').fill('Synthetic explanation');}
+  if(kind==='facility'){await page.getByLabel('Facility name').fill('Synthetic name only'); await page.locator('select[name=claimed_activity]').selectOption('unclassified');await page.getByLabel('Primary activity').selectOption('slaughter');}
+  else if(kind==='bug'){await page.getByLabel('What happened?').fill('Synthetic issue');await page.getByLabel('Steps to reproduce').fill('Synthetic steps');await page.getByLabel('What did you expect?').fill('Synthetic expectation');await page.getByLabel('Page link').fill('https://example.test/issue');}
+  else {await page.locator('#intake-target').fill(`#/records/${recordId}`);if(kind==='duplicate')await page.locator('#intake-duplicate').fill(`#/records/${secondId}`);else if(kind==='evidence'){await page.getByLabel('Post my contribution to the community board',{exact:true}).uncheck();await page.getByLabel('Source link', {exact:true}).fill('https://example.test/evidence');}else await page.getByLabel(kind==='correction'?'What should be corrected?':'What should we review?').fill('Synthetic explanation');}
   if(kind!=='bug')await page.getByLabel(/I have permission/).check();
   const tracking=await submitAndTrack(page,kind==='bug');
   expect(submitted).toMatchObject({kind,consent:true});
@@ -177,7 +178,7 @@ test('validation stays inline and unsuccessful submissions preserve entered fiel
   await page.route('**/api/community/submissions',async route=>{writes++;await route.fulfill({status:429,contentType:'application/json',body:'{}'});});
   await page.goto('#/contribute');await page.getByRole('button',{name:'Send for review',exact:true}).click();
   await expect(page.getByLabel('Facility name')).toBeFocused();expect(writes).toBe(0);
-  await page.getByLabel('Facility name').fill('Synthetic retained after failure');await page.getByLabel(/I have permission/).check();
+  await page.getByLabel('Facility name').fill('Synthetic retained after failure'); await page.locator('select[name=claimed_activity]').selectOption('unclassified');await page.getByLabel(/I have permission/).check();
   await page.getByRole('button',{name:'Send for review',exact:true}).click();
   await expect(page.getByRole('alert')).toContainText('temporarily at capacity');
   await expect(page.getByLabel('Facility name')).toHaveValue('Synthetic retained after failure');expect(writes).toBe(1);
@@ -188,7 +189,7 @@ test('receipt copying reports success/failure and tracking credentials stay in f
   const requests:Array<{url:string;referer:string|undefined}>=[];let statusBody:unknown;
   page.on('request',r=>requests.push({url:r.url(),referer:r.headers().referer}));
   await page.route('**/api/community/status',async route=>{statusBody=route.request().postDataJSON();await route.fulfill({contentType:'application/json',body:JSON.stringify({submission_id:id,status:'screened'})});});
-  await page.goto('#/contribute');await page.getByLabel('Facility name').fill('Synthetic receipt');await page.getByLabel(/I have permission/).check();
+  await page.goto('#/contribute');await page.getByLabel('Facility name').fill('Synthetic receipt'); await page.locator('select[name=claimed_activity]').selectOption('unclassified');await page.getByLabel(/I have permission/).check();
   const tracker=await submitAndTrack(page);await expect(page.getByText('Save this link. You cannot access your submission again without it.',{exact:true})).toBeVisible();await page.getByRole('button',{name:'Copy tracking link',exact:true}).click();await expect(page.getByRole('alert')).toContainText('could not be copied');
   await expect(page.getByText('We review submissions before changing records or publishing claims.', { exact: true })).toHaveCount(0);
   await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{}}}));
@@ -230,20 +231,22 @@ test('task, status and receipt layouts fit desktop/mobile in both themes',async(
   }
 });test('the operator queue shows structured private context but never contact or receipt fields', async ({ page }) => {
   await page.goto('#/contribution-review');
-  await expect(page.getByText(/Private intake warning/)).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Open your review queue'})).toBeVisible();
   await page.getByLabel('Operator token').fill('synthetic-operator-token');
-  await page.getByRole('button', { name: 'Open restricted queue' }).click();
+  await page.getByRole('button', { name: 'Open review queue' }).click();
+  await expect(page.locator('.submitted-fields')).toBeVisible();
   for (const value of ['Synthetic facility claim', 'Denmark', 'Sample locality', 'Synthetic activity', '2026-09-20', 'Broad synthetic area', 'coarse', 'map pin', 'Synthetic queue context']) {
-    await expect(page.getByText(value, { exact: false })).toBeVisible();
+    await expect(page.locator('.review-detail').getByText(value, { exact: false }).first()).toBeVisible();
   }
   await expect(page.getByText('private-synthetic@example.test')).toHaveCount(0);
   await expect(page.getByText('synthetic-never-render')).toHaveCount(0);
   await expect(page.getByText(/Link to an existing community release record/)).toHaveCount(0);
-  await page.getByRole('button', { name: 'Privacy screen only' }).click();
-  await page.getByLabel('Status filter').selectOption('screened');
+  await page.getByRole('button', { name: 'Mark as reviewed' }).click();
+  await page.getByLabel('Show submissions').selectOption('screened');
   await page.getByRole('button', { name: 'Refresh queue' }).click();
+  await page.getByText('Advanced tools',{exact:true}).click();
   await expect(page.getByText(/Link to an existing community release record/)).toBeVisible();
-  await expect(page.getByText(/does not verify facts or approve a curated release/)).toBeVisible();
+  await expect(page.getByText(/does not publish the submitted text or approve a curated facility/)).toBeVisible();
 });
 
 test('community claims are opt-in, scoped to the current profile, and prominently warned', async ({ page }) => {

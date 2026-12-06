@@ -4,12 +4,20 @@ const id = '18c6ef3a-28cd-4c8e-a9bb-3951f45f210d', second = '27d7ef4b-39de-4d9f-
 describe('contribution intake model', () => {
   it('keeps task drafts independent and emits a minimal facility without invented location', () => {
     const drafts = createIntakeDrafts();
-    drafts.facility.label = 'Synthetic name'; drafts.facility.consent = true;
+    drafts.facility.label = 'Synthetic name'; drafts.facility.claimedActivity = 'unclassified'; drafts.facility.consent = true;
     drafts.evidence.description = 'Synthetic evidence';
     expect(drafts.correction.description).toBe('');
-    expect(buildIntakePayload('facility', drafts.facility)).toEqual({ kind: 'facility', consent: true, label: 'Synthetic name', claimed_precision: 'unknown' });
+    expect(buildIntakePayload('facility', drafts.facility)).toEqual({ kind: 'facility', consent: true, publication_consent: true, label: 'Synthetic name', claimed_activity: 'unclassified', claimed_precision: 'unknown' });
     expect(buildIntakePayload('facility', drafts.facility, true)).not.toHaveProperty('email_updates');
     expect(() => buildIntakePayload('facility', emptyIntakeDraft())).toThrow();
+  });
+  it('requires a primary activity and allows an omitted observation date', () => {
+    const draft = { ...emptyIntakeDraft(), label: 'Synthetic facility', consent: true };
+    expect(validateIntakeDraft('facility', draft)).toEqual({ claimedActivity: 'This is a required field.' });
+    expect(() => buildIntakePayload('facility', draft)).toThrow('Choose a primary activity.');
+    draft.claimedActivity = 'unclassified';
+    expect(validateIntakeDraft('facility', draft)).toEqual({});
+    expect(buildIntakePayload('facility', draft)).not.toHaveProperty('observed_on');
   });
   it('preserves structured facility fields and assigns country and locality separately', () => {
     const draft = { ...emptyIntakeDraft(), label: ' Synthetic place ', consent: true, countryCode: 'dk', locality: 'Synthetic locality', claimedActivity: 'slaughter', locationText: 'Synthetic broad area', latitude: 55, longitude: 12, precision: 'coarse' as const, locationInputMethod: 'manual_pin' as const, sourceUrl: 'https://example.test/source', observedOn: '2026-10-01', description: 'Synthetic note', contactEmail: 'synthetic@example.test' };
@@ -19,7 +27,7 @@ describe('contribution intake model', () => {
     expect(buildIntakePayload('facility', draft, true)).toHaveProperty('email_updates', true);
   });
   it.each(['evidence', 'correction', 'duplicate', 'privacy_removal'] as const)('accepts a pasted target for %s without requiring public lookup', kind => {
-    const draft = { ...emptyIntakeDraft(), consent: true, targetReference: `https://example.test/#/records/${id}`, duplicateReference: `#/locations/${second}`, description: 'Synthetic explanation' };
+    const draft = { ...emptyIntakeDraft(), consent: true, publicationConsent: false, targetReference: `https://example.test/#/records/${id}`, duplicateReference: `#/locations/${second}`, description: 'Synthetic explanation' };
     expect(validateIntakeDraft(kind, draft)).toEqual({});
     expect(buildIntakePayload(kind, draft)).toMatchObject({ kind, target_record_id: id, description: draft.description });
     if (kind === 'duplicate') expect(buildIntakePayload(kind, draft).duplicate_record_id).toBe(second);
@@ -47,4 +55,12 @@ describe('contribution intake model', () => {
     expect(readTrackingLink(`#/other?submission_id=${id}&receipt_secret=synthetic-secret`)).toBeNull();
     expect(readTrackingLink(`#/contribution-status?submission_id=${id}`)).toBeNull();
   });
+});
+
+it('publishes a trimmed username only with public posting permission', () => {
+  const draft={...emptyIntakeDraft(),label:'Synthetic facility',claimedActivity:'unclassified',consent:true,publicUsername:'  Fieldnotes  '};
+  expect(buildIntakePayload('facility',draft)).toHaveProperty('public_username','Fieldnotes');
+  expect(buildIntakePayload('facility',{...draft,publicationConsent:false})).not.toHaveProperty('public_username');
+  expect(buildIntakePayload('facility',{...draft,publicUsername:'   '})).not.toHaveProperty('public_username');
+  expect(validateIntakeDraft('facility',{...draft,publicUsername:'x'.repeat(41)})).toHaveProperty('publicUsername');
 });

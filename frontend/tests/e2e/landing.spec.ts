@@ -96,7 +96,7 @@ test('landing shared navigation preserves map context without loading map data',
   const nav = page.getByRole('navigation', { name: 'Primary' });
   await expect(nav.getByRole('link', { name: 'Map', exact: true })).toHaveAttribute('href', mapHref);
   await expect(nav.getByRole('link', { name: 'Data', exact: true })).toHaveAttribute('href', `#/database/api?map=${encodeURIComponent(mapHref)}`);
-  await expect(nav.getByRole('link', { name: 'Community Contributions', exact: true })).toHaveAttribute('href', `#/community?map=${encodeURIComponent(mapHref)}`);
+  await expect(nav.getByRole('link', { name: 'Community', exact: true })).toHaveAttribute('href', `#/community?map=${encodeURIComponent(mapHref)}`);
   await expect(page.getByRole('link', { name: 'Open the map', exact: true }).first()).toHaveAttribute('href', mapHref);
   await expect(page.locator('.maplibregl-map')).toHaveCount(0);
   expect(onlySummaryRequests(apiRequests)).toBe(true);

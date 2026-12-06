@@ -83,7 +83,8 @@ function draft(value: unknown): ContributionDraft {
   }
   if (!kinds.has(String(row.kind)) || row.consent !== true) fail();
   if (row.claimed_precision !== undefined && !['unknown', 'exact', 'coarse', 'unmapped'].includes(String(row.claimed_precision))) fail();
-  validateContributionDraft(row as ContributionDraft);
+  // Historical encrypted submissions predate the required activity field.
+  validateContributionDraft(row as ContributionDraft, false);
   return JSON.parse(JSON.stringify(row)) as ContributionDraft;
 }
 function envelope(value: unknown): Envelope {
@@ -111,6 +112,7 @@ function document(session: SecureSession, messageId: string, payload: Envelope['
 }
 export async function prepareSecureSubmission(input: ContributionDraft, capabilities: SecureCapabilities, expectedFingerprint: string): Promise<PreparedSecureSubmission> {
   try {
+    validateContributionDraft(input);
     if (!capabilities.enabled) return fail();
     if (capabilities.protocol !== SECURE_PROTOCOL || capabilities.reviewer_fingerprint !== expectedFingerprint) fail();
     const reviewer = await publicKey(capabilities.reviewer_public_key, fingerprint(expectedFingerprint));

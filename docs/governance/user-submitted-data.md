@@ -37,6 +37,11 @@ project inbox. Email never includes the private receipt secret.
 Production serving reads and community intake use separately restricted
 connections. The public serving role must not read intake/contact tables.
 Operator review requires its distinct token, never a contributor capability.
+Multiple separately revocable operator tokens can be configured server-side;
+all have the same operator permissions. Named credentials map to private stable
+operator IDs and labels; new moderation decisions record that identity without
+token material. Legacy credentials and older events remain unattributed. These
+are operator aliases, not public accounts. Token changes take effect after service restart.
 Use the production runbook for exact configuration and grants.
 
 Submissions do not create curated facilities, release membership, map pins,
@@ -66,46 +71,119 @@ origin when evidence is reviewed or promoted.
 - Test all five kinds, bug persistence, target links, status isolation/revocation,
   malformed inputs, admission limits and no automatic curated-data mutation.
 
-## Reviewed evidence contributions
+The authenticated review queue supports query-bound cursor pagination, literal
+title/label/public-username search, submission-type/status filters and oldest or
+newest ordering. Private notes, body text and contact data are not searched.
+Filtered matching counts are separate from the global pending count. Per-case
+decision history is authenticated, paginated and payload-free, including after
+content removal. It records action/reason/time, system/operator role and the
+configured operator ID/label when known. It never guesses historical attribution
+or exposes this history through public contribution or tracking responses.
 
-`#/community` is the public Community Contributions hub, with a link to the
+## Reviewed community posts
+
+`#/community` is the public Community hub, with a link to the
 existing intake tasks. `#/community/contributions/:id` is a stable public page;
 the facility Contributions tab queries the same published versions, scoped to
 its facility and dataset. The legacy factually unreviewed community-release
 browser remains separately labeled at `#/community/unreviewed`; old claim links
 retain their release context.
 
-Only evidence with explicit `publication_consent` can use the reviewed workflow.
-Permission is not inferred for older submissions. Optional title, additional
+Evidence, facility and text-reply submissions with recorded `publication_consent` can use
+the reviewed workflow. New forms select posting by default; contributors can
+uncheck it. Permission is not inferred for older submissions. Optional title, additional
 source links and private supporting notes extend existing evidence intake.
 Private notes and contact details are not fields in a public version.
 
-An operator first privacy-screens the submission, then prepares and previews
+Public contributions can include an optional proposed username, up to 40 Unicode
+characters. It is a display name, with no authenticated identity, uniqueness,
+account or contributor-history claim. The moderator separately approves, edits
+or removes the public username in the version preview. A blank approved name
+displays as Anonymous; contact email never supplies a public identity. Screen
+proposed names for private contact or identifying information alongside the text.
+
+An operator prepares and previews
 the exact public title, explanation, links, observation date and scoped factual
-review outcome/summary. The authenticated publish endpoint records the review
-and approves this version for display. Outcomes are corroborated, inconclusive
+review outcome/summary and confirms privacy and public-posting checks. The
+authenticated publish endpoint records screening and publication in one
+transaction. Failed approval leaves any prior public version unchanged.
+Outcomes are corroborated, inconclusive
 or disputed; publication does not approve a facility database change, create
 release membership or change map counts.
 
-Public versions have a stable contribution ID and facility/source-record
-anchor. Source visibility is rechecked through the live suppression-aware
+Public versions have a stable contribution ID. Evidence retains a facility/source-record
+anchor. New-facility posts have no dataset anchor and carry only moderator-approved
+name, country and locality alongside the reviewed text; submitted coordinates,
+location notes and contact details never enter public versions. Source visibility
+for anchored evidence is rechecked through the live suppression-aware
 public projection on every list/detail read, including historical datasets.
 Re-screening a published submission hides it until a new version is approved.
+The operator's private approved-version endpoint remains available for retained
+held/declined/re-screened versions, including source-hidden versions. It returns
+only approved projection fields, never private notes/contact or raw intake.
+Revision drafts load this last approved wording regardless of moderation status;
+failure to load it blocks approval, preventing restoration of removed wording.
+The unchanged submitted original remains separately visible for review.
 Ordinary revisions append a version. Explicit restriction/removal withdraws the
 contribution and erases all public version payloads in the same transaction;
 current suppression also hides public links in tracking responses.
+
+Review snapshots protect ordinary moderation and publication against stale
+operator decisions. Approval requires the exact reviewed snapshot plus privacy
+and public-posting confirmations. An exact retry of a still-current successful
+approval returns the same result without another version, audit pair or status
+email. Changed payloads/operators, stale snapshots and superseded/hidden results
+conflict instead of overwriting. Private retry metadata follows approved-version
+erasure and contains no raw request or credential. Urgent protective erasure can
+still proceed without a review token. These protections do not create accounts,
+server-stored drafts, hosted permissions or a maintenance scheduler.
+
+Replies attach to an existing public root topic and are text-only (up to 2,000
+bytes). They enter the restricted queue and do not appear or increase the public
+reply count until privacy-screened and explicitly published. Lists of topics
+exclude replies; thread reply lists are oldest-first and paginated. A reply's
+dataset/source eligibility follows its parent. Holding or re-screening a topic
+hides all replies, including direct links. Restricting/removing a topic atomically
+withdraws and erases approved reply versions, proposed usernames and private
+reply payloads (including pending replies), deletes reply contacts, and revokes
+reply tracking access. Payload-free system events record the cascade. Removing
+one reply leaves the parent and other replies available. No public write shortcut
+or automatic publication is introduced.
+
+Visitors can privately report an eligible Community post or reply through the
+same intake endpoint, selecting privacy, abuse, incorrect information or other.
+The report stores a target ID and the visitor's explanation, not a copy of the
+reported content. It shares contact separation, bounded fields, capacity limits,
+tracking and retention. Reports cannot be screened into publication or linked
+to a dataset. Resolution is an operator decision recorded without a payload;
+resolving a report does not suppress its target. Operators can separately use
+existing hide/restrict/remove actions after review. Privacy-first queue ordering
+prioritizes active privacy reports and location-removal requests. Reports and
+reporter details never appear on public threads or in public counts.
+
+Operators can close and reopen an eligible root thread. Closure prevents new
+reply submissions, including requests from stale clients, while retaining
+approved replies and allowing review of replies already received. The closure
+flag does not replace source suppression or publication eligibility. Changes
+have private, attributed, payload-free history events.
+
+The private operations-health endpoint exposes aggregate queue age/counts,
+retained email-job outcomes and successful cleanup timestamps only. Historical
+email outcomes remain unknown when not recorded. Explicit and opportunistic
+cleanup are distinguished; neither alone demonstrates a functioning scheduler.
+This feature does not install or verify a periodic maintenance caller.
 
 Routine private-intake expiry removes private payload/contact/receipt data
 without erasing an independently approved public version. A held/re-screened
 submission cannot be republished by expiry. Exceptional removal remains
 available after expiry.
 
-`UEC_COMMUNITY_PUBLIC_ENABLED` controls public access. Apply migration 123 and
+`UEC_COMMUNITY_PUBLIC_ENABLED` controls public access. Apply migrations 123–128 and
 the restricted-role grants in the production runbook before enabling it. No
-public write, upload, reply, account or contributor-history endpoint is added.
-Future text replies can reference the stable contribution identity and use
-their own private intake and approved versions; no speculative reply tables or
-public posting permissions are installed now.
+direct public write, upload, account or contributor-history endpoint is added.
+Reply intake uses `kind=reply` and the same stable contribution/version model.
+The invoker-only visibility function requires the restricted role's table grants;
+it does not grant the serving role access to intake or contact data.
 
 Acceptance: `pipeline.tests.e2e.test_reviewed_contributions` requires the built
 API and an explicitly assigned disposable v0 copy. It checks publication,

@@ -186,6 +186,8 @@ button { min-height: 2.75rem; padding: .5rem 1rem; color: inherit; background: v
 :root[data-theme="light"] .review-loading { background:var(--page-raised); color:var(--ink); border-color:var(--line-strong); }
 :root[data-theme="light"] .review-loading small { color:var(--ink-secondary); }
 :root[data-theme="light"] :is(.public-record,.api-page,.database-research,.contribute-page,.community-page) :is([role="status"],[role="alert"],.error,.form-error) { color:var(--ink-secondary); }
+:root[data-theme="light"] .contribute-page .intake :is(.field-error,.form-error) { color:var(--form-error); }
+:root[data-theme="light"] .contribute-page .intake [aria-invalid="true"]:focus-visible { outline-color:var(--form-error); }
 
 /* Shared map and local preview styles. */
 .lab { min-height: 100vh; color: #eee9df; background: #151718; font-family: Georgia, serif; }

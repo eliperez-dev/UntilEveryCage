@@ -124,7 +124,7 @@ test('evidence explains existing records and validates an edited prefill before 
     await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ submission_id: record, receipt_secret: 'synthetic-tutorial-test-receipt', status: 'received' }) });
   });
   await page.goto(`./#/contribute/evidence?target=${record}`);
-  await expect(page.getByRole('navigation', { name: 'Type of update' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Contribution type', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Add evidence', exact: true })).toBeVisible();
   await expect(page.getByText('Linked record', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Change', exact: true }).click();

@@ -10,8 +10,9 @@
   let entryOpen = $state(false);
   let requestGeneration = 0;
   const repository = createCommunityRepository();
-  const labels: Record<ContributionStatus, string> = { received: 'Received', held: 'Awaiting review', screened: 'Privacy screened', rejected: 'Not accepted', restricted: 'Restricted', removed: 'Removed from intake', published: 'Published to community submissions' };
+  const labels: Record<ContributionStatus, string> = { resolved:'Resolved',received: 'Received', held: 'Awaiting review', screened: 'Privacy screened', rejected: 'Not accepted', restricted: 'Restricted', removed: 'Removed from intake', published: 'Published to community submissions' };
   const meanings: Record<ContributionStatus, string> = {
+    resolved:'A moderator has marked this report as resolved. The reported post may still be public.',
     received: 'Your contribution is waiting for review.', held: 'A maintainer needs to review this contribution.',
     screened: 'Privacy screening is complete. This does not verify the facts or approve publication.',
     rejected: 'This contribution will not be published.', restricted: 'Access to this submission is restricted.',

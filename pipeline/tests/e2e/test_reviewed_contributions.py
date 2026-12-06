@@ -3,6 +3,7 @@
 Only synthetic contribution text is written; facility/source membership is unchanged.
 No source payload, contact, token, or record identity is printed or committed.
 """
+import concurrent.futures
 import json
 import os
 from pathlib import Path
@@ -46,6 +47,8 @@ class ReviewedContributionAcceptance(unittest.TestCase):
             cls.target, cls.source, cls.country = db.execute('SELECT facility_id,source_record_id,country_code FROM uec.map_facilities_public_discovery_read_model WHERE release_id=%s ORDER BY facility_id LIMIT 1', (cls.release,)).fetchone()
             cls.membership = db.execute('SELECT (SELECT count(*) FROM uec.source_records),(SELECT count(*) FROM uec.release_members)').fetchone()
         cls.token = secrets.token_urlsafe(48)
+        cls.second_operator = secrets.token_urlsafe(48)
+        cls.legacy_operator = secrets.token_urlsafe(48)
         # Exercise the documented restricted runtime grants, not a superuser
         # shortcut for the service's intake/publication queries.
         cls.role = 'community_test_' + secrets.token_hex(6)
@@ -57,6 +60,8 @@ class ReviewedContributionAcceptance(unittest.TestCase):
                 ('community_submissions,community_contributions', 'SELECT,INSERT,UPDATE'),
                 ('community_submission_contacts,community_contribution_versions', 'SELECT,INSERT,DELETE'),
                 ('community_submission_events', 'SELECT,INSERT'),
+                ('community_maintenance_state', 'SELECT,INSERT,UPDATE'),
+                ('community_email_outbox', 'SELECT'),
                 ('map_facilities_public_discovery_read_model,releases,public_discovery_read_models,release_manifests', 'SELECT'),
             ]:
                 relations = sql.SQL(',').join(sql.Identifier('uec', table) for table in tables.split(','))
@@ -69,7 +74,8 @@ class ReviewedContributionAcceptance(unittest.TestCase):
         env = {k: v for k, v in os.environ.items() if not k.startswith('UEC_')}
         env.update(UEC_DATABASE_URL=cls.dsn, UEC_RUNTIME_MODE='development', UEC_BIND_HOST='127.0.0.1', PORT=str(port),
                    UEC_COMMUNITY_DATABASE_URL=service_dsn,
-                   UEC_COMMUNITY_ENABLED='true', UEC_COMMUNITY_PUBLIC_ENABLED='true', UEC_COMMUNITY_OPERATOR_TOKEN=cls.token,
+                   UEC_COMMUNITY_ENABLED='true', UEC_COMMUNITY_PUBLIC_ENABLED='true', UEC_COMMUNITY_OPERATOR_TOKEN=cls.legacy_operator,
+                   UEC_COMMUNITY_OPERATORS=json.dumps([{'id':'moderator-a','label':'Moderator A','token':cls.token}, {'id':'moderator-b','label':'Moderator B','token':cls.second_operator}]),
                    UEC_COMMUNITY_RETENTION_DAYS='30', UEC_COMMUNITY_CONTACT_RETENTION_DAYS='7', UEC_COMMUNITY_RECEIPT_DAYS='14',
                    UEC_COMMUNITY_DAILY_INTAKE_CAP='1000', UEC_COMMUNITY_PENDING_CAP='1000')
         cls.process = subprocess.Popen([str(Path(binary).resolve())], cwd=ROOT, env=env,
@@ -97,19 +103,48 @@ class ReviewedContributionAcceptance(unittest.TestCase):
 
     def setUp(self):
         self.receipts = []
+        self.review_tokens = {}
+        self.publication_submissions = {}
 
     def tearDown(self):
         for receipt in self.receipts:
             self.request(f"/api/private/community/submissions/{receipt['submission_id']}/disposition", {'action': 'remove', 'reason_code': 'privacy'}, self.token)
 
     def request(self, path, body=None, token=None):
+        if body is not None and token in (self.token,self.second_operator,self.legacy_operator):
+            body=dict(body)
+            submission=None
+            if path.endswith('/disposition') and body.get('action') not in ('remove','restrict'):
+                submission=path.split('/')[-2]
+            elif path.endswith('/thread'):
+                submission=self.publication_submissions.get(path.split('/')[-2])
+            if submission and 'expected_review_token' not in body:
+                if submission not in self.review_tokens:
+                    code,context=self.request(f'/api/private/community/submissions/{submission}/publication',token=token)
+                    if code==200:self.review_tokens[submission]=context['review_token']
+                if submission in self.review_tokens:body['expected_review_token']=self.review_tokens[submission]
         headers = {'Content-Type': 'application/json'}
         if token: headers['Authorization'] = 'Bearer ' + token
         req = urllib.request.Request(self.origin + path, data=None if body is None else json.dumps(body).encode(), headers=headers)
-        try: response = urllib.request.urlopen(req, timeout=30)
-        except urllib.error.HTTPError as error: response = error
-        with response:
-            return response.status, json.loads(response.read())
+        for attempt in range(2):
+            try: response = urllib.request.urlopen(req, timeout=30)
+            except urllib.error.HTTPError as error: response = error
+            with response:
+                status, result = response.status, json.loads(response.read())
+                retry_after = response.headers.get('Retry-After', '60')
+            # Exercise the real outer limiter instead of weakening it for a
+            # larger acceptance suite. Admission-cap failures remain assertions.
+            if status == 429 and result.get('error', {}).get('code') == 'rate_limited' and attempt == 0:
+                time.sleep(min(60, max(1, float(retry_after))))
+                continue
+            if status==200 and 'review_token' in result:
+                submission=result.get('submission_id')
+                if not submission and path.endswith('/publish'):submission=path.split('/')[-2]
+                if not submission and path.endswith('/thread'):submission=self.publication_submissions.get(result.get('contribution_id'))
+                if submission:
+                    self.review_tokens[submission]=result['review_token']
+                    if 'contribution_id' in result:self.publication_submissions[result['contribution_id']]=submission
+            return status, result
 
     def submit(self, **extra):
         code, receipt = self.request('/api/community/submissions', dict(kind='evidence', target_record_id=str(self.target),
@@ -124,16 +159,329 @@ class ReviewedContributionAcceptance(unittest.TestCase):
         code, _ = self.request(f"/api/private/community/submissions/{receipt['submission_id']}/disposition", {'action': 'screen', 'reason_code': 'eligible'}, self.token)
         self.assertEqual(code, 200)
 
-    def publish(self, receipt, **extra):
+    def approval_body(self, receipt, **extra):
+        code,context=self.request(f"/api/private/community/submissions/{receipt['submission_id']}/publication",token=self.token)
         draft = dict(title='Synthetic approved report', body='Synthetic approved explanation.',
                      source_urls=['https://example.test/report'], review_outcome='corroborated',
-                     review_summary='Synthetic reviewer checked the source and facility association.', target_release_id=self.release)
+                     review_summary='Synthetic reviewer checked the source and facility association.', target_release_id=self.release,
+                     request_id=str(uuid.uuid4()),privacy_checked=True,public_posting_approved=True,
+                     expected_review_token=context.get('review_token') if code==200 else 'a'*64)
         draft.update(extra)
+        return draft
+
+    def publish(self, receipt, **extra):
+        draft=self.approval_body(receipt,**extra)
         return self.request(f"/api/private/community/submissions/{receipt['submission_id']}/publish", draft, self.token)
+
+    def report(self, contribution, reason='other'):
+        code, receipt=self.request('/api/community/submissions',dict(kind='report',target_contribution_id=contribution,
+            report_reason=reason,description='SYNTHETIC_PRIVATE_REPORT',consent=True,publication_consent=False))
+        self.assertEqual(code,201);self.receipts.append(receipt);return receipt
+
+    def test_private_approved_context_preserves_redactions_after_hold_screen_and_decline(self):
+        receipt=self.submit(public_username='Synthetic raw author')
+        route=f"/api/private/community/submissions/{receipt['submission_id']}"
+        code,initial=self.request(route+'/publication',token=self.token)
+        self.assertEqual(code,200);self.assertIsNone(initial['publication'])
+        for credential in [None,receipt['receipt_secret']]:self.assertEqual(self.request(route+'/publication',token=credential)[0],404)
+        approved=dict(title='Approved synthetic title',body='Approved synthetic redacted text.',public_username='Reviewed alias',source_urls=['https://example.test/approved'],observed_on='2026-12-01')
+        code,post=self.publish(receipt,**approved);self.assertEqual(code,200)
+        for action,status in [('hold','held'),('screen','screened'),('reject','rejected')]:
+            self.assertEqual(self.request(route+'/disposition',dict(action=action,reason_code='other'),self.second_operator)[0],200)
+            self.assertEqual(self.request('/api/community/contributions/'+post['contribution_id'])[0],404)
+            code,context=self.request(route+'/publication',token=self.token);self.assertEqual(code,200);self.assertEqual(context['status'],status)
+            for key,value in approved.items():self.assertEqual(context['publication'][key],value)
+            self.assertEqual(context['publication']['version'],1)
+            encoded=json.dumps(context)
+            for private in ['SYNTHETIC_PRIVATE_NOTE','synthetic@example.test',receipt['receipt_secret'],'approval_request_id','approval_operator_key','Synthetic raw author']:self.assertNotIn(private,encoded)
+        code,revised=self.publish(receipt,**approved);self.assertEqual(code,200);self.assertEqual(revised['version'],2)
+        _,visible=self.request('/api/community/contributions/'+post['contribution_id']);self.assertEqual(visible['body'],approved['body'])
+        self.assertEqual(self.request(route+'/disposition',dict(action='remove',reason_code='other'),self.token)[0],200)
+        self.assertEqual(self.request(route+'/publication',token=self.token)[0],404)
+
+    def test_stale_review_tokens_block_approval_and_ordinary_decisions(self):
+        receipt=self.submit();route=f"/api/private/community/submissions/{receipt['submission_id']}"
+        body=self.approval_body(receipt);old=body['expected_review_token']
+        self.assertEqual(self.request(route+'/disposition',dict(action='hold',reason_code='other',expected_review_token=old),self.second_operator)[0],200)
+        code,error=self.request(route+'/publish',body,self.token);self.assertEqual(code,409);self.assertEqual(error['error']['code'],'community_review_conflict')
+        self.assertEqual(self.request(route+'/disposition',dict(action='reject',reason_code='other',expected_review_token=old),self.token)[0],409)
+        missing=dict(body);missing.pop('expected_review_token')
+        self.assertEqual(self.request(route+'/publish',missing,self.token)[0],428)
+        self.assertEqual(self.request(route+'/disposition',dict(action='screen',reason_code='other',expected_review_token=None),self.token)[0],428)
+        with psycopg.connect(self.dsn) as db:
+            self.assertEqual(db.execute('SELECT status FROM uec.community_submissions WHERE submission_id=%s',(receipt['submission_id'],)).fetchone()[0],'held')
+            self.assertEqual(db.execute('SELECT count(*) FROM uec.community_contributions WHERE submission_id=%s',(receipt['submission_id'],)).fetchone()[0],0)
+            self.assertEqual(db.execute("SELECT count(*) FROM uec.community_submission_events WHERE submission_id=%s AND action='screen'",(receipt['submission_id'],)).fetchone()[0],0)
+        self.assertEqual(self.publish(receipt)[0],200)
+
+    def test_exact_approval_retries_are_once_only_and_bind_operator_and_payload(self):
+        receipt=self.submit();route=f"/api/private/community/submissions/{receipt['submission_id']}"
+        body=self.approval_body(receipt)
+        code,first=self.request(route+'/publish',body,self.token);self.assertEqual(code,200)
+        code,retry=self.request(route+'/publish',body,self.token);self.assertEqual(code,200);self.assertEqual(retry,first)
+        _,audit=self.request(route+'/history',token=self.token)
+        self.assertEqual([event['action'] for event in audit['events'][:2]],['publish_contribution','screen'])
+        changed={**body,'body':'Different synthetic public wording.'}
+        for payload,actor in [(changed,self.token),(body,self.second_operator)]:
+            code,error=self.request(route+'/publish',payload,actor);self.assertEqual(code,409);self.assertEqual(error['error']['code'],'community_request_conflict')
+        new_request={**body,'request_id':str(uuid.uuid4())}
+        self.assertEqual(self.request(route+'/publish',new_request,self.token)[0],409)
+        self.assertEqual(self.request(route+'/disposition',dict(action='hold',reason_code='other'),self.second_operator)[0],200)
+        self.assertEqual(self.request(route+'/publish',body,self.token)[0],409)
+        code,latest=self.publish(receipt);self.assertEqual(code,200);self.assertEqual(latest['version'],2)
+        self.assertEqual(self.request(route+'/publish',body,self.token)[0],409)
+        with psycopg.connect(self.dsn) as db:
+            self.assertEqual(db.execute('SELECT count(*) FROM uec.community_contribution_versions WHERE contribution_id=%s',(first['contribution_id'],)).fetchone()[0],2)
+            for action in ['publish_contribution','screen']:
+                self.assertEqual(db.execute('SELECT count(*) FROM uec.community_submission_events WHERE submission_id=%s AND action=%s',(receipt['submission_id'],action)).fetchone()[0],2)
+        _,visible=self.request('/api/community/contributions/'+first['contribution_id'])
+        for key in ['approval_request_id','approval_request_sha256','approval_operator_key','review_token']:self.assertNotIn(key,visible)
+
+    def test_simultaneous_moderator_approvals_have_one_winner(self):
+        receipt=self.submit();path=f"/api/private/community/submissions/{receipt['submission_id']}/publish"
+        first=self.approval_body(receipt,body='Synthetic first moderator draft.')
+        second={**first,'request_id':str(uuid.uuid4()),'body':'Synthetic second moderator draft.'}
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as workers:
+            results=list(workers.map(lambda args:self.request(path,*args),[(first,self.token),(second,self.second_operator)]))
+        self.assertEqual(sorted(code for code,_ in results),[200,409])
+        winner=next(value for code,value in results if code==200)
+        with psycopg.connect(self.dsn) as db:
+            self.assertEqual(db.execute('SELECT count(*) FROM uec.community_contribution_versions WHERE contribution_id=%s',(winner['contribution_id'],)).fetchone()[0],1)
+            for action in ['screen','publish_contribution']:
+                self.assertEqual(db.execute('SELECT count(*) FROM uec.community_submission_events WHERE submission_id=%s AND action=%s',(receipt['submission_id'],action)).fetchone()[0],1)
+
+    def test_failed_atomic_revision_keeps_previous_public_version_and_retry_can_commit(self):
+        receipt=self.submit();code,first=self.publish(receipt);self.assertEqual(code,200)
+        path=f"/api/private/community/submissions/{receipt['submission_id']}/publish"
+        body=self.approval_body(receipt,body='Synthetic changed public wording after transient failure.')
+        with psycopg.connect(self.dsn) as db:
+            db.execute(sql.SQL("CREATE FUNCTION uec.synthetic_approval_failure() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN IF NEW.contribution_id={}::uuid AND NEW.version>1 THEN RAISE EXCEPTION 'synthetic transaction failure'; END IF; RETURN NEW; END;$$").format(sql.Literal(first['contribution_id'])))
+            db.execute('CREATE TRIGGER synthetic_approval_failure BEFORE INSERT ON uec.community_contribution_versions FOR EACH ROW EXECUTE FUNCTION uec.synthetic_approval_failure()')
+        try:
+            self.assertEqual(self.request(path,body,self.token)[0],503)
+            code,visible=self.request('/api/community/contributions/'+first['contribution_id']);self.assertEqual(code,200);self.assertEqual(visible['version'],1)
+            self.assertEqual(visible['body'],'Synthetic approved explanation.')
+            _,context=self.request(path.removesuffix('/publish')+'/publication',token=self.token)
+            self.assertEqual(context['review_token'],body['expected_review_token'])
+        finally:
+            with psycopg.connect(self.dsn) as db:
+                db.execute('DROP TRIGGER synthetic_approval_failure ON uec.community_contribution_versions')
+                db.execute('DROP FUNCTION uec.synthetic_approval_failure()')
+        code,revised=self.request(path,body,self.token);self.assertEqual(code,200);self.assertEqual(revised['version'],2)
+        self.assertEqual(self.request(path,body,self.token),(200,revised))
+
+    def test_reports_are_private_resolvable_and_privacy_prioritized(self):
+        root=self.submit();self.screen(root);code,post=self.publish(root);self.assertEqual(code,200)
+        code,reply=self.request('/api/community/submissions',dict(kind='reply',parent_contribution_id=post['contribution_id'],description='Synthetic reply to report.',publication_consent=True,consent=True))
+        self.assertEqual(code,201);self.receipts.append(reply);self.screen(reply)
+        code,child=self.publish(reply,title='Reply',body='Synthetic approved reply.',source_urls=[],target_release_id=None)
+        self.assertEqual(code,200)
+        normal=self.report(post['contribution_id']);urgent=self.report(child['contribution_id'],'privacy')
+        route=f"/api/private/community/submissions/{urgent['submission_id']}"
+        for credential in [None,urgent['receipt_secret']]:
+            self.assertEqual(self.request(route+'/disposition',{'action':'resolve','reason_code':'other'},credential)[0],404)
+        self.assertEqual(self.request(route+'/disposition',{'action':'screen','reason_code':'eligible'},self.token)[0],400)
+        self.assertEqual(self.publish(urgent)[0],400)
+        cursor=None;found=[]
+        for _ in range(3):
+            code,page=self.request('/api/private/community/submissions?kind=report&sort=privacy_first&limit=1'+('&after='+quote(cursor) if cursor else ''),token=self.token)
+            self.assertEqual(code,200);found.extend(page['submissions']);cursor=page['next_cursor']
+            if not cursor:break
+        self.assertEqual([row['submission_id'] for row in found],[urgent['submission_id'],normal['submission_id']])
+        self.assertEqual(found[0]['reported_submission_id'],reply['submission_id'])
+        self.assertEqual(self.request(route+'/disposition',{'action':'resolve','reason_code':'other'},self.second_operator)[0],200)
+        code,status=self.request('/api/community/status',dict(submission_id=urgent['submission_id'],receipt_secret=urgent['receipt_secret']))
+        self.assertEqual(code,200);self.assertEqual(status['status'],'resolved');self.assertNotIn('public_contribution_url',status)
+        self.assertEqual(self.request('/api/community/contributions/'+child['contribution_id'])[0],200)
+        self.assertEqual(self.request(route+'/disposition',{'action':'reopen','reason_code':'other'},self.token)[0],200)
+        _,history=self.request(route+'/history',token=self.token)
+        self.assertEqual([event['action'] for event in history['events'][:2]],['reopen','resolve'])
+        self.assertNotIn('SYNTHETIC_PRIVATE_REPORT',json.dumps(history))
+        for path in ['/api/community/contributions','/api/community/contributions/'+post['contribution_id'],'/api/community/contributions/'+post['contribution_id']+'/replies']:
+            code,result=self.request(path);self.assertEqual(code,200);self.assertNotIn('SYNTHETIC_PRIVATE_REPORT',json.dumps(result))
+        self.assertEqual(self.request('/api/community/submissions',dict(kind='report',target_contribution_id=str(uuid.uuid4()),report_reason='privacy',description='Synthetic report.',consent=True))[0],400)
+
+    def test_thread_closure_preserves_replies_and_pending_approval(self):
+        root=self.submit();self.screen(root);_,post=self.publish(root)
+        code,pending=self.request('/api/community/submissions',dict(kind='reply',parent_contribution_id=post['contribution_id'],description='Synthetic pending reply.',publication_consent=True,consent=True))
+        self.assertEqual(code,201);self.receipts.append(pending)
+        path='/api/private/community/contributions/'+post['contribution_id']+'/thread'
+        self.assertEqual(self.request(path,{'replies_closed':True})[0],404)
+        for _ in range(2):self.assertEqual(self.request(path,{'replies_closed':True},self.second_operator)[0],200)
+        code,closed=self.request('/api/community/contributions/'+post['contribution_id']);self.assertEqual(code,200);self.assertTrue(closed['replies_closed'])
+        code,error=self.request('/api/community/submissions',dict(kind='reply',parent_contribution_id=post['contribution_id'],description='Synthetic stale reply.',publication_consent=True,consent=True))
+        self.assertEqual(code,409);self.assertEqual(error['error']['code'],'community_thread_closed')
+        self.screen(pending);code,reply=self.publish(pending,title='Reply',body='Synthetic approved pending reply.',source_urls=[],target_release_id=None);self.assertEqual(code,200)
+        _,children=self.request('/api/community/contributions/'+post['contribution_id']+'/replies')
+        self.assertEqual(len(children['contributions']),1);self.assertTrue(children['contributions'][0]['replies_closed'])
+        _,closed=self.request('/api/community/contributions/'+post['contribution_id']);self.assertEqual(closed['reply_count'],1)
+        self.assertEqual(self.request('/api/private/community/contributions/'+reply['contribution_id']+'/thread',{'replies_closed':True},self.token)[0],404)
+        _,history=self.request(f"/api/private/community/submissions/{root['submission_id']}/history",token=self.token)
+        self.assertEqual(sum(event['action']=='close_thread' for event in history['events']),1)
+        self.assertEqual(self.request(path,{'replies_closed':False},self.token)[0],200)
+        code,new=self.request('/api/community/submissions',dict(kind='reply',parent_contribution_id=post['contribution_id'],description='Synthetic reply after reopening.',publication_consent=True,consent=True))
+        self.assertEqual(code,201);self.receipts.append(new)
+        self.assertEqual(self.request(f"/api/private/community/submissions/{root['submission_id']}/disposition",{'action':'hold','reason_code':'other'},self.token)[0],200)
+        self.assertEqual(self.request(path,{'replies_closed':False},self.token)[0],404)
+        self.assertEqual(self.request('/api/community/contributions/'+reply['contribution_id'])[0],404)
+
+    def test_operations_health_is_private_aggregate_and_records_cleanup(self):
+        receipt=self.submit();health='/api/private/community/health'
+        for credential in [None,receipt['receipt_secret'],'not-an-operator']:
+            self.assertEqual(self.request(health,token=credential)[0],404)
+        with psycopg.connect(self.dsn) as db:
+            db.execute("UPDATE uec.community_submissions SET created_at=now()-interval '2 days' WHERE submission_id=%s",(receipt['submission_id'],))
+            for outcome in ['failed','accepted',None]:
+                db.execute("INSERT INTO uec.community_email_outbox(id,submission_id,kind,finished_at,delivery_outcome,content) VALUES(%s,%s,'reviewer_alert',now(),%s,'SYNTHETIC_OUTBOX_SECRET')",(uuid.uuid4(),receipt['submission_id'],outcome))
+            db.execute("INSERT INTO uec.community_email_outbox(id,submission_id,kind,attempts) VALUES(%s,%s,'reviewer_alert',1)",(uuid.uuid4(),receipt['submission_id']))
+        code,first=self.request(health,token=self.token);self.assertEqual(code,200)
+        self.assertFalse(first['email']['enabled']);self.assertGreaterEqual(first['email']['failed'],1)
+        self.assertGreaterEqual(first['email']['retrying'],1);self.assertGreaterEqual(first['email']['unknown_finished'],1)
+        self.assertIsNotNone(first['maintenance']['last_intake_cleanup_at']);self.assertIsNotNone(first['queue']['oldest_pending_at'])
+        encoded=json.dumps(first)
+        for private in ['synthetic@example.test','SYNTHETIC_PRIVATE_NOTE','SYNTHETIC_OUTBOX_SECRET',receipt['submission_id'],receipt['receipt_secret'],self.token]:self.assertNotIn(private,encoded)
+        self.assertEqual(self.request('/api/private/community/maintenance',{},self.token)[0],200)
+        code,after=self.request(health,token=self.second_operator);self.assertEqual(code,200);self.assertIsNotNone(after['maintenance']['last_completed_at'])
+        self.assertEqual(set(after['maintenance']),{'last_completed_at','last_intake_cleanup_at','contacts_expired','receipts_expired','submissions_expired'})
+        with psycopg.connect(self.dsn) as db:db.execute('DELETE FROM uec.community_email_outbox WHERE submission_id=%s',(receipt['submission_id'],))
+
+    def test_operator_identity_and_private_decision_history(self):
+        receipt = self.submit()
+        route = f"/api/private/community/submissions/{receipt['submission_id']}"
+        for token, identity in [(self.token, 'moderator-a'), (self.second_operator, 'moderator-b')]:
+            code, queue = self.request('/api/private/community/submissions?limit=1', token=token)
+            self.assertEqual(code, 200)
+            self.assertEqual(queue['operator']['id'], identity)
+            self.assertTrue(token not in json.dumps(queue))
+        for credential in [None, receipt['receipt_secret'], 'not-an-operator-token']:
+            self.assertEqual(self.request(route + '/history', token=credential)[0], 404)
+        self.assertEqual(self.request(route + '/disposition', {'action':'screen','reason_code':'eligible','operator_id':'spoofed'}, self.token)[0], 400)
+        self.screen(receipt)
+        self.assertEqual(self.request(route + '/disposition', {'action':'hold','reason_code':'other'}, self.second_operator)[0], 200)
+        cursor, events = None, []
+        for _ in range(10):
+            code, page = self.request(route + '/history?limit=1' + ('&before=' + quote(cursor) if cursor else ''), token=self.token)
+            self.assertEqual(code, 200)
+            events.extend(page['events']); cursor = page['next_cursor']
+            if cursor is None: break
+        self.assertEqual([row['action'] for row in events], ['hold','screen','received'])
+        self.assertEqual([row['operator_id'] for row in events], ['moderator-b','moderator-a',None])
+        self.assertEqual(events[0]['operator_label'], 'Moderator B')
+        self.assertEqual(len({row['event_id'] for row in events}), 3)
+        encoded = json.dumps(events)
+        for private in [self.token,self.second_operator,self.legacy_operator,receipt['receipt_secret'],'SYNTHETIC_PRIVATE_NOTE','synthetic@example.test','Synthetic public research context.']:
+            self.assertTrue(private not in encoded)
+        self.assertEqual(self.request(route+'/history?before=bad',token=self.token)[0],400)
+        self.assertEqual(self.request(route+'/history?limit=51',token=self.token)[0],400)
+        self.assertEqual(self.request(route+'/disposition',{'action':'remove','reason_code':'privacy'},self.second_operator)[0],200)
+        code, page = self.request(route+'/history',token=self.token)
+        self.assertEqual(code,200); self.assertEqual(page['events'][0]['action'],'remove')
+        self.assertEqual(page['events'][0]['operator_id'],'moderator-b')
+        self.assertTrue('SYNTHETIC_PRIVATE_NOTE' not in json.dumps(page))
+        legacy = self.submit()
+        self.assertEqual(self.request(f"/api/private/community/submissions/{legacy['submission_id']}/disposition",{'action':'hold','reason_code':'other'},self.legacy_operator)[0],200)
+        _, history = self.request(f"/api/private/community/submissions/{legacy['submission_id']}/history",token=self.token)
+        self.assertIsNone(history['events'][0]['operator_id']); self.assertIsNone(history['events'][0]['operator_label'])
+
+    def test_private_queue_pages_search_type_and_order(self):
+        prefix = 'SyntheticAuditQueue-' + secrets.token_hex(5)
+        identities = [uuid.uuid4() for _ in range(63)]
+        try:
+            with psycopg.connect(self.dsn) as db:
+                for index, identity in enumerate(identities):
+                    claim = {'title':prefix+f' {index:02}', 'public_username':'Queue author %_' if index == 3 else 'Queue author', 'private_note':'PRIVATE_ONLY_SEARCH_NEEDLE'}
+                    db.execute("INSERT INTO uec.community_submissions(submission_id,kind,status,claim,receipt_expires_at,created_at) VALUES(%s,%s,'received',%s::jsonb,now()+interval '1 day','2026-12-01T12:00:00Z')", (identity,'facility' if index%2==0 else 'evidence',json.dumps(claim)))
+            first_cursor = None
+            for sort in ['oldest','newest']:
+                found, cursor = [], None
+                for _ in range(10):
+                    route = '/api/private/community/submissions?limit=17&q='+quote(prefix)+'&sort='+sort+('&after='+quote(cursor) if cursor else '')
+                    code, page = self.request(route,token=self.token)
+                    self.assertEqual(code,200); self.assertEqual(page['matching_count'],63)
+                    found.extend(row['submission_id'] for row in page['submissions'])
+                    cursor = page['next_cursor']
+                    if first_cursor is None: first_cursor = cursor
+                    if cursor is None: break
+                self.assertEqual(found,sorted(map(str,identities),reverse=sort=='newest'))
+                self.assertEqual(len(set(found)),63)
+            code, page = self.request('/api/private/community/submissions?q='+quote(prefix)+'&kind=evidence',token=self.token)
+            self.assertEqual(code,200); self.assertEqual(page['matching_count'],31)
+            self.assertTrue(all(row['kind']=='evidence' for row in page['submissions']))
+            code, page = self.request('/api/private/community/submissions?q='+quote('%_'),token=self.token)
+            self.assertEqual(code,200); self.assertEqual(page['matching_count'],1)
+            self.assertEqual(page['submissions'][0]['submission_id'],str(identities[3]))
+            _, page = self.request('/api/private/community/submissions?q=PRIVATE_ONLY_SEARCH_NEEDLE',token=self.token)
+            self.assertEqual(page['matching_count'],0)
+            for suffix in ['kind=invalid','sort=random','after=bad','q='+quote('x'*161),'q='+quote(prefix)+'&kind=evidence&after='+quote(first_cursor)]:
+                self.assertEqual(self.request('/api/private/community/submissions?'+suffix,token=self.token)[0],400)
+            self.assertEqual(self.request('/api/private/community/submissions?q='+quote(prefix))[0],404)
+        finally:
+            with psycopg.connect(self.dsn) as db:
+                db.execute("UPDATE uec.community_submissions SET status='removed',claim='{}'::jsonb WHERE submission_id=ANY(%s)",(identities,))
+
+    def test_new_facility_posts_review_private_opt_out_filters_sort_and_pagination(self):
+        identities = []
+        for country in ['DK', 'US', 'DK']:
+            code, receipt = self.request('/api/community/submissions', dict(kind='facility',
+                label='Synthetic proposed facility', claimed_activity='unclassified', description='Synthetic location tip.',
+                country_code=country, locality='SYNTHETIC_PRIVATE_LOCALITY', location_text='SYNTHETIC_PRIVATE_LOCATION',
+                claimed_latitude=0, claimed_longitude=0, claimed_precision='exact', consent=True, publication_consent=True))
+            self.assertEqual(code, 201)
+            self.receipts.append(receipt)
+            self.assertEqual(self.publish(receipt, target_release_id=None, facility_name='Synthetic public facility',privacy_checked=False)[0], 400)
+            self.screen(receipt)
+            code, publication = self.publish(receipt, target_release_id=None, facility_name='Synthetic public facility',
+                country_code=country, locality='Synthetic reviewed locality')
+            self.assertEqual(code, 200)
+            identities.append(publication['contribution_id'])
+            code, post = self.request('/api/community/contributions/' + identities[-1])
+            self.assertEqual(code, 200)
+            self.assertEqual(post['kind'], 'facility')
+            self.assertIsNone(post['facility_id'])
+            self.assertIsNone(post['release_id'])
+            self.assertEqual(post['locality'], 'Synthetic reviewed locality')
+            for private in ['SYNTHETIC_PRIVATE_LOCALITY', 'SYNTHETIC_PRIVATE_LOCATION', 'claimed_latitude', 'claimed_longitude']:
+                self.assertNotIn(private, json.dumps(post))
+            code, status = self.request('/api/community/status', dict(submission_id=receipt['submission_id'], receipt_secret=receipt['receipt_secret']))
+            self.assertEqual(code, 200)
+            self.assertEqual(status['public_contribution_url'], '#/community/contributions/' + identities[-1])
+
+        for order, expected in [('oldest', identities), ('newest', identities[::-1])]:
+            path = '/api/community/contributions?types=facility&countries=DK,US&sort=' + order + '&limit=1'
+            actual = []
+            cursor = None
+            for _ in range(10):
+                code, page = self.request(path + ('&before=' + quote(cursor) if cursor else ''))
+                self.assertEqual(code, 200)
+                actual.extend(post['contribution_id'] for post in page['contributions'])
+                cursor = page['next_cursor']
+                if cursor is None:
+                    break
+            self.assertEqual(actual, expected)
+        code, page = self.request('/api/community/contributions?types=facility&countries=US')
+        self.assertEqual(code, 200)
+        self.assertEqual([p['contribution_id'] for p in page['contributions']], [identities[1]])
+        code, page = self.request('/api/community/contributions?facility_id=' + str(self.target) + '&types=facility')
+        self.assertEqual(code, 200)
+        self.assertEqual(page['contributions'], [])
+        for query in ['sort=invalid', 'types=correction', 'countries=ZZ', 'country=DK&countries=US']:
+            self.assertEqual(self.request('/api/community/contributions?' + query)[0], 400)
+        code, private = self.request('/api/community/submissions', dict(kind='facility',label='Synthetic private facility',claimed_activity='unclassified',consent=True))
+        self.assertEqual(code, 201)
+        self.receipts.append(private)
+        self.screen(private)
+        self.assertEqual(self.publish(private, target_release_id=None, facility_name='Synthetic private facility')[0], 400)
+        with psycopg.connect(self.dsn) as db:
+            self.assertEqual(db.execute('SELECT (SELECT count(*) FROM uec.source_records),(SELECT count(*) FROM uec.release_members)').fetchone(), self.membership)
+            db.execute("UPDATE uec.community_submissions SET created_at=now()-interval '31 days' WHERE submission_id=%s", (self.receipts[0]['submission_id'],))
+        self.assertEqual(self.request('/api/private/community/maintenance', {}, self.token)[0], 200)
+        self.assertEqual(self.request('/api/community/contributions/' + identities[0])[0], 200)
+        self.assertEqual(self.request(f"/api/private/community/submissions/{self.receipts[0]['submission_id']}/disposition", {'action':'remove','reason_code':'privacy'}, self.token)[0], 200)
+        self.assertEqual(self.request('/api/community/contributions/' + identities[0])[0], 404)
 
     def test_review_publish_browse_version_withdraw_and_private_boundaries(self):
         receipt = self.submit()
-        self.assertEqual(self.publish(receipt)[0], 400)
+        self.assertEqual(self.publish(receipt,privacy_checked=False)[0], 400)
         self.screen(receipt)
         self.assertEqual(self.request(f"/api/private/community/submissions/{receipt['submission_id']}/publish", {}, receipt['receipt_secret'])[0], 404)
         self.assertEqual(self.publish(receipt, source_urls=['javascript:alert(1)'])[0], 400)
@@ -147,6 +495,7 @@ class ReviewedContributionAcceptance(unittest.TestCase):
         self.assertEqual(post['body'], 'Synthetic approved explanation.')
         self.assertEqual(post['reviewer_role'], 'project_reviewer')
         self.assertEqual(post['dataset_approval'], 'separate')
+        self.assertEqual(post['kind'], 'evidence')
         public = json.dumps(post)
         for secret in ['SYNTHETIC_PRIVATE_NOTE', 'synthetic@example.test', receipt['receipt_secret'], receipt['submission_id']]:
             self.assertNotIn(secret, public)
@@ -175,10 +524,14 @@ class ReviewedContributionAcceptance(unittest.TestCase):
         self.assertEqual(self.publish(old)[0], 400)
         receipt = self.submit(); self.screen(receipt)
         code, post = self.publish(receipt); self.assertEqual(code, 200)
+        reply_receipt = self.reply(post['contribution_id'])
+        reply_id = self.approve_reply(reply_receipt,'Synthetic source reader')
         with psycopg.connect(self.dsn) as db:
             db.execute("INSERT INTO uec.record_access_events(source_record_id,action,reason_category,policy_version,maintainer) VALUES(%s,'public_access_revoked','privacy','ethics-v1','synthetic-community-acceptance')", (self.source,))
         try:
             self.assertEqual(self.request('/api/community/contributions/' + post['contribution_id'])[0], 404)
+            self.assertEqual(self.request('/api/community/contributions/' + reply_id)[0],404)
+            self.assertEqual(self.request('/api/community/contributions/' + post['contribution_id'] + '/replies')[0],404)
             code, feed = self.request('/api/community/contributions?facility_id=' + str(self.target))
             self.assertEqual(code, 200); self.assertEqual(feed['contributions'], [])
             self.assertEqual(self.publish(receipt)[0], 400)
@@ -208,6 +561,109 @@ class ReviewedContributionAcceptance(unittest.TestCase):
         self.assertEqual(self.request('/api/community/contributions/' + identities[-1])[0], 200)
         with psycopg.connect(self.dsn) as db:
             self.assertEqual(db.execute('SELECT claim::text FROM uec.community_submissions WHERE submission_id=%s', (receipt['submission_id'],)).fetchone()[0], '{}')
+
+    def reply(self, parent, username='Proposed reader'):
+        code, receipt = self.request('/api/community/submissions', dict(kind='reply',parent_contribution_id=parent,
+            description='SYNTHETIC_PRIVATE_REPLY_DRAFT',public_username=username,contact_email='synthetic-reply@example.test',
+            consent=True,publication_consent=True))
+        self.assertEqual(code, 201)
+        self.receipts.append(receipt)
+        return receipt
+
+    def approve_reply(self, receipt, username=None):
+        self.screen(receipt)
+        options = dict(target_release_id=None,title='Reply',body='Approved synthetic reply.',source_urls=[],
+            review_summary='Synthetic reply reviewed within this thread.')
+        if username is not None: options['public_username']=username
+        code, publication = self.publish(receipt, **options)
+        self.assertEqual(code, 200)
+        return publication['contribution_id']
+
+    def test_forum_usernames_moderated_replies_pagination_and_cascaded_removal(self):
+        root_receipt = self.submit(public_username='Proposed topic author')
+        self.screen(root_receipt)
+        code, root = self.publish(root_receipt, public_username='Reviewed topic author')
+        self.assertEqual(code, 200)
+        identity = root['contribution_id']
+        root_path = '/api/community/contributions/' + identity
+        reply_path = root_path + '/replies'
+        code, topic = self.request(root_path)
+        self.assertEqual(code, 200)
+        self.assertEqual(topic['public_username'], 'Reviewed topic author')
+        self.assertEqual(topic['reply_count'], 0)
+        first = self.reply(identity)
+        self.assertEqual(self.publish(first, target_release_id=None,title='Reply',source_urls=[],privacy_checked=False)[0], 400)
+        self.assertEqual(self.request(reply_path)[1]['contributions'], [])
+        self.assertEqual(self.request(root_path)[1]['reply_count'], 0)
+        first_id = self.approve_reply(first,'Reviewed reader')
+        code, public = self.request('/api/community/contributions/' + first_id)
+        self.assertEqual(code, 200)
+        self.assertEqual(public['parent_contribution_id'], identity)
+        self.assertEqual(public['kind'], 'reply')
+        self.assertEqual(public['public_username'], 'Reviewed reader')
+        self.assertFalse(any(secret in json.dumps(public) for secret in ['SYNTHETIC_PRIVATE_REPLY_DRAFT','synthetic-reply@example.test',first['receipt_secret']]))
+        code, status = self.request('/api/community/status',dict(submission_id=first['submission_id'],receipt_secret=first['receipt_secret']))
+        self.assertEqual(code, 200)
+        self.assertEqual(status['public_contribution_url'], '#/community/contributions/' + identity)
+        self.assertFalse(any(post['contribution_id']==first_id for post in self.request('/api/community/contributions')[1]['contributions']))
+        reply_ids = [first_id]
+        for _ in range(2):
+            receipt = self.reply(identity)
+            reply_id = self.approve_reply(receipt)
+            reply_ids.append(reply_id)
+            self.assertIsNone(self.request('/api/community/contributions/'+reply_id)[1]['public_username'])
+        self.assertEqual(self.request(root_path)[1]['reply_count'], 3)
+        actual = []
+        cursor = None
+        for _ in range(4):
+            code, page = self.request(reply_path+'?limit=1'+('&after='+quote(cursor) if cursor else ''))
+            self.assertEqual(code, 200)
+            actual.extend(post['contribution_id'] for post in page['contributions'])
+            cursor = page['next_cursor']
+            if cursor is None: break
+        self.assertEqual(actual,reply_ids)
+        self.assertEqual(self.request(reply_path+'?after=invalid')[0],400)
+        self.assertEqual(self.request('/api/community/submissions',dict(kind='reply',parent_contribution_id=first_id,description='Synthetic nested reply',consent=True,publication_consent=True))[0],400)
+        self.assertEqual(self.request(f"/api/private/community/submissions/{root_receipt['submission_id']}/disposition",dict(action='hold',reason_code='other'),self.token)[0],200)
+        self.assertEqual(self.request(reply_path)[0],404)
+        self.assertEqual(self.request('/api/community/contributions/'+first_id)[0],404)
+        self.assertEqual(self.request('/api/community/submissions',dict(kind='reply',parent_contribution_id=identity,description='Synthetic unavailable reply',consent=True,publication_consent=True))[0],400)
+        self.screen(root_receipt)
+        self.assertEqual(self.publish(root_receipt)[0],200)
+        self.assertEqual(self.request(reply_path)[0],200)
+        self.assertEqual(self.request(f"/api/private/community/submissions/{first['submission_id']}/disposition",dict(action='remove',reason_code='privacy'),self.token)[0],200)
+        self.assertEqual(self.request(root_path)[1]['reply_count'],2)
+        pending = self.reply(identity)
+        self.assertEqual(self.request(f"/api/private/community/submissions/{root_receipt['submission_id']}/disposition",dict(action='remove',reason_code='privacy'),self.token)[0],200)
+        self.assertEqual(self.request(reply_path)[0],404)
+        for reply_id in reply_ids:
+            self.assertEqual(self.request('/api/community/contributions/'+reply_id)[0],404)
+        with psycopg.connect(self.dsn) as db:
+            self.assertEqual(db.execute('SELECT count(*) FROM uec.community_contribution_versions WHERE contribution_id=ANY(%s::uuid[])',(reply_ids,)).fetchone()[0],0)
+            self.assertEqual(db.execute('SELECT claim::text,status FROM uec.community_submissions WHERE submission_id=%s',(pending['submission_id'],)).fetchone(),('{}','removed'))
+            self.assertEqual(db.execute('SELECT count(*) FROM uec.community_submission_contacts WHERE submission_id=%s',(pending['submission_id'],)).fetchone()[0],0)
+
+    def test_replies_to_new_facility_topics_keep_approved_metadata_after_private_expiry(self):
+        code, receipt = self.request('/api/community/submissions',dict(kind='facility',label='Synthetic proposed forum facility',
+            claimed_activity='unclassified',consent=True,publication_consent=True))
+        self.assertEqual(code,201)
+        self.receipts.append(receipt)
+        self.screen(receipt)
+        code, topic = self.publish(receipt,target_release_id=None,facility_name='Synthetic public forum facility',country_code='US')
+        self.assertEqual(code,200)
+        child = self.reply(topic['contribution_id'])
+        identity = self.approve_reply(child)
+        with psycopg.connect(self.dsn) as db:
+            db.execute("UPDATE uec.community_submissions SET created_at=now()-interval '31 days' WHERE submission_id=%s",(child['submission_id'],))
+        self.assertEqual(self.request('/api/private/community/maintenance',{},self.token)[0],200)
+        code, public = self.request('/api/community/contributions/'+identity)
+        self.assertEqual(code,200)
+        self.assertIsNone(public['facility_id'])
+        self.assertIsNone(public['release_id'])
+        self.assertIsNone(public['public_username'])
+        self.assertEqual(public['country_code'],'US')
+        self.assertEqual(public['facility_name'],'Synthetic public forum facility')
+        self.assertEqual(self.request('/api/community/contributions/'+topic['contribution_id'])[1]['reply_count'],1)
 
     def test_retention_cannot_republish_a_held_contribution(self):
         receipt = self.submit(); self.screen(receipt)

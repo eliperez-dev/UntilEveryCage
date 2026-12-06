@@ -169,8 +169,8 @@ test('optional email is private and receipt copying, fallback, and status work w
   await page.route('**/api/community/submissions', async route => { submitted=route.request().postDataJSON(); await route.fulfill({status:201,contentType:'application/json',body:JSON.stringify({submission_id:id,receipt_secret:secret,status:'received',contact_email:email})}); });
   await page.route('**/api/community/status', async route => { statusBody=route.request().postDataJSON(); await route.fulfill({contentType:'application/json',body:JSON.stringify({submission_id:id,status:'screened',contact_email:email})}); });
   await page.goto('./#/contribute?type=evidence');
-  await page.locator('#intake-target').fill(second); await page.getByLabel(/What did you find/).fill('Synthetic evidence');
-  await page.getByLabel('Email for follow-up (optional)',{exact:true}).fill(email); await page.getByLabel(/I have permission/).check();
+  await page.getByLabel('Post my contribution to the community board',{exact:true}).uncheck();await page.locator('#intake-target').fill(second); await page.getByLabel(/What did you find/).fill('Synthetic evidence');
+  await page.getByLabel('Email for follow-up',{exact:true}).fill(email); await page.getByLabel(/I have permission/).check();
   await page.getByRole('button',{name:'Send for review'}).click();
   await expect(page.getByRole('heading',{name:'Contribution received'})).toBeVisible();
   expect(submitted!.contact_email).toBe(email);
@@ -190,7 +190,7 @@ test('optional email is private and receipt copying, fallback, and status work w
   expect(statusBody).toEqual({submission_id:id,receipt_secret:secret});
   expect(new URL(page.url()).search).not.toContain(secret);
   await page.getByRole('link',{name:'Contribute',exact:true}).click();
-  await expect(page.getByLabel('Email for follow-up (optional)',{exact:true})).toHaveValue('');
+  await expect(page.getByLabel('Email for follow-up',{exact:true})).toHaveValue('');
   await expect(page.getByLabel('Private receipt',{exact:true})).toHaveCount(0);
 });
 

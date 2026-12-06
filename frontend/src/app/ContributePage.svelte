@@ -16,7 +16,8 @@
   let capability = $state<'loading' | 'enabled' | 'disabled'>(fixtureEnabled ? 'enabled' : 'loading');
   let emailUpdatesEnabled = $state(false);
   let communityReleasePublished = $state(false);
-  const updateKind = $derived(['correction', 'evidence', 'duplicate'].includes(formKind));
+  const contributing = $derived(formKind === 'facility' || formKind === 'evidence');
+  const subtypes = $derived(contributing ? [{kind:'facility',label:'New facility'},{kind:'evidence',label:'Evidence'}] : [{kind:'correction',label:'Correction'},{kind:'duplicate',label:'Duplicate'},{kind:'privacy_removal',label:'Privacy / removal'},{kind:'bug',label:'Website bug'}]);
   const taskHref = (kind: ContributionType) => serializeRoute({ kind: 'contribute', formKind: kind, ...(targetRecordId ? { targetRecordId } : {}), ...(returnMapHref !== '#/map' ? { returnMapHref } : {}) });
   const utilityHref = (path: string) => `#/${path}${returnMapHref !== '#/map' ? `?map=${encodeURIComponent(returnMapHref)}` : ''}`;
   async function loadForm() {
@@ -55,27 +56,25 @@
   {#if receipt}<ContributionReceipt {receipt} {returnMapHref} bug={formKind === 'bug'} onanother={another} />
   {:else}
     <header class="page-heading">
-      <h1 id="contribute-title">{tr('Contribute', $language)}</h1>
+      <a class="forum-back" href={utilityHref('community')}>← {tr('Community', $language)}</a><h1 id="contribute-title">{tr('Contribute', $language)}</h1>
       <a href={SECURE_INBOX_LOCAL ? '#/secure-inbox' : utilityHref('contribution-status')}>{tr('Track a submission', $language)}</a>
     </header>
     <div class="contribution-workspace">
+      <nav class="task-nav" aria-label={tr('Contribution categories', $language)}>
+        <a href={taskHref('facility')} aria-current={contributing ? 'page' : undefined} aria-disabled={submitting} onclick={preventWhileSending}>{tr('Contribute', $language)}<small>{tr('Share a facility or evidence', $language)}</small></a>
+        <a href={taskHref('correction')} aria-current={!contributing ? 'page' : undefined} aria-disabled={submitting} onclick={preventWhileSending}>{tr('Report a problem', $language)}<small>{tr('Corrections, privacy and website issues', $language)}</small></a>
+      </nav>
+      <nav class="update-nav" aria-label={tr(contributing ? 'Contribution type' : 'Problem type', $language)}>
+        {#each subtypes as subtype}<a href={taskHref(subtype.kind as ContributionType)} aria-current={formKind === subtype.kind ? 'page' : undefined} aria-disabled={submitting} onclick={preventWhileSending}>{tr(subtype.label, $language)}</a>{/each}
+      </nav>
       <div class="mobile-task-chooser">
-        <label for="contribution-task">{tr('Contribution tasks', $language)}</label>
-        <select id="contribution-task" value={updateKind ? 'correction' : formKind} disabled={submitting} onchange={chooseTask}>
-          <option value="facility">{tr('Add a facility', $language)}</option>
-          <option value="correction">{tr('Update a record', $language)}</option>
-          <option value="bug">{tr('Report a problem', $language)}</option>
-          <option value="privacy_removal">{tr('Privacy / removal', $language)}</option>
+        <label for="contribution-task">{tr(contributing ? 'Contribution type' : 'Problem type', $language)}</label>
+        <select id="contribution-task" value={formKind} disabled={submitting} onchange={chooseTask}>
+          <optgroup label={tr('Contribute',$language)}><option value="facility">{tr('New facility',$language)}</option><option value="evidence">{tr('Evidence',$language)}</option></optgroup>
+          <optgroup label={tr('Report a problem',$language)}><option value="correction">{tr('Correction',$language)}</option><option value="duplicate">{tr('Duplicate',$language)}</option><option value="privacy_removal">{tr('Privacy / removal',$language)}</option><option value="bug">{tr('Website bug',$language)}</option></optgroup>
         </select>
       </div>
-      <nav class="task-nav" aria-label={tr('Contribution tasks', $language)}>
-        <a href={taskHref('facility')} aria-current={formKind === 'facility' ? 'page' : undefined} aria-disabled={submitting} onclick={preventWhileSending}>{tr('Add a facility', $language)}</a>
-        <a href={taskHref(updateKind ? formKind : 'correction')} aria-current={updateKind ? 'page' : undefined} aria-disabled={submitting} onclick={preventWhileSending}>{tr('Update a record', $language)}</a>
-        <a href={taskHref('bug')} aria-current={formKind === 'bug' ? 'page' : undefined} aria-disabled={submitting} onclick={preventWhileSending}>{tr('Report a problem', $language)}</a>
-        <a href={taskHref('privacy_removal')} aria-current={formKind === 'privacy_removal' ? 'page' : undefined} aria-disabled={submitting} onclick={preventWhileSending}>{tr('Privacy / removal', $language)}</a>
-      </nav>
       <div class="form-pane">
-        {#if updateKind && (SECURE_INBOX_LOCAL ? SecureFlow : Form)}<nav class="update-nav" aria-label={tr('Type of update', $language)}>{#each ['correction','evidence','duplicate'] as kind}<a href={taskHref(kind as ContributionType)} aria-current={formKind === kind ? 'page' : undefined} aria-disabled={submitting} onclick={preventWhileSending}>{tr(kind === 'correction' ? 'Correction' : kind === 'evidence' ? 'Evidence' : 'Duplicate', $language)}</a>{/each}</nav>{/if}
         {#if SECURE_INBOX_LOCAL}
           {#if loadError}<p role="alert">{tr(loadError, $language)}</p><button type="button" onclick={() => window.location.reload()}>{tr('Retry', $language)}</button>
           {:else if SecureFlow}<SecureFlow kind={formKind} bind:draft={drafts[formKind]} {targetRecordId} {returnMapHref} onbusychange={value => submitting = value} />
@@ -93,9 +92,9 @@
 </section>
 <style>
   .contribute-page {
-    width: min(calc(100% - 3rem), 42rem);
+    width: min(calc(100% - 3rem), 45rem);
     margin: 0 auto;
-    padding: 2rem 0 2.5rem;
+    padding: 1rem 0 1.5rem;
   }
   .page-heading {
     display: flex;
@@ -105,14 +104,18 @@
     column-gap: 1rem;
     margin-bottom: .75rem;
   }
-  h1 { margin: 0; }
+  .forum-back { flex-basis:100%; font-size:.75rem; margin-bottom:.45rem; text-decoration:none; color:var(--ink-muted); }
+  .task-nav small { display:block; margin-top:.2rem; color:var(--ink-muted); font-size:.6875rem; font-weight:400; }
+  .task-nav a { flex-direction:column; align-items:flex-start; padding:.8rem 1rem; }
+  .form-pane { padding:1.25rem; border:1px solid var(--line-strong); background:var(--panel); }
+  h1 { margin: 0; font-size:1.5rem; line-height:1.2; }
   a { color: var(--ink); text-underline-offset: .25em; }
   a[aria-disabled=true] { opacity: .55; cursor: wait; }
   .page-heading a, .contribute-footer a {
     display: inline-flex;
     align-items: center;
     min-height: 2.75rem;
-    font-size: .85rem;
+    font-size: .75rem;
   }
   .task-nav, .update-nav {
     display: flex;
@@ -121,7 +124,7 @@
   }
   .task-nav {
     border-block: 1px solid var(--line);
-    margin-bottom: 1.55rem;
+    margin-bottom: .75rem;
   }
   .task-nav a, .update-nav a {
     display: inline-flex;
@@ -130,7 +133,7 @@
     min-height: 2.75rem;
     padding: .5rem .65rem;
     text-decoration: none;
-    font-size: .85rem;
+    font-size: .75rem;
     overflow-wrap: anywhere;
   }
   .task-nav a { flex: 1 1 auto; box-shadow: inset 0 -2px transparent; }
@@ -140,7 +143,7 @@
     font-weight: 600;
   }
   .task-nav a:hover, .update-nav a:hover { background: var(--panel-hover); }
-  .update-nav { margin-bottom: 1.15rem; gap: .35rem; }
+  .update-nav { margin-bottom: .65rem; gap: .35rem; }
   .update-nav a { border: 1px solid var(--line); }
   .update-nav a[aria-current] {
     background: var(--ink);
@@ -170,14 +173,18 @@
   :is(a, button, select):focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
   .mobile-task-chooser { display: none; }
   @media (max-width: 48rem), (max-width: 60rem) and (max-height: 32rem) {
-    .contribute-page { width: min(calc(100% - 2rem), 42rem); padding: 1.25rem 0 1.5rem; }
+    .contribute-page { width: min(calc(100% - 2rem), 38rem); padding: .75rem 0 1.25rem; }
     .page-heading a { font-size: .8rem; }
-    .task-nav { display: none; }
+    .task-nav { display:flex; }
+    .task-nav a { min-width:0; padding:.65rem .7rem; font-size:.8125rem; }
+    .task-nav small { display:none; }
+    .update-nav { display:none; }
+    .form-pane { padding:.85rem; }
     .mobile-task-chooser {
       display: grid;
       gap: .35rem;
       margin-bottom: .65rem;
-      padding-bottom: 1rem;
+      padding-bottom: .55rem;
       border-bottom: 1px solid var(--line);
     }
     .mobile-task-chooser label { font-size: .8rem; color: var(--ink-muted); }

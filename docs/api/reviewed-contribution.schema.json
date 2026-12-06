@@ -4,6 +4,11 @@
   "type": "object",
   "additionalProperties": false,
   "required": [
+    "kind",
+    "public_username",
+    "parent_contribution_id",
+    "reply_count",
+    "replies_closed",
     "title",
     "body",
     "review_summary",
@@ -26,6 +31,11 @@
     "dataset_approval"
   ],
   "properties": {
+    "kind": { "enum": ["evidence", "facility", "reply"] },
+    "public_username": { "type": ["string", "null"], "minLength": 1, "maxLength": 40 },
+    "parent_contribution_id": { "type": ["string", "null"], "format": "uuid" },
+    "reply_count": { "type": "integer", "minimum": 0 },
+    "replies_closed": { "type": "boolean" },
     "title": {
       "type": "string"
     },
@@ -36,7 +46,7 @@
       "type": "string"
     },
     "release_id": {
-      "type": "string"
+      "type": ["string", "null"]
     },
     "facility_name": {
       "type": [
@@ -61,7 +71,7 @@
       "format": "uuid"
     },
     "facility_id": {
-      "type": "string",
+      "type": ["string", "null"],
       "format": "uuid"
     },
     "published_at": {
@@ -114,5 +124,20 @@
     "dataset_approval": {
       "const": "separate"
     }
-  }
+  },
+  "allOf": [{
+    "if": { "properties": { "kind": { "const": "facility" } } },
+    "then": { "properties": { "facility_id": { "type": "null" }, "release_id": { "type": "null" }, "parent_contribution_id": { "type": "null" }, "facility_name": { "type": "string", "minLength": 1 } } }
+  }, {
+    "if": { "properties": { "kind": { "const": "evidence" } } },
+    "then": { "properties": { "facility_id": { "type": "string" }, "release_id": { "type": "string" }, "parent_contribution_id": { "type": "null" } } }
+  }, {
+    "if": { "properties": { "kind": { "const": "reply" } } },
+    "then": { "properties": { "parent_contribution_id": { "type": "string" }, "source_urls": { "maxItems": 0 }, "reply_count": { "const": 0 }, "observed_on": { "type": "null" } },
+      "oneOf": [
+        { "properties": { "facility_id": { "type": "null" }, "release_id": { "type": "null" } } },
+        { "properties": { "facility_id": { "type": "string" }, "release_id": { "type": "string" } } }
+      ]
+    }
+  }]
 }

@@ -1,0 +1,11 @@
+<script lang="ts">
+ import {untrack} from 'svelte';
+ import {createCommunityRepository,CommunityError,type ReviewRow} from '../../api/CommunityRepository';
+ import {language,tr} from '../language';
+ let {row,token,onchanged,onbusychange}:{row:ReviewRow;token:string;onchanged?(closed:boolean,reviewToken:string):void;onbusychange?(busy:boolean):void}=$props();let closed=$state(untrack(()=>row.replies_closed===true)),busy=$state(false),needsRefresh=$state(false),error=$state('');const repository=createCommunityRepository();
+ async function change(){if(!row.published_contribution_id||busy||needsRefresh)return;busy=true;onbusychange?.(true);error='';try{const result=await repository.thread(token,row.published_contribution_id,!closed,row.review_token);closed=result.replies_closed;onchanged?.(closed,result.review_token);}catch(cause){needsRefresh=true;error=(cause instanceof CommunityError?cause.message:'The thread setting could not be confirmed.')+' Refresh the queue to confirm the latest state before another decision.';}finally{busy=false;onbusychange?.(false);}}
+</script>
+<section class="thread-controls" aria-label={tr('Thread controls',$language)}><div><strong>{tr(closed?'Thread closed':'Thread open',$language)}</strong><p>{tr(closed?'New replies are paused. Approved replies remain visible.':'People can submit replies for moderator approval.',$language)}</p></div><button type="button" disabled={busy||needsRefresh} onclick={()=>void change()}>{tr(busy?'Saving…':closed?'Reopen thread':'Close thread',$language)}</button>{#if error}<p role="alert" class="error">{tr(error,$language)}</p>{/if}</section>
+<style>
+ .thread-controls { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:.7rem; padding:.8rem 0; margin:.8rem 0; border-top:1px solid var(--line); border-bottom:1px solid var(--line); }strong { font-size:.75rem; font-weight:500; }p { margin:.25rem 0 0; color:var(--ink-muted); font-size:.6875rem; }button { min-height:2.75rem; padding:.45rem .7rem; background:var(--panel); color:var(--ink); border:1px solid var(--line-strong); font:inherit; font-size:.75rem; cursor:pointer; }button:disabled { opacity:.5; cursor:default; }.error { flex-basis:100%; color:var(--form-error,#b42318); }button:focus-visible { outline:2px solid var(--focus); outline-offset:3px; }
+</style>

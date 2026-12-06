@@ -4,6 +4,9 @@
 mod email;
 mod secure;
 mod publications;
+mod review;
+mod operations;
+mod revisions;
 
 use crate::{v2_error, ApiState};
 use axum::{
@@ -34,7 +37,8 @@ pub struct CommunityConfig {
     pub receipt_days: i64,
     pub daily_intake_cap: i64,
     pub pending_cap: i64,
-    operator_token: Option<String>,
+    operator_tokens: Vec<String>,
+    operators: Vec<ConfiguredOperator>,
     secure: secure::Config,
     email: Option<email::Config>,
 }
@@ -49,7 +53,8 @@ impl CommunityConfig {
             receipt_days: 0,
             daily_intake_cap: 0,
             pending_cap: 0,
-            operator_token: None,
+            operator_tokens: Vec::new(),
+            operators: Vec::new(),
             secure: secure::Config::disabled(),
             email: None,
         }
@@ -95,7 +100,8 @@ impl CommunityConfig {
             receipt_days,
             daily_intake_cap,
             pending_cap,
-            operator_token: Some(operator_token),
+            operator_tokens: vec![operator_token],
+            operators: Vec::new(),
             secure: secure::Config::disabled(),
             email: None,
         })
@@ -147,9 +153,16 @@ impl CommunityConfig {
         let receipt_days = positive("UEC_COMMUNITY_RECEIPT_DAYS")?;
         let daily_intake_cap = positive("UEC_COMMUNITY_DAILY_INTAKE_CAP")?;
         let pending_cap = positive("UEC_COMMUNITY_PENDING_CAP")?;
-        let token = std::env::var("UEC_COMMUNITY_OPERATOR_TOKEN").map_err(|_| {
-            "UEC_COMMUNITY_OPERATOR_TOKEN is required when community intake is enabled".to_string()
-        })?;
+        let setting = |name| match std::env::var(name) {
+            Ok(value) => Ok(Some(value)),
+            Err(std::env::VarError::NotPresent) => Ok(None),
+            Err(_) => Err(format!("{name} is not valid UTF-8")),
+        };
+        let (tokens, operators) = configured_operators(
+            setting("UEC_COMMUNITY_OPERATOR_TOKEN")?,
+            setting("UEC_COMMUNITY_OPERATOR_TOKENS")?,
+            setting("UEC_COMMUNITY_OPERATORS")?,
+        )?;
         let mut config = Self::local_pilot(
             public_enabled,
             retention_days,
@@ -157,8 +170,10 @@ impl CommunityConfig {
             receipt_days,
             daily_intake_cap,
             pending_cap,
-            token,
+            tokens[0].clone(),
         )?;
+        config.operator_tokens = tokens;
+        config.operators = operators;
         config.secure = secure::Config::from_env(mode)?;
         if email_enabled {
             config.email = Some(email::Config::from_env()?);
@@ -188,10 +203,13 @@ pub fn routes(config: CommunityConfig) -> Router<ApiState> {
     Router::new()
         .merge(secure::routes())
         .merge(publications::routes())
+        .merge(operations::routes())
         .route("/api/community/capabilities", get(capabilities))
         .route("/api/community/submissions", post(create_submission))
         .route("/api/community/status", post(submission_status))
-        .route("/api/private/community/submissions", get(queue))
+        .route("/api/private/community/submissions", get(review::queue))
+        .route("/api/private/community/submissions/{submission_id}/history", get(review::history))
+        .route("/api/private/community/submissions/{submission_id}/publication", get(revisions::publication))
         .route(
             "/api/private/community/submissions/{submission_id}/disposition",
             post(disposition),
@@ -226,7 +244,11 @@ async fn no_store(request: axum::extract::Request, next: Next) -> Response {
 #[serde(deny_unknown_fields)]
 pub struct SubmissionInput {
     pub kind: String,
+    pub target_contribution_id: Option<Uuid>,
+    pub report_reason: Option<String>,
     pub target_record_id: Option<Uuid>,
+    pub parent_contribution_id: Option<Uuid>,
+    pub public_username: Option<String>,
     pub duplicate_record_id: Option<Uuid>,
     pub label: Option<String>,
     pub country_code: Option<String>,
@@ -288,13 +310,54 @@ fn valid_email(value: &str) -> bool {
                 && !value.contains(' ')
         })
 }
+fn valid_public_username(value: &str) -> bool {
+    !value.trim().is_empty() && value.chars().count() <= 40 && value.len() <= 160
+        && !value.chars().any(char::is_control)
+}
 fn validate(input: &SubmissionInput) -> Result<(), &'static str> {
+    if input.kind == "report" {
+        if input.target_contribution_id.is_none()
+            || !input.report_reason.as_deref().is_some_and(|reason| ["privacy","abuse","incorrect","other"].contains(&reason))
+            || !nonblank(&input.description,2000) {
+            return Err("report requires a public contribution, a supported reason and an explanation");
+        }
+        if input.target_record_id.is_some() || input.parent_contribution_id.is_some() || input.public_username.is_some()
+            || input.duplicate_record_id.is_some() || input.label.is_some() || input.country_code.is_some()
+            || input.locality.is_some() || input.claimed_activity.is_some() || input.location_text.is_some()
+            || input.claimed_latitude.is_some() || input.claimed_longitude.is_some() || input.claimed_precision.is_some()
+            || input.location_input_method.is_some() || input.source_url.is_some() || input.title.is_some()
+            || !input.source_urls.is_empty() || input.publication_consent || input.private_note.is_some()
+            || input.observed_on.is_some() || input.expected_behavior.is_some() || input.reproduction_steps.is_some()
+            || input.page_url.is_some() {
+            return Err("reports accept only a contribution, reason, private explanation and follow-up fields");
+        }
+    } else if input.target_contribution_id.is_some() || input.report_reason.is_some() {
+        return Err("report fields require kind report");
+    }
+    if input.public_username.as_ref().is_some_and(|s| !valid_public_username(s)) {
+        return Err("public username must be between one and forty characters without control characters");
+    }
+    if (input.parent_contribution_id.is_some() && input.kind != "reply")
+        || (input.public_username.is_some() && !["facility", "evidence", "reply"].contains(&input.kind.as_str())) {
+        return Err("public author and thread fields require a supported public contribution");
+    }
+    if input.kind == "reply" && (input.target_record_id.is_some() || input.duplicate_record_id.is_some()
+        || input.title.is_some() || input.source_url.is_some() || !input.source_urls.is_empty()
+        || input.private_note.is_some() || input.observed_on.is_some() || input.label.is_some()
+        || input.country_code.is_some() || input.locality.is_some() || input.claimed_activity.is_some()
+        || input.location_text.is_some() || input.claimed_latitude.is_some() || input.claimed_longitude.is_some()
+        || input.claimed_precision.is_some() || input.location_input_method.is_some()) {
+        return Err("replies accept only thread, text, public username and private follow-up fields");
+    }
     if input.title.as_ref().is_some_and(|s| s.len() > 160 || s.trim().is_empty())
         || input.private_note.as_ref().is_some_and(|s| s.len() > 2000)
         || input.source_urls.len() > 8 || input.source_urls.iter().any(|s| !valid_url(s)) {
         return Err("contribution title, private note or source links are invalid");
     }
-    if input.publication_consent && (input.kind != "evidence" || !nonblank(&input.title, 160) || !nonblank(&input.description, 2000)) {
+    if input.publication_consent && !["evidence", "facility", "reply"].contains(&input.kind.as_str()) {
+        return Err("publication permission requires evidence or a facility submission");
+    }
+    if input.publication_consent && input.kind == "evidence" && (!nonblank(&input.title, 160) || !nonblank(&input.description, 2000)) {
         return Err("public evidence requires a title and explanation");
     }
     if input.email_updates && input.contact_email.is_none() {
@@ -307,6 +370,8 @@ fn validate(input: &SubmissionInput) -> Result<(), &'static str> {
         "duplicate",
         "privacy_removal",
         "bug",
+        "reply",
+        "report",
     ]
     .contains(&input.kind.as_str())
     {
@@ -402,6 +467,9 @@ fn validate(input: &SubmissionInput) -> Result<(), &'static str> {
         return Err("contact_email is invalid");
     }
     match input.kind.as_str() {
+        "reply" if input.parent_contribution_id.is_none() || !input.publication_consent || !nonblank(&input.description, 2000) => {
+            Err("reply requires an available thread, text and publication permission")
+        }
         "bug"
             if !nonblank(&input.description, 2000)
                 || !nonblank(&input.reproduction_steps, 2000) =>
@@ -409,6 +477,7 @@ fn validate(input: &SubmissionInput) -> Result<(), &'static str> {
             Err("bug requires a description and reproduction steps")
         }
         "facility" if !nonblank(&input.label, 160) => Err("facility requires a label"),
+        "facility" if !nonblank(&input.claimed_activity, 160) => Err("facility requires a primary activity"),
         "evidence"
             if input.target_record_id.is_none()
                 || (input.source_url.is_none() && !nonblank(&input.description, 2000)) =>
@@ -474,10 +543,79 @@ fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     }
     difference == 0
 }
-fn operator_ok(config: &CommunityConfig, headers: &HeaderMap) -> bool {
-    let Some(expected) = config.operator_token.as_deref() else {
-        return false;
+/// Keep the singular setting for existing deployments. The plural setting is
+/// a JSON array so tokens never depend on delimiter/whitespace trimming rules.
+fn operator_tokens_from_settings(single: Option<String>, multiple: Option<String>) -> Result<Vec<String>, String> {
+    let mut tokens = Vec::new();
+    if let Some(token) = single {
+        tokens.push(token);
+    }
+    if let Some(encoded) = multiple {
+        let additional: Vec<String> = serde_json::from_str(&encoded)
+            .map_err(|_| "UEC_COMMUNITY_OPERATOR_TOKENS must be a JSON array of token strings".to_string())?;
+        if additional.is_empty() || additional.len() > 32 {
+            return Err("UEC_COMMUNITY_OPERATOR_TOKENS must contain 1 to 32 tokens".into());
+        }
+        tokens.extend(additional);
+    }
+    if tokens.is_empty() {
+        return Err("UEC_COMMUNITY_OPERATOR_TOKEN or UEC_COMMUNITY_OPERATOR_TOKENS is required when community intake is enabled".into());
+    }
+    if tokens.iter().any(|token| !(32..=512).contains(&token.len())) {
+        return Err("community operator tokens must each be 32 to 512 bytes".into());
+    }
+    tokens.sort();
+    tokens.dedup();
+    if tokens.len() > 32 {
+        return Err("configure at most 32 distinct community operator tokens".into());
+    }
+    Ok(tokens)
+}
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ConfiguredOperator {
+    id: String,
+    label: String,
+    token: String,
+}
+#[derive(Clone, Serialize)]
+struct OperatorIdentity {
+    id: Option<String>,
+    label: String,
+}
+fn configured_operators(single: Option<String>, multiple: Option<String>, named: Option<String>) -> Result<(Vec<String>, Vec<ConfiguredOperator>), String> {
+    let mut tokens = if single.is_some() || multiple.is_some() {
+        operator_tokens_from_settings(single, multiple)?
+    } else { Vec::new() };
+    let operators: Vec<ConfiguredOperator> = match named {
+        Some(value) => {
+            let rows: Vec<ConfiguredOperator> = serde_json::from_str(&value)
+                .map_err(|_| "UEC_COMMUNITY_OPERATORS must be a JSON array of id, label and token objects".to_string())?;
+            if rows.is_empty() || rows.len() > 32 { return Err("configure 1 to 32 named operator credentials".into()); }
+            rows
+        },
+        None => Vec::new(),
     };
+    for (index, operator) in operators.iter().enumerate() {
+        if operator.id.is_empty() || operator.id.len() > 64 || !operator.id.as_bytes()[0].is_ascii_alphanumeric()
+            || !operator.id.bytes().all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
+            || operator.label.trim().is_empty() || operator.label.chars().count() > 80 || operator.label.chars().any(char::is_control)
+            || !(32..=512).contains(&operator.token.len()) {
+            return Err("named operators need a stable 1 to 64 character ID, a 1 to 80 character label and a 32 to 512 byte token".into());
+        }
+        for other in &operators[..index] {
+            if (other.id == operator.id && other.label != operator.label)
+                || (other.token == operator.token && other.id != operator.id) {
+                return Err("named operator credentials have conflicting identities".into());
+            }
+        }
+        tokens.push(operator.token.clone());
+    }
+    tokens.sort(); tokens.dedup();
+    if tokens.is_empty() || tokens.len() > 32 { return Err("configure 1 to 32 distinct community operator tokens".into()); }
+    Ok((tokens, operators))
+}
+fn operator_ok(config: &CommunityConfig, headers: &HeaderMap) -> bool {
     let Some(got) = headers
         .get(axum::http::header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
@@ -485,7 +623,29 @@ fn operator_ok(config: &CommunityConfig, headers: &HeaderMap) -> bool {
     else {
         return false;
     };
-    constant_time_eq(expected.as_bytes(), got.as_bytes())
+    // Compare every configured token, without stopping at its position in the
+    // list. Invalid credentials retain the existing generic failure response.
+    config.operator_tokens.iter().fold(false, |accepted, expected| {
+        constant_time_eq(expected.as_bytes(), got.as_bytes()) | accepted
+    })
+}
+fn operator_identity(config: &CommunityConfig, headers: &HeaderMap) -> Option<OperatorIdentity> {
+    if !operator_ok(config, headers) { return None; }
+    let token = headers.get(axum::http::header::AUTHORIZATION)?.to_str().ok()?.strip_prefix("Bearer ")?;
+    let mut matched = None;
+    for operator in &config.operators {
+        if constant_time_eq(operator.token.as_bytes(), token.as_bytes()) {
+            matched = Some(OperatorIdentity { id: Some(operator.id.clone()), label: operator.label.clone() });
+        }
+    }
+    Some(matched.unwrap_or_else(|| OperatorIdentity { id: None, label: "Legacy operator".into() }))
+}
+async fn record_operator_event(tx: &tokio_postgres::Transaction<'_>, submission: Uuid, action: &str, reason: &str,
+    release: Option<&str>, source: Option<Uuid>, actor: &OperatorIdentity) -> Result<(), tokio_postgres::Error> {
+    let label = actor.id.as_ref().map(|_| actor.label.as_str());
+    tx.execute("INSERT INTO uec.community_submission_events(submission_id,action,reason_code,actor_role,release_id,source_record_id,operator_id,operator_label,occurred_at) VALUES($1,$2,$3,'operator',$4,$5,$6,$7,clock_timestamp())",
+        &[&submission,&action,&reason,&release,&source,&actor.id,&label]).await?;
+    Ok(())
 }
 async fn pool(state: &ApiState) -> Result<deadpool_postgres::Client, Response> {
     state
@@ -551,6 +711,8 @@ async fn capabilities(Extension(cs): Extension<CommunityState>) -> Response {
     let mut capabilities = json!({
         "enabled": true,
         "bug_reports_enabled": true,
+        "replies_enabled": cs.config.public_enabled,
+        "reports_enabled": cs.config.public_enabled,
         "types": ["facility", "evidence", "correction", "duplicate", "privacy_removal"]
     });
     if cs.config.email.is_some() {
@@ -573,6 +735,7 @@ async fn create_submission(
     if let Err(message) = validate(&input) {
         return bad(message);
     }
+    if matches!(input.kind.as_str(),"reply"|"report") && !cs.config.public_enabled { return disabled(); }
     let Ok(mut client) = pool(&api).await else {
         return unavailable();
     };
@@ -586,12 +749,26 @@ async fn create_submission(
     {
         return unavailable();
     }
+    if input.kind == "reply" {
+        match tx.query_opt(publications::ELIGIBLE_ROOT, &[&input.parent_contribution_id]).await {
+            Ok(Some(parent)) if parent.get::<_,bool>(4) => return v2_error(StatusCode::CONFLICT,"community_thread_closed","this thread is closed to new replies"),
+            Ok(Some(_)) => {},
+            Ok(None) => return bad("choose an available community thread"),
+            Err(_) => return unavailable(),
+        }
+    }
+    if input.kind == "report" {
+        match tx.query_opt("SELECT contribution_id FROM uec.community_contributions WHERE contribution_id=$1 AND uec.community_contribution_visible(contribution_id) FOR SHARE", &[&input.target_contribution_id]).await {
+            Ok(Some(_)) => {}, Ok(None) => return bad("choose an available community contribution"), Err(_) => return unavailable(),
+        }
+    }
     if expire_retained_data(&tx, cs.config.retention_days)
         .await
         .is_err()
     {
         return unavailable();
     }
+    if operations::record_cleanup(&tx,None).await.is_err() { return unavailable(); }
     let counts_sql = if cs.config.secure.enabled {
         "SELECT sum(daily)::bigint, sum(pending)::bigint FROM (
           SELECT count(*) FILTER (WHERE created_at >= current_date) AS daily,
@@ -698,7 +875,7 @@ async fn submission_status(
     }
     let mut body = json!({"submission_id":req.submission_id,"status":status});
     if cs.config.public_enabled && status == "published" {
-        if let Ok(Some(publication)) = client.query_opt("SELECT c.contribution_id FROM uec.community_contributions c WHERE c.submission_id=$1 AND c.state='published' AND EXISTS(SELECT 1 FROM uec.map_facilities_public_discovery_read_model p JOIN uec.releases r USING(release_id) WHERE p.facility_id=c.target_facility_id AND p.source_record_id=c.target_source_record_id AND r.profile='official')", &[&req.submission_id]).await {
+        if let Ok(Some(publication)) = client.query_opt("SELECT COALESCE(c.parent_contribution_id,c.contribution_id) FROM uec.community_contributions c WHERE c.submission_id=$1 AND uec.community_contribution_visible(c.contribution_id)", &[&req.submission_id]).await {
             // This link still opens through the public endpoint's live eligibility check.
             body["public_contribution_url"] = json!(format!("#/community/contributions/{}", publication.get::<_,Uuid>(0)));
         }
@@ -722,71 +899,11 @@ fn receipt_not_found() -> Response {
 }
 
 #[derive(Deserialize)]
-struct QueueQuery {
-    limit: Option<i64>,
-    status: Option<String>,
-}
-async fn queue(
-    State(api): State<ApiState>,
-    Extension(cs): Extension<CommunityState>,
-    headers: HeaderMap,
-    query: Result<Query<QueueQuery>, QueryRejection>,
-) -> Response {
-    if !cs.config.enabled || !operator_ok(&cs.config, &headers) {
-        return disabled();
-    }
-    let Ok(Query(q)) = query else {
-        return bad("query parameters are invalid");
-    };
-    let limit = q.limit.unwrap_or(50);
-    if !(1..=50).contains(&limit) {
-        return bad("limit must be between 1 and 50");
-    }
-    if q.status.as_ref().is_some_and(|s| {
-        ![
-            "received",
-            "held",
-            "screened",
-            "rejected",
-            "restricted",
-            "removed",
-            "published",
-        ]
-        .contains(&s.as_str())
-    }) {
-        return bad("status is invalid");
-    }
-    let Ok(client) = pool(&api).await else {
-        return unavailable();
-    };
-    let contact_available = if cs.config.email.is_some() {
-        "s.status NOT IN ('restricted','removed') AND s.claim <> '{}'::jsonb AND EXISTS (
-            SELECT 1 FROM uec.community_submission_contacts c
-            WHERE c.submission_id=s.submission_id AND c.email_updates AND c.expires_at > now())"
-    } else { "false" };
-    let rows = client.query(&format!(
-        "SELECT submission_id,kind,status,claim::text,created_at,updated_at,{contact_available},(SELECT contribution_id FROM uec.community_contributions c WHERE c.submission_id=s.submission_id AND c.state='published')
-         FROM uec.community_submissions s WHERE (($1::text IS NOT NULL AND status=$1)
-         OR ($1::text IS NULL AND status IN ('received','held'))) ORDER BY created_at,submission_id LIMIT $2"
-    ), &[&q.status,&limit]).await;
-    let Ok(rows) = rows else { return unavailable() };
-    let pending: i64 = client
-        .query_one(
-            "SELECT count(*) FROM uec.community_submissions WHERE status IN ('received','held')",
-            &[],
-        )
-        .await
-        .map(|r| r.get(0))
-        .unwrap_or(0);
-    let submissions:Vec<Value>=rows.iter().map(|r|{let text:String=r.get(3);let claim:Value=serde_json::from_str(&text).unwrap_or_else(|_|json!({}));let mut item=json!({"submission_id":r.get::<_,Uuid>(0),"kind":r.get::<_,String>(1),"status":r.get::<_,String>(2),"created_at":r.get::<_,chrono::DateTime<Utc>>(4),"updated_at":r.get::<_,chrono::DateTime<Utc>>(5)});if let (Some(fields),Value::Object(claim_fields))=(item.as_object_mut(),claim){fields.extend(claim_fields);}if r.get::<_,bool>(6) { item["email_reply_available"] = json!(true); }if let Some(id) = r.get::<_,Option<Uuid>>(7) { item["published_contribution_id"] = json!(id); }item}).collect();
-    Json(json!({"submissions":submissions,"pending_count":pending})).into_response()
-}
-
-#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Disposition {
     action: String,
     reason_code: String,
+    expected_review_token: Option<String>,
     community_record_id: Option<Uuid>,
     release_id: Option<String>,
 }
@@ -816,9 +933,10 @@ async fn disposition(
     path: Result<Path<Uuid>, PathRejection>,
     body: Result<Json<Disposition>, JsonRejection>,
 ) -> Response {
-    if !cs.config.enabled || !operator_ok(&cs.config, &headers) {
+    if !cs.config.enabled {
         return disabled();
     }
+    let Some(actor) = operator_identity(&cs.config, &headers) else { return disabled(); };
     let Ok(Path(id)) = path else {
         return bad("submission ID is invalid");
     };
@@ -835,6 +953,8 @@ async fn disposition(
         "restrict",
         "remove",
         "link_community",
+        "resolve",
+        "reopen",
     ]
     .contains(&d.action.as_str())
     {
@@ -870,10 +990,20 @@ async fn disposition(
     };
     let old: String = row.get(0);
     let kind: String = row.get(1);
+    if !matches!(d.action.as_str(),"restrict"|"remove") {
+        let current=match revisions::current_token(&tx,id).await{Ok(value)=>value,Err(_)=>return unavailable()};
+        if let Err(response)=revisions::check(d.expected_review_token.as_deref(),&current){return response}
+    }
+    if (matches!(d.action.as_str(),"resolve"|"reopen") && kind!="report")
+        || (kind=="report" && matches!(d.action.as_str(),"screen"|"link_community")) {
+        return bad("reports remain private and use resolve or reopen decisions");
+    }
+    if d.action=="reopen" && old!="resolved" { return bad("only a resolved report can be reopened"); }
+    if d.action=="resolve" && !matches!(old.as_str(),"received"|"held"|"resolved"|"rejected") { return bad("only a retained report can be resolved"); }
     if old == "removed" || (old == "restricted" && d.action != "remove") {
         return bad("restricted submissions cannot be changed through ordinary disposition");
     }
-    if d.action == "link_community" && matches!(kind.as_str(), "privacy_removal" | "bug") {
+    if d.action == "link_community" && matches!(kind.as_str(), "privacy_removal" | "bug" | "reply") {
         return bad(
             "privacy removal requests and bug reports remain private and cannot be linked to public claims",
         );
@@ -888,6 +1018,8 @@ async fn disposition(
         "restrict" => "restricted",
         "remove" => "removed",
         "link_community" => "published",
+        "resolve" => "resolved",
+        "reopen" => "received",
         _ => unreachable!(),
     };
     if d.action == "link_community" {
@@ -903,7 +1035,7 @@ async fn disposition(
             // Revoke links before removing submitted content. The exceptional
             // action explicitly deletes sensitive claim/contact data.
             if tx.execute("UPDATE uec.community_submissions SET status=$2,updated_at=now(),claim='{}'::jsonb,receipt_secret_sha256=NULL,linked_source_record_id=NULL,linked_release_id=NULL WHERE submission_id=$1",&[&id,&status]).await.is_err() || tx.execute("DELETE FROM uec.community_submission_contacts WHERE submission_id=$1",&[&id]).await.is_err(){return unavailable()}
-        } else if tx.execute("UPDATE uec.community_submissions SET status=$2,updated_at=now() WHERE submission_id=$1",&[&id,&status]).await.is_err(){return unavailable()}
+        } else if tx.execute("UPDATE uec.community_submissions SET status=$2,updated_at=clock_timestamp() WHERE submission_id=$1",&[&id,&status]).await.is_err(){return unavailable()}
     }
     if cs.config.email.is_some() && old != status {
         if let Some(message) = email::status_message(status) {
@@ -912,11 +1044,13 @@ async fn disposition(
             }
         }
     }
-    if tx.execute("INSERT INTO uec.community_submission_events(submission_id,action,reason_code,actor_role,release_id,source_record_id) VALUES($1,$2,$3,'operator',$4,$5)",&[&id,&d.action,&d.reason_code,&d.release_id,&d.community_record_id]).await.is_err()||tx.commit().await.is_err(){return unavailable()}
+    if record_operator_event(&tx,id,&d.action,&d.reason_code,d.release_id.as_deref(),d.community_record_id,&actor).await.is_err(){return unavailable()}
+    let review_token=match revisions::current_token(&tx,id).await{Ok(value)=>value,Err(_)=>return unavailable()};
+    if tx.commit().await.is_err(){return unavailable()}
     if let Some(config) = &cs.config.email {
         config.wake_worker();
     }
-    Json(json!({"submission_id":id,"status":status})).into_response()
+    Json(json!({"submission_id":id,"status":status,"review_token":review_token})).into_response()
 }
 
 /// Explicit bounded retention maintenance. Returns aggregate counts only; it
@@ -941,6 +1075,7 @@ async fn maintenance(
     else {
         return unavailable();
     };
+    if operations::record_cleanup(&tx,Some((contacts_expired,receipts_expired,submissions_expired))).await.is_err() { return unavailable(); }
     if tx.commit().await.is_err() {
         return unavailable();
     }
@@ -1083,12 +1218,16 @@ mod tests {
     fn sample(kind: &str) -> SubmissionInput {
         SubmissionInput {
             kind: kind.into(),
+            target_contribution_id: None,
+            report_reason: None,
             target_record_id: None,
+            parent_contribution_id: None,
+            public_username: None,
             duplicate_record_id: None,
             label: None,
             country_code: None,
             locality: None,
-            claimed_activity: None,
+            claimed_activity: (kind == "facility").then(|| "unclassified".into()),
             location_text: None,
             claimed_latitude: None,
             claimed_longitude: None,
@@ -1108,6 +1247,30 @@ mod tests {
             email_updates: false,
             consent: true,
         }
+    }
+
+    #[test]
+    fn reports_are_private_bounded_and_cannot_smuggle_public_fields() {
+        let mut report=sample("report");
+        report.target_contribution_id=Some(Uuid::new_v4());
+        report.report_reason=Some("privacy".into());
+        report.description=Some("Synthetic private report explanation".into());
+        assert!(validate(&report).is_ok());
+        report.publication_consent=true;
+        assert!(validate(&report).is_err());report.publication_consent=false;
+        report.public_username=Some("Proposed public author".into());
+        assert!(validate(&report).is_err());report.public_username=None;
+        report.report_reason=Some("unsupported".into());
+        assert!(validate(&report).is_err());report.report_reason=Some("other".into());
+        report.source_url=Some("https://example.test/private".into());
+        assert!(validate(&report).is_err());report.source_url=None;
+        report.description=Some("x".repeat(2001));
+        assert!(validate(&report).is_err());report.description=Some("Synthetic report".into());
+        report.contact_email=Some("synthetic@example.test".into());report.email_updates=true;
+        let claim=restricted_claim(&report).unwrap();
+        assert!(claim.get("contact_email").is_none());assert!(claim.get("email_updates").is_none());
+        report.kind="facility".into();report.label=Some("Synthetic facility".into());report.claimed_activity=Some("unclassified".into());
+        assert!(validate(&report).is_err());
     }
     #[test]
     fn rejects_credentials_and_malformed_urls() {
@@ -1248,6 +1411,44 @@ mod tests {
         assert!(validate(&x).is_ok());
     }
     #[test]
+    fn facility_requires_activity_but_not_an_observation_date() {
+        let mut x = sample("facility");
+        x.label = Some("Synthetic facility".into());
+        x.claimed_activity = None;
+        assert_eq!(validate(&x), Err("facility requires a primary activity"));
+        x.claimed_activity = Some("   ".into());
+        assert!(validate(&x).is_err());
+        x.claimed_activity = Some("unclassified".into());
+        assert!(x.observed_on.is_none());
+        assert!(validate(&x).is_ok());
+    }
+    #[test]
+    fn replies_require_public_permission_a_parent_and_text_without_location_payloads() {
+        let mut reply = sample("reply");
+        assert!(validate(&reply).is_err());
+        reply.parent_contribution_id = Some(Uuid::new_v4());
+        reply.description = Some("Synthetic reply".into());
+        assert!(validate(&reply).is_err());
+        reply.publication_consent = true;
+        reply.public_username = Some("Synthetic member".into());
+        assert!(validate(&reply).is_ok());
+        reply.claimed_latitude = Some(0.0);
+        reply.claimed_longitude = Some(0.0);
+        assert!(validate(&reply).is_err());
+    }
+    #[test]
+    fn public_usernames_are_optional_bounded_and_not_an_account_identity() {
+        assert!(valid_public_username("示".repeat(40).as_str()));
+        assert!(!valid_public_username(" "));
+        assert!(!valid_public_username("line\nbreak"));
+        assert!(!valid_public_username("x".repeat(41).as_str()));
+        let mut request = sample("privacy_removal");
+        request.target_record_id = Some(Uuid::new_v4());
+        request.description = Some("Synthetic private request".into());
+        request.public_username = Some("Do not publish".into());
+        assert!(validate(&request).is_err());
+    }
+    #[test]
     fn evidence_without_source_needs_target_and_nonblank_description() {
         let mut x = sample("evidence");
         x.target_record_id = Some(Uuid::nil());
@@ -1331,7 +1532,8 @@ mod tests {
             receipt_days: 14,
             daily_intake_cap: 5,
             pending_cap: 25,
-            operator_token: Some("operator-secret-which-is-not-a-receipt".into()),
+            operator_tokens: vec!["operator-secret-which-is-not-a-receipt".into()],
+            operators: Vec::new(),
             secure: secure::Config::disabled(),
             email: None,
         };
@@ -1346,6 +1548,67 @@ mod tests {
             HeaderValue::from_static("Bearer operator-secret-which-is-not-a-receipt"),
         );
         assert!(operator_ok(&config, &headers));
+    }
+    #[test]
+    fn operator_token_settings_accept_multiple_and_preserve_legacy() {
+        let first = "a".repeat(32);
+        let second = "b".repeat(48);
+        assert_eq!(operator_tokens_from_settings(Some(first.clone()), None).unwrap(), vec![first.clone()]);
+        let plural = serde_json::to_string(&vec![second.clone(), first.clone()]).unwrap();
+        assert_eq!(operator_tokens_from_settings(None, Some(plural.clone())).unwrap(), vec![first.clone(), second.clone()]);
+        // Overlap during rotation does not create duplicate accepted entries.
+        assert_eq!(operator_tokens_from_settings(Some(first.clone()), Some(plural)).unwrap(), vec![first.clone(), second.clone()]);
+        let mut config = CommunityConfig::local_pilot(false, 30, 7, 14, 20, 100, first.clone()).unwrap();
+        config.operator_tokens.push(second.clone());
+        let mut headers = HeaderMap::new();
+        assert!(!operator_ok(&config, &headers));
+        for token in [&first, &second] {
+            headers.insert(axum::http::header::AUTHORIZATION, HeaderValue::from_str(&format!("Bearer {token}")).unwrap());
+            assert!(operator_ok(&config, &headers));
+        }
+        config.operator_tokens.retain(|token| token != &second);
+        assert!(!operator_ok(&config, &headers));
+        for token in ["contributor-receipt-secret", "unknown-operator-token-which-is-not-configured"] {
+            headers.insert(axum::http::header::AUTHORIZATION, HeaderValue::from_str(&format!("Bearer {token}")).unwrap());
+            assert!(!operator_ok(&config, &headers));
+        }
+        headers.insert(axum::http::header::AUTHORIZATION, HeaderValue::from_str(&first).unwrap());
+        assert!(!operator_ok(&config, &headers));
+        assert!(!operator_ok(&CommunityConfig::disabled(), &headers));
+    }
+    #[test]
+    fn operator_token_settings_fail_closed_without_echoing_secrets() {
+        assert!(operator_tokens_from_settings(None, None).is_err());
+        for value in ["[]", "not json", "{}", "[123]", "[\"short\"]", "[null]"] {
+            assert!(operator_tokens_from_settings(Some("legacy".repeat(8)), Some(value.into())).is_err());
+        }
+        for length in [31, 513] {
+            let secret = "s".repeat(length);
+            let error = operator_tokens_from_settings(None, Some(serde_json::to_string(&vec![secret.clone()]).unwrap())).unwrap_err();
+            assert!(!error.contains(&secret));
+        }
+        let thirty_two: Vec<String> = (0..32).map(|index| format!("token-{index:02}-{}", "x".repeat(32))).collect();
+        assert_eq!(operator_tokens_from_settings(None, Some(serde_json::to_string(&thirty_two).unwrap())).unwrap().len(), 32);
+        assert!(operator_tokens_from_settings(Some("legacy".repeat(8)), Some(serde_json::to_string(&thirty_two).unwrap())).is_err());
+        assert!(operator_tokens_from_settings(None, Some(serde_json::to_string(&vec!["x".repeat(32); 33]).unwrap())).is_err());
+    }
+    #[test]
+    fn named_operator_identity_is_server_resolved_and_rotation_keeps_the_id() {
+        let first="a".repeat(40); let second="b".repeat(40);
+        let configured=json!([{"id":"moderator-1","label":"First moderator","token":first},{"id":"moderator-1","label":"First moderator","token":second}]).to_string();
+        let (tokens,operators)=configured_operators(Some(first.clone()),None,Some(configured)).unwrap();
+        assert_eq!(tokens.len(),2);
+        let mut config=CommunityConfig::local_pilot(false,30,7,14,20,100,first.clone()).unwrap();
+        config.operator_tokens=tokens;config.operators=operators;
+        for token in [first,second] {
+            let mut headers=HeaderMap::new();headers.insert(axum::http::header::AUTHORIZATION,HeaderValue::from_str(&format!("Bearer {token}")).unwrap());
+            let actor=operator_identity(&config,&headers).unwrap();assert_eq!(actor.id.as_deref(),Some("moderator-1"));assert_eq!(actor.label,"First moderator");
+            let public=json!(actor).to_string();assert!(!public.contains(&token));
+        }
+        assert!(operator_identity(&config,&HeaderMap::new()).is_none());
+        for rows in [json!([]),json!([{"id":"bad id","label":"Moderator","token":"a".repeat(40)}]),json!([{"id":"one","label":"One","token":"a".repeat(40)},{"id":"two","label":"Two","token":"a".repeat(40)}])] {
+            assert!(configured_operators(None,None,Some(rows.to_string())).is_err());
+        }
     }
     #[test]
     fn request_body_is_bounded() {
@@ -1371,7 +1634,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             serde_json::from_slice::<Value>(&bytes).unwrap(),
-            json!({"enabled":true,"bug_reports_enabled":true,"types":["facility","evidence","correction","duplicate","privacy_removal"]})
+            json!({"enabled":true,"bug_reports_enabled":true,"replies_enabled":false,"reports_enabled":false,"types":["facility","evidence","correction","duplicate","privacy_removal"]})
         );
 
         let response = capabilities(Extension(CommunityState {
