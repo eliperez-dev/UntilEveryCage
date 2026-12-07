@@ -270,10 +270,15 @@ describe('viewed map tile cache', () => {
 
   it('changes the guarded MapLibre memory cache limit without reloading sources', () => {
     const updateCacheSize = vi.fn();
-    const map = { _maxTileCacheSize: null, _camera: { transform: { width: 800 } }, style: { tileManagers: { base: { _maxTileCacheSize: 128, updateCacheSize } } } };
+    const map = { _maxTileCacheSize: null, _camera: { transform: { width: 800 } }, style: { tileManagers: {
+      base: { _maxTileCacheSize: 128, _maxTileCacheZoomLevels: 6, updateCacheSize },
+      locations: { _maxTileCacheSize: 128, _maxTileCacheZoomLevels: 6, updateCacheSize },
+    } } };
     expect(updateMapTileMemoryCache(map, 300)).toBe(true);
     expect(map._maxTileCacheSize).toBe(256);
     expect(map.style.tileManagers.base._maxTileCacheSize).toBe(256);
+    expect(map.style.tileManagers.base._maxTileCacheZoomLevels).toBe(8);
+    expect(map.style.tileManagers.locations._maxTileCacheZoomLevels).toBe(6);
     expect(updateCacheSize).toHaveBeenCalledWith(map._camera.transform);
     expect(updateMapTileMemoryCache({}, 128)).toBe(false);
     expect(updateMapTileMemoryCache(map, NaN)).toBe(false);

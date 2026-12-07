@@ -11,7 +11,7 @@ const pointCount = 3200;
 const id = (index: number) => `123e4567-e89b-42d3-a456-${index.toString(16).padStart(12, '0')}`;
 const mapUrl = (release = INITIAL_RELEASE) => `./#/map?release_id=${release}&lat=50.952&lon=4.452&z=8`;
 
-async function fixture(page: Page) {
+async function fixture(page: Page, withReferences = false) {
   const identity = { release: INITIAL_RELEASE, manifest: 'a'.repeat(64), restriction: 7 };
   const features = Array.from({ length: pointCount }, (_, index) => ({
     type: 'Feature', id: id(index), geometry: { type: 'Point', coordinates: [4.45 + index % 80 * .00005, 50.95 + Math.floor(index / 80) * .0001] },
@@ -42,6 +42,17 @@ async function fixture(page: Page) {
       feature_count: pointCount, public_record_count: pointCount, unmapped_count: 0, release_label: 'Synthetic index fixture', dataset_version: 'synthetic-test',
     },
   } }));
+  await page.route(url => url.pathname === '/api/v2/map/municipality-references', async route => {
+    if (!withReferences) return route.fulfill({ status: 404, json: {} });
+    await new Promise(resolve => setTimeout(resolve, 650));
+    return route.fulfill({ json: { api_version: 'v2', data: {
+      schemaVersion: 'uec-municipality-references-v1', releaseId: identity.release, manifestSha256: identity.manifest,
+      suppressionGeneration: identity.restriction, artifactSha256: 'b'.repeat(64), candidate: false, attribution: 'Synthetic geometry',
+      municipalities: [{ code: '1234567', name: 'Synthetic municipality', uf: 'SP', point: [-44, -21],
+        boundary: { type: 'Polygon', coordinates: [[[-45, -22], [-43, -22], [-43, -20], [-45, -20], [-45, -22]]] },
+        members: [{ id: id(pointCount + 1), categoryKeys: ['slaughter'] }] }],
+    } } });
+  });
   await page.route(url => url.pathname === '/api/v2/locations', route => route.fulfill({ json: {
     api_version: 'v2', data: [{ facility_id: id(0), canonical_name: 'Synthetic cluster facility', country_code: 'BE', city: 'Synthetic place',
       category: 'slaughter', publication_profile: 'official', factual_review_status: 'reviewed', privacy_screening_status: 'passed',
@@ -97,10 +108,16 @@ async function storedSummary(page: Page) {
   return page.evaluate(async database => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => { const request = indexedDB.open(database, 1); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
     try {
-      return await new Promise<{ keys: IDBValidKey[]; key: string; serialized: string }>((resolve, reject) => {
+      return await new Promise<{ keys: IDBValidKey[]; key: string; serialized: string; entries: { key: string; bytes: number }[] }>((resolve, reject) => {
         const transaction = db.transaction('index', 'readonly'), store = transaction.objectStore('index');
-        const keys = store.getAllKeys(), active = store.get('active');
-        transaction.oncomplete = () => resolve({ keys: keys.result, key: active.result?.key, serialized: JSON.stringify(active.result) });
+        const keys = store.getAllKeys(), catalog = store.get('catalog');
+        let snapshot: unknown;
+        catalog.onsuccess = () => {
+          if (!catalog.result?.[0]) return;
+          const active = store.get(catalog.result[0].key);
+          active.onsuccess = () => { snapshot = active.result; };
+        };
+        transaction.oncomplete = () => resolve({ keys: keys.result, key: catalog.result?.[0]?.key, serialized: JSON.stringify(snapshot), entries: catalog.result ?? [] });
         transaction.onerror = () => reject(transaction.error);
       });
     } finally { db.close(); }
@@ -119,20 +136,23 @@ async function clusterSnapshot(page: Page, expected: number) {
   }, expected);
 }
 
-test('hard reload restores the built cluster hierarchy and invalidates changed release identities', async ({ page }) => {
+test('hard reload restores the combined index once and invalidates changed release identities', async ({ page }) => {
   test.setTimeout(120_000);
-  const identity = await fixture(page);
+  const identity = await fixture(page, true);
   await page.goto(mapUrl());
   await ready(page, 'stored');
+  expect(await page.evaluate(async () => (await (window as any).__UEC_LOCAL_PREVIEW_MAP__.getSource('locations').getData()).features.length)).toBe(pointCount + 1);
+  expect(await page.evaluate(() => (window as any).__indexEvents.filter((event: any) => event.state === 'lookup').length)).toBe(1);
   const cold = await clusterSnapshot(page, pointCount);
   expect(cold?.leaves).toHaveLength(pointCount);
   const originalKey = (await storedSummary(page)).key;
   expect(originalKey).toMatch(/^[a-f0-9]{64}$/);
   await page.reload();
   await ready(page, 'restored', '0 / 1');
+  expect(await page.evaluate(() => (window as any).__indexEvents.filter((event: any) => event.state === 'lookup').length)).toBe(1);
   expect(await clusterSnapshot(page, pointCount)).toEqual(cold);
   expect(await page.evaluate(() => (window as any).__indexEvents.some((event: any) => event.state === 'building'))).toBe(false);
-  await expect(page.getByText('Building cluster index', { exact: false })).toHaveCount(0);
+  await expect(page.locator('.map-status-pill')).not.toContainText('Building cluster index');
 
   // The restored native source still supports the actual cluster-click workflow.
   await page.getByRole('button', { name: 'Close settings', exact: true }).click();
@@ -155,7 +175,7 @@ test('hard reload restores the built cluster hierarchy and invalidates changed r
     const current = await storedSummary(page);
     expect(current.key).toMatch(/^[a-f0-9]{64}$/);
     expect(current.key).not.toBe(previous);
-    expect(current.keys.filter(key => key !== 'epoch')).toEqual(['active']);
+    expect(current.entries.map(entry => entry.key)).toEqual([current.key]);
     previous = current.key;
   }
 });
@@ -176,7 +196,7 @@ test('filter membership and radius change the cache, and corrupt persisted data 
   expect(filtered.key).not.toBe(fullKey);
   expect(filtered.serialized).not.toContain(QUERY);
   expect(filtered.key).toMatch(/^[a-f0-9]{64}$/);
-  expect(filtered.keys.filter(key => key !== 'epoch')).toEqual(['active']);
+  expect(filtered.entries.map(entry => entry.key)).toEqual([filtered.key, fullKey]);
 
   await page.locator('#map-diagnostics summary').filter({ hasText: 'Map tuning' }).click();
   await page.locator('#cluster-radius').press('ArrowRight');
@@ -185,16 +205,21 @@ test('filter membership and radius change the cache, and corrupt persisted data 
   await expect(metric(page, 'Persistent index')).toHaveText('stored');
   expect(radiusKey).toMatch(/^[a-f0-9]{64}$/);
 
-  // A full reload intentionally clears in-memory query/radius settings. Persist
-  // the default index again, corrupt its built buffer, then require a cold build.
+  // The default view stays warm after a smaller filtered index and a radius
+  // change. Corrupt the restored default buffer and verify a safe rebuild.
   await page.reload();
-  await ready(page, 'stored');
+  await ready(page, 'restored', '0 / 1');
+  expect((await storedSummary(page)).key).toBe(fullKey);
   await page.evaluate(async database => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => { const request = indexedDB.open(database, 1); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
     try {
       await new Promise<void>((resolve, reject) => {
-        const transaction = db.transaction('index', 'readwrite'), store = transaction.objectStore('index'), request = store.get('active');
-        request.onsuccess = () => { const entry = request.result; entry.snapshot.buffers[0] = new ArrayBuffer(2); store.put(entry, 'active'); };
+        const transaction = db.transaction('index', 'readwrite'), store = transaction.objectStore('index'), catalog = store.get('catalog');
+        catalog.onsuccess = () => {
+          const key = catalog.result[0].key;
+          const request = store.get(key);
+          request.onsuccess = () => { const entry = request.result; entry.snapshot.buffers[0] = new ArrayBuffer(2); store.put(entry, key); };
+        };
         transaction.oncomplete = () => resolve(); transaction.onerror = () => reject(transaction.error);
       });
     } finally { db.close(); }
@@ -225,7 +250,7 @@ test('cache controls disable writes and clear persisted indexes without clearing
   await expect(metric(page, 'Persistent index')).toHaveText('stored');
   const live = await clusterSnapshot(page, pointCount);
   await page.getByRole('button', { name: 'Clear built index', exact: true }).click();
-  await expect.poll(async () => (await storedSummary(page)).keys.includes('active')).toBe(false);
+  await expect.poll(async () => (await storedSummary(page)).keys).toEqual(['epoch']);
   expect(await clusterSnapshot(page, pointCount)).toEqual(live);
 
   await page.reload();
@@ -318,7 +343,14 @@ test.describe('read-only actual release persistence', () => {
       const aggregate = await page.evaluate(async database => {
         const db = await new Promise<IDBDatabase>((resolve, reject) => { const request = indexedDB.open(database, 1); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
         try {
-          const entry = await new Promise<any>((resolve, reject) => { const request = db.transaction('index').objectStore('index').get('active'); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
+          const entry = await new Promise<any>((resolve, reject) => {
+            const store = db.transaction('index').objectStore('index'), catalog = store.get('catalog');
+            catalog.onsuccess = () => {
+              const request = store.get(catalog.result[0].key);
+              request.onsuccess = () => resolve(request.result);
+            };
+            store.transaction.onerror = () => reject(store.transaction.error);
+          });
           return { bytes: entry.bytes, format: entry.snapshot.format };
         } finally { db.close(); }
       }, DATABASE);

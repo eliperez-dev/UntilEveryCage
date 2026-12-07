@@ -217,7 +217,7 @@ describe('selective native visibility and stacking', () => {
   it('keeps completed merge pixels between animation RAF and the replacement native paint', () => {
     const order: string[] = [];
     const map = { ...paintMap(vi.fn(() => order.push('prepare attributes'))), getCenter: () => ({ lng: 0 }) };
-    const controller = new NativeClusterMotionController({ getMap: () => map as any, reducedMotion: () => false, enabled: () => true, duration: () => 210, limit: () => 1200 }) as any;
+    const controller = new NativeClusterMotionController({ getMap: () => map as any, reducedMotion: () => false, enabled: () => true, duration: () => 210, limit: () => 1200, cooldown: () => 0 }) as any;
     let painted = false;
     const context = { setTransform: vi.fn(), save: vi.fn(), restore: vi.fn(), clearRect: () => { painted = false; } };
     controller.canvas = { width: 320, height: 200, getContext: () => context, getBoundingClientRect: () => ({ width: 320, height: 200 }), removeAttribute: vi.fn(), setAttribute: vi.fn() };
@@ -447,7 +447,7 @@ describe('newly exposed regions', () => {
   });
   it('holds an unpaired arrival during another cue without painting fading arrivals twice', () => {
     const map = { getCenter: () => ({ lng: 0 }), triggerRepaint: vi.fn() };
-    const controller = new NativeClusterMotionController({ getMap: () => map as any, reducedMotion: () => false, enabled: () => true, duration: () => 210, limit: () => 1200 }) as any;
+    const controller = new NativeClusterMotionController({ getMap: () => map as any, reducedMotion: () => false, enabled: () => true, duration: () => 210, limit: () => 1200, cooldown: () => 0 }) as any;
     const context = { setTransform: vi.fn(), save: vi.fn(), restore: vi.fn(), clearRect: vi.fn() };
     controller.canvas = { width: 320, height: 200, getContext: () => context, getBoundingClientRect: () => ({ width: 320, height: 200 }), setAttribute: vi.fn() };
     const held = { key: 'c:held' }, fading = { key: 'c:fading' };
@@ -457,5 +457,36 @@ describe('newly exposed regions', () => {
     controller.mask = vi.fn(); controller.drawNode = vi.fn();
     controller.draw();
     expect(controller.drawNode.mock.calls.map(call => call[1].key)).toEqual(['c:held', 'c:fading']);
+  });
+
+  it('starts the configurable cooldown when the cue finishes and releases queued native pins', () => {
+    let now = 300;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    try {
+      const map = { getCenter: () => ({ lng: 0 }), getZoom: () => 8,
+        getBounds: () => ({ getWest: () => -1, getEast: () => 1, getSouth: () => -1, getNorth: () => 1 }) };
+      const onState = vi.fn();
+      let cooldown = 800;
+      const controller = new NativeClusterMotionController({ getMap: () => map as any, reducedMotion: () => false, enabled: () => true,
+        duration: () => 300, limit: () => 1200, cooldown: () => cooldown, onState }) as any;
+      const context = { setTransform: vi.fn(), save: vi.fn(), restore: vi.fn(), clearRect: vi.fn() };
+      controller.canvas = { width: 320, height: 200, getContext: () => context, getBoundingClientRect: () => ({ width: 320, height: 200 }), setAttribute: vi.fn(), removeAttribute: vi.fn() };
+      controller.before = new Map();
+      controller.armed = true; controller.queued = true;
+      controller.motion = { direction: 'merge', pairs: [], parents: [], appearing: [], participantKeys: new Set(), startedAt: 0 };
+      controller.unmask = vi.fn(() => { controller.motion = undefined; });
+      controller.draw();
+      expect(controller.queued).toBe(false);
+      expect(controller.unmask).toHaveBeenCalledWith(true);
+      expect(controller.lastCompletedAt).toBe(300);
+      controller.capture = vi.fn(() => new Map());
+      now = 1099;
+      controller.onZoomStart();
+      expect(onState).toHaveBeenLastCalledWith('cooldown');
+      expect(controller.capture).not.toHaveBeenCalled();
+      cooldown = 500;
+      controller.onZoomStart();
+      expect(controller.capture).toHaveBeenCalledOnce();
+    } finally { clock.mockRestore(); }
   });
 });

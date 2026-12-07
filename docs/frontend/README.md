@@ -844,8 +844,11 @@ all other provenance bounds and the closed field allowlist remain in force.
 
 Check translated controls at narrow widths. The persistent map-projection cache retains
 one release/profile/manifest/restriction identity, replacing older copies after
-successful validation. A separate IndexedDB slot retains the built public
-cluster hierarchy across browser reloads, up to 64 MiB by default. Its hash
+successful validation. IndexedDB retains up to four recently used public
+cluster hierarchies for one release identity across reloads, sharing a 64 MiB
+default budget. The first render waits up to five seconds after the feed is
+ready to include a pending, verified municipality supplement in the same index.
+The cache hash
 includes release/profile/manifest/restriction identity, complete matched point
 content, clustering options and pinned engine/codec versions. Restoring
 reattaches validated KD trees to a native empty shell without reclustering.
@@ -860,8 +863,8 @@ and a bounded failure reason. Restoring still incurs storage,
 parsing and validation work; skipping the build does not guarantee lower total
 startup time on every dataset or device.
 Large validated public point collections cross the native worker boundary as
-a JSON-string envelope, avoiding recursive serialization of the full object
-graph. The original main-thread source data and native queries remain intact.
+a JSON-string envelope. The worker reuses the serialized features for hashing,
+and the original main-thread source data and native queries remain intact.
 This adapter is guarded against the pinned engine version and source-parameter
 method; unsupported values and private/device views use native transport.
 Storage failure, corrupt data or an incompatible snapshot falls back to a new
@@ -991,8 +994,10 @@ from 0–1000 ms. MapLibre disables the native tile fade with terrain, and the
 control shows that limitation; exported diagnostics report effective world and
 detail fade values alongside terrain state. Street overview vectors do not use
 raster tile fading. The separate street and satellite transition
-also defaults to 240 ms and has a 0–1000 ms control. The map reuses its two
+defaults to 800 ms and has a 0–1000 ms control. The map reuses its two
 raster layers during that transition and hides the inactive provider.
+Street and satellite keep more previously viewed tiles in RAM for zoom-outs,
+within the per-source tile limit.
 World preview opacity
 defaults to 35%.
 
@@ -1045,7 +1050,7 @@ Raster handoffs and terrain activation check their own source after native
 render updates as well as source events. Street and Satellite use separate
 raster sources during the handoff. The current style stays visible until the
 camera settles and the replacement tiles are ready. The replacement fades in
-over 240 ms by default before the previous provider is removed. Debug controls
+over 800 ms by default before the previous provider is removed. Debug controls
 set this fade separately from the 2D tile fade. Raster handoffs allow 30 seconds for
 readiness, and terrain activation allows ten. A source error or cancellation
 ends the wait immediately and leaves the current imagery visible.
@@ -1121,9 +1126,10 @@ rendering; animation frame and freeze limits remain explicit.
 Freeze checks compare the last painted overlay's camera pose with the current
 camera, and include a deliberately stale overlay as a negative control.
 If a new zoom starts during a short playing cue, finish that cue without resetting
-its progress, then hold its destination identities for the next transition.
-The default is 210 ms and at most 1,200 animated marks in total. Debug
-controls tune duration from 0–400 ms (0 disables it), the mark cap from
+its progress. Native pins update during the 800 ms pause after it ends. Debug
+controls tune the pause from 0–2,000 ms. Cluster-click zoom and cluster animations
+both default to 300 ms, with at most 1,200 animated marks in total. Debug
+controls tune animation duration from 0–400 ms (0 disables it), the mark cap from
 50–2,000, and camera idle delay from 0–500 ms (default 0). The bounded worker
 fallback returns at most the selected number of identity pairs.
 Both directions share the 500 ms native-paint

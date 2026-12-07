@@ -37,17 +37,43 @@ export function publicIndexIdentity(value: unknown): IndexCacheIdentity | null {
 }
 
 /** No query text, scopes or device camera are part of the persisted identity. */
-export async function clusterIndexKey(identity: IndexCacheIdentity, features: unknown, options: unknown, properties: unknown): Promise<string> {
-  const bytes = new TextEncoder().encode(JSON.stringify([INDEX_CACHE_ENGINE, identity.profile, identity.releaseId,
-    identity.manifestSha256, identity.suppressionGeneration, options, properties, features]));
+export async function clusterIndexKey(identity: IndexCacheIdentity, features: unknown, options: unknown, properties: unknown, featuresJson?: string): Promise<string> {
+  const header = [INDEX_CACHE_ENGINE, identity.profile, identity.releaseId,
+    identity.manifestSha256, identity.suppressionGeneration, options, properties];
+  // Match the previous full-array encoding so existing snapshots stay readable.
+  const text = featuresJson === undefined ? JSON.stringify([...header, features])
+    : JSON.stringify(header).slice(0, -1) + ',' + featuresJson + ']';
+  const bytes = new TextEncoder().encode(text);
   const digest = await crypto.subtle.digest('SHA-256', bytes);
   return [...new Uint8Array(digest)].map(value => value.toString(16).padStart(2, '0')).join('');
 }
 
 type StoredIndex = { key: string; engine: string; snapshot: unknown; bytes: number };
+type IndexSlot = Pick<StoredIndex, 'key' | 'bytes'> & { scope: string };
 const STORE = 'index';
-const SLOT = 'active';
+const LEGACY_SLOT = 'active';
+const CATALOG = 'catalog';
+const MAX_INDEX_SLOTS = 4;
 const MAX_SNAPSHOT_BYTES = 64 * 1024 * 1024;
+
+function cacheScope(identity: IndexCacheIdentity): string {
+  return JSON.stringify([INDEX_CACHE_ENGINE, identity.profile, identity.releaseId, identity.manifestSha256, identity.suppressionGeneration]);
+}
+
+function knownSlots(value: unknown): IndexSlot[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item): item is IndexSlot => !!item && /^[a-f0-9]{64}$/.test(item.key)
+    && typeof item.scope === 'string' && Number.isSafeInteger(item.bytes) && item.bytes > 0);
+}
+
+// Metadata is most-recent-first. Eviction reads no large snapshots.
+function keepSlots(slots: IndexSlot[], budget: number): IndexSlot[] {
+  let bytes = 0;
+  return slots.filter(slot => {
+    bytes += slot.bytes;
+    return bytes <= budget;
+  }).slice(0, MAX_INDEX_SLOTS);
+}
 
 async function openIndexDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -67,16 +93,32 @@ export async function readClusterIndex(key: string, maxMiB = 64, currentInput?: 
   const db = await openIndexDatabase();
   try {
     return await new Promise((resolve, reject) => {
-      const transaction = db.transaction(STORE, 'readonly');
-      const request = transaction.objectStore(STORE).get(SLOT);
-      const epoch = transaction.objectStore(STORE).get('epoch');
+      const transaction = db.transaction(STORE, 'readwrite');
+      const store = transaction.objectStore(STORE);
+      const catalog = store.get(CATALOG);
+      const request = store.get(key);
+      const epoch = store.get('epoch');
+      let item: StoredIndex | undefined;
+      request.onsuccess = () => {
+        item = request.result;
+        const slots = knownSlots(catalog.result);
+        const slot = slots.find(entry => entry.key === key);
+        if (slot && item?.key === key && item.engine === INDEX_CACHE_ENGINE && item.bytes === slot.bytes
+          && item.bytes <= maxMiB * 1048576) {
+          if (slots[0] !== slot) store.put([slot, ...slots.filter(entry => entry.key !== key)], CATALOG);
+        } else if (!item && !slots.length) {
+          // Preserve warm reloads from browsers that still have the old single snapshot.
+          const legacy = store.get(LEGACY_SLOT);
+          legacy.onsuccess = () => { item = legacy.result; };
+        }
+      };
       transaction.oncomplete = async () => {
-        const item = request.result as StoredIndex | undefined;
         try {
-          const eligible = item?.key === key && item.engine === INDEX_CACHE_ENGINE && Number.isFinite(item.bytes) && item.bytes > 0 && item.bytes <= maxMiB * 1024 * 1024;
+          const cached = item;
+          const eligible = cached?.key === key && cached.engine === INDEX_CACHE_ENGINE && Number.isFinite(cached.bytes) && cached.bytes > 0 && cached.bytes <= maxMiB * 1024 * 1024;
           const timings = { databaseMs: performance.now() - started, inflateMs: 0, parseMs: 0 };
-          const snapshot = eligible ? await decodeStoredClusterIndex(item.snapshot, maxMiB * 1048576, value => Object.assign(timings, value), currentInput) : null;
-          resolve({ snapshot, timings, epoch: typeof epoch.result === 'number' ? epoch.result : 0, ...(eligible ? { storedBytes: item.bytes } : {}) });
+          const snapshot = eligible ? await decodeStoredClusterIndex(cached.snapshot, maxMiB * 1048576, value => Object.assign(timings, value), currentInput) : null;
+          resolve({ snapshot, timings, epoch: typeof epoch.result === 'number' ? epoch.result : 0, ...(eligible ? { storedBytes: cached.bytes } : {}) });
         } catch (error) { reject(error); }
       };
       request.onerror = () => reject(request.error);
@@ -86,24 +128,33 @@ export async function readClusterIndex(key: string, maxMiB = 64, currentInput?: 
   } finally { db.close(); }
 }
 
-export async function writeClusterIndex(key: string, snapshot: ClusterIndexSnapshot, epoch: number, maxMiB = 64, signal?: AbortSignal, onStoredBytes?: (bytes: number) => void, currentInput?: readonly unknown[]): Promise<boolean> {
+export async function writeClusterIndex(key: string, snapshot: ClusterIndexSnapshot, epoch: number, identity: IndexCacheIdentity, signal?: AbortSignal, onStoredBytes?: (bytes: number) => void, currentInput?: readonly unknown[]): Promise<boolean> {
   // Finish the immutable capture synchronously before yielding to another load.
   const packed = await encodeStoredClusterIndex(snapshot, currentInput);
   // Bound the persisted payload before opening a transaction. Array buffers are
   // counted separately because JSON represents them as empty objects.
   const bytes = storedClusterIndexBytes(packed);
-  if (bytes > Math.min(MAX_SNAPSHOT_BYTES, maxMiB * 1024 * 1024)) throw new PackedIndexError('cache-limit');
+  const budget = Math.min(MAX_SNAPSHOT_BYTES, identity.maxMiB * 1048576);
+  if (bytes > budget) throw new PackedIndexError('cache-limit');
   onStoredBytes?.(bytes);
   const db = await openIndexDatabase();
   try {
     return await new Promise<boolean>((resolve, reject) => {
       const transaction = db.transaction(STORE, 'readwrite');
       const store = transaction.objectStore(STORE);
+      const catalog = store.get(CATALOG);
       const current = store.get('epoch');
       let stored = false;
       current.onsuccess = () => {
         if (!signal?.aborted && (current.result ?? 0) === epoch) {
-          store.put({ key, engine: INDEX_CACHE_ENGINE, snapshot: packed, bytes } satisfies StoredIndex, SLOT);
+          const scope = cacheScope(identity);
+          const previous = knownSlots(catalog.result);
+          const slots = keepSlots([{ key, bytes, scope }, ...previous.filter(slot => slot.key !== key && slot.scope === scope)], budget);
+          const retained = new Set(slots.map(slot => slot.key));
+          for (const slot of previous) if (!retained.has(slot.key)) store.delete(slot.key);
+          store.delete(LEGACY_SLOT);
+          store.put(slots, CATALOG);
+          store.put({ key, engine: INDEX_CACHE_ENGINE, snapshot: packed, bytes } satisfies StoredIndex, key);
           stored = true;
         }
       };
@@ -122,7 +173,7 @@ export async function clearClusterIndexCache(): Promise<void> {
       const transaction = db.transaction(STORE, 'readwrite');
       const store = transaction.objectStore(STORE);
       const current = store.get('epoch');
-      current.onsuccess = () => { store.delete(SLOT); store.put(Number(current.result ?? 0) + 1, 'epoch'); };
+      current.onsuccess = () => { store.clear(); store.put(Number(current.result ?? 0) + 1, 'epoch'); };
       transaction.oncomplete = () => resolve();
       transaction.onerror = () => reject(transaction.error);
       transaction.onabort = () => reject(transaction.error);
@@ -136,10 +187,16 @@ export async function trimClusterIndexCache(maxMiB: number): Promise<void> {
     await new Promise<void>((resolve, reject) => {
       const transaction = db.transaction(STORE, 'readwrite');
       const store = transaction.objectStore(STORE);
-      const active = store.get(SLOT), epoch = store.get('epoch');
+      const catalog = store.get(CATALOG), active = store.get(LEGACY_SLOT), epoch = store.get('epoch');
       epoch.onsuccess = () => {
         const entry = active.result as StoredIndex | undefined;
-        if (entry && (!Number.isFinite(entry.bytes) || entry.bytes < 1 || entry.bytes > maxMiB * 1048576)) store.delete(SLOT);
+        const budget = maxMiB * 1048576;
+        if (entry && (!Number.isFinite(entry.bytes) || entry.bytes < 1 || entry.bytes > budget)) store.delete(LEGACY_SLOT);
+        const previous = knownSlots(catalog.result);
+        const kept = keepSlots(previous, budget);
+        const retained = new Set(kept.map(slot => slot.key));
+        for (const slot of previous) if (!retained.has(slot.key)) store.delete(slot.key);
+        if (previous.length !== kept.length) store.put(kept, CATALOG);
         // Cancel any pending writer that captured the previous budget.
         store.put(Number(epoch.result ?? 0) + 1, 'epoch');
       };

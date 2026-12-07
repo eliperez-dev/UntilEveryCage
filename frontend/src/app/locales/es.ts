@@ -95,6 +95,7 @@ export const es = {
   "Countries mapped": "Países en el mapa",
   "Unavailable": "No disponible",
   "Camera idle delay": "Espera tras mover la cámara",
+  "Pause between cluster animations": "Pausa entre animaciones de agrupación",
   "Cluster animation state": "Estado de la animación de grupos",
   "Category definitions": "Definiciones de categorías",
   "APHIS classification guide": "Guía de clasificación de APHIS",

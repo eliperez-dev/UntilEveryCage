@@ -106,7 +106,7 @@ if (typeof originalGetSource === 'function') {
       let writable = false;
       let storedBytes: number | undefined;
       try {
-        key = await clusterIndexKey(identity, parameters.data.features, [parameters.geojsonVtOptions, parameters.filter ?? null], parameters.clusterProperties);
+        key = await clusterIndexKey(identity, parameters.data.features, [parameters.geojsonVtOptions, parameters.filter ?? null], parameters.clusterProperties, transport.featuresJson);
         timings.hashMs = performance.now() - started - transport.parseMs;
         const cached = await readClusterIndex(key, identity.maxMiB, parameters.data.features);
         if (cached.timings) Object.assign(timings, cached.timings);
@@ -139,7 +139,7 @@ if (typeof originalGetSource === 'function') {
         // persisted bytes when restoring, rather than walking the tree twice.
         const snapshot = exportClusterIndex(this._geoJSONIndex, false, false);
         if (snapshot) {
-          const stored = await writeClusterIndex(key, snapshot, epoch, identity.maxMiB, controller.signal, bytes => { storedBytes = bytes; }, parameters.data?.features);
+          const stored = await writeClusterIndex(key, snapshot, epoch, identity, controller.signal, bytes => { storedBytes = bytes; }, parameters.data?.features);
           if (!controller.signal.aborted) report(stored ? 'stored' : 'unavailable', stored ? undefined : 'cleared-during-build', stored ? storedBytes : undefined);
         } else report('unavailable', 'invalid-snapshot');
       } catch (error) { report('unavailable', indexCacheFailureReason(error)); }

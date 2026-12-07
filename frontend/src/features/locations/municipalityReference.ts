@@ -43,12 +43,17 @@ export function municipalityReleaseMatches(data: MunicipalityReferences, identit
 export function mergeMunicipalityReferences(collection: JsonMapCollection, groups: readonly MunicipalityReference[]): JsonMapCollection {
   if (!groups.length) return collection;
   const existing = new Set(collection.features.map(feature => feature.properties.facility_id ?? feature.properties.key ?? feature.id));
-  return { ...collection, features: [...collection.features, ...groups.flatMap(group => group.members
-    .filter(member => !existing.has(member.id)).map(member => ({ type: 'Feature' as const, id: member.id,
-      geometry: { type: 'Point' as const, coordinates: coarseAreaCenter(group.boundary, group.point) },
+  const references = groups.flatMap(group => {
+    const members = group.members.filter(member => !existing.has(member.id));
+    if (!members.length) return [];
+    const center = coarseAreaCenter(group.boundary, group.point);
+    const cosLatitude = Math.cos(center[1] * Math.PI / 180);
+    return members.map(member => ({ type: 'Feature' as const, id: member.id,
+      geometry: { type: 'Point' as const, coordinates: center },
       properties: { key: member.id, facility_id: member.id, kind: 'reference', precision: 'locality_reference_coarse',
         weight: 1, country_code: 'BR', source_id: 'br.sif.registered', category_key: member.categoryKeys[0],
-        category_keys: member.categoryKeys, municipality_code: group.code, cosLatitude: Math.cos(coarseAreaCenter(group.boundary, group.point)[1] * Math.PI / 180) },
-    })))],
-  };
+        category_keys: member.categoryKeys, municipality_code: group.code, cosLatitude },
+    }));
+  });
+  return references.length ? { ...collection, features: [...collection.features, ...references] } : collection;
 }

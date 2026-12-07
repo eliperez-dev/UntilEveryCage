@@ -1,12 +1,12 @@
 import { publicIndexIdentity } from './clusterIndexCache';
 
-export const PUBLIC_MAP_TRANSPORT_FIELD = 'uec_public_geojson_transport_v1';
+export const PUBLIC_MAP_TRANSPORT_FIELD = 'uec_public_geojson_transport_v2';
 const MAX_TEXT_LENGTH = 64 * 1024 * 1024;
 type Parameters = { source?: string; data?: unknown };
 export type PublicTransportPrototype = {
   _getLoadGeoJSONParameters(...args: unknown[]): Promise<Parameters | undefined>;
 };
-type Envelope = { type: 'FeatureCollection'; features: []; [PUBLIC_MAP_TRANSPORT_FIELD]: string; encodeMs: number };
+type Envelope = { type: 'FeatureCollection'; features: []; [PUBLIC_MAP_TRANSPORT_FIELD]: string; metadata: string; encodeMs: number };
 
 function object(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -36,23 +36,27 @@ export function encodePublicMapTransport(data: unknown): unknown {
   const started = performance.now();
   try {
     if (!eligible(data)) return data;
-    const json = JSON.stringify(data);
-    if (json.length > MAX_TEXT_LENGTH) return data;
-    return { type: 'FeatureCollection', features: [], [PUBLIC_MAP_TRANSPORT_FIELD]: json,
+    const { features, ...header } = data;
+    const json = JSON.stringify(features);
+    const metadata = JSON.stringify(header);
+    if (json.length + metadata.length > MAX_TEXT_LENGTH) return data;
+    return { type: 'FeatureCollection', features: [], [PUBLIC_MAP_TRANSPORT_FIELD]: json, metadata,
       encodeMs: performance.now() - started } satisfies Envelope;
   } catch { return data; }
 }
 
-export function decodePublicMapTransport(data: unknown): { data: unknown; encodeMs: number; parseMs: number } {
+export function decodePublicMapTransport(data: unknown): { data: unknown; encodeMs: number; parseMs: number; featuresJson?: string } {
   if (!object(data) || !(PUBLIC_MAP_TRANSPORT_FIELD in data)) return { data, encodeMs: 0, parseMs: 0 };
   const text = data[PUBLIC_MAP_TRANSPORT_FIELD];
   if (data.type !== 'FeatureCollection' || !Array.isArray(data.features) || data.features.length !== 0
-    || typeof text !== 'string' || text.length > MAX_TEXT_LENGTH) throw new Error('Invalid public map transport');
+    || typeof text !== 'string' || typeof data.metadata !== 'string'
+    || text.length + data.metadata.length > MAX_TEXT_LENGTH) throw new Error('Invalid public map transport');
   const started = performance.now();
-  const decoded: unknown = JSON.parse(text);
-  if (!object(decoded) || decoded.type !== 'FeatureCollection' || !Array.isArray(decoded.features)
-    || decoded.features.length > 250_000 || !publicIndexIdentity(decoded.uec_public_index)) throw new Error('Invalid public map transport');
-  return { data: decoded, encodeMs: typeof data.encodeMs === 'number' && Number.isFinite(data.encodeMs)
+  const header: unknown = JSON.parse(data.metadata);
+  const features: unknown = JSON.parse(text);
+  if (!object(header) || header.type !== 'FeatureCollection' || !Array.isArray(features)
+    || features.length > 250_000 || !publicIndexIdentity(header.uec_public_index)) throw new Error('Invalid public map transport');
+  return { data: { ...header, features }, featuresJson: text, encodeMs: typeof data.encodeMs === 'number' && Number.isFinite(data.encodeMs)
     && data.encodeMs >= 0 && data.encodeMs < 60_000 ? data.encodeMs : 0, parseMs: performance.now() - started };
 }
 

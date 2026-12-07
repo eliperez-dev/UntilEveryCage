@@ -4,6 +4,7 @@
  * no source is reloaded and the current viewport remains intact.
  */
 export const RAM_TILE_SOURCE_IDS = ['base', 'alternate-base', 'transport', 'world-streets', 'world-satellite', 'locations', 'mapterhorn-terrain'] as const;
+const BASEMAP_RETAINED_ZOOM_LEVELS = 8;
 export type RamTileCacheDiagnostic = Readonly<{ source: string; cachedTiles: number; capacity: number }>;
 
 /** Current in-view tile work only; never export tile identities or coordinates. */
@@ -32,7 +33,7 @@ export function updateMapTileMemoryCache(map: unknown, requested: number): boole
   if (!map || !Number.isFinite(requested)) return false;
   const instance = map as {
     _maxTileCacheSize?: number; _camera?: { transform?: unknown };
-    style?: { tileManagers?: Record<string, { _maxTileCacheSize?: number; updateCacheSize?: (transform: unknown) => void }> };
+    style?: { tileManagers?: Record<string, { _maxTileCacheSize?: number; _maxTileCacheZoomLevels?: number; updateCacheSize?: (transform: unknown) => void }> };
   };
   if (typeof instance._maxTileCacheSize !== 'number' && instance._maxTileCacheSize !== null) return false;
   const managers = instance.style?.tileManagers;
@@ -40,9 +41,13 @@ export function updateMapTileMemoryCache(map: unknown, requested: number): boole
   if (!managers || !transform) return false;
   const limit = Math.round(Math.max(32, Math.min(256, requested)));
   instance._maxTileCacheSize = limit;
-  for (const manager of Object.values(managers)) {
+  for (const [source, manager] of Object.entries(managers)) {
     if (typeof manager.updateCacheSize !== 'function' || !('_maxTileCacheSize' in manager)) continue;
     manager._maxTileCacheSize = limit;
+    // Retain more previously viewed imagery for fast zoom-outs, within the
+    // same hard tile cap and with no new off-screen requests.
+    if ((source === 'base' || source === 'alternate-base') && typeof manager._maxTileCacheZoomLevels === 'number')
+      manager._maxTileCacheZoomLevels = BASEMAP_RETAINED_ZOOM_LEVELS;
     manager.updateCacheSize(transform);
   }
   return true;

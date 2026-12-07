@@ -629,6 +629,13 @@ test('rapid zoom reversals retain the visible held scene and animate the final h
 
 test('reversing during visible playback completes the moving cue without settling pins abruptly', async ({ page }, testInfo) => {
   await fixture(page, 500);
+  // This scenario exercises the immediate handoff when the optional pause is disabled.
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.locator('#shared-tools-menu .debug-tools > summary').click();
+  const interaction = page.locator('#map-diagnostics details').filter({ has: page.locator('#cluster-motion-cooldown') });
+  await interaction.locator('summary').click();
+  await page.locator('#cluster-motion-cooldown').press('Home');
+  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
   await monitorMotion(page);
   await page.evaluate(async hiddenKey => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
@@ -905,7 +912,8 @@ test('cluster clicks animate on mobile and camera interruption clears every nati
   await page.mouse.click(point.x, point.y);
   await expect.poll(() => page.evaluate(() => (window as any).__motionFrames.length)).toBeGreaterThan(5);
   await page.waitForFunction(() => !(window as any).__UEC_LOCAL_PREVIEW_MAP__.isMoving());
-  await page.waitForTimeout(230);
+  await expect(page.locator('.native-cluster-motion')).not.toHaveAttribute('data-phase');
+  await page.waitForTimeout(800);
   await page.screenshot({ path: testInfo.outputPath('cluster-click-mobile.png') });
   await page.evaluate(() => { (window as any).__motionFrames.length = 0; (window as any).__UEC_LOCAL_PREVIEW_MAP__.easeTo({ zoom: 6, duration: 500 }); });
   await page.waitForFunction(() => document.querySelector('.native-cluster-motion')?.getAttribute('data-direction') === 'merge', undefined, { timeout: 5000 }).catch(async error => {
@@ -952,7 +960,9 @@ test('reduced motion and zero-duration debug controls skip the overlay and reset
   await page.waitForTimeout(600);
   expect(await page.evaluate(() => (window as any).__motionFrames.length)).toBe(0);
   await page.getByRole('button', { name: 'Reset temporary settings', exact: true }).click();
-  await expect(page.locator('#cluster-motion-duration')).toHaveValue('210');
+  await expect(page.locator('#cluster-zoom-duration')).toHaveValue('300');
+  await expect(page.locator('#cluster-motion-duration')).toHaveValue('300');
+  await expect(page.locator('#cluster-motion-cooldown')).toHaveValue('800');
   await expect(page.locator('#cluster-motion-limit')).toHaveValue('1200');
 });
 

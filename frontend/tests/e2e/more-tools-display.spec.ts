@@ -49,7 +49,7 @@ test('Settings updates the renderer and keeps the inline debug controls in sync'
   await debug.locator('.cache-controls > summary').click();
   await expect(debug.locator('#debug-tile-fade')).toHaveValue('240');
   await expect(debug.locator('#debug-tile-fade')).toHaveAttribute('max', '1000');
-  await expect(debug.locator('#debug-basemap-fade')).toHaveValue('240');
+  await expect(debug.locator('#debug-basemap-fade')).toHaveValue('800');
   await expect(debug.locator('#debug-basemap-fade')).toHaveAttribute('max', '1000');
   await expect(debug.locator('#debug-baseline-opacity')).toHaveValue('0.35');
   await debug.getByText('Map tuning', { exact: true }).click();

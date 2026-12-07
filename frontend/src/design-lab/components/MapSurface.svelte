@@ -46,7 +46,7 @@
   } from "../contract";
   import { MvtMotionController } from "./mvtMotionController";
   import { JsonClusterMotionController } from "./jsonClusterMotionController";
-  import { NativeClusterMotionController, DEFAULT_CLUSTER_MOTION_MS, DEFAULT_CLUSTER_MOTION_LIMIT, DEFAULT_CLUSTER_IDLE_MS, CLUSTER_MOTION_HIDDEN_STATE, type ClusterMotionState } from './nativeClusterMotion';
+  import { NativeClusterMotionController, DEFAULT_CLUSTER_MOTION_MS, DEFAULT_CLUSTER_MOTION_LIMIT, DEFAULT_CLUSTER_IDLE_MS, DEFAULT_CLUSTER_COOLDOWN_MS, CLUSTER_MOTION_HIDDEN_STATE, type ClusterMotionState } from './nativeClusterMotion';
   import {
     addJsonLocationLayers,
     createJsonMapCollection,
@@ -207,6 +207,8 @@
   let municipalityError = $state('');
   let municipalityLoading = $state(false);
   let municipalityRetry = $state(0);
+  let municipalityRequest: Promise<void> | undefined;
+  const municipalityStartupWaitMs = 5000;
   const municipalityRepository = new MunicipalityReferenceRepository();
   const municipalityReleaseRepository = new PublicReleaseRepository();
   const municipalityRequestKey = $derived(JSON.stringify({ active, mode, identity: publicReleaseManifestIdentity,
@@ -216,10 +218,14 @@
     const request = JSON.parse(municipalityRequestKey) as { active: boolean; mode: string;
       identity: typeof publicReleaseManifestIdentity; filters: import('../../api/LocalLocationRepository').LocationFilters; spatial: boolean };
     municipalityData = null; municipalityError = ''; municipalityLoading = false;
-    if (!request.active || request.mode !== 'public-release' || !request.identity || request.spatial) return;
+    municipalityRequest = undefined;
+    if (!request.active || request.mode !== 'public-release' || !request.identity || request.spatial
+      || request.filters.slaughter_volume || request.filters.processing_volume || request.filters.slaughter_species
+      || (request.filters.country_code && !request.filters.country_code.split(',').includes('BR'))) return;
     const identity = request.identity, controller = new AbortController();
     municipalityLoading = true;
-    void municipalityRepository.get(identity, request.filters, controller.signal).then(async data => {
+    municipalityRequest = municipalityRepository.get(identity, request.filters, controller.signal).then(async data => {
+      if (!data.municipalities.length) return;
       const fresh = await municipalityReleaseRepository.current('official', controller.signal, identity.releaseId);
       if (!municipalityReleaseMatches(data, fresh)) throw new Error('Municipality release identity changed.');
       if (!controller.signal.aborted) municipalityData = data;
@@ -589,7 +595,7 @@
   const defaultCacheTuning: CacheTuning = { indexEnabled: true, indexMaxMiB: 64,
     tileEnabled: initialTileCache.enabled, tileMaxMiB: initialTileCache.maxBytes / 1048576,
     tileMaxEntries: initialTileCache.maxEntries, tileTtlHours: initialTileCache.maxTtlMs / 3600000,
-    ramTiles: 128, baselineOpacity: 0.35, tileFadeMs: BASE_RASTER_FADE_MS, basemapFadeMs: 240 };
+    ramTiles: 128, baselineOpacity: 0.35, tileFadeMs: BASE_RASTER_FADE_MS, basemapFadeMs: 800 };
   let cacheTuning = $state<CacheTuning>({ ...defaultCacheTuning });
   let indexCacheDiagnostic = $state<IndexCacheDiagnostic | null>(null);
   let tileCacheDiagnostic = $state(getTileCacheDiagnostics());
@@ -651,10 +657,12 @@
   // visitor-facing representation.
   let useV1Pins = $state(true);
   let pinModeError = $state("");
-  let clusterZoomDuration = $state(460);
+  const defaultClusterZoomDuration = 300;
+  let clusterZoomDuration = $state(defaultClusterZoomDuration);
   let clusterMotionDuration = $state(DEFAULT_CLUSTER_MOTION_MS);
   let clusterMotionLimit = $state(DEFAULT_CLUSTER_MOTION_LIMIT);
   let clusterMotionIdleDelay = $state(DEFAULT_CLUSTER_IDLE_MS);
+  let clusterMotionCooldown = $state(DEFAULT_CLUSTER_COOLDOWN_MS);
   let clusterMotionState = $state<ClusterMotionState>('idle');
   let clusterRebuildDebounce = $state(150);
   let clusterSettingsError = $state("");
@@ -1271,8 +1279,9 @@
     clusterRadius = DEFAULT_CLUSTER_RADIUS; clusterMaxZoom = DEFAULT_CLUSTER_MAX_ZOOM;
     clusterStartCount = CLUSTERING_POPULATION_THRESHOLD; clusterEnabledOverride = null;
     referenceRadiusKm = DEFAULT_REFERENCE_RADIUS_KM; referenceOpacity = 0.22; coordinateRadius = 6.5;
-    pinScale = DEFAULT_FACILITY_PIN_SCALE; showReferenceLabels = false; useV1Pins = true; clusterZoomDuration = 460; clusterRebuildDebounce = 150;
-    clusterMotionDuration = DEFAULT_CLUSTER_MOTION_MS; clusterMotionLimit = DEFAULT_CLUSTER_MOTION_LIMIT; clusterMotionIdleDelay = DEFAULT_CLUSTER_IDLE_MS; nativeMotionController?.cancel();
+    pinScale = DEFAULT_FACILITY_PIN_SCALE; showReferenceLabels = false; useV1Pins = true; clusterZoomDuration = defaultClusterZoomDuration; clusterRebuildDebounce = 150;
+    clusterMotionDuration = DEFAULT_CLUSTER_MOTION_MS; clusterMotionLimit = DEFAULT_CLUSTER_MOTION_LIMIT; clusterMotionIdleDelay = DEFAULT_CLUSTER_IDLE_MS;
+    clusterMotionCooldown = DEFAULT_CLUSTER_COOLDOWN_MS; nativeMotionController?.cancel();
     onLayoutTuningReset?.(); scheduleClusterSettings(); updateVisualSettings(); void updatePinMode();
   }
   $effect(() => {
@@ -1343,10 +1352,12 @@
       addRealPreviewMapLayers(instance, withPersistentIndexIdentity(data), { enabled, radius: clusterRadius, maxZoom: clusterMaxZoom });
       appliedNativeClustering = enabled;
       roundedClusterTilesAvailable = setClusterTileRounding(instance, clusterMaxZoom);
-      nativeMotionController?.configureLayers();
-      const source = instance.getSource('locations');
-      if (source) useCameraZoomLod(source as GeoJSONSource & CameraLodSource);
     }
+    // A style reload can recreate layers with the same IDs but without their
+    // runtime motion masks or camera-level tile selection.
+    nativeMotionController?.configureLayers();
+    const source = instance.getSource('locations');
+    if (source) useCameraZoomLod(source as GeoJSONSource & CameraLodSource);
     if (mode === "public-release") updatePublicPinCategoryFilter(instance);
     updateVisualSettings();
     if (replaceSource) void updatePinMode();
@@ -1468,6 +1479,19 @@
           ? await candidateMapFeedRepository.load(controller.signal)
           : await mapFeedRepository.load(sourceId, controller.signal);
       if (controller.signal.aborted || map !== instance || generation !== feedGeneration || styleGeneration !== nativeStyleGeneration) return;
+      // Combine the feed and the separately verified reference component before
+      // asking the worker to build. An unavailable supplement cannot hold the map indefinitely.
+      const feedMs = Math.round(performance.now() - requestedAt);
+      const references = municipalityRequest;
+      if (mode === 'public-release' && municipalityLoading && references) {
+        await new Promise<void>(resolve => {
+          const finish = () => { clearTimeout(timer); controller.signal.removeEventListener('abort', finish); resolve(); };
+          const timer = setTimeout(finish, municipalityStartupWaitMs);
+          controller.signal.addEventListener('abort', finish, { once: true });
+          void references.then(finish);
+        });
+        if (controller.signal.aborted || map !== instance || generation !== feedGeneration || styleGeneration !== nativeStyleGeneration) return;
+      }
       onMapFeedMeta?.("meta" in result ? result.meta : null);
       onCandidatePreviewLabel?.("previewLabel" in result ? result.previewLabel ?? null : null);
       nativeSnapshotId = "snapshotId" in result ? result.snapshotId : result.meta.manifestSha256;
@@ -1478,7 +1502,7 @@
       void (publicReleaseId ? publicMapCacheEntryCount() : mode === "candidate-preview" ? testReleaseMapCacheEntryCount() : realPreviewMapCacheEntryCount())
         .then(count => { if (!controller.signal.aborted && map === instance && generation === feedGeneration) nativeCacheEntries = count; })
         .catch(() => {});
-      nativeFeedMs = Math.round(performance.now() - requestedAt);
+      nativeFeedMs = feedMs;
       nativeUnitCount = result.collection.features.length;
       nativeRepresentedCount = result.collection.features.reduce((total, feature) => total + Number(feature.properties.weight), 0);
       nativeApproximateCount = result.collection.features.filter((feature) => feature.properties.precision === "approximate").length;
@@ -1858,7 +1882,7 @@
       getMap: () => map, reducedMotion: prefersReducedMotion,
       enabled: () => active && isNativeMap() && !activeFlight && useV1Pins,
       duration: () => clusterMotionDuration, limit: () => clusterMotionLimit,
-      idleDelay: () => clusterMotionIdleDelay, onState: value => { clusterMotionState = value; },
+      idleDelay: () => clusterMotionIdleDelay, cooldown: () => clusterMotionCooldown, onState: value => { clusterMotionState = value; },
     });
     if (host.parentElement) {
       // Each projection owns exactly one overlay canvas. The fixture fallback
@@ -2677,7 +2701,7 @@
   <MapDebugPanel
       session={debugSession} renderer={debugRenderer}
       errors={[mapError && 'Map request failed', mapMatchesError && 'Matching pins request failed', basemapError && 'Basemap request failed', terrainError && 'Terrain unavailable', clusterSettingsError, pinModeError, mvtError && 'Tile request failed'].filter(Boolean)}
-      clusterMode={debugClusterMode} {clusterRadius} {clusterMaxZoom} clusterDuration={clusterZoomDuration} {clusterMotionDuration} {clusterMotionLimit} {clusterMotionIdleDelay} rebuildDelay={clusterRebuildDebounce}
+      clusterMode={debugClusterMode} {clusterRadius} {clusterMaxZoom} clusterDuration={clusterZoomDuration} {clusterMotionDuration} {clusterMotionLimit} {clusterMotionIdleDelay} {clusterMotionCooldown} rebuildDelay={clusterRebuildDebounce}
       {pinScale} usePins={useV1Pins} {coordinateRadius} privateReferences={isRealPreview() && !usingMvt}
       referenceRadius={referenceRadiusKm} {referenceOpacity} referenceLabels={showReferenceLabels}
       layout={layoutTuning} publicMap={mode === "public-release"} snapshot={diagnosticSnapshot} onclose={close}
@@ -2685,7 +2709,7 @@
       {worldTuning} onworld={updateWorldTuning} onclearworld={clearWorldCache}
       oncluster={(key, value) => { if (key === 'mode') clusterEnabledOverride = value === 'auto' ? null : value === 'on'; else if (key === 'radius') clusterRadius = Number(value); else clusterMaxZoom = Number(value); scheduleClusterSettings(); }}
       onvisual={(key, value) => { if (key === 'pinScale') pinScale = Number(value); else if (key === 'coordinateRadius') coordinateRadius = Number(value); else if (key === 'referenceRadius') referenceRadiusKm = Number(value); else if (key === 'referenceOpacity') referenceOpacity = Number(value); else showReferenceLabels = Boolean(value); updateVisualSettings(); }}
-      oninteraction={(key, value) => { nativeMotionController?.cancel(); if (key === 'duration') clusterZoomDuration = value; else if (key === 'motionDuration') clusterMotionDuration = value; else if (key === 'motionLimit') clusterMotionLimit = value; else if (key === 'motionIdleDelay') clusterMotionIdleDelay = value; else clusterRebuildDebounce = value; }}
+      oninteraction={(key, value) => { nativeMotionController?.cancel(); if (key === 'duration') clusterZoomDuration = value; else if (key === 'motionDuration') clusterMotionDuration = value; else if (key === 'motionLimit') clusterMotionLimit = value; else if (key === 'motionIdleDelay') clusterMotionIdleDelay = value; else if (key === 'motionCooldown') clusterMotionCooldown = value; else clusterRebuildDebounce = value; }}
       onlayout={value => onLayoutTuningChange?.(value)} onreset={resetTemporarySettings} onclearcache={clearProjectionCache}
     />
 {/snippet}

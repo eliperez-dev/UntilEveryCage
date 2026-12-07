@@ -10,6 +10,7 @@ const properties = { representedCount: ['+', ['get', 'weight']] };
 describe('persistent index identity', () => {
   it('reuses identical content across sessions without storing the raw cache inputs in its key', async () => {
     const first = await clusterIndexKey(identity, features, options, properties);
+    expect(await clusterIndexKey(identity, features, options, properties, JSON.stringify(features))).toBe(first);
     expect(first).toMatch(/^[a-f0-9]{64}$/);
     expect(await clusterIndexKey({ ...identity, session: 'next-session', maxMiB: 32 }, structuredClone(features), options, properties)).toBe(first);
   });

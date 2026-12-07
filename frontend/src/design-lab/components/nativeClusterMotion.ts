@@ -7,22 +7,23 @@ import { nativeClusterParents } from '../../map/nativeClusterMetadata';
 import { SHARED_POINT_PIN_IMAGE_PREFIX, SHARED_POINT_PIN_SCALE } from './publicPinOverlap';
 import { resizeMotionCanvas } from './mapSurfaceMotion';
 
-export const DEFAULT_CLUSTER_MOTION_MS = 210;
+export const DEFAULT_CLUSTER_MOTION_MS = 300;
+export const DEFAULT_CLUSTER_COOLDOWN_MS = 800;
 export const DEFAULT_CLUSTER_MOTION_LIMIT = 1200;
 export const MAX_CLUSTER_MOTION_LIMIT = 2000;
 export const DEFAULT_CLUSTER_IDLE_MS = 0;
 const NATIVE_PAINT_DEADLINE_MS = 500;
 const SOURCE_READY_DEADLINE_MS = 2000;
 export const CLUSTER_MOTION_HIDDEN_STATE = '__uecClusterMotionHidden';
-export type ClusterMotionState = 'idle' | 'holding' | 'settling' | 'pairing' | 'playing' | 'complete' | 'unchanged' | 'density-limit' | 'missing-artwork' | 'source-timeout' | 'pairing-timeout' | 'no-lineage' | 'interrupted' | 'data-change' | 'disabled';
+export type ClusterMotionState = 'idle' | 'holding' | 'settling' | 'pairing' | 'playing' | 'complete' | 'unchanged' | 'density-limit' | 'missing-artwork' | 'source-timeout' | 'pairing-timeout' | 'no-lineage' | 'interrupted' | 'data-change' | 'disabled' | 'cooldown';
 const LAYERS = ['clusters', 'v1-source-pins', 'approx-reference-pins', 'approx-reference-points'] as const;
 const MASK_LAYERS = [...LAYERS, 'v1-source-shadows', 'approx-reference-shadows', 'shared-cluster-shadows', 'aggregate-count'];
 const MASK_PREPARE_LAYER = 'uec-cluster-motion-state';
 type Properties = Record<string, unknown>;
 type Node = { key: string; id?: string | number; coordinates: [number, number]; properties: Properties; layer: string; ancestors?: string[] | undefined };
 type Pair = { parent: Node; child: Node };
-type Motion = { direction: 'split' | 'merge'; pairs: Pair[]; parents: Node[]; appearing: Node[]; participantKeys: ReadonlySet<string>; startedAt?: number };
-type Options = { getMap: () => MapLibreMap | undefined; reducedMotion: () => boolean; enabled: () => boolean; duration: () => number; limit: () => number; idleDelay?: () => number; onState?: (state: ClusterMotionState) => void };
+type Motion = { direction: 'split' | 'merge'; pairs: Pair[]; parents: Node[]; appearing: Node[]; participantKeys: ReadonlySet<string>; startedAt?: number; completedAt?: number };
+type Options = { getMap: () => MapLibreMap | undefined; reducedMotion: () => boolean; enabled: () => boolean; duration: () => number; limit: () => number; idleDelay?: () => number; cooldown?: () => number; onState?: (state: ClusterMotionState) => void };
 type DrawMark = [node: Node, from: Node, to: Node, progress: number, opacity: number];
 
 function someMarkCell(x: number, y: number, width: number, height: number, visit: (cell: string) => boolean): boolean {
@@ -102,6 +103,8 @@ export class NativeClusterMotionController {
   private heldAncestors = new Set<string>();
   private liveMerge = false;
   private motion: Motion | undefined;
+  private lastCompletedAt = -Infinity;
+  private resumeAfterCooldown = false;
   private checkpointPending = false;
   private queued = false;
   private targetZoom = 0;
@@ -186,6 +189,11 @@ export class NativeClusterMotionController {
   onZoomStart(): void {
     this.projected.clear(); this.frameScales.clear();
     this.handoff?.finish();
+    if (this.coolingDown()) {
+      this.cancel(false, 'cooldown');
+      this.resumeAfterCooldown = true;
+      return;
+    }
     if (this.motion && this.after && this.allowed()) {
       // Finish the short visible cue rather than snapping partially moved pins
       // to their destinations. Its destination becomes the next held scene.
@@ -239,7 +247,14 @@ export class NativeClusterMotionController {
     // Native paint follows camera/terrain/layout updates. Animation-only RAFs
     // between those paints reuse the same projected positions and icon sizes.
     this.projected.clear(); this.frameScales.clear();
-    if (!this.armed) { if (this.motion) this.draw(); return; }
+    if (!this.armed) {
+      if (this.motion) this.draw();
+      else if (this.resumeAfterCooldown) {
+        if (!this.options.getMap()?.isZooming()) this.resumeAfterCooldown = false;
+        else if (!this.coolingDown()) this.onZoomStart();
+      }
+      return;
+    }
     if (!this.allowed()) { this.cancel(false, 'disabled'); return; }
     const map = this.options.getMap();
     if (!map) return;
@@ -395,6 +410,7 @@ export class NativeClusterMotionController {
   cancel(clearImages = false, reason: ClusterMotionState = 'interrupted'): void {
     const retainCanvas = !clearImages && reason !== 'data-change' && (this.hidden.size > 0 || this.heldDrawn || Boolean(this.motion));
     this.generation++; this.armed = false; this.pending = false; this.before = undefined; this.queued = false;
+    this.resumeAfterCooldown = false;
     this.emptyLineageZoom = undefined;
     this.presentNodes = new Map();
     clearTimeout(this.settleTimeout); this.settleTimeout = undefined; this.after = undefined;
@@ -437,6 +453,9 @@ export class NativeClusterMotionController {
   }
 
   private allowed(): boolean { return this.options.enabled() && !this.options.reducedMotion() && this.options.duration() > 0; }
+  private coolingDown(): boolean {
+    return performance.now() - this.lastCompletedAt < (this.options.cooldown?.() ?? DEFAULT_CLUSTER_COOLDOWN_MS);
+  }
 
   /** No hierarchy changed: hand the matching snapshot back without a blank frame. */
   private revealSnapshot(): void {
@@ -725,8 +744,9 @@ export class NativeClusterMotionController {
       this.heldDrawn = true;
       return;
     }
-    motion.startedAt ??= performance.now();
-    const progress = Math.min(1, (performance.now() - motion.startedAt) / this.options.duration());
+    const now = performance.now();
+    motion.startedAt ??= now;
+    const progress = Math.min(1, (now - motion.startedAt) / this.options.duration());
     const ease = 1 - Math.pow(1 - progress, 3);
     // Keep native stacking through the handoff. Interleaving parent/child pairs
     // in worker traversal order otherwise reverses overlapping facility pins.
@@ -738,8 +758,12 @@ export class NativeClusterMotionController {
     this.heldDrawn = true;
     if (progress < 1) this.frame = requestAnimationFrame(() => this.draw());
     else {
+      if (motion.completedAt === undefined) {
+        motion.completedAt = now;
+        this.lastCompletedAt = now;
+      }
       if (this.checkpointPending) return;
-      if (this.queued && this.before) {
+      if (this.queued && this.before && !this.coolingDown()) {
         this.queued = false; this.checkpointPending = true;
         this.mask(new Set(this.before.keys()), true);
         // This can run in an animation RAF, between native map paints. Keep
@@ -753,6 +777,10 @@ export class NativeClusterMotionController {
         });
         return;
       }
+      // Keep the camera and native pins live during the pause. Do not replay
+      // an older clustering step after the user has moved beyond it.
+      if (this.queued) this.resumeAfterCooldown = true;
+      this.queued = false; this.armed = false; this.before = undefined;
       if (!this.handoff) this.unmask(true);
       // A settled camera can otherwise go idle after the first restore frame
       // while symbols are still pending, leaving the canvas stranded forever.
