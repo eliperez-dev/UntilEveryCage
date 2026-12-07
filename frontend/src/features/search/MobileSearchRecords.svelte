@@ -50,6 +50,11 @@
       && typeof longitude === 'number' && Number.isFinite(longitude) && Math.abs(longitude) <= 180;
   }
 
+  function keepSuggestionsUntilClick(event: MouseEvent) {
+    // Blurring the input here would remove suggestions and move the pressed row.
+    if (event.button === 0) event.preventDefault();
+  }
+
 </script>
 
 <section class="mobile-record-list" aria-label={tr('Records', $language)}>
@@ -84,16 +89,16 @@
           </div>
           <div class="row-actions">
             {#if mapped}
-              <button type="button" class="record-action show-on-map" aria-label={`${tr('Show on map', $language)}: ${name}`} title={tr('Show on map', $language)} onclick={() => onselect(record.id)}>
+              <button type="button" class="record-action show-on-map" aria-label={`${tr('Show on map', $language)}: ${name}`} title={tr('Show on map', $language)} onmousedown={keepSuggestionsUntilClick} onclick={() => onselect(record.id)}>
                 <RecordActionIcon kind="pin" />
               </button>
             {/if}
             {#if href}
-              <a class="record-action full-record" {href} aria-label={`${actionLabel}: ${name}`} title={actionLabel} onclick={event => onopenrecord?.(record.id, event)}>
+              <a class="record-action full-record" {href} aria-label={`${actionLabel}: ${name}`} title={actionLabel} onmousedown={keepSuggestionsUntilClick} onclick={event => onopenrecord?.(record.id, event)}>
                 <RecordActionIcon kind="preview" />
               </a>
             {:else if !mapped}
-              <button type="button" class="record-action" aria-label={`${tr('View facility details', $language)}: ${name}`} onclick={() => onselect(record.id)}>
+              <button type="button" class="record-action" aria-label={`${tr('View facility details', $language)}: ${name}`} onmousedown={keepSuggestionsUntilClick} onclick={() => onselect(record.id)}>
                 <RecordActionIcon kind="details" />
               </button>
             {/if}

@@ -610,6 +610,7 @@
     }
   });
   function selectSearchRecord(id: string, fromPhone = false, scrollTop = listContent?.scrollTop ?? 0) {
+    if (searchFocused) searchInputElement()?.blur();
     const record = recordPool.find((item) => item.id === id);
     selectRecord(id, true);
     if (record?.latitude !== null && record?.longitude !== null &&

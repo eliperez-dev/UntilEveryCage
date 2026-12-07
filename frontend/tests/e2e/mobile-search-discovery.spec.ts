@@ -351,6 +351,12 @@ for (const width of [390, 1280]) {
     await expect(query).toHaveValue('slaugh');
     const resultPanel = page.locator(width === 390 ? '#phone-record-list' : '#field-record-list');
     await expect(resultPanel.locator('[data-record-id]').first()).toContainText('Synthetic facility 001');
+    if (width === 1280) {
+      await query.focus();
+      await expect(option).toBeVisible();
+      await resultPanel.locator('.full-record').first().click();
+      await expect(page.locator('.map-record-panel')).toBeVisible();
+    }
   });
 }
 
