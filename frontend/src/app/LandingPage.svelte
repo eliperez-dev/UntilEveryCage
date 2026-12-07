@@ -157,7 +157,7 @@
         <p>{tr('Search public records on slaughterhouses, farms, and animal research facilities. Check the original sources and download the records for your own research.', $language)}</p>
         <div class="hero-actions">
           <a class="action" href={mapHref}>{tr('Open the map', $language)} {@render arrow()}</a>
-          <a class="data-action" href={serializeRoute({ kind: 'api', returnMapHref: mapHref })}>{tr('Download data', $language)} {@render arrow()}</a>
+          <a class="data-action" href={serializeRoute({ kind: 'downloads', returnMapHref: mapHref })}>{tr('Download data', $language)} {@render arrow()}</a>
         </div>
       </div>
       <figure class="hero-example" aria-label={tr('Example facility records', $language)} bind:this={heroFigure}

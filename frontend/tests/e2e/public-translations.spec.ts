@@ -14,6 +14,10 @@ async function setup(page:Page){
     if(!path.startsWith('/api/'))return route.fallback();
     if(!['GET','HEAD'].includes(route.request().method()))return route.abort();
     if(path==='/api/community/capabilities')return route.fulfill({json:{enabled:true,types:['facility','evidence','correction','duplicate','privacy_removal']}});
+    if(path==='/api/v2/releases'){
+      const profile=new URL(route.request().url()).searchParams.get('profile');
+      return route.fulfill({json:{api_version:'v2',data:profile==='official'?[{release_id:'synthetic-public-translation',created_at:'2026-10-31T00:00:00Z'}]:[],meta:{profile}}});
+    }
     if(path.startsWith('/api/v2/'))return route.fallback();
     return route.fulfill({status:404,json:{}});
   });
@@ -35,13 +39,12 @@ test('all six languages render localized About, FAQ and landing pages',async({pa
 });
 
 test('public Data explanations and unavailable-record actions translate without changing API values',async({page})=>{
-  test.setTimeout(90_000);await setup(page);await page.goto('./#/database/api');
-  const explanation='A release is a dated, versioned snapshot. The date identifies its creation; current privacy restrictions still apply to older views. The API ID above selects that specific release.';
+  test.setTimeout(90_000);await setup(page);await page.goto('./#/database/downloads');
   for(const locale of locales){
-    await page.goto('./#/database/api');await select(page,locale.name);
-    await expect(page.locator('.pagination-note')).toHaveText(text(locale,explanation));
-    await expect(page.locator('.release-access select').first()).toHaveValue('official');
-    await expect(page.locator('.download-links a').first()).toHaveAttribute('href',/profile=official/);
+    await page.goto('./#/database/downloads');await select(page,locale.name);
+    await expect(page.getByRole('combobox',{name:text(locale,'Country'),exact:true}).locator('option:checked')).toHaveText(text(locale,'All countries'));
+    await expect(page.getByRole('combobox',{name:text(locale,'Source'),exact:true}).locator('option:checked')).toHaveText(text(locale,'All sources'));
+    await expect(page.getByRole('link',{name:text(locale,'Download CSV'),exact:true})).toHaveAttribute('href',/profile=official/);
     await page.goto('./#/records/550e8400-e29b-41d4-a716-446655440000?release_id=synthetic-public-translation');
     await expect(page.locator('.public-record h1')).toHaveText(text(locale,'Record unavailable'));
     await expect(page.locator('.public-record [role=alert]')).toHaveText(text(locale,'This record is unavailable in the selected public release.'));

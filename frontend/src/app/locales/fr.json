@@ -1306,5 +1306,12 @@
   "Load more records": "Charger plus de fiches",
   "Load more ({shown} of {total})": "Charger plus ({shown} sur {total})",
   "Terrain could not be loaded. The map is shown flat.": "Le relief n’a pas pu être chargé. La carte est affichée à plat.",
-  "Terrain tiles are unavailable. The map is shown flat.": "Les tuiles de relief sont indisponibles. La carte est affichée à plat."
+  "Terrain tiles are unavailable. The map is shown flat.": "Les tuiles de relief sont indisponibles. La carte est affichée à plat.",
+  "Downloads": "Téléchargements",
+  "Use the API to read public records from a script.": "Utilisez l’API pour consulter les fiches publiques depuis un script.",
+  "Example request": "Exemple de requête",
+  "Copy request": "Copier la requête",
+  "Open example response": "Ouvrir la réponse d’exemple",
+  "Could not copy the request.": "Impossible de copier la requête.",
+  "Use meta.next_cursor as cursor to fetch the next page.": "Utilisez meta.next_cursor comme curseur pour obtenir la page suivante."
 }

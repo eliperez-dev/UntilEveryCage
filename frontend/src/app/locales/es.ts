@@ -988,6 +988,13 @@ export const es = {
   "Load more ({shown} of {total})": "Cargar más ({shown} de {total})",
   "Terrain could not be loaded. The map is shown flat.": "No se ha podido cargar el relieve. El mapa se muestra en modo plano.",
   "Terrain tiles are unavailable. The map is shown flat.": "Los mosaicos de relieve no están disponibles. El mapa se muestra en modo plano.",
+  "Downloads": "Descargas",
+  "Use the API to read public records from a script.": "Usa la API para consultar registros públicos desde un script.",
+  "Example request": "Solicitud de ejemplo",
+  "Copy request": "Copiar solicitud",
+  "Open example response": "Abrir respuesta de ejemplo",
+  "Could not copy the request.": "No se pudo copiar la solicitud.",
+  "Use meta.next_cursor as cursor to fetch the next page.": "Usa meta.next_cursor como cursor para obtener la página siguiente.",
 } satisfies Record<string, string>;
 export type TranslationKey = keyof typeof es;
 export type LocaleMessages = Record<TranslationKey, string>;

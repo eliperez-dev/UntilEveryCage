@@ -154,9 +154,9 @@
   <nav aria-label={tr('Primary', $language)}>
     <a href={mapHref} aria-current={current === "map" ? "page" : undefined}>{tr('Map', $language)}</a>
     <a href={contributeHref} aria-current={current === "contribute" ? "page" : undefined}>{tr('Community', $language)}</a>
-    <span class="nav-separator" aria-hidden="true"></span>
-    <a href={menuHref('database/api')} aria-current={current === 'api' ? 'page' : undefined}>{tr('Data', $language)}</a>
     <a href={aboutHref} aria-current={current === 'about' || current === 'methodology' ? 'page' : undefined}>{tr('About', $language)}</a>
+    <span class="nav-separator" aria-hidden="true"></span>
+    <a href={menuHref('database/downloads')} aria-current={current === 'api' ? 'page' : undefined}>{tr('Data', $language)}</a>
   </nav>
   <div class="masthead-actions" bind:this={actionArea}>
     <button bind:this={languageButton} type="button" class="header-action language-action" aria-label={tr('Language', $language)} aria-expanded={languageOpen} aria-controls="shared-language-menu" onclick={toggleLanguages}>

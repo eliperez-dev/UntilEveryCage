@@ -1306,5 +1306,12 @@
   "Load more records": "Carica altre schede",
   "Load more ({shown} of {total})": "Carica altro ({shown} di {total})",
   "Terrain could not be loaded. The map is shown flat.": "Non è stato possibile caricare il rilievo. La mappa viene mostrata senza rilievo.",
-  "Terrain tiles are unavailable. The map is shown flat.": "Le tessere del rilievo non sono disponibili. La mappa viene mostrata senza rilievo."
+  "Terrain tiles are unavailable. The map is shown flat.": "Le tessere del rilievo non sono disponibili. La mappa viene mostrata senza rilievo.",
+  "Downloads": "Download",
+  "Use the API to read public records from a script.": "Usa l’API per leggere i record pubblici da uno script.",
+  "Example request": "Richiesta di esempio",
+  "Copy request": "Copia richiesta",
+  "Open example response": "Apri la risposta di esempio",
+  "Could not copy the request.": "Impossibile copiare la richiesta.",
+  "Use meta.next_cursor as cursor to fetch the next page.": "Usa meta.next_cursor come cursore per ottenere la pagina successiva."
 }

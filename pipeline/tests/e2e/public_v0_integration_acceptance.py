@@ -265,6 +265,31 @@ class PublicV0IntegrationAcceptance(unittest.TestCase):
         self.assertEqual(headers["X-Uec-Export-Truncated"], "false")
         self.assertEqual(sum(1 for _ in csv.reader(io.StringIO(csv_body.decode("utf-8")))) - 1, expected["public_rows"])
 
+        catalog_status, _, catalog_body = self.request("/api/v2/releases?profile=official")
+        self.assertEqual(catalog_status, 200)
+        self.assertEqual(json.loads(catalog_body)["data"][0]["release_id"], self.release_id)
+
+        release_reader = csv.DictReader(io.StringIO(csv_body.decode("utf-8")))
+        sample = next(release_reader)
+        for filters, predicate in (
+            ({"country_code": sample["country_code"]}, lambda row: row["country_code"] == sample["country_code"]),
+            ({"source_id": sample["provenance_source_id"]}, lambda row: row["provenance_source_id"] == sample["provenance_source_id"]),
+            ({"country_code": sample["country_code"], "source_id": sample["provenance_source_id"]},
+             lambda row: row["country_code"] == sample["country_code"] and row["provenance_source_id"] == sample["provenance_source_id"]),
+            ({"source_id": "synthetic.absent"}, lambda row: False),
+        ):
+            with self.subTest(filters=tuple(filters)):
+                filtered_status, filtered_headers, filtered_body = self.request("/api/v2/locations.csv?"
+                    + csv_query + "&" + urllib.parse.urlencode({**filters, "limit": 5}))
+                self.assertEqual(filtered_status, 200)
+                reader = csv.DictReader(io.StringIO(filtered_body.decode("utf-8")))
+                self.assertEqual(reader.fieldnames, list(sample))
+                filtered_rows = list(reader)
+                matching = sum(predicate(row) for row in csv.DictReader(io.StringIO(csv_body.decode("utf-8"))))
+                self.assertEqual(len(filtered_rows), min(5, matching))
+                self.assertTrue(all(predicate(row) for row in filtered_rows))
+                self.assertEqual(filtered_headers["X-Uec-Export-Total-Count"], str(matching))
+
         bounded_query = urllib.parse.urlencode({
             "profile": "official", "release_id": self.release_id, "limit": "1000",
         })

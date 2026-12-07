@@ -22,7 +22,7 @@ test('direct API and About destinations preserve safe map context and section al
     await expect.poll(() => picture.evaluate(node => node.naturalWidth)).toBeGreaterThan(0);
   }
   const nav = page.getByRole('navigation', { name: 'Primary' });
-  await expect(nav.getByRole('link')).toHaveText(['Map','Community','Data','About']);
+  await expect(nav.getByRole('link')).toHaveText(['Map','Community','About','Data']);
   await nav.getByRole('link',{name:'Data',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Data',exact:true})).toBeVisible();
   expect(new URL(page.url()).hash).toContain('map=%23%2Fmap%3Flat%3D44.5%26lon%3D8.1%26z%3D5%26release_id%3Drelease-2026-10');
@@ -137,30 +137,57 @@ test('empty public connections omit the Connections tab', async ({ page }) => {
   await expect(record.getByRole('tab', { name: 'Connections' })).toHaveCount(0);
 });
 
-test('Downloads scope and community warning are explicit and FAQ remains compact on mobile', async ({ page }) => {
+test('Downloads scope and community warning are explicit on mobile', async ({ page }) => {
   await isolate(page,true);
-  await page.route('**/api/v2/releases/manifest?**', route => route.fulfill({contentType:'application/json',body:JSON.stringify({api_version:'v2',data:{release_id:'synthetic-release',profile:new URL(route.request().url()).searchParams.get('profile'),manifest:{},manifest_sha256:'a'.repeat(64),suppression_generation:1}})}));
+  await page.setViewportSize({width:375,height:844});
+  const createdAt = '2026-10-31T00:00:00Z';
+  await page.route('**/api/v2/releases?**', route => {
+    const profile = new URL(route.request().url()).searchParams.get('profile');
+    return route.fulfill({ json: { api_version: 'v2', data: [{ release_id: 'synthetic-release', created_at: createdAt },
+      ...(profile === 'official' ? [{ release_id: 'synthetic-older-release', created_at: '2026-10-18T00:00:00Z' }] : [])], meta: { profile } } });
+  });
+  await page.route('**/api/v2/discovery/facets?**', route => {
+    const { searchParams } = new URL(route.request().url());
+    return route.fulfill({ json: { api_version: 'v2', dimensions: {
+      country_code: [{ value: 'DK', count: 1 }], source_id: [{ value: 'synthetic.source', label: 'Synthetic authority', count: 1 }],
+    }, meta: { profile: searchParams.get('profile'), release_id: searchParams.get('release_id'), ruleset_version: 'synthetic',
+      release_created_at: createdAt, coverage_scope: 'synthetic', count_semantics: 'synthetic', filters: {} } } });
+  });
   await page.goto('./#/database/downloads');
-  await expect(page.getByRole('link',{name:'CSV (up to 1,000 records)'})).toHaveAttribute('href','/api/v2/locations.csv?profile=official');
-  await page.getByLabel('Dataset').selectOption('community');
-  await expect(page.getByText('Unreviewed community claim: not verified by Until Every Cage.',{exact:true})).toBeVisible();
-  await expect(page.getByRole('link',{name:'CSV (up to 1,000 records)'})).toHaveAttribute('href','/api/v2/locations.csv?profile=community');
-  await expect(page.getByText(/independent of Browse records filters/)).toBeVisible();
-  await page.goto('./#/about/faq'); await page.setViewportSize({width:375,height:844});
+  const downloadLink = page.getByRole('link', { name: 'Download CSV' });
+  const country = page.getByRole('combobox', { name: 'Country', exact: true });
+  const source = page.getByRole('combobox', { name: 'Source', exact: true });
+  const release = page.getByRole('combobox', { name: 'Public release', exact: true });
+  await expect(downloadLink).toHaveAttribute('href', '/api/v2/locations.csv?profile=official&release_id=synthetic-release');
+  await expect(country).toHaveValue('');
+  await expect(source).toHaveValue('');
+  await country.selectOption('DK');
+  await source.selectOption('synthetic.source');
+  const filtered = '/api/v2/locations.csv?profile=official&release_id=synthetic-release&country_code=DK&source_id=synthetic.source';
+  await expect(downloadLink).toHaveAttribute('href', filtered);
+  await release.selectOption('synthetic-older-release');
+  await expect(downloadLink).toHaveAttribute('href', '/api/v2/locations.csv?profile=official&release_id=synthetic-older-release');
+  await expect(country).toHaveValue('');
+  await expect(source).toHaveValue('');
+  await page.getByRole('combobox',{name:'Dataset',exact:true}).selectOption('community');
+  await expect(page.getByText('Unreviewed community claims are not verified by Until Every Cage.',{exact:true})).toBeVisible();
+  await expect(page.getByRole('link',{name:'Download CSV'})).toHaveAttribute('href','/api/v2/locations.csv?profile=community&release_id=synthetic-release');
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await expect(page.getByRole('heading',{name:'How do I check its progress?'})).toBeVisible();
 });
 
 test('Downloads distinguishes no release from a service failure and keeps its spec available', async ({ page }) => {
-  await isolate(page,true); let responseStatus = 404;
-  await page.route('**/api/v2/releases/manifest?**',route => route.fulfill({status:responseStatus,contentType:'application/json',body:'{}'}));
-  await page.goto('./#/database/downloads');
-  await expect(page.getByText('No public release is available yet.',{exact:true})).toBeVisible();
-  await expect(page.getByRole('link',{name:/CSV|Paginated JSON/})).toHaveCount(0);
+  await isolate(page,true); let responseStatus = 200;
+  await page.route('**/api/v2/releases?**',route => route.fulfill({ status: responseStatus,
+    json: { api_version: 'v2', data: [], meta: { profile: new URL(route.request().url()).searchParams.get('profile') } } }));
+  await page.goto('./#/database/api');
   await expect(page.getByRole('link',{name:'OpenAPI specification'})).toBeVisible();
-  responseStatus = 503; await page.getByLabel('Dataset').selectOption('secondary');
+  await page.getByRole('link',{name:'Downloads',exact:true}).click();
+  await expect(page.getByText('No public release is available for this dataset yet.',{exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Download CSV',exact:true})).toBeDisabled();
+  responseStatus = 503;
+  await page.reload();
   await expect(page.getByText('Release availability could not be checked. Try again.',{exact:true})).toBeVisible();
-  await expect(page.getByText('No public release is available yet.',{exact:true})).toHaveCount(0);
+  await expect(page.getByText('No public release is available for this dataset yet.',{exact:true})).toHaveCount(0);
   await expect(page.getByRole('button',{name:'Retry',exact:true})).toBeVisible();
 });
 

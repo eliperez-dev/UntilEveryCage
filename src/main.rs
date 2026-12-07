@@ -119,6 +119,7 @@ pub fn app(state: uec_api::ApiState, proxy: private_environment::ProxyConfig) ->
         .route("/health/diagnostics", get(diagnostics))
         .route("/api/v2/locations", get(uec_api::get_v2_locations_handler))
         .route("/api/v2/map/matches", get(uec_api::get_v2_map_matches_handler))
+        .route("/api/v2/releases", get(uec_api::get_v2_releases_handler))
         .route(
             "/api/v2/releases/manifest",
             get(uec_api::get_v2_release_manifest_handler),
@@ -249,6 +250,9 @@ pub fn app(state: uec_api::ApiState, proxy: private_environment::ProxyConfig) ->
         )
     };
     router
+        // A missing build asset or API reference file must stay a plain 404.
+        .nest_service("/assets", ServeDir::new("static/assets"))
+        .nest_service("/reference", ServeDir::new("static/reference"))
         // A public client-side route may use the Svelte history fallback, but
         // unregistered API/private paths still resolve before it and return 404.
         .fallback_service(
@@ -597,6 +601,7 @@ fn request_route_class(path: &str) -> &'static str {
         "/api/v2/map/matches" => "v2_map_matches",
         "/api/v2/discovery/filters" => "v2_discovery_filters",
         "/api/v2/discovery/facets" => "v2_discovery_facets",
+        "/api/v2/releases" => "v2_release_catalog",
         "/api/v2/releases/manifest" => "v2_release_manifest",
         path if path.starts_with("/api/v2/releases/") && path.contains("/map/tiles/") => "v2_map_tile",
         path if path.starts_with("/api/v2/locations/") => "v2_location_detail",
@@ -1440,6 +1445,31 @@ mod config_tests {
         assert_eq!(snapshot["retention"], "process_lifetime_only");
         let serialized = snapshot.to_string();
         assert!(!serialized.contains("location_detail"));
+    }
+
+    #[tokio::test]
+    async fn missing_build_assets_do_not_return_the_spa_document() {
+        let router = super::app(
+            uec_api::ApiState {
+                database: None,
+                community_database: None,
+                dev_preview_token: None,
+                dev_test_release_id: None,
+                dev_test_release_token: None,
+            },
+            super::private_environment::ProxyConfig {
+                trust_forwarded_for: false,
+                trusted_proxy_cidrs: Vec::new(),
+            },
+        );
+        for path in ["/assets/retired-data-chunk.js", "/reference/missing-spec.json"] {
+            let mut request = axum::http::Request::builder().uri(path).body(Body::empty()).unwrap();
+            let peer = "127.0.0.1:40000".parse::<std::net::SocketAddr>().unwrap();
+            request.extensions_mut().insert(axum::extract::ConnectInfo(peer));
+            let response = router.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
+            assert!(axum::body::to_bytes(response.into_body(), 1024).await.unwrap().is_empty(), "{path}");
+        }
     }
 
     #[tokio::test]

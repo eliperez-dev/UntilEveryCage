@@ -35,7 +35,10 @@ async function mockSanitizedApi(page: Page) {
     const path = requestUrl.pathname;
     if (!path.startsWith('/api/')) return route.fallback();
     let body: unknown = {};
-    if (path === '/api/v2/releases/manifest') {
+    if (path === '/api/v2/releases') {
+      const profile = requestUrl.searchParams.get('profile') ?? 'official';
+      body = { api_version: 'v2', data: profile === 'official' ? [{ release_id: release, created_at: observed }] : [], meta: { profile } };
+    } else if (path === '/api/v2/releases/manifest') {
       body = { api_version: 'v2', data: { release_id: release, profile: requestUrl.searchParams.get('profile') ?? 'official', manifest: {}, manifest_sha256: 'a'.repeat(64), suppression_generation: 1 } };
     } else if (path === `/api/v2/locations/${id}`) {
       body = { api_version: 'v2', data: row, meta };
@@ -99,7 +102,7 @@ const publicViews = [
   { route: './#/map?list=open', width: 390, surface: '.results', label: 'map search' },
   { route: `./#/records/${id}?release_id=${release}`, width: 390, surface: '.public-record', label: 'facility' },
   { route: './#/about', width: 1280, surface: '.about-page', label: 'About' },
-  { route: './#/database/api', width: 1280, surface: '.api-page', label: 'Data' },
+  { route: './#/database/downloads', width: 1280, surface: '.api-page', label: 'Data' },
 ] as const;
 
 async function expectReadable(locator: ReturnType<Page['locator']>, label: string) {
@@ -148,7 +151,8 @@ for (const { route, width, surface, label } of publicViews) {
       await expectReadable(page.locator('.aphis-reports a').first(), 'APHIS report link');
     }
     if (label === 'Data') {
-      await expectReadable(page.getByRole('link', { name: 'Download complete CSV' }), 'CSV download');
+      await expectReadable(page.getByRole('link', { name: 'Download CSV' }), 'CSV download');
+      await page.getByRole('link', { name: 'API', exact: true }).click();
       const operation = page.locator('.explorer .swagger-ui .opblock').first();
       await operation.locator('.opblock-summary-control').click();
       await expectReadable(operation.locator('table thead th').first(), 'Swagger table heading');

@@ -1306,5 +1306,12 @@
   "Load more records": "Wczytaj więcej rekordów",
   "Load more ({shown} of {total})": "Wczytaj więcej ({shown} z {total})",
   "Terrain could not be loaded. The map is shown flat.": "Nie udało się wczytać rzeźby terenu. Mapa jest wyświetlana bez rzeźby terenu.",
-  "Terrain tiles are unavailable. The map is shown flat.": "Kafelki rzeźby terenu są niedostępne. Mapa jest wyświetlana bez rzeźby terenu."
+  "Terrain tiles are unavailable. The map is shown flat.": "Kafelki rzeźby terenu są niedostępne. Mapa jest wyświetlana bez rzeźby terenu.",
+  "Downloads": "Pobieranie",
+  "Use the API to read public records from a script.": "Użyj API, aby odczytać publiczne rekordy ze skryptu.",
+  "Example request": "Przykładowe żądanie",
+  "Copy request": "Kopiuj żądanie",
+  "Open example response": "Otwórz przykładową odpowiedź",
+  "Could not copy the request.": "Nie udało się skopiować żądania.",
+  "Use meta.next_cursor as cursor to fetch the next page.": "Użyj meta.next_cursor jako kursora, aby pobrać następną stronę."
 }

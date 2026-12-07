@@ -451,5 +451,12 @@
   "The Ernest Fuchs KG record appears on the right with Previous, Next, Copy link, Open full page, and Close Record controls.": "O registo da Ernest Fuchs KG aparece à direita com os controlos Anterior, Próximo, Copiar link, Abrir página completa e Fechar registo.",
   "The Research filter is active. The record panel is scrolled to show Open report and Column E narrative links under Annual reports, followed by Inspection reports.": "O filtro Investigação está ativo. O painel do registo foi deslocado para mostrar os links Abrir relatório e Descrição da coluna E em Relatórios anuais, seguidos por Relatórios de inspeção.",
   "Records": "Registos",
-  "Load more records": "Carregar mais registos"
+  "Load more records": "Carregar mais registos",
+  "Downloads": "Transferências",
+  "Use the API to read public records from a script.": "Utilize a API para ler registos públicos a partir de um script.",
+  "Example request": "Exemplo de pedido",
+  "Copy request": "Copiar pedido",
+  "Open example response": "Abrir resposta de exemplo",
+  "Could not copy the request.": "Não foi possível copiar o pedido.",
+  "Use meta.next_cursor as cursor to fetch the next page.": "Use meta.next_cursor como cursor para obter a página seguinte."
 }
