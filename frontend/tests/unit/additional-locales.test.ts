@@ -19,25 +19,29 @@ let fetcher: ReturnType<typeof vi.fn>;
 describe('additional interface locales', () => {
   beforeEach(() => {
     vi.resetModules(); vi.restoreAllMocks(); localStorage.clear();
+    history.replaceState(null, '', '/');
     fetcher = vi.fn(async (input: string) => response(assets[/\/([^/]+)\.json$/.exec(input)![1] as keyof typeof assets]));
     vi.stubGlobal('fetch', fetcher);
   });
   afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
   it('gives every additional locale the complete source catalog and real public translations', () => {
     const keys = Object.keys(es).sort();
-    for (const [locale, dictionary] of Object.entries(dictionaries)) {
-      expect(Object.keys(dictionary).sort()).toEqual(['it', 'pl', 'pt-BR', 'pt-PT'].includes(locale) ? Object.keys(pt).sort() : keys);
+    for (const dictionary of Object.values(dictionaries)) {
+      expect(Object.keys(dictionary).sort()).toEqual(keys);
       for (const key of keys) expect(Object.hasOwn(dictionary, key)).toBe(true);
       for (const value of Object.values(dictionary)) expect(value.trim().length).toBeGreaterThan(0);
       for (const source of Object.keys(dictionary)) expect((dictionary as Record<string, string>)[source]!.match(/\{[^{}]+\}/g)?.sort() ?? []).toEqual(source.match(/\{[^{}]+\}/g)?.sort() ?? []);
       for (const source of ['Map', 'Search map', 'Add a facility', 'Clear area search', 'Save this link. You cannot access your submission again without it.'] as const) expect(dictionary[source]).not.toBe(source);
     }
   });
-  it('translates recent public Community, email and About copy in every new locale', () => {
-    for (const dictionary of [italian, pl, pt, dictionaries['pt-PT']] as Array<Record<string, string>>) {
+  it('translates recent public Community, email and About copy in every supported locale', () => {
+    for (const dictionary of [es, ...Object.values(dictionaries)] as Array<Record<string, string>>) {
       for (const source of ['General post', 'Message', 'Questions, ideas and notes for Community.', 'What the map covers', 'Clusters', 'Facility summary on the map', 'Reports for Oklahoma State University', 'Your email stays private and is kept for up to 180 days for submission status updates and private moderator follow-ups. No spam or promotions. You can stop these emails at any time using the link in an email.']) {
         expect(typeof dictionary[source]).toBe('string');
-        expect(dictionary[source]).not.toBe(source);
+        expect(dictionary[source]?.trim()).not.toBe('');
+        // Single-word cognates such as French "Message" and Dutch "Clusters"
+        // are valid translations; full public phrases must be localized.
+        if (source.includes(' ')) expect(dictionary[source]).not.toBe(source);
       }
     }
   });

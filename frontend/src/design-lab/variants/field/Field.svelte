@@ -1578,7 +1578,7 @@
             disabled={pageLoading || listRefreshing}
             class="load-more"
             onclick={() => onLoadMore?.()}
-            >{pageLoading ? tr('Loading…', $language) : (mode === 'candidate-preview' || mode === 'public-release') && candidateTotalCount !== null ? `Load more (${resultCount} of ${candidateTotalCount})` : tr('Load more records', $language)}</button
+            >{pageLoading ? tr('Loading…', $language) : (mode === 'candidate-preview' || mode === 'public-release') && candidateTotalCount !== null ? tr('Load more ({shown} of {total})', $language).replace('{shown}', String(resultCount)).replace('{total}', String(candidateTotalCount)) : tr('Load more records', $language)}</button
           >{:else if mode === "real-preview" && aggregateOpen && aggregateNextCursor}<button
             type="button"
             disabled={aggregateLoading}

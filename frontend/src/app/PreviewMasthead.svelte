@@ -4,7 +4,7 @@
   import { MAX_CLUSTER_START_COUNT } from '../design-lab/components/mapWorkspace';
   import { mapDiagnosticsRequested } from './mapDiagnostics';
   import OverlayCloseIcon from './OverlayCloseIcon.svelte';
-  import { language, tr, LANGUAGE_OPTIONS, languageLoadState, selectLanguage, type Language } from './language';
+  import { language, tr, LANGUAGE_OPTIONS, languageLoadState, selectLanguage, languageShareHref, type Language } from './language';
   let {
     current,
     mapHref,
@@ -108,9 +108,7 @@
   async function copyMapLink() {
     if (!copyMapHref) return;
     try {
-      const url = new URL(copyMapHref, window.location.href);
-      url.search = '';
-      await navigator.clipboard.writeText(url.href);
+      await navigator.clipboard.writeText(languageShareHref(copyMapHref, $language));
       if (toolsOpen) copyStatus = 'Copied';
     } catch {
       if (toolsOpen) copyStatus = 'Copy failed';

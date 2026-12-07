@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "preview": "vite preview",
-    "check": "node scripts/check-cluster-cache-engine.mjs && svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json --noEmit",
+    "check": "node scripts/check-locales.mjs && node scripts/check-cluster-cache-engine.mjs && svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json --noEmit",
+    "check:locales": "node scripts/check-locales.mjs",
     "build": "npm run check && vite build && node scripts/check-design-lab-boundary.mjs",
     "build:public": "npm run build",
     "test": "vitest run",

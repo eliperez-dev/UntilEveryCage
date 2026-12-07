@@ -1298,5 +1298,13 @@
   "The same facility in the record panel": "Lo stesso stabilimento nel pannello della scheda",
   "The Ernest Fuchs KG record appears on the right with Previous, Next, Copy link, Open full page, and Close Record controls.": "La scheda di Ernest Fuchs KG appare sulla destra con i controlli Precedente, Successivo, Copia il link, Apri la pagina completa e Chiudi la scheda.",
   "Reports for Oklahoma State University": "Rapporti di Oklahoma State University",
-  "The Research filter is active. The record panel is scrolled to show Open report and Column E narrative links under Annual reports, followed by Inspection reports.": "Il filtro Ricerca è attivo. Il pannello della scheda è stato fatto scorrere per mostrare i link Apri il rapporto e Descrizione della colonna E sotto Relazioni annuali, seguiti da Rapporti di ispezione."
+  "The Research filter is active. The record panel is scrolled to show Open report and Column E narrative links under Annual reports, followed by Inspection reports.": "Il filtro Ricerca è attivo. Il pannello della scheda è stato fatto scorrere per mostrare i link Apri il rapporto e Descrizione della colonna E sotto Relazioni annuali, seguiti da Rapporti di ispezione.",
+  "Records": "Schede",
+  "Source-provided coordinate · precision unverified · private rehearsal, not approved": "Coordinata fornita dalla fonte · precisione non verificata · prova privata, non approvata",
+  "Approximate city location · not a facility point": "Posizione approssimativa della città · non è un punto dello stabilimento",
+  "City or postal · no approved map geometry": "Città o codice postale · nessuna geometria cartografica approvata",
+  "Load more records": "Carica altre schede",
+  "Load more ({shown} of {total})": "Carica altro ({shown} di {total})",
+  "Terrain could not be loaded. The map is shown flat.": "Non è stato possibile caricare il rilievo. La mappa viene mostrata senza rilievo.",
+  "Terrain tiles are unavailable. The map is shown flat.": "Le tessere del rilievo non sono disponibili. La mappa viene mostrata senza rilievo."
 }
