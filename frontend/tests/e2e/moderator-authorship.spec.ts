@@ -1,4 +1,5 @@
 import {expect,test,type Page} from '@playwright/test';
+import { openOtherDecisions, openSubmission } from './communityReviewActions';
 import {resolve} from 'node:path';
 const rootId='550e8400-e29b-41d4-a716-446655440001',draftId='550e8400-e29b-41d4-a716-446655440099',replyId='550e8400-e29b-41d4-a716-446655440011';
 const name='Until Every Cage is Empty project team';
@@ -46,9 +47,15 @@ for(const width of [1440,390])test(`authenticated badges distinguish moderator r
 for(const width of [1440,390])test(`operator post uses the normal form and explicit review at ${width}px`,async({page})=>{
  await page.setViewportSize({width,height:1000});const state=await fixture(page);await open(page);
  await expect(page.getByLabel('Moderator posting identity')).toContainText(name);
- await expect(page.getByLabel('Public username',{exact:true})).toHaveAttribute('readonly','');
+ const details=page.locator('.operator-composer .optional-details');
+ const username=page.getByLabel('Public username',{exact:true});
+ await expect(username).toBeHidden();
+ await details.locator('summary').click();
+ await expect(username).toBeVisible();await expect(username).toHaveValue(name);await expect(username).toHaveAttribute('readonly','');
+ await details.locator('summary').click();
  await page.locator('input[name=title]').fill('A synthetic moderator announcement');await page.locator('textarea[name=description]').fill('A synthetic message written by the project team.');
- await expect(page.getByRole('region',{name:'Draft preview',exact:true}).locator('.moderator-badge:visible')).toBeVisible();
+ await expect(page.locator('.post-composer-surface .moderator-badge')).toBeVisible();
+ await expect(page.getByRole('region',{name:'Draft preview',exact:true})).toHaveCount(0);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  await page.screenshot({path:resolve(`../target/community-release/moderator-composer-${width}.png`),fullPage:true});
  await page.getByRole('checkbox',{name:/permission to share/}).check();await page.getByRole('button',{name:'Review moderator post',exact:true}).click();
@@ -72,6 +79,6 @@ test('operator replies load root context and use the ordinary reply review',asyn
 });
 
 test('maintenance operators cannot open a composer and closed threads cannot receive replies',async({page})=>{
- await fixture(page,{posting:false,staffPending:true});await page.goto('#/contribution-review');await page.getByLabel('Operator token',{exact:true}).fill('synthetic-operator-token');await page.getByRole('button',{name:'Open review queue',exact:true}).click();await expect(page.getByRole('button',{name:'Write a post or reply',exact:true})).toHaveCount(0);await expect(page.getByRole('region',{name:'Submitted version',exact:true})).toContainText('Synthetic staff-authored message');await expect(page.getByText('This contribution was authored by a project moderator.',{exact:false})).toBeVisible();await expect(page.getByRole('button',{name:'Edit public version',exact:true})).toHaveCount(0);await expect(page.getByRole('button',{name:'Preview post',exact:true})).toHaveCount(0);await expect(page.getByRole('button',{name:'Keep for later',exact:true})).toBeVisible();
+ await fixture(page,{posting:false,staffPending:true});await page.goto('#/contribution-review');await page.getByLabel('Operator token',{exact:true}).fill('synthetic-operator-token');await page.getByRole('button',{name:'Open review queue',exact:true}).click();await expect(page.getByRole('button',{name:'Write a post or reply',exact:true})).toHaveCount(0);await openSubmission(page);await expect(page.getByRole('region',{name:'Submitted version',exact:true})).toContainText('Synthetic staff-authored message');await expect(page.getByText('This contribution was authored by a project moderator.',{exact:false})).toBeVisible();await expect(page.getByRole('button',{name:'Edit public version',exact:true})).toHaveCount(0);await expect(page.getByRole('button',{name:'Preview post',exact:true})).toHaveCount(0);await openOtherDecisions(page);await expect(page.getByRole('button',{name:'Keep for later',exact:true})).toBeVisible();
  await page.unroute('**/api/**');await fixture(page,{closed:true});await page.getByRole('button',{name:'Close queue',exact:true}).click();await page.getByLabel('Operator token',{exact:true}).fill('synthetic-operator-token');await page.getByRole('button',{name:'Open review queue',exact:true}).click();await page.getByRole('button',{name:'Write a post or reply',exact:true}).click();await page.getByRole('button',{name:'Reply to a thread',exact:true}).click();await page.getByLabel('Community thread link or ID',{exact:true}).fill(rootId);await page.getByRole('button',{name:'Load thread',exact:true}).click();await expect(page.getByRole('alert')).toContainText('This thread is closed');await expect(page.getByLabel('Your reply',{exact:false})).toHaveCount(0);
 });

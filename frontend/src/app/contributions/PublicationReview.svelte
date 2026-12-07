@@ -1,5 +1,5 @@
 <script lang="ts">
-  import {onMount} from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { createReviewedContributionsRepository, validatePublication, type PublicationDraft } from '../../api/ReviewedContributionsRepository';
   import { CommunityError, isReviewConflict, type ReviewRow } from '../../api/CommunityRepository';
   import { language, tr } from '../language';
@@ -10,6 +10,7 @@
   import PostLinks from './PostLinks.svelte';
   let { row, token, edit = $bindable(), onpublished, onreload, onbusychange }: { row:ReviewRow; token:string; edit:OperatorReviewDraft; onpublished():void; onreload():void; onbusychange?(busy:boolean):void } = $props();
   let busy=$state(false);
+  let previewHeading=$state<HTMLHeadingElement>(),previewButton=$state<HTMLButtonElement>();
   const blocked=$derived(busy||edit.conflict||!edit.currentVersionLoaded||edit.currentVersionLoading||!!edit.currentVersionError);
   let versionController:AbortController|undefined;
   $effect(()=>{if(row.review_token!==edit.baseToken){edit.conflict=true;edit.attempt=null;}});
@@ -48,13 +49,15 @@
   function changed(){edit.preview=false;edit.attempt=null;edit.error='';}
   function wordingChanged(){changed();edit.publicPostingApproved=false;}
   function openEditor(){edit.editorOpen=true;edit.preview=false;}
-  function showPreview(){if(blocked||edit.currentVersionError)return;edit.error='';if(publicProblem){edit.error=publicProblem;return;}if(!edit.summary.trim()){edit.error='Add a review note before previewing.';return;}if(!edit.privacyChecked){edit.error='Complete the privacy check before previewing this post.';return;}if(!edit.publicPostingApproved){edit.error='Confirm public posting approval before previewing this post.';return;}try{validatePublication(draft());edit.preview=true;}catch{edit.error='Complete the title, message and review note, and check any source links.';}}
+  async function showPreview(){if(blocked||edit.currentVersionError)return;edit.error='';if(publicProblem){edit.error=publicProblem;return;}if(!edit.summary.trim()){edit.error='Add a review note before previewing.';return;}if(!edit.privacyChecked){edit.error='Complete the privacy check before previewing this post.';return;}if(!edit.publicPostingApproved){edit.error='Confirm public posting approval before previewing this post.';return;}try{validatePublication(draft());edit.preview=true;await tick();previewHeading?.focus();}catch{edit.error='Complete the title, message and review note, and check any source links.';}}
+  async function backToReview(){edit.preview=false;await tick();previewButton?.focus();}
 </script>
 <section class="publication-review" aria-label={tr('Approval workflow',$language)}>
   {#if edit.currentVersionLoading}<p role="status">{tr('Loading approved publication context…',$language)}</p>{/if}{#if edit.currentVersionError}<p class="error" role="alert">{tr(edit.currentVersionError,$language)} <button type="button" onclick={()=>void loadCurrentVersion()}>{tr('Retry publication context',$language)}</button></p>{/if}
   {#if edit.conflict}<div class="error" role="alert"><p>{tr(edit.error||'This submission changed since this draft was reviewed.',$language)}</p><p>{tr('Your draft is retained, but preview and approval are blocked. Reloading the latest review discards this draft and its checks.',$language)}</p><button type="button" disabled={busy} onclick={onreload}>{tr('Reload latest review',$language)}</button></div>{/if}
-  {#if !edit.editorOpen}<div class="edit-entry"><button type="button" disabled={busy||!edit.currentVersionLoaded||edit.currentVersionLoading||!!edit.currentVersionError} onclick={openEditor}>{tr('Edit public version',$language)}</button></div>{/if}
   <form onsubmit={publish} oninput={changed}>
+    <div class="review-form-steps" hidden={edit.preview}>
+  {#if !edit.editorOpen}<div class="edit-entry"><button type="button" disabled={busy||!edit.currentVersionLoaded||edit.currentVersionLoading||!!edit.currentVersionError} onclick={openEditor}>{tr('Edit public version',$language)}</button></div>{/if}
     {#if edit.editorOpen}<section class="public-version" aria-label={tr('Public version',$language)} oninput={wordingChanged}><header class="editor-heading"><h3>{tr('Public version',$language)}</h3><button type="button" disabled={busy} onclick={()=>edit.editorOpen=false}>{tr('Done editing',$language)}</button></header>
     <fieldset class="post-editor" disabled={busy}>
       <legend class="sr-only">{tr('Public version',$language)}</legend>
@@ -72,9 +75,10 @@
     <section class="review-record" aria-label={tr(['reply','general'].includes(row.kind)?'Content review':'Evidence review',$language)}><h3 class="section-label">{tr(['reply','general'].includes(row.kind)?'Content review':'Evidence review',$language)}</h3><div class="review-fields" class:reply-fields={row.kind==='reply'} class:general-fields={row.kind==='general'} oninput={wordingChanged}>{#if !['reply','general'].includes(row.kind)}<label>{tr('What does the evidence show?',$language)}<select bind:value={edit.outcome} disabled={busy}><option value="inconclusive">{tr('Not confirmed',$language)}</option><option value="corroborated">{tr('Supported',$language)}</option><option value="disputed">{tr('Conflicting evidence',$language)}</option></select><small>{tr('Publication approval does not confirm the claim.',$language)}</small></label>{/if}<label>{tr('Review note',$language)} *<textarea required maxlength="2000" rows="2" bind:value={edit.summary} disabled={busy}></textarea><small>{tr('What you checked and any uncertainty. No private details.',$language)}</small></label></div>    <label class="privacy-check"><input type="checkbox" bind:checked={edit.privacyChecked} disabled={busy} /><span><strong>{tr('I checked this submission for privacy and harmful content.',$language)}</strong><small>{tr('Check the name, text and links for personal details, threats or abuse.',$language)}</small></span></label>
     <label class="posting-approval"><input type="checkbox" bind:checked={edit.publicPostingApproved} required disabled={busy} /><span>{tr('I approve this submission for public posting.',$language)} *</span></label>
 </section>
+    <div class="preview-action"><span>{tr('This publishes to Community, not the facility database.',$language)}</span><button type="button" bind:this={previewButton} disabled={blocked||!edit.privacyChecked||!edit.publicPostingApproved} onclick={()=>void showPreview()}>{tr(row.kind==='reply'?'Preview reply':'Preview post',$language)}</button></div>
+    </div>
     {#if edit.wasPublished}<p class="revision-note">{tr('The retained approved version is used for this review. Approval saves the privacy check and new version together. A failed approval does not hide a currently public post.',$language)}</p>{/if}
-    <div class="preview-action"><span>{tr('This publishes to Community, not the facility database.',$language)}</span><button type="button" disabled={blocked||!edit.privacyChecked||!edit.publicPostingApproved} onclick={showPreview}>{tr(row.kind==='reply'?'Preview reply':'Preview post',$language)}</button></div>
-    {#if edit.preview}<div class="public-preview"><div class="paper-surface preview-reader"><ForumPost compact authorRole={row.author_role??'community'} author={edit.username.trim()||tr('Anonymous',$language)} named={!!edit.username.trim()} ariaLabel={tr('Public contribution preview',$language)} label={tr('Public preview',$language)} reply={row.kind==='reply'}>{#if row.kind!=='reply'}<h3 class="preview-title">{edit.title.trim()}</h3>{/if}<p class="public-body">{edit.body.trim()}</p>{#if row.kind==='general'}<PostLinks links={edit.sources.split(/\r?\n/)} />{#if edit.country}<p class="preview-location">{new Intl.DisplayNames([$language],{type:'region'}).of(edit.country)??edit.country}</p>{/if}{/if}{#if row.kind==='facility'}<p class="preview-location">{[edit.facilityName.trim(),edit.locality.trim(),edit.country].filter(Boolean).join(' · ')}</p>{/if}</ForumPost></div><div class="publish-action"><button type="button" disabled={busy} onclick={()=>edit.preview=false}>{tr('Back to review',$language)}</button><button class="publish" type="submit" disabled={blocked||!edit.privacyChecked||!edit.publicPostingApproved}>{tr(busy?'Publishing…':row.kind==='reply'?'Approve and publish reply':'Approve and publish contribution',$language)}</button></div></div>{/if}
+    {#if edit.preview}<div class="public-preview"><div class="paper-surface preview-reader"><h3 class="preview-heading" bind:this={previewHeading} tabindex="-1">{tr('Public preview',$language)}</h3><ForumPost compact authorRole={row.author_role??'community'} author={edit.username.trim()||tr('Anonymous',$language)} named={!!edit.username.trim()} ariaLabel={tr('Public contribution preview',$language)} reply={row.kind==='reply'}>{#if row.kind!=='reply'}<h3 class="preview-title">{edit.title.trim()}</h3>{/if}<p class="public-body">{edit.body.trim()}</p>{#if row.kind==='general'}<PostLinks links={edit.sources.split(/\r?\n/)} />{#if edit.country}<p class="preview-location">{new Intl.DisplayNames([$language],{type:'region'}).of(edit.country)??edit.country}</p>{/if}{/if}{#if row.kind==='facility'}<p class="preview-location">{[edit.facilityName.trim(),edit.locality.trim(),edit.country].filter(Boolean).join(' · ')}</p>{/if}</ForumPost></div><div class="publish-action"><button type="button" disabled={busy} onclick={()=>void backToReview()}>{tr('Back to review',$language)}</button><button class="publish" type="submit" disabled={blocked||!edit.privacyChecked||!edit.publicPostingApproved}>{tr(busy?'Publishing…':row.kind==='reply'?'Approve and publish reply':'Approve and publish contribution',$language)}</button></div></div>{/if}
     {#if edit.error&&!edit.conflict}<p role="alert" class="error">{tr(edit.error,$language)}</p>{/if}
   </form>
 </section>
@@ -149,4 +153,12 @@
     :is(.field-row,.review-fields,.supporting-grid) { grid-template-columns: minmax(0,1fr); }
     .preview-action > button, .publish-action > button { flex: 1 1 11rem; }
   }
+
+  .review-form-steps { display: grid; gap: .7rem; min-width: 0; }
+  .review-form-steps[hidden] { display: none !important; }
+  .preview-heading { margin: 0 0 .7rem; font-size: 1.05rem; }
+  .preview-heading:focus { outline: none; }
+  .preview-action button { background: var(--ink); color: var(--page); border-color: var(--ink); }
+  .preview-action button:hover { background: var(--ink-secondary); }
+
 </style>

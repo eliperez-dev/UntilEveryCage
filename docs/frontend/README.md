@@ -543,8 +543,11 @@ version read-only and an explanation of the posting permission requirement;
 hide/decline/delete controls remain available, while public editing and approval
 are withheld. Visitor submissions retain their ordinary review controls.
 
-The operator panel at `#/contribution-review` is a read-first workspace with
-queue controls and rows grouped in a graphite panel.
+The operator panel at `#/contribution-review` opens on a graphite queue with
+search and a separate Filters disclosure. Choosing a submission opens a focused
+review screen. Returning to the queue keeps the applied scope and draft.
+nOther decisions contains hold, decline, private email when available, and
+nhistory. Permanent deletion has its own confirmation.
 Submitted version is always visible with immutable author/text, source links,
 observation date, facility/context fields and clearly marked moderator-only
 supporting notes. Replies show one parent context card followed by the full
@@ -652,20 +655,16 @@ Mobile forms use the normal page scroll; submit and receipt actions remain fully
 readable without nested frames or fixed overlays. Preserve older task URLs and
 target/return-map context. Bug reports
 save into the system and return confirmation/tracking, never an email draft.
-Facility and evidence forms put public username, title/name and body first, with
-a compact, warm-paper draft preview that follows the public thread reader. Only
-those public text fields appear in the preview; private notes, email and precise
-coordinates are excluded. Opting out or disabling publication hides the preview,
-and problem reports have none. Expose every field without collapsed sections. Mark required
-fields with a star; omit optional labels except the contribution form's
-`Email for follow-up (Optional)`, with the field name in bold. New facilities require a primary
-activity, including an explicit Other / Unknown choice; observation dates remain
-optional. Keep the posting checkbox above follow-up email, and place the sharing
-permission checkbox immediately below email, in red. Explain that email stays
-private and is used for contribution follow-ups and status updates. Use compact
-headings, text, spacing and text areas, keeping mobile inputs at 16px and touch
-targets usable. Missing required fields use red borders and the red message
-`This is a required field.`; format errors retain their specific explanation.
+General posts and replies are composed directly in the warm-paper post layout.
+Evidence starts with the existing record and the finding. New facility intake
+places the name and primary activity in the main form. Reports lead with the
+record or issue being reported. Secondary fields stay available under
+Additional details (optional). Keep draft values when it closes and reopen it
+to show and focus an invalid secondary field. Public posting and sharing
+permission stay visible beside submission. Preview content includes only
+public fields. Follow-up email and supporting notes stay private. Required
+fields and errors remain explicit, with 16px mobile inputs and usable touch
+targets.
 The suggested location pin follows the selected primary activity's shared map
 artwork and updates without moving the point. Omit the partial tile-failure banner;
 retain coordinate entry and the map-initialization fallback. Preserve the existing structured fields, category pins,
@@ -687,8 +686,9 @@ Beside Copy tracking link, show: `Save this link. You cannot access your submiss
 Accept the private tracking link directly or pasted into Track a submission.
 The capability stays in the fragment and status credentials are sent in a
 POST body. Accounts, uploads and receipt recovery are
-not implemented. The follow-up email field is visible at the bottom of every
-intake form. With email delivery enabled, entering an address opts the
+not implemented. The optional follow-up email is available under
+Additional details (optional). With email delivery enabled, entering an
+address opts the
 contributor into a confirmation with their private tracking link, status
 updates and reviewer replies. The private review queue offers Reply only for a
 currently opted-in contact. The legacy unreviewed community browser requires an

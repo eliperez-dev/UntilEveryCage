@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openOtherDecisions, openQueueFilters, openSubmission } from './communityReviewActions';
 import { TAXONOMY_PRIMARY_KEYS } from '../../src/domain/taxonomy';
 test('the default public app exposes no local encrypted-inbox routes or SDK requests', async ({ page }) => {
   const secureRequests: string[] = [];
@@ -45,12 +46,14 @@ async function mockCommunityApi(page: Page) {
   });
 }
 test.beforeEach(async({page})=>mockCommunityApi(page));
+const optionalDetails = (page: Page) => page.locator('.intake .optional-details summary');
 test('email is optional and an eligible reviewer can queue one reply', async ({page}) => {
   await page.route('**/api/community/capabilities', route => route.fulfill({json:{enabled:true,
     types:['facility','evidence','correction','duplicate','privacy_removal'],email_updates_enabled:true}}));
   await page.goto('#/contribute');
   await page.getByLabel('Facility name').fill('Synthetic email test'); await page.locator('select[name=claimed_activity]').selectOption('unclassified');
   const email = page.getByLabel('Email for follow-up');
+  await expect(email).toBeHidden(); await optionalDetails(page).click();
   await expect(email).toBeVisible();
   await expect(email).not.toHaveAttribute('required');
   await page.getByRole('checkbox',{name:'I have permission to share this information.'}).check();
@@ -70,6 +73,7 @@ test('email is optional and an eligible reviewer can queue one reply', async ({p
   await page.goto('#/contribution-review');
   await page.getByLabel('Operator token').fill('synthetic-operator-token');
   await page.getByRole('button',{name:'Open review queue'}).click();
+  await openSubmission(page); await openOtherDecisions(page);
   await page.getByRole('button',{name:'Email contributor',exact:true}).click();
   await page.getByLabel('Message to contributor').fill('Synthetic reviewer reply.');
   const send = page.getByRole('button',{name:'Send email',exact:true});
@@ -94,7 +98,7 @@ const task=(page:Page,name:string)=>({click:()=>chooseKind(page,({'Add a facilit
 const subtype=(page:Page,name:string)=>({click:()=>chooseKind(page,name.toLowerCase())});
 async function submitAndTrack(page:Page,bug=false){await page.getByRole('button',{name:bug?'Send report':'Send for review',exact:true}).click();await expect(page.getByRole('heading',{name:'Contribution received',exact:true})).toBeVisible();return page.getByRole('link',{name:bug?'Track report':'Track submission',exact:true});}
 
-test('legacy entry and task switches retain each draft with location fields exposed',async({page})=>{
+test('legacy entry and task switches retain drafts with optional location',async({page})=>{
   const pageErrors:string[]=[];page.on('pageerror',error=>pageErrors.push(error.message));
   const map='#/map?lat=44.5&lon=8.1&z=5&basemap=satellite&release_id='+publicRelease;
   await page.goto(`#/contribute/evidence?target=${recordId}&map=${encodeURIComponent(map)}`);
@@ -105,6 +109,8 @@ test('legacy entry and task switches retain each draft with location fields expo
   await page.getByLabel('What should be corrected?').fill('Synthetic retained correction');
   await task(page,'Add a facility').click();
   await page.getByLabel('Facility name').fill('Synthetic retained facility'); await page.locator('select[name=claimed_activity]').selectOption('unclassified');
+  await expect(page.locator('.pin-map')).toHaveCount(0);
+  await optionalDetails(page).click();
   await expect(page.locator('.pin-map')).toHaveCount(1);
   await task(page,'Report a problem').click();
   await page.getByLabel('What happened?').fill('Synthetic retained bug');
@@ -124,18 +130,21 @@ test('legacy entry and task switches retain each draft with location fields expo
   expect(JSON.stringify(storage)).not.toContain('Synthetic retained');expect(pageErrors).toEqual([]);
 });
 
-test('location is exposed, supports map fallback and preserves points between tasks',async({page})=>{
+test('optional location supports map fallback and preserves points between tasks',async({page})=>{
   await page.addInitScript(()=>{const original=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type:string,...args:unknown[]){if(['webgl','webgl2','experimental-webgl'].includes(type))return null;return original.call(this,type,...(args as []));} as typeof HTMLCanvasElement.prototype.getContext;});
   let submitted:Record<string,unknown>|undefined;
   await page.route('**/api/community/submissions',async route=>{submitted=route.request().postDataJSON();await route.fulfill({status:201,contentType:'application/json',body:JSON.stringify({submission_id:id,receipt_secret:secret,status:'received'})});});
   await page.goto('#/contribute');
+  await expect(page.locator('.pin-map')).toHaveCount(0);
+  await optionalDetails(page).click();
   await expect(page.locator('.pin-map')).toHaveCount(1);
   await expect(page.getByText('The map could not be opened. You can enter coordinates below instead.')).toBeVisible();
   await page.getByLabel('Latitude',{exact:true}).fill('55.7');await page.getByLabel('Longitude',{exact:true}).fill('12.5');
   await task(page,'Update a record').click();await task(page,'Add a facility').click();
+  await expect(page.getByRole('heading',{name:'Add a facility',exact:true})).toBeVisible(); await optionalDetails(page).click();
   await expect(page.getByLabel('Latitude',{exact:true})).toHaveValue('55.7');
   await page.getByLabel('Facility name').fill('Synthetic fallback facility'); await page.locator('select[name=claimed_activity]').selectOption('unclassified');
-  await page.getByLabel('Country').selectOption('DK');await page.getByLabel('Locality').fill('Synthetic town');
+  await page.getByLabel('Country').selectOption('DK');await page.getByLabel('Locality').fill('Synthetic town'); await optionalDetails(page).click();
   await page.getByLabel(/I have permission/).check();await submitAndTrack(page);
   expect(submitted).toMatchObject({claimed_latitude:55.7,claimed_longitude:12.5,location_input_method:'text',country_code:'DK',locality:'Synthetic town'});
 });
@@ -167,7 +176,7 @@ for(const kind of ['facility','evidence','correction','duplicate','privacy_remov
   await page.route('**/api/community/submissions',async route=>{submitted=route.request().postDataJSON();await route.fulfill({status:201,contentType:'application/json',body:JSON.stringify({submission_id:id,receipt_secret:secret,status:'received'})});});
   await page.goto(`#/contribute?type=${kind}`);
   if(kind==='facility'){await page.getByLabel('Facility name').fill('Synthetic name only'); const activity=page.getByLabel('Primary activity'); expect((await activity.getByRole('option').evaluateAll(rows=>rows.map(row=>row.value))).sort()).toEqual(['',...TAXONOMY_PRIMARY_KEYS].sort());await page.getByLabel('Primary activity').selectOption('slaughter');}
-  else if(kind==='bug'){await page.getByLabel('What happened?').fill('Synthetic issue');await page.getByLabel('Steps to reproduce').fill('Synthetic steps');await page.getByLabel('What did you expect?').fill('Synthetic expectation');await page.getByLabel('Page link').fill('https://example.test/issue');}
+  else if(kind==='bug'){await page.getByLabel('What happened?').fill('Synthetic issue');await page.getByLabel('Steps to reproduce').fill('Synthetic steps');await optionalDetails(page).click();await page.getByLabel('What did you expect?').fill('Synthetic expectation');await page.getByLabel('Page link').fill('https://example.test/issue');}
   else {await page.locator('#intake-target').fill(`#/records/${recordId}`);if(kind==='duplicate')await page.locator('#intake-duplicate').fill(`#/records/${secondId}`);else if(kind==='evidence'){await page.getByLabel('Post my contribution to the community board',{exact:true}).uncheck();await page.getByLabel('Source link', {exact:true}).fill('https://example.test/evidence');}else await page.getByLabel(kind==='correction'?'What should be corrected?':'What should we review?').fill('Synthetic explanation');}
   if(kind!=='bug')await page.getByLabel(/I have permission/).check();
   const tracking=await submitAndTrack(page,kind==='bug');
@@ -200,6 +209,7 @@ test('receipt copying reports success/failure and tracking credentials stay in f
   }));
   await page.route('**/api/community/status',async route=>{statusBody=route.request().postDataJSON();await route.fulfill({contentType:'application/json',body:JSON.stringify({submission_id:id,status:'screened',contact_email:email})});});
   await page.goto('#/contribute');await page.getByLabel('Facility name').fill('Synthetic receipt');await page.locator('select[name=claimed_activity]').selectOption('unclassified');await page.getByLabel(/I have permission/).check();
+  await optionalDetails(page).click();
   await page.getByLabel('Email for follow-up').fill(email);
   const tracker=await submitAndTrack(page);await expect(page.getByText('Save this link. You cannot access your submission again without it.',{exact:true})).toBeVisible();await page.getByRole('button',{name:'Copy tracking link',exact:true}).click();await expect(page.getByRole('alert')).toContainText('could not be copied');
   await expect(page.getByText('We review submissions before changing records or publishing claims.', { exact: true })).toHaveCount(0);
@@ -253,6 +263,7 @@ test('task, status and receipt layouts fit desktop and mobile',async({page})=>{
   await expect(page.getByRole('heading',{name:'Open your review queue'})).toBeVisible();
   await page.getByLabel('Operator token').fill('synthetic-operator-token');
   await page.getByRole('button', { name: 'Open review queue' }).click();
+  await openSubmission(page);
   await expect(page.locator('.submitted-fields')).toBeVisible();
   for (const value of ['Synthetic facility claim', 'Denmark', 'Sample locality', 'Synthetic activity', '2026-09-20', 'Broad synthetic area', 'coarse', 'map pin', 'Synthetic queue context']) {
     await expect(page.locator('.review-detail').getByText(value, { exact: false }).first()).toBeVisible();
@@ -261,8 +272,10 @@ test('task, status and receipt layouts fit desktop and mobile',async({page})=>{
   await expect(page.getByText('synthetic-never-render')).toHaveCount(0);
   await expect(page.getByText(/Link to an existing community release record/)).toHaveCount(0);
   await page.getByRole('button', { name: 'Mark as reviewed' }).click();
+  await openQueueFilters(page);
   await page.getByLabel('Show submissions').selectOption('screened');
   await page.getByRole('button', { name: 'Refresh queue' }).click();
+  await openSubmission(page);
   await page.getByText('Advanced tools',{exact:true}).click();
   await expect(page.getByText(/Link to an existing community release record/)).toBeVisible();
   await expect(page.getByText(/does not publish the submitted text or approve a curated facility/)).toBeVisible();

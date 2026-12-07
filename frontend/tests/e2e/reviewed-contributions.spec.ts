@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openSubmission } from './communityReviewActions';
 const id = '550e8400-e29b-41d4-a716-446655440000';
 const contributionId = '550e8400-e29b-41d4-a716-446655440001';
 const release = 'synthetic-contribution-release';
@@ -145,6 +146,7 @@ test('new facilities can be submitted and approved as standalone community posts
   await page.goto('./#/contribution-review');
   await page.getByLabel('Operator token',{exact:true}).fill('synthetic-operator-token-not-a-real-credential');
   await page.getByRole('button',{name:'Open review queue'}).click();
+  await openSubmission(page);
 
   await page.getByRole('button',{name:'Edit public version',exact:true}).click();await page.getByLabel('Public facility name *',{exact:true}).fill('Synthetic reviewed facility');
   await page.getByLabel(/^Review note/).fill('Synthetic scoped review.');
@@ -211,6 +213,7 @@ test('facility evidence link submits for review and approved evidence appears in
   await page.goto('./#/contribution-review');
   await page.getByLabel('Operator token',{exact:true}).fill('synthetic-operator-token-not-a-real-credential');
   await page.getByRole('button',{name:'Open review queue'}).click();
+  await openSubmission(page);
   await page.getByLabel(/^Review note/).fill('Synthetic scoped review.');
   await page.getByRole('checkbox',{name:/I checked this submission for privacy/}).check();
   await page.getByRole('checkbox',{name:/I approve this submission for public posting/}).check();
@@ -229,6 +232,7 @@ test('moderator must preview and approve a scoped public version', async ({page}
   await mock(page); await page.goto('./#/contribution-review');
   await page.getByLabel('Operator token',{exact:true}).fill('synthetic-operator-token-not-a-real-credential');
   await page.getByRole('button',{name:'Open review queue'}).click();
+  await openSubmission(page);
 
   await expect(page.getByRole('button',{name:'Approve and publish contribution'})).toHaveCount(0);
   await page.getByLabel(/^Review note/).fill('Synthetic scoped review.');

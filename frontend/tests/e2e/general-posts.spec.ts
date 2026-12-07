@@ -1,6 +1,8 @@
 import {expect,test} from '@playwright/test';
+import { resolve } from 'node:path';
+import { openSubmission } from './communityReviewActions';
 const id='550e8400-e29b-41d4-a716-446655440099';
-for(const width of [1440,390])test(`general posts have a forum preview, optional country and no facility fields at ${width}px`,async({page})=>{
+for(const width of [1440,390])test(`general posts compose inline, retain optional details and reopen validation errors at ${width}px`,async({page})=>{
  await page.setViewportSize({width,height:1000});
  let submitted:Record<string,unknown>|null=null;
  await page.route('**/api/**',route=>{
@@ -14,19 +16,39 @@ for(const width of [1440,390])test(`general posts have a forum preview, optional
  await expect(page.getByRole('heading',{name:'General post',exact:true})).toBeVisible();
  await expect(page.locator('input[name=label],select[name=claimed_activity],input[name=observed_on]')).toHaveCount(0);
  await expect(page.getByLabel('Facility',{exact:true})).toHaveCount(0);
+ const editor=page.locator('.post-composer-surface');
+ await editor.locator('input[name=title]').fill('An idea for the project');
+ await editor.locator('textarea[name=description]').fill('Could we add more regional research guides? I would be glad to compare the public source lists for a first draft.');
+ await expect(editor).toContainText('Anonymous');
+ await expect(page.getByRole('region',{name:'Draft preview',exact:true})).toHaveCount(0);
+
+ const details=page.locator('.intake .optional-details');
+ const summary=details.getByText('Additional details (optional)',{exact:true});
+ const email=page.getByLabel('Email for follow-up (Optional)',{exact:true});
+ const link=details.locator('input[name=source_url]');
+ await expect(email).toBeHidden();
+ await expect(link).toBeHidden();
+ await expect(page.getByRole('combobox',{name:'Country',exact:true})).toBeHidden();
+ await summary.click();
  await page.getByLabel('Public username',{exact:true}).fill('Synthetic Reader');
- await page.locator('input[name=title]').fill('An idea for the project');
- await page.locator('textarea[name=description]').fill('Could we add more regional research guides?');
- await page.locator('input[name=source_url]').fill('https://example.test/context');
+ await expect(editor).toContainText('Synthetic Reader');
+ await link.fill('incomplete-link');
  await page.getByRole('combobox',{name:'Country',exact:true}).selectOption('FR');
- await expect(page.getByRole('region',{name:'Draft preview',exact:true})).toContainText('An idea for the project');
- await expect(page.getByRole('region',{name:'Draft preview',exact:true}).getByRole('link',{name:'https://example.test/context',exact:true})).toHaveAttribute('href','https://example.test/context');
- await page.getByLabel('Email for follow-up (Optional)',{exact:true}).fill('synthetic@example.test');
+ await email.fill('synthetic@example.test');
+ await summary.click();
+ if (process.env.UEC_CAPTURE_UI === 'true') await page.screenshot({path:resolve('../target/community-form-rework/general-' + width + '.png'),fullPage:true});
  await page.getByRole('checkbox',{name:/permission to share/}).check();
- await page.locator('form button[type=submit]').click();
+ await page.getByRole('button',{name:'Send for review',exact:true}).click();
+ await expect(details).toHaveAttribute('open','');
+ await expect(link).toBeFocused();
+ expect(submitted).toBeNull();
+ await link.fill('https://example.test/context');
+ await expect(email).toHaveValue('synthetic@example.test');
+ await summary.click();
+ await page.getByRole('button',{name:'Send for review',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Contribution received',exact:true})).toBeVisible();
- expect(submitted).toMatchObject({kind:'general',title:'An idea for the project',country_code:'FR',contact_email:'synthetic@example.test',email_updates:true,publication_consent:true});
- expect(submitted).not.toHaveProperty('target_record_id');expect(submitted).not.toHaveProperty('claimed_activity');
+ expect(submitted).toMatchObject({kind:'general',title:'An idea for the project',source_url:'https://example.test/context',country_code:'FR',contact_email:'synthetic@example.test',email_updates:true,publication_consent:true});
+
 });
 test('public General threads show ordinary links and a General label without evidence disclosures',async({page})=>{
  const post={contribution_id:id,kind:'general',parent_contribution_id:null,public_username:'Synthetic Reader',reply_count:0,replies_closed:false,version:1,title:'A synthetic community idea',body:'Could we improve the regional guides?',source_urls:['https://example.test/context'],observed_on:null,review_outcome:'not_applicable',review_summary:'Reviewed the proposed name, message and links for privacy and abuse.',reviewer_role:'project_reviewer',reviewed_at:'2026-12-01T12:00:00Z',published_at:'2026-12-01T12:00:00Z',facility_id:null,facility_name:null,country_code:'FR',locality:null,release_id:null,origin:'community-submitted',publication_status:'moderator-approved',factual_review_status:'not-applicable',dataset_approval:'separate'};
@@ -71,7 +93,7 @@ test('moderators approve General posts through content review without facility e
   if(path.endsWith('/publish')){approved=route.request().postDataJSON();published=true;return json({contribution_id:id,version:1,public_url:`#/community/contributions/${id}`,review_token:'b'.repeat(64)});}
   if(path.endsWith('/history'))return json({events:[],next_cursor:null});return route.fulfill({status:404,json:{}});
  });
- await page.goto('#/contribution-review');await page.getByLabel('Operator token',{exact:true}).fill('synthetic-operator-token');await page.getByRole('button',{name:'Open review queue',exact:true}).click();
+ await page.goto('#/contribution-review');await page.getByLabel('Operator token',{exact:true}).fill('synthetic-operator-token');await page.getByRole('button',{name:'Open review queue',exact:true}).click(); await openSubmission(page);
  await expect(page.getByRole('heading',{name:'Content review',exact:true})).toBeVisible();
  await expect(page.getByLabel('What does the evidence show?',{exact:true})).toHaveCount(0);
  await expect(page.getByLabel('Public message',{exact:false})).toHaveCount(0);

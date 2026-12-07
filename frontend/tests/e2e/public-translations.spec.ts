@@ -62,8 +62,10 @@ test('public contribution countries, validation and location fallback translate 
   await page.goto('./#/contribute');
   for(const locale of locales){
     await select(page,locale.name);await page.locator('input[name=label]').fill('Synthetic unchanged facility'); await page.locator('select[name=claimed_activity]').selectOption('unclassified');
+    const details = page.locator('.optional-details');
+    if (await details.getAttribute('open') === null) await details.locator('summary').click();
     const country=page.locator('select[name=country_code]');await country.selectOption('DE');await expect(country.locator('option:checked')).toHaveText(new Intl.DisplayNames([locale.code],{type:'region'}).of('DE')!);await expect(country).toHaveValue('DE');
-    await page.locator('input[name=contact_email]').fill('invalid-email');await page.locator('.consent input').check();await page.locator('.intake button[type=submit]').click();
+    await page.locator('input[name=contact_email]').fill('invalid-email');await page.locator('.sharing-permission input').check();await page.locator('.intake button[type=submit]').click();
     await expect(page.locator('.field-error').filter({hasText:text(locale,'Enter a valid email address or leave it blank.')})).toBeVisible();
     await expect(page.locator('input[name=label]')).toHaveValue('Synthetic unchanged facility');
     await expect(page.locator('.coordinate-inputs label').first()).toContainText(text(locale,'Latitude'));

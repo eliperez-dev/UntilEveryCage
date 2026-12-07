@@ -1,5 +1,7 @@
 import { expect,test,type Page } from '@playwright/test';
 import { resolve } from 'node:path';
+import { openSubmission } from './communityReviewActions';
+const optionalDetails = (page: Page) => page.locator('form .optional-details summary');
 const rootId='550e8400-e29b-41d4-a716-446655440001',replyId='550e8400-e29b-41d4-a716-446655440011';
 const publication={contribution_id:rootId,kind:'evidence',parent_contribution_id:null,public_username:'Fieldnotes',reply_count:2,version:1,title:'A clearer source for the riverside site',body:'I found an updated public register while checking this record. The source separates the operating site from the registered office, which may help explain the conflicting location information.\n\nHas anyone found a more recent edition of the same register?',source_urls:['https://example.test/public-register'],observed_on:'2026-11-29',review_outcome:'inconclusive',review_summary:'Synthetic browser fixture: reviewed publication without a factual finding about any real facility.',reviewer_role:'project_reviewer',reviewed_at:'2026-12-01T12:00:00Z',published_at:'2026-12-01T12:00:00Z',facility_id:'550e8400-e29b-41d4-a716-446655440000',facility_name:'Synthetic Riverside Facility',country_code:'DK',locality:'Example town',release_id:'synthetic-release',origin:'community-submitted',publication_status:'moderator-approved',factual_review_status:'project-reviewed',dataset_approval:'separate'};
 const replies=[{...publication,contribution_id:replyId,kind:'reply',parent_contribution_id:rootId,public_username:'ArchiveReader',reply_count:0,title:'Reply',body:'The archive includes a later edition. I would compare the establishment number before changing the location.',source_urls:[],observed_on:null,published_at:'2026-12-02T12:00:00Z'},{...publication,contribution_id:'550e8400-e29b-41d4-a716-446655440012',kind:'reply',parent_contribution_id:rootId,public_username:'Northwatch',reply_count:0,title:'Reply',body:'That distinction is helpful. I will add the newer source as a separate evidence contribution so it can be checked.',source_urls:[],observed_on:null,published_at:'2026-12-03T12:00:00Z'}];
@@ -27,18 +29,63 @@ for(const width of [1440,390])test(`forum index, thread and form hierarchy at ${
   await page.getByRole('button',{name:'Load more replies',exact:true}).click();await expect(page.locator('.forum-post')).toHaveCount(3);await expect(page.locator('.community-hub').getByText('Fieldnotes',{exact:true}).first()).toBeVisible();
   await expect(page.getByRole('heading',{name:'Join the conversation',exact:true})).toHaveCount(0);
   await page.getByRole('button',{name:'Reply',exact:true}).click();await expect(page.getByRole('heading',{name:'Join the conversation',exact:true})).toBeVisible();
+
+  if (process.env.UEC_CAPTURE_UI === 'true') {
+    await page.locator('textarea[name=reply_text]').fill('The later edition includes a publication date and an establishment number we can compare.');
+    await page.screenshot({path:resolve('../target/community-form-rework/reply-' + width + '.png'),fullPage:true});
+  }
   if (process.env.UEC_CAPTURE_UI === 'true') await page.screenshot({path:resolve(`../target/community-forum-preview/thread-${width}.png`),fullPage:true});
-  await page.goto('#/contribute');const categories=page.getByRole('navigation',{name:'Contribution categories'});await expect(categories.getByRole('link')).toHaveCount(2);await expect(categories.getByRole('link',{name:/^Contribute/})).toHaveAttribute('aria-current','page');await expect(page.getByLabel('Public username',{exact:true})).toBeVisible();
+  await page.goto('#/contribute');const categories=page.getByRole('navigation',{name:'Contribution categories'});await expect(categories.getByRole('link')).toHaveCount(2);await expect(categories.getByRole('link',{name:/^Contribute/})).toHaveAttribute('aria-current','page');await expect(page.getByLabel('Public username',{exact:true})).toBeHidden();await expect(page.locator('.pin-map')).toHaveCount(0);await optionalDetails(page).click();await expect(page.getByLabel('Public username',{exact:true})).toBeVisible();
   await expect(page.locator('.pin-map')).toBeVisible();await expect(page.getByText('Loading location picker…',{exact:true})).toHaveCount(0);if (process.env.UEC_CAPTURE_UI === 'true') await page.screenshot({path:resolve(`../target/community-forum-preview/contribute-${width}.png`),fullPage:true});
   await categories.getByRole('link',{name:/^Report a problem/}).click();await expect(page.locator('textarea[name=description]')).toBeVisible();await expect(page.locator('input[name=public_username]')).toHaveCount(0);
 });
-test('reply intake returns a receipt while approved thread content stays unchanged',async({page})=>{const submitted=await mock(page);await page.goto(`#/community/contributions/${rootId}`);await expect(page.getByLabel('Your reply',{exact:false})).toHaveCount(0);await page.getByRole('button',{name:'Reply',exact:true}).click();await page.getByRole('button',{name:'Submit reply',exact:true}).click();await expect(page.getByText('This is a required field.',{exact:true})).toBeVisible();await page.getByLabel('Your reply',{exact:false}).fill('Synthetic text waiting for moderation.');await page.getByLabel('Public username',{exact:true}).fill('NewContributor');await expect(page.locator('#reply-email-help')).toHaveText('Your email stays private and is kept for up to 180 days for submission status updates and private moderator follow-ups. No spam or promotions. You can stop these emails at any time using the link in an email.');await page.getByLabel('Email for follow-up',{exact:true}).fill('private@example.test');await page.getByLabel(/I have permission/).check();await page.getByRole('button',{name:'Submit reply',exact:true}).click();await expect(page.getByRole('heading',{name:'Reply sent for review',exact:true})).toBeVisible();expect(submitted()).toMatchObject({kind:'reply',parent_contribution_id:rootId,public_username:'NewContributor',description:'Synthetic text waiting for moderation.',publication_consent:true,consent:true,contact_email:'private@example.test'});await expect(page.locator('.forum-post')).toHaveCount(2);await expect(page.locator('.post-body').filter({hasText:'Synthetic text waiting for moderation.'})).toHaveCount(0);await expect(page.getByRole('link',{name:'Track reply',exact:true})).toHaveAttribute('href',/receipt_secret=synthetic-private-receipt/);await expect(page.getByText('private@example.test',{exact:true})).toHaveCount(0);});
+
+test('reply intake reopens invalid optional details and keeps approved replies unchanged',async({page})=>{
+  const submitted=await mock(page);
+  await page.goto('#/community/contributions/' + rootId);
+  await expect(page.getByLabel('Your reply',{exact:false})).toHaveCount(0);
+  await page.getByRole('button',{name:'Reply',exact:true}).click();
+
+  const composer=page.locator('.reply-composer');
+  const reply=composer.getByLabel('Your reply',{exact:false});
+  const details=composer.locator('.optional-details');
+  const summary=details.getByText('Additional details (optional)',{exact:true});
+  const email=composer.getByLabel('Email for follow-up',{exact:true});
+  const send=composer.getByRole('button',{name:'Submit reply',exact:true});
+
+  await send.click();
+  await expect(composer.getByText('This is a required field.',{exact:true})).toBeVisible();
+  await expect(reply).toBeFocused();
+  await expect(email).toBeHidden();
+  await reply.fill('Synthetic text waiting for moderation.');
+  await summary.click();
+  await composer.getByLabel('Public username',{exact:true}).fill('NewContributor');
+  await expect(composer.locator('.post-composer-surface')).toContainText('NewContributor');
+  await expect(composer.locator('#reply-email-help')).toHaveText('Your email stays private and is kept for up to 180 days for submission status updates and private moderator follow-ups. No spam or promotions. You can stop these emails at any time using the link in an email.');
+  await email.fill('invalid-email');
+  await summary.click();
+  await composer.getByLabel(/I have permission/).check();
+  await send.click();
+  await expect(details).toHaveAttribute('open','');
+  await expect(email).toBeFocused();
+  expect(submitted()).toBeNull();
+  await email.fill('private@example.test');
+  await summary.click();
+  await send.click();
+  await expect(composer.getByRole('heading',{name:'Reply sent for review',exact:true})).toBeVisible();
+  expect(submitted()).toMatchObject({kind:'reply',parent_contribution_id:rootId,public_username:'NewContributor',description:'Synthetic text waiting for moderation.',publication_consent:true,consent:true,contact_email:'private@example.test'});
+  await expect(page.locator('.forum-post')).toHaveCount(2);
+  await expect(page.locator('.post-body').filter({hasText:'Synthetic text waiting for moderation.'})).toHaveCount(0);
+  await expect(composer.getByRole('link',{name:'Track reply',exact:true})).toHaveAttribute('href',/receipt_secret=synthetic-private-receipt/);
+  await expect(page.getByText('private@example.test',{exact:true})).toHaveCount(0);
+});
 test('direct reply links resolve their parent thread',async({page})=>{await mock(page);await page.goto(`#/community/contributions/${replyId}`);await expect(page.getByRole('heading',{name:publication.title,level:1})).toBeVisible();await expect(page.locator('.forum-post')).toHaveCount(2);});
-test('moderators can review a reply and edit the public username before approval',async({page})=>{await mock(page);await page.goto('#/contribution-review');await page.getByLabel('Operator token',{exact:true}).fill('synthetic-operator-token');await page.getByRole('button',{name:'Open review queue',exact:true}).click();await expect(page.getByRole('heading',{name:'Reply',level:2,exact:true})).toBeVisible();await expect(page.getByText('Link to an existing community release record',{exact:true})).toHaveCount(0);await expect(page.getByRole('complementary',{name:'Parent thread'}).getByRole('link')).toBeVisible();await expect(page.getByRole('complementary',{name:'Parent thread'}).getByRole('link')).toHaveAttribute('href',`#/community/contributions/${rootId}`);await page.getByRole('button',{name:'Edit public version',exact:true}).click();await page.getByLabel('Public username',{exact:true}).fill('ReviewedHandle');await page.getByLabel(/^Review note/).fill('Synthetic moderation scope.');await page.getByRole('checkbox',{name:/I checked this submission for privacy/}).check();await page.getByRole('checkbox',{name:/I approve this submission for public posting/}).check();await page.getByRole('button',{name:'Preview reply',exact:true}).click();await expect(page.getByRole('article',{name:'Public contribution preview',exact:true})).toContainText('ReviewedHandle');await page.getByRole('button',{name:'Approve and publish reply',exact:true}).click();await expect(page.getByText('Published to Community. The approved post is now public.',{exact:true})).toBeVisible();});
+test('moderators can review a reply and edit the public username before approval',async({page})=>{await mock(page);await page.goto('#/contribution-review');await page.getByLabel('Operator token',{exact:true}).fill('synthetic-operator-token');await page.getByRole('button',{name:'Open review queue',exact:true}).click();await openSubmission(page);await expect(page.getByRole('heading',{name:'Reply',level:2,exact:true})).toBeVisible();await expect(page.getByText('Link to an existing community release record',{exact:true})).toHaveCount(0);await expect(page.getByRole('complementary',{name:'Parent thread'}).getByRole('link')).toBeVisible();await expect(page.getByRole('complementary',{name:'Parent thread'}).getByRole('link')).toHaveAttribute('href',`#/community/contributions/${rootId}`);await page.getByRole('button',{name:'Edit public version',exact:true}).click();await page.getByLabel('Public username',{exact:true}).fill('ReviewedHandle');await page.getByLabel(/^Review note/).fill('Synthetic moderation scope.');await page.getByRole('checkbox',{name:/I checked this submission for privacy/}).check();await page.getByRole('checkbox',{name:/I approve this submission for public posting/}).check();await page.getByRole('button',{name:'Preview reply',exact:true}).click();await expect(page.getByRole('article',{name:'Public contribution preview',exact:true})).toContainText('ReviewedHandle');await page.getByRole('button',{name:'Approve and publish reply',exact:true}).click();await expect(page.getByText('Published to Community. The approved post is now public.',{exact:true})).toBeVisible();});
 
 for(const width of [1440,390])test(`live unpublished post preview at ${width}px`,async({page})=>{
   await page.setViewportSize({width,height:1000});await mock(page);await page.goto('#/contribute');
   const preview=page.getByRole('region',{name:'Draft preview',exact:true});
+  await expect(preview).toBeHidden();await optionalDetails(page).click();
   await expect(preview).toContainText('Anonymous');await expect(preview.locator('time')).toHaveCount(0);
   await page.getByLabel('Public username',{exact:true}).fill('  Fieldnotes  ');await page.getByLabel('Facility name',{exact:false}).fill('A facility missing from the map');await page.locator('textarea[name=description]').fill('I found a possible processing site in a public register. I would appreciate help comparing it with existing records.');
   await expect(preview.getByText('Fieldnotes', { exact: true })).toBeVisible();await expect(preview.getByRole('heading',{name:'A facility missing from the map',exact:true})).toBeVisible();
@@ -48,8 +95,16 @@ for(const width of [1440,390])test(`live unpublished post preview at ${width}px`
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);if (process.env.UEC_CAPTURE_UI === 'true') await page.screenshot({path:resolve(`../target/post-composer-4h2jiueg.da0/facility-${width}.png`),fullPage:true});
   await page.getByLabel('Public username',{exact:true}).fill('   ');await expect(preview.getByText('Anonymous', { exact: true })).toBeVisible();
   await page.getByRole('checkbox',{name:'Post my contribution to the community board',exact:true}).uncheck();await expect(preview).toHaveCount(0);await page.getByRole('checkbox',{name:'Post my contribution to the community board',exact:true}).check();await expect(preview).toContainText('A facility missing from the map');
-  await page.goto('#/contribute?type=evidence');await page.getByLabel('Public username',{exact:true}).fill('ArchiveReader');await page.locator('input[name=title]').fill('An updated source for the riverside record');await page.locator('textarea[name=description]').fill('The newer register separates the operating site from the registered office. This may help explain the location difference.');await page.locator('textarea[name=private_note]').fill('SYNTHETIC MODERATOR NOTE');await page.getByLabel('Email for follow-up (Optional)',{exact:true}).fill('private-evidence@example.test');await expect(preview).toContainText('ArchiveReader');await expect(preview).toContainText('An updated source for the riverside record');await expect(preview).not.toContainText('SYNTHETIC MODERATOR NOTE');await expect(preview).not.toContainText('private-evidence@example.test');
+  await page.goto('#/contribute?type=evidence');await optionalDetails(page).click();await page.getByLabel('Public username',{exact:true}).fill('ArchiveReader');await page.locator('input[name=title]').fill('An updated source for the riverside record');await page.locator('textarea[name=description]').fill('The newer register separates the operating site from the registered office. This may help explain the location difference.');await page.locator('textarea[name=private_note]').fill('SYNTHETIC MODERATOR NOTE');await page.getByLabel('Email for follow-up (Optional)',{exact:true}).fill('private-evidence@example.test');await expect(preview).toContainText('ArchiveReader');await expect(preview).toContainText('An updated source for the riverside record');await expect(preview).not.toContainText('SYNTHETIC MODERATOR NOTE');await expect(preview).not.toContainText('private-evidence@example.test');
   await page.locator('input[name=title]').fill('A clearer source for the riverside record');await expect(preview).toContainText('A clearer source for the riverside record');await expect(preview).toContainText('Not published');if (process.env.UEC_CAPTURE_UI === 'true') await page.screenshot({path:resolve(`../target/post-composer-4h2jiueg.da0/evidence-${width}.png`),fullPage:true});
+
+  if (process.env.UEC_CAPTURE_UI === 'true') {
+    await page.goto('#/contribute?type=evidence&target=' + publication.facility_id);
+    await page.locator('input[name=title]').fill('A clearer source for the riverside record');
+    await page.locator('textarea[name=description]').fill('The newer register separates the operating site from the registered office.');
+    await page.locator('input[name=source_url]').fill('https://example.test/public-register');
+    await page.screenshot({path:resolve('../target/community-form-rework/evidence-' + width + '.png'),fullPage:true});
+  }
   await page.getByRole('navigation',{name:'Contribution categories'}).getByRole('link',{name:/^Report a problem/}).click();await expect(preview).toHaveCount(0);
   await page.goto(`#/community/contributions/${rootId}`);await expect(page.locator('.forum-post')).toHaveCount(2);await expect(page.getByText('Sources and review',{exact:true})).toHaveCount(0);await expect(page.getByText('Moderation details',{exact:true})).toHaveCount(0);await expect(page.getByText(publication.review_summary,{exact:true})).toHaveCount(0);await expect(page.locator('.forum-post details')).toHaveCount(0);await expect(page.locator('textarea[name=reply_text]')).toHaveCount(0);if (process.env.UEC_CAPTURE_UI === 'true') await page.screenshot({path:resolve(`../target/post-composer-4h2jiueg.da0/thread-${width}.png`),fullPage:true});await page.getByRole('button',{name:'Reply',exact:true}).click();await expect(page.locator('textarea[name=reply_text]')).toBeVisible();
 });
@@ -114,6 +169,7 @@ test('topic metadata and stable links stay in the index while colored name icons
   await expect(anonymousThreadIcon).toHaveCSS('background-color', anonymousColor);
 
   await page.goto('#/contribute');
+  await optionalDetails(page).click();
   await page.getByLabel('Public username', { exact: true }).fill('  Julia   Turner  ');
   const preview = page.getByRole('region', { name: 'Draft preview', exact: true });
   await expect(preview.locator('.avatar').first()).toHaveText('JT');

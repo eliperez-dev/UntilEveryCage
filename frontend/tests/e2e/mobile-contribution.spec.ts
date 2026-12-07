@@ -21,6 +21,7 @@ async function setup(page: Page, options: { enabled?: boolean; emailUpdates?: bo
   });
 }
 const chooser = (page: Page) => page.locator('#contribution-task');
+const optionalSummary = (page: Page) => page.locator('.intake .optional-details summary');
 const subtype = (page: Page, name: string) => ({ click: () => chooser(page).selectOption(name.toLowerCase()) });
 
 test('mobile task chooser preserves draft, target, update subtype and return-map context', async ({ page }) => {
@@ -64,6 +65,7 @@ test('mobile validation, busy guard, receipt and tracking retain the real flow',
   await expect(page.locator('input[name=label]')).toBeFocused(); expect(writes).toBe(0);
   await page.locator('input[name=label]').fill('Synthetic mobile submission'); await page.locator('select[name=claimed_activity]').selectOption('unclassified');
   const email = page.getByLabel('Email for follow-up');
+  await expect(email).toBeHidden(); await optionalSummary(page).click();
   await expect(email).toBeVisible();
   await expect(email).not.toHaveAttribute('required');
   await email.fill('contributor@example.test');
@@ -112,35 +114,41 @@ test('mobile task and expanded field layouts remain readable in English and Span
   }
 });
 
-test('all intake fields are exposed, activity is required and evidence consents precede private email', async ({ page }) => {
+test('core fields stay visible and optional Evidence fields are disclosed separately', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 }); await setup(page);
   await page.goto('#/contribute');
-  await expect(page.locator('.intake details')).toHaveCount(0);
-  await expect(page.locator('.intake')).not.toContainText('(optional)');
-  await expect(page.locator('input[name=location_text]')).toBeVisible();
+  const summary = optionalSummary(page);
   const activity = page.locator('select[name=claimed_activity]');
+  await expect(activity).toBeVisible();
   await expect(activity).toHaveAttribute('required');
+  await expect(page.locator('input[name=location_text]')).toBeHidden();
+  await expect(page.locator('.pin-map')).toHaveCount(0);
   await expect(page.locator('input[name=observed_on]')).not.toHaveAttribute('required');
   await page.locator('input[name=label]').fill('Synthetic facility without an activity');
   await page.getByLabel(/I have permission/).check();
   await page.getByRole('button', { name: 'Send for review', exact: true }).click();
   await expect(activity).toBeFocused();
   await expect(page.getByText('This is a required field.', { exact: true })).toBeVisible();
+
   await chooser(page).selectOption('correction');
   await subtype(page, 'Evidence').click();
+  await expect(page.getByRole('heading', { name: 'Add evidence', exact: true })).toBeVisible();
+  await expect(page.locator('.intake form > .record-fields').first()).toBeVisible();
+  await expect(page.locator('input[name=source_url]')).toBeVisible();
+  await expect(page.locator('textarea[name=additional_sources]')).toBeHidden();
+  await expect(page.locator('textarea[name=private_note]')).toBeHidden();
+  await expect(page.locator('input[name=observed_on]')).toBeHidden();
+  await expect(page.locator('.intake form > .optional-details + .consent + .sharing-permission')).toHaveCount(1);
+  await summary.click();
   await expect(page.locator('textarea[name=additional_sources]')).toBeVisible();
   await expect(page.locator('textarea[name=private_note]')).toBeVisible();
   await expect(page.locator('input[name=observed_on]')).toBeVisible();
-  await expect(page.locator('.intake details')).toHaveCount(0);
-  await expect(page.locator('.intake')).not.toContainText('(optional)');
-  await expect(page.locator('.intake form > .consent + .follow-up + .sharing-permission')).toHaveCount(1);
   await expect(page.locator('#contact-help')).toHaveText('Your email stays private and is kept for up to 180 days for submission status updates and private moderator follow-ups. No spam or promotions. You can stop these emails at any time using the link in an email.');
   await page.getByLabel(/Post my contribution to the community board/).check();
   await expect(page.locator('input[name=title]')).toHaveAttribute('required');
   await expect(page.locator('textarea[name=description]')).toHaveAttribute('required');
   await expect(page.locator('label').filter({ has: page.locator('textarea[name=description]') })).toContainText('*');
 });
-
 test('render mobile and desktop contribution states with synthetic records', async ({ page }) => {
   await setup(page); await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`#/contribute?type=correction&target=${recordId}&map=${encodeURIComponent(map)}`);
@@ -158,7 +166,7 @@ test('render mobile and desktop contribution states with synthetic records', asy
   }
 });
 
-test('compact forms show red required errors and place permission below email', async ({page}) => {
+test('compact forms show red required errors and keep permission visible', async ({page}) => {
   await setup(page); await page.setViewportSize({width:1280,height:900});
   {
     await page.goto('#/contribute');
@@ -170,7 +178,7 @@ test('compact forms show red required errors and place permission below email', 
     expect(await name.evaluate(node=>getComputedStyle(node).borderColor)).toBe(red);
     expect(await page.locator('#label-error').evaluate(node=>getComputedStyle(node).color)).toBe(red);
     expect(await page.locator('.sharing-permission').evaluate(node=>getComputedStyle(node).color)).toBe(red);
-    await expect(page.locator('.follow-up + .sharing-permission')).toHaveCount(1);
+    await expect(page.locator('.intake form > .sharing-permission')).toBeVisible();
     expect(await name.evaluate(node=>parseFloat(getComputedStyle(node).fontSize))).toBeLessThan(15);
     expect(await page.locator('.intake h2').evaluate(node=>parseFloat(getComputedStyle(node).fontSize))).toBeLessThanOrEqual(20);
     await name.fill('Synthetic corrected name');
@@ -181,6 +189,7 @@ test('compact forms show red required errors and place permission below email', 
 
 test('the suggested pin follows activity changes without moving the selected point', async ({page}) => {
   await setup(page); await page.goto('#/contribute');
+  await expect(page.locator('.pin-map')).toHaveCount(0); await optionalSummary(page).click();
   await page.getByLabel('Latitude',{exact:true}).fill('55.7');
   await page.getByLabel('Longitude',{exact:true}).fill('12.5');
   const activity=page.locator('select[name=claimed_activity]');

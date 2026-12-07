@@ -58,6 +58,7 @@ for (const choice of choices) test(`${choice.name} preserves map context, locali
   await expect(page.locator('.intake h2')).toHaveText(choice.messages['General post']);
   await page.locator('input[name=title]').fill('Synthetic untranslated title');
   await page.locator('textarea[name=description]').fill('Synthetic user content stays in its original language.');
+  await page.locator('.optional-details > summary').click();
   await page.locator('input[name=public_username]').fill('Synthetic Reader');
   await expect(page.locator('#contact-help')).toHaveText(choice.messages['Your email stays private and is kept for up to 180 days for submission status updates and private moderator follow-ups. No spam or promotions. You can stop these emails at any time using the link in an email.']);
   await expect(page.locator('input[name=contact_email]').locator('..')).toContainText(choice.messages['(Optional)']);
@@ -68,7 +69,9 @@ for (const choice of choices) test(`${choice.name} preserves map context, locali
   await expect(page.locator('textarea[name=description]')).toHaveValue('Synthetic user content stays in its original language.');
   await choose(page, choice.name);
   await expect(page.locator('input[name=public_username]')).toHaveValue('Synthetic Reader');
-  await expect(page.locator('.draft-preview')).toContainText('Synthetic untranslated title');
+  const editor = page.locator('.post-composer-surface');
+  await expect(editor.locator('input[name=title]')).toHaveValue('Synthetic untranslated title');
+  await expect(editor).toContainText('Synthetic Reader');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.goto('./#/about');
   await expect(page.getByRole('heading', { name: choice.messages['How to use the map'], exact: true })).toBeVisible();
