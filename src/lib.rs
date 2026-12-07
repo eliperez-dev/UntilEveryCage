@@ -4493,6 +4493,9 @@ struct PublicFacetsSnapshot {
     body: Arc<str>,
     // One count per facility category bitmask, so OR filters never double-count.
     category_counts: std::collections::BTreeMap<i64, i64>,
+    // Each facility contributes once to its complete country/category signature.
+    // This also handles facilities whose eligible observations cross countries.
+    country_counts: std::collections::BTreeMap<Vec<(String, i64)>, i64>,
 }
 #[derive(Default)]
 struct PublicFacetsCache {
@@ -4505,9 +4508,9 @@ impl PublicFacetsCache {
         let clock = self.clock;
         self.entries.get_mut(key).map(|(body, used)| { *used = clock; body.clone() })
     }
-    fn put(&mut self, key: String, body: Arc<str>, category_counts: std::collections::BTreeMap<i64, i64>) {
+    fn put(&mut self, key: String, body: Arc<str>, category_counts: std::collections::BTreeMap<i64, i64>, country_counts: std::collections::BTreeMap<Vec<(String, i64)>, i64>) {
         self.clock = self.clock.wrapping_add(1);
-        self.entries.insert(key, (Arc::new(PublicFacetsSnapshot { body, category_counts }), self.clock));
+        self.entries.insert(key, (Arc::new(PublicFacetsSnapshot { body, category_counts, country_counts }), self.clock));
         if self.entries.len() > PUBLIC_FACETS_CACHE_MAX_ENTRIES {
             if let Some(oldest) = self.entries.iter().min_by_key(|(_, (_, used))| *used).map(|(key, _)| key.clone()) {
                 self.entries.remove(&oldest);
@@ -4566,6 +4569,20 @@ fn public_facility_total(snapshot: &PublicFacetsSnapshot, categories: Option<&[S
         (count >= 0).then_some(())?;
         total.checked_add(count)
     })
+}
+
+fn public_country_facility_total(snapshot: &PublicFacetsSnapshot, countries: &str, categories: Option<&[String]>) -> Option<i64> {
+    let selected_categories = match categories {
+        None => None,
+        Some(categories) => Some(categories.iter().try_fold(0i64, |mask, category| {
+            V2_TAXONOMY_PRIMARY_CATEGORIES.iter().position(|key| *key == category.as_str())
+                .map(|bit| mask | (1i64 << bit))
+        })?),
+    };
+    let countries = countries.split(',').collect::<std::collections::BTreeSet<_>>();
+    snapshot.country_counts.iter().filter(|(signature, _)| signature.iter().any(|(country, mask)| {
+        countries.contains(country.as_str()) && selected_categories.is_none_or(|selected| mask & selected != 0)
+    })).try_fold(0i64, |total, (_, count)| if *count >= 0 { total.checked_add(*count) } else { None })
 }
 
 pub async fn get_v2_facets_handler(
@@ -4708,29 +4725,43 @@ pub async fn get_v2_facets_handler(
             JOIN uec.observation_taxonomy_assignment_sets sets ON sets.observation_id=candidate.observation_id
             WHERE sets.taxonomy_version='uec-taxonomy-v1'
             ORDER BY sets.observation_id, sets.created_at DESC, sets.assignment_set_id DESC
-          ), native_masks AS (
-            SELECT eligible.facility_id,
+          ), country_masks AS MATERIALIZED (
+            SELECT eligible.facility_id, eligible.country_code,
                    bit_or(CASE assignment.primary_key {category_mask} ELSE 0 END)::bigint AS native_mask
-            FROM eligible_observations eligible JOIN latest_sets sets USING (observation_id)
-            JOIN uec.observation_taxonomy_assignments assignment USING (assignment_set_id)
-            GROUP BY eligible.facility_id
+            FROM eligible_observations eligible LEFT JOIN latest_sets sets USING (observation_id)
+            LEFT JOIN uec.observation_taxonomy_assignments assignment USING (assignment_set_id)
+            GROUP BY eligible.facility_id, eligible.country_code
+          ), native_masks AS (
+            SELECT facility_id, bit_or(native_mask)::bigint AS native_mask,
+                   jsonb_agg(jsonb_build_array(country_code, native_mask) ORDER BY country_code)::text AS country_signature
+            FROM country_masks GROUP BY facility_id
           ), public_facilities AS (
-            SELECT DISTINCT ON (eligible.facility_id) eligible.*, COALESCE(native_masks.native_mask, 0) AS native_mask
+            SELECT DISTINCT ON (eligible.facility_id) eligible.*, COALESCE(native_masks.native_mask, 0) AS native_mask,
+                   native_masks.country_signature
             FROM eligible_observations eligible LEFT JOIN native_masks USING (facility_id)
             ORDER BY eligible.facility_id, eligible.observation_id
           )
           SELECT country_code, classification_category, display_precision, lifecycle_status, provenance_origin_type,
-                 city, count(*)::bigint, provenance_source_id, provenance_source_name, native_mask
+                 city, count(*)::bigint, provenance_source_id, provenance_source_name, native_mask, country_signature
           FROM public_facilities GROUP BY country_code, classification_category, display_precision, lifecycle_status,
-                 provenance_origin_type, city, provenance_source_id, provenance_source_name, native_mask
+                 provenance_origin_type, city, provenance_source_id, provenance_source_name, native_mask, country_signature
         "#)
     } else {
         format!("SELECT country_code, classification_category, display_precision, lifecycle_status, provenance_origin_type, city, count(*)::bigint, provenance_source_id, provenance_source_name FROM (SELECT DISTINCT ON (facility_id) facility_id, country_code, classification_category, display_precision, lifecycle_status, provenance_origin_type, city, provenance_source_id, provenance_source_name FROM {public_read_model} WHERE release_id=$1 AND ($2::text IS NULL OR country_code=$2) AND ($3::text IS NULL OR classification_category=$3) AND ($4::text IS NULL OR provenance_origin_type=$4) AND ($5::text IS NULL OR display_precision=$5) AND ($6::text IS NULL OR lifecycle_status=$6) AND ($7::text IS NULL OR city=$7) ORDER BY facility_id, observation_id) public_facilities GROUP BY country_code, classification_category, display_precision, lifecycle_status, provenance_origin_type, city, provenance_source_id, provenance_source_name")
     };
     let rows = match transaction.query(&facets_query, &[&release_id, &params.country_code, &params.category, &params.source_type, &params.display_precision, &params.lifecycle_status, &params.region]).await { Ok(rows) => rows, Err(_) => return v2_error(StatusCode::SERVICE_UNAVAILABLE, "facets_query_failed", "public facets unavailable") };
     let mut category_counts = std::collections::BTreeMap::new();
+    let mut country_counts = std::collections::BTreeMap::new();
     if cacheable {
-        for row in &rows { *category_counts.entry(row.get::<_, i64>(9)).or_insert(0i64) += row.get::<_, i64>(6); }
+        for row in &rows {
+            let count = row.get::<_, i64>(6);
+            *category_counts.entry(row.get::<_, i64>(9)).or_insert(0i64) += count;
+            let signature: Vec<(String, i64)> = match serde_json::from_str(row.get::<_, String>(10).as_str()) {
+                Ok(signature) => signature,
+                Err(_) => return v2_error(StatusCode::SERVICE_UNAVAILABLE, "facets_query_failed", "public facets unavailable"),
+            };
+            *country_counts.entry(signature).or_insert(0i64) += count;
+        }
     }
     let mut dimensions = serde_json::Map::new();
     for (name, column) in [
@@ -4800,7 +4831,7 @@ pub async fn get_v2_facets_handler(
     }
     let body: Arc<str> = Arc::from(payload.to_string());
     if let Some((key, _, _)) = cache_identity {
-        PUBLIC_FACETS_CACHE.lock().expect("facet cache lock is not poisoned").put(key, body.clone(), category_counts);
+        PUBLIC_FACETS_CACHE.lock().expect("facet cache lock is not poisoned").put(key, body.clone(), category_counts, country_counts);
     }
     public_facets_response(body)
 }
@@ -4841,7 +4872,10 @@ impl V2LocationParams {
         self.category_keys.is_none() && self.filters_except_taxonomy_are_unfiltered()
     }
     fn filters_except_taxonomy_are_unfiltered(&self) -> bool {
-        self.country_code.is_none() && self.source_id.is_none() && self.region.is_none() && self.us_state.is_none()
+        self.country_code.is_none() && self.filters_except_taxonomy_and_country_are_unfiltered()
+    }
+    fn filters_except_taxonomy_and_country_are_unfiltered(&self) -> bool {
+        self.source_id.is_none() && self.region.is_none() && self.us_state.is_none()
             && self.category.is_none() && self.source_type.is_none()
             && self.display_precision.is_none() && self.lifecycle_status.is_none() && self.q.is_none()
             && self.min_lon.is_none() && self.min_lat.is_none() && self.max_lon.is_none() && self.max_lat.is_none()
@@ -4956,6 +4990,19 @@ fn v2_public_radius_matches_cte(radius: &str, longitude: &str, latitude: &str, s
           AND ST_DWithin(stored.display_location,
               ST_SetSRID(ST_Point({longitude}, {latitude}),4326)::geography,
               {radius}::double precision * 1000)
+    )"#)
+}
+
+/// Planar bounds select stored candidates before evaluating the live gates.
+/// Keep this geometry-based: geography envelopes change large-area semantics.
+fn v2_public_bbox_matches_cte(bounds: [&str; 4], search: &str) -> String {
+    let [min_lon, min_lat, max_lon, max_lat] = bounds;
+    format!(r#"bbox_matches AS MATERIALIZED (
+        SELECT stored.facility_id, stored.observation_id
+        FROM uec.public_discovery_read_model_rows stored
+        WHERE stored.release_id=$1 AND {search}::text IS NULL
+          AND ST_Intersects(stored.display_location::geometry,
+              ST_MakeEnvelope({min_lon}, {min_lat}, {max_lon}, {max_lat}, 4326))
     )"#)
 }
 
@@ -5454,6 +5501,8 @@ async fn get_v2_locations_response(
             AND stored.display_precision <> 'unmapped'
             AND ST_Covers(({state_boundary_sql}), stored.display_location::geometry)
         )"#), "state_matches")
+    } else if bbox_present {
+        (v2_public_bbox_matches_cte(["$9", "$10", "$11", "$12"], "$8"), "bbox_matches")
     } else if radius_km.is_some() {
         (v2_public_radius_matches_cte("$13", "$14", "$15", "$8"), "spatial_matches")
     } else if taxonomy_filters_requested {
@@ -5564,7 +5613,7 @@ async fn get_v2_locations_response(
     }
     // Global counts and category unions come from the same live-eligible snapshot.
     // Additional filters and identity misses retain the exact-count path below.
-    let cached_total = if params.filters_except_taxonomy_are_unfiltered() {
+    let cached_total = if params.filters_except_taxonomy_and_country_are_unfiltered() {
         let (key, _, _) = match public_facets_cache_identity(
             &transaction, &promoted_release_id, &promoted_profile, &promoted_ruleset,
         ).await {
@@ -5572,7 +5621,10 @@ async fn get_v2_locations_response(
             Err(response) => return response,
         };
         let snapshot = PUBLIC_FACETS_CACHE.lock().expect("facet cache lock is not poisoned").get(&key);
-        snapshot.as_deref().and_then(|snapshot| public_facility_total(snapshot, category_keys.as_deref()))
+        snapshot.as_deref().and_then(|snapshot| match params.country_code.as_deref() {
+            Some(countries) => public_country_facility_total(snapshot, countries, category_keys.as_deref()),
+            None => public_facility_total(snapshot, category_keys.as_deref()),
+        })
     } else { None };
     let page_ctes = if let Some(total) = cached_total {
         let cached_taxonomy_filter = taxonomy_filter.replace("history.observation_id", "stored.observation_id").replace("$20", "$5");
@@ -5591,6 +5643,7 @@ async fn get_v2_locations_response(
           ) live ON TRUE
           WHERE stored.release_id = $1 AND {total} > 0
             AND ($2::uuid IS NULL OR stored.facility_id > $2)
+            AND ($6::text IS NULL OR stored.country_code = ANY(string_to_array($6, ',')))
             {cached_taxonomy_filter}
           ORDER BY stored.facility_id, stored.observation_id LIMIT $3 OFFSET $4
         )"#)
@@ -5656,7 +5709,7 @@ async fn get_v2_locations_response(
     "#);
     let query_start = Instant::now();
     let result = if cached_total.is_some() {
-        transaction.query(&list_query, &[&promoted_release_id, &cursor, &query_limit, &effective_offset, &category_keys]).await
+        transaction.query(&list_query, &[&promoted_release_id, &cursor, &query_limit, &effective_offset, &category_keys, &params.country_code]).await
     } else {
         transaction.query(&list_query, &[&promoted_release_id, &params.country_code, &params.region, &params.category, &params.display_precision, &params.lifecycle_status, &params.source_type, &search_text, &min_lon, &min_lat, &max_lon, &max_lat, &radius_km, &longitude, &latitude, &cursor, &query_limit, &effective_offset, &params.source_id, &category_keys, &state_geometry]).await
     };
@@ -5991,6 +6044,7 @@ mod v2_api_tests {
         let snapshot = PublicFacetsSnapshot {
             body: Arc::from(r#"{"dimensions":{"display_precision":[{"count":7}]}}"#),
             category_counts: [(0,1),(slaughter,2),(processing,3),(slaughter|processing,1)].into(),
+            country_counts: Default::default(),
         };
         assert_eq!(public_facility_total(&snapshot, None), Some(7));
         assert_eq!(public_facility_total(&snapshot, Some(&["slaughter".into()])), Some(3));
@@ -6001,13 +6055,35 @@ mod v2_api_tests {
     }
 
     #[test]
+    fn country_category_totals_match_observations_without_double_counting_facilities() {
+        let slaughter = 1 << V2_TAXONOMY_PRIMARY_CATEGORIES.iter().position(|key| *key == "slaughter").unwrap();
+        let processing = 1 << V2_TAXONOMY_PRIMARY_CATEGORIES.iter().position(|key| *key == "processing_and_preparation").unwrap();
+        let snapshot = PublicFacetsSnapshot {
+            body: Arc::from("{}"), category_counts: Default::default(),
+            country_counts: [
+                (vec![("BR".into(), slaughter), ("US".into(), processing)], 3),
+                (vec![("US".into(), slaughter)], 2),
+                (vec![("BR".into(), 0)], 1),
+            ].into(),
+        };
+        assert_eq!(public_country_facility_total(&snapshot, "BR", None), Some(4));
+        assert_eq!(public_country_facility_total(&snapshot, "US", None), Some(5));
+        assert_eq!(public_country_facility_total(&snapshot, "BR,US,BR", None), Some(6));
+        assert_eq!(public_country_facility_total(&snapshot, "BR", Some(&["processing_and_preparation".into()])), Some(0));
+        assert_eq!(public_country_facility_total(&snapshot, "US", Some(&["processing_and_preparation".into()])), Some(3));
+        assert_eq!(public_country_facility_total(&snapshot, "BR,US", Some(&["slaughter".into()])), Some(5));
+        assert_eq!(public_country_facility_total(&snapshot, "JP", None), Some(0));
+        assert_eq!(public_country_facility_total(&snapshot, "BR", Some(&["unsupported".into()])), None);
+    }
+
+    #[test]
     fn facet_cache_is_bounded_and_keeps_recent_entries() {
         let mut cache = PublicFacetsCache::default();
         for index in 0..PUBLIC_FACETS_CACHE_MAX_ENTRIES {
-            cache.put(index.to_string(), Arc::from("synthetic body"), Default::default());
+            cache.put(index.to_string(), Arc::from("synthetic body"), Default::default(), Default::default());
         }
         assert!(cache.get("0").is_some());
-        cache.put("next".into(), Arc::from("next body"), Default::default());
+        cache.put("next".into(), Arc::from("next body"), Default::default(), Default::default());
         assert_eq!(cache.entries.len(), PUBLIC_FACETS_CACHE_MAX_ENTRIES);
         assert!(cache.get("0").is_some());
         assert!(cache.get("1").is_none());

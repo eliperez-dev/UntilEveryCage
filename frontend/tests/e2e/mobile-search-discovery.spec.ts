@@ -273,6 +273,14 @@ test('filters apply immediately and use readable activity and source labels', as
   await title.click();
   await expect(slaughter).toBeHidden();
   await title.click();
+  await page.evaluate(() => {
+    let flashes = 0;
+    const observer = new MutationObserver(records => {
+      flashes += records.flatMap(record => [...record.addedNodes]).filter(node => node instanceof HTMLElement && node.matches('.map-startup:not(.compact-startup)')).length;
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    Object.assign(window, { readMapLoadingFlashes: () => { observer.disconnect(); return flashes; } });
+  });
   await slaughter.check();
   await expect(panel.getByText('Location precision', { exact: true })).toHaveCount(0);
   await expect.poll(count).toBe(before + 1);
@@ -280,6 +288,7 @@ test('filters apply immediately and use readable activity and source labels', as
   await expect(panel.getByRole('button', { name: 'Apply filters', exact: true })).toHaveCount(0);
   await closeFilters.click();
   await expect(page.locator('#field-record-list [data-record-id]')).toHaveCount(20);
+  expect(await page.evaluate(() => (window as unknown as { readMapLoadingFlashes(): number }).readMapLoadingFlashes())).toBe(0);
   await page.getByRole('button', { name: 'Load more (20 of 22)' }).click();
   await expect(page.locator('#field-record-list [data-record-id]')).toHaveCount(22);
   await filters.click();

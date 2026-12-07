@@ -3,6 +3,8 @@ export const TILE_CACHE_NAME = 'uec-viewed-map-tiles-v1';
 export const TILE_CACHE_MAX_ENTRIES = 512;
 export const TILE_CACHE_MAX_BYTES = 32 * 1024 * 1024;
 const MAX_TILE_BYTES = 2 * 1024 * 1024;
+const METADATA_READ_BATCH = 16;
+const ACCESS_WRITE_INTERVAL_MS = 60_000;
 const PREFIX = 'uec-tile://';
 const META_EXPIRY = 'x-uec-expiry';
 const META_ACCESS = 'x-uec-access';
@@ -88,7 +90,7 @@ export function tileFreshUntil(headers: Headers, now: number): number | null {
   return Number.isFinite(deadline) && deadline > now ? deadline : null;
 }
 
-type Entry = { accessed: number; stored: number; bytes: number; expiry: number };
+type Entry = { accessed: number; savedAccess: number; stored: number; bytes: number; expiry: number };
 type TileResult = { data: ArrayBuffer; cacheControl?: string; expires?: string };
 type CacheEnvironment = { storage?: CacheStorage; fetcher?: typeof fetch; now?: () => number; origin?: string; maxEntries?: number; maxBytes?: number; onDiagnostics?: (value: TileCacheDiagnostics) => void };
 
@@ -131,18 +133,24 @@ export function createViewedTileCache(environment: CacheEnvironment = {}) {
     storageReady = (async () => {
       const storage = environment.storage ?? globalThis.caches;
       if (!storage) { metrics.available = 'unavailable'; publish(); return; }
-      cache = await storage.open(TILE_CACHE_NAME);
+      const opened = await storage.open(TILE_CACHE_NAME);
+      cache = opened;
       metrics.available = 'available';
-      for (const key of await cache.keys()) {
-        const response = await cache.match(key);
-        const expiry = Number(response?.headers.get(META_EXPIRY));
-        const accessed = Number(response?.headers.get(META_ACCESS));
-        const stored = Number(response?.headers.get(META_STORED));
-        const bytes = Number(response?.headers.get(META_SIZE));
-        if (!response || !Number.isFinite(expiry) || expiry <= clock() || !Number.isFinite(accessed) || !Number.isFinite(stored) || stored <= 0 || !Number.isInteger(bytes) || bytes <= 0 || bytes > MAX_TILE_BYTES) {
-          await cache.delete(key); continue;
+      const keys = await opened.keys();
+      for (let offset = 0; offset < keys.length; offset += METADATA_READ_BATCH) {
+        const batch = keys.slice(offset, offset + METADATA_READ_BATCH);
+        const responses = await Promise.all(batch.map(key => opened.match(key)));
+        for (const [index, key] of batch.entries()) {
+          const response = responses[index];
+          const expiry = Number(response?.headers.get(META_EXPIRY));
+          const accessed = Number(response?.headers.get(META_ACCESS));
+          const stored = Number(response?.headers.get(META_STORED));
+          const bytes = Number(response?.headers.get(META_SIZE));
+          if (!response || !Number.isFinite(expiry) || expiry <= clock() || !Number.isFinite(accessed) || !Number.isFinite(stored) || stored <= 0 || !Number.isInteger(bytes) || bytes <= 0 || bytes > MAX_TILE_BYTES) {
+            await opened.delete(key); continue;
+          }
+          entries.set(key.url, { expiry, accessed, savedAccess: accessed, stored, bytes });
         }
-        entries.set(key.url, { expiry, accessed, stored, bytes });
       }
       await prune();
       publish();
@@ -170,7 +178,8 @@ export function createViewedTileCache(environment: CacheEnvironment = {}) {
     if (!cache || !settings.enabled || !persistenceAllowed || generation !== persistenceGeneration) return;
     await cache.put(key, new Response(data.slice(0), { headers: storedHeaders }));
     if (!persistenceAllowed || generation !== persistenceGeneration) { await cache.delete(key); return; }
-    entries.set(key, { expiry, accessed: clock(), stored, bytes: data.byteLength });
+    const accessed = clock();
+    entries.set(key, { expiry, accessed, savedAccess: accessed, stored, bytes: data.byteLength });
     await prune();
   }
   return {
@@ -205,7 +214,16 @@ export function createViewedTileCache(environment: CacheEnvironment = {}) {
             if (data && data.byteLength === metadata.bytes && digest === hit!.headers.get(META_DIGEST)) {
               signal.throwIfAborted();
               const expiry = Math.min(metadata.expiry, metadata.stored + settings.maxTtlMs);
-              await serialize(() => save(key!, data, metadata.expiry, hit!.headers, generation, metadata.stored, digest!));
+              metadata.accessed = clock();
+              if (metadata.accessed - metadata.savedAccess >= ACCESS_WRITE_INTERVAL_MS) {
+                metadata.savedAccess = metadata.accessed;
+                // The renderer may transfer the returned tile buffer to a worker.
+                const copy = data.slice(0), cacheId = key;
+                void serialize(async () => {
+                  if (entries.get(cacheId) !== metadata) return;
+                  await save(cacheId, copy, metadata.expiry, hit!.headers, generation, metadata.stored, digest!);
+                });
+              }
               metrics.hits++; if (provider) metrics[`${provider}Hits`]++; publish();
               return tileResult(data, expiry, hit!.headers, clock());
             }

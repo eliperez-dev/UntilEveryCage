@@ -114,6 +114,14 @@ The acceptance checks real release identity, counts, map precision, record
 lookup and export bounds. Mutating contribution checks belong on a disposable
 copy; submissions do not change the approved release or its map.
 
+For backend search changes, run baseline and candidate APIs against the same
+verified disposable v0 copy. Set `UEC_BACKEND_BASELINE_ORIGIN` and
+`UEC_API_ORIGIN` to their loopback origins, then run
+`python -m unittest pipeline.tests.e2e.backend_search_acceptance -v`. It compares
+complete responses for country/category unions, pagination, legacy literal
+search, spatial filters and map membership. Real rows remain in memory and
+failures report only bounded case labels.
+
 Production-shaped deploy, rollback, backup, restore, incident, and
 fresh-machine procedures are in
 [`deployment/production-operations.md`](deployment/production-operations.md).
@@ -224,6 +232,13 @@ The legacy suite uses Jest 30 with security overrides for `glob` and
 `test-exclude`'s `minimatch`. Verify override changes with
 `npm test -- --coverage`. The V2 suite uses Vitest 4 and Zod 4 with the patched
 Vite 6 build toolchain.
+
+On Windows, the Vite dev server polls source files once per second (binary
+assets every two seconds) to avoid the native watcher loop when a directory
+is deleted and recreated. Build output, coverage and browser-test reports are
+excluded from watching. Source changes still reload normally, with up to a
+one-second detection delay. `tests/unit/devWatcher.test.ts` exercises folder
+replacement and subsequent edits with the application's watcher settings.
 
 ```powershell
 cd frontend

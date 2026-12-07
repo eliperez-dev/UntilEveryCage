@@ -79,8 +79,7 @@ export type PublicOverlapIndex = ReturnType<typeof createPublicOverlapIndex>;
 
 /** Preserve every record in the native hierarchy, identifying only exact shared
  * points. A native cluster retains this key only while all its leaves share it. */
-export function withSharedPointKeys(collection: JsonMapCollection): JsonMapCollection {
-  const index = createPublicOverlapIndex(collection);
+export function withSharedPointKeys(collection: JsonMapCollection, index = createPublicOverlapIndex(collection)): JsonMapCollection {
   const keys = new Map(index.sharedGroups().flatMap(group => group.map(member => [member.id, group[0]!.id] as const)));
   if (!keys.size) return collection;
   return { ...collection, features: collection.features.map(feature => {

@@ -973,7 +973,7 @@ test('one continuous zoom holds native marks then moves children once from their
     let drawPose = cameraPose(), lastDrawPose = drawPose;
     const render = NativeClusterMotionController.prototype.draw;
     NativeClusterMotionController.prototype.draw = function (...args: any[]) {
-      samples.hasGhost = Boolean(this.motion || this.before && [...this.before.keys()].some((key: string) => !this.present.has(key)));
+      samples.hasGhost = Boolean(this.motion || this.before && [...this.before.keys()].some((key: string) => !this.presentNodes.has(key)));
       if (samples.probe && samples.hasGhost && map.isMoving()) { (window as any).__freezeProbeController = this; return; }
       drawPose = cameraPose();
       return render.apply(this, args);
@@ -1070,7 +1070,8 @@ test('animation on and off keep the same 3D camera path and mobile wheel zoom re
     return canvas.toDataURL('image/png').split(',')[1]!;
   }), 'base64');
   await page.route('https://tiles.mapterhorn.com/**', route => route.fulfill({ contentType: 'image/png', body: elevation }));
-  await page.locator('.map-navigation .dimension-button').click();
+  // Start both animation comparisons at the same public-map 3D pose.
+  await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.jumpTo({ pitch: 60 }));
   await page.waitForFunction(() => { const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__; return map.getPitch() === 60 && map.isSourceLoaded('mapterhorn-terrain'); });
   const coarse = await page.evaluate(() => [...new Set((window as any).__UEC_LOCAL_PREVIEW_MAP__.queryRenderedFeatures({ layers: ['clusters'] }).map((feature: any) => feature.properties.cluster_id))].sort());
   const setDuration = async (duration: number) => {

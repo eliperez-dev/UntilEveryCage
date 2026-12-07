@@ -843,7 +843,10 @@ map-engine selection or redesign approved visual behavior.
 
 Viewed raster tiles use a shared provider-URL-hashed Cache Storage LRU, capped
 at 512 entries/32 MiB by default. Reuse honors provider expiry and a seven-day
-maximum age cap. If CORS does not expose an absolute freshness deadline, as
+maximum age cap. Initial metadata reads run in bounded batches. A verified
+cache hit returns immediately and updates recency in memory. Recency is saved
+in the background at most once per minute per tile.
+If CORS does not expose an absolute freshness deadline, as
 with the current Esri response headers, the browser's HTTP cache remains
 responsible for reuse; do not invent a renewed TTL or prefetch worldwide tiles.
 Private preview/device-camera views bypass this extra persistence, including
@@ -851,7 +854,9 @@ late writes. Native decoded-tile retention defaults to 128 tiles per source.
 Detailed raster tiles use a 240 ms native fade on flat maps. Debug tunes this
 from 0–1000 ms. MapLibre disables the native tile fade with terrain, and the
 control shows that limitation. The separate street and satellite transition
-also defaults to 240 ms and has a 0–1000 ms control. World preview opacity
+also defaults to 240 ms and has a 0–1000 ms control. The map reuses its two
+raster layers during that transition and hides the inactive provider.
+World preview opacity
 defaults to 35%.
 
 A bundled Natural Earth v5.1.2 1:110m land outline renders beneath raster tiles.
@@ -943,8 +948,8 @@ hierarchy reads, without bounce or repeated restarts.
 Draw every visible wrapped world copy of a masked identity, and align parent and
 child longitudes across the short antimeridian path. Reproject held marks while
 worker pairing is pending. Resolve lineage once per merge scene or settled
-expansion through a worker-only read of the existing index's parent links,
-with at most one request in flight. Use a one-use worker message port so tile
+expansion using the links in the placed tiles. Missing links fall back to
+the existing native index, with at most one request in flight. Use a one-use worker message port so tile
 message queues cannot delay the animation reply; close it after completion or
 timeout. The existing native query channel remains a compatibility fallback. Return
 identity pairs only; do not recursively fetch descendants, warm a second cache,
@@ -966,7 +971,7 @@ Reuse projected positions between native camera paints; invalidate them on
 each native render, zoom start and cancellation so movement and terrain updates
 still reproject correctly.
 Cache each fixed pin-and-shadow sprite once, then fade and draw it as one
-image. Do not cache facility identities or counts in this artwork cache.
+image. A shared pin count sprite is reused during the cue and cleared at handoff.
 Use CPU-backed canvases for the short overlay and its small artwork so drawing
 them does not synchronize additional graphics contexts with the WebGL map.
 Initialize the overlay and its label font during map startup.
@@ -982,9 +987,9 @@ If a new zoom starts during a short playing cue, finish that cue without resetti
 its progress, then hold its destination identities for the next transition.
 The default is 210 ms and at most 1,200 animated marks in total. Debug
 controls tune duration from 0–400 ms (0 disables it), the mark cap from
-50–2,000, and camera idle delay from 0–500 ms (default 0). A bounded in-memory
-lineage lookup stays in the native worker and returns at most the selected
-number of identity pairs. Both directions share the 500 ms native-paint
+50–2,000, and camera idle delay from 0–500 ms (default 0). The bounded worker
+fallback returns at most the selected number of identity pairs.
+Both directions share the 500 ms native-paint
 deadline so a busy browser frame does not incorrectly classify a fast reply
 as a stalled worker. Allow up to two seconds for source tile readiness after
 rapid zoom reversals, retaining the visible scene while input stays live.

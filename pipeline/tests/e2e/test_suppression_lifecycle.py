@@ -191,7 +191,7 @@ class SuppressionLifecycleE2ETests(unittest.TestCase):
         for scope in ("", "&min_lon=9&min_lat=54&max_lon=13&max_lat=58",
                       "&latitude=55&longitude=10&radius_km=500", "&q=Synthetic",
                       "&source_id=e2e.suppression"):
-            query = "release_id=e2e-suppression-old&category_keys=slaughter" + scope
+            query = "release_id=e2e-suppression-old&category_keys=slaughter&country_code=DK" + scope
             _, native_matches = self.get_json("/api/v2/map/matches?" + query)
             self.assertEqual(native_matches["data"]["facility_ids"], [str(self.facility_id)])
             _, page = self.get_json("/api/v2/locations?limit=1&" + query)
@@ -214,7 +214,7 @@ class SuppressionLifecycleE2ETests(unittest.TestCase):
             db.execute("UPDATE uec.release_manifests SET manifest=manifest || '{\"tampered\":true}'::jsonb WHERE release_id='e2e-suppression-old'")
             db.execute("ALTER TABLE uec.release_manifests ENABLE TRIGGER release_manifests_append_only")
         try:
-            for route in ("/api/v2/discovery/facets", "/api/v2/locations?limit=1", "/api/v2/locations?category_keys=slaughter&limit=1"):
+            for route in ("/api/v2/discovery/facets", "/api/v2/locations?limit=1", "/api/v2/locations?category_keys=slaughter&country_code=DK&limit=1"):
                 with self.assertRaises(urllib.error.HTTPError) as invalid:
                     self.get_json(route)
                 self.assertEqual(invalid.exception.code, 503)
@@ -227,8 +227,8 @@ class SuppressionLifecycleE2ETests(unittest.TestCase):
         _, restored = self.get_json("/api/v2/discovery/facets")
         self.assertEqual(restored, before)
 
-    def test_2_unfiltered_list_tracks_content_identity(self):
-        _, expected = self.get_json("/api/v2/locations?limit=1")
+    def test_2_country_list_tracks_content_identity(self):
+        _, expected = self.get_json("/api/v2/locations?limit=1&country_code=DK")
         with psycopg.connect(self.env.database_url) as db:
             original = db.execute("SELECT content_sha256 FROM uec.public_discovery_read_models WHERE release_id='e2e-suppression-old'").fetchone()[0]
 
@@ -244,14 +244,14 @@ class SuppressionLifecycleE2ETests(unittest.TestCase):
             # identity exercises HTTP miss/rebuild/hit without exceeding the
             # real 60-request/minute limiter on fast CI hosts.
             set_content(hashlib.sha256(b"synthetic-component").hexdigest())
-            _, miss = self.get_json("/api/v2/locations?limit=1")
+            _, miss = self.get_json("/api/v2/locations?limit=1&country_code=DK")
             self.assertEqual(miss, expected)
             self.get_json("/api/v2/discovery/facets")
-            _, hit = self.get_json("/api/v2/locations?limit=1")
+            _, hit = self.get_json("/api/v2/locations?limit=1&country_code=DK")
             self.assertEqual(hit, expected)
         finally:
             set_content(original)
-        _, restored = self.get_json("/api/v2/locations?limit=1")
+        _, restored = self.get_json("/api/v2/locations?limit=1&country_code=DK")
         self.assertEqual(restored, expected)
 
     def test_3_category_totals_follow_latest_assignments_and_union_without_duplicates(self):
@@ -508,6 +508,9 @@ class SuppressionLifecycleE2ETests(unittest.TestCase):
         self.get_json("/api/v2/discovery/facets")
         _, cached_empty = self.get_json("/api/v2/locations?limit=100")
         self.assertEqual(cached_empty, body)
+        _, country_empty = self.get_json("/api/v2/locations?country_code=DK&category_keys=slaughter")
+        self.assertEqual(country_empty["data"], [])
+        self.assertEqual(country_empty["meta"]["total_count"], 0)
         with self.assertRaises(urllib.error.HTTPError) as detail_error:
             self.get_json(f"/api/v2/locations/{self.facility_id}")
         self.assertEqual(detail_error.exception.code, 404)

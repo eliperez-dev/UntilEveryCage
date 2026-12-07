@@ -93,7 +93,16 @@ export default defineConfig(({ command }) => {
     define: realPreviewMapSource
       ? { 'import.meta.env.VITE_REAL_PREVIEW_MAP_SOURCE': JSON.stringify(realPreviewMapSource) }
       : {},
-    server: { proxy: localApiProxy },
+    server: {
+      proxy: localApiProxy,
+      watch: {
+        // Windows fs.watch can loop forever on a deleted/recreated directory.
+        // Poll at a modest rate so source-folder replacement remains safe too.
+        ...(process.platform === 'win32' ? { usePolling: true, interval: 1000, binaryInterval: 2000 } : {}),
+        // Exclude the directory itself as well as its contents.
+        ignored: ['**/{dist,coverage,test-results,playwright-report,blob-report}', '**/{dist,coverage,test-results,playwright-report,blob-report}/**'],
+      },
+    },
     preview: { proxy: localApiProxy },
     build: { outDir: 'dist', emptyOutDir: true },
   };

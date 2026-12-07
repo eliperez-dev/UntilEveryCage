@@ -31,6 +31,24 @@ restricted community pool. The runtime overrides URL `sslmode=disable` or
 `sslmode=prefer` with `require`; a database without TLS cannot be used in
 production. Development retains its local non-TLS connection behavior.
 
+For Render private-network Postgres, provision the exact server certificate's
+SHA-256 DER fingerprint in `UEC_DATABASE_TLS_CERT_SHA256` and, independently,
+`UEC_COMMUNITY_DATABASE_TLS_CERT_SHA256`. Each value is 64 hexadecimal characters.
+Obtain the certificate through an authenticated Render job or trusted operator
+channel before configuring the pin; never learn or replace it automatically
+from an unauthenticated connection. Use the internal hostname with the existing
+database name and least-privilege role. Private certificates can be self-signed
+without DNS SANs: the exact peer pin authenticates the server, the certificate's
+validity period is checked, and normal TLS handshake signatures prove key
+possession. An unknown, changed, expired or malformed certificate fails closed.
+Without a pin, normal public-CA and hostname verification remains in effect.
+
+Record the pin and certificate expiry in the private deployment record. Before
+a provider certificate rotation, capture and authenticate the replacement,
+update the relevant secret-store pin and redeploy. Do not disable verification
+to recover connectivity. A rollback to a binary without pin support also needs
+the certificate-verified external connection URLs restored before deployment.
+
 For rate limiting, forwarded client addresses are trusted only behind the
 configured proxy networks. Walk the forwarded chain from the right, skipping
 trusted proxies; the first untrusted hop is the client. The edge proxy must

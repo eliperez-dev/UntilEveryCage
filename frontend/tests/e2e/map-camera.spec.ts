@@ -975,6 +975,10 @@ test('automatic basemap switches at zoom 9 and manual choices override it', asyn
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
     return map?.getLayer('clusters') && map.isSourceLoaded('base');
   });
+  await page.evaluate(() => {
+    const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
+    (window as any).__initialRasterSources = ['base', 'alternate-base'].map(id => map.getSource(id));
+  });
   await expect.poll(activeTiles).toContain('tile.openstreetmap.org');
   await zoomTo(9);
   await expect(page).toHaveURL(/[?&]z=9(?:&|$)/);
@@ -993,6 +997,13 @@ test('automatic basemap switches at zoom 9 and manual choices override it', asyn
   await expect.poll(activeTiles).toContain('World_Imagery');
   await style.selectOption('automatic');
   await expect.poll(activeTiles, { timeout: basemapHandoffTimeout }).toContain('tile.openstreetmap.org');
+  expect(await page.evaluate(() => {
+    const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
+    return ['base', 'alternate-base'].every((id, index) => {
+      const source = map.getSource(id);
+      return source && source === (window as any).__initialRasterSources[index];
+    });
+  })).toBe(true);
 });
 
 test('failed Satellite tiles immediately retain Street and clear the candidate', async ({ page }) => {
@@ -1011,6 +1022,9 @@ test('failed Satellite tiles immediately retain Street and clear the candidate',
   await expect(page.getByRole('alert')).toHaveText('Satellite imagery is unavailable. Street remains selected.', { timeout: 5_000 });
   await expect.poll(() => page.evaluate(visibleBasemap)).toMatchObject({ tiles: [expect.stringContaining('tile.openstreetmap.org')], pending: false, visibleLayers: 1 });
   expect(new URL(page.url()).hash).not.toContain('basemap=satellite');
+  await mockCameraRaster(page);
+  await style.selectOption('satellite');
+  await expect.poll(() => page.evaluate(visibleBasemap), { timeout: basemapHandoffTimeout }).toMatchObject({ tiles: [expect.stringContaining('World_Imagery')], pending: false, visibleLayers: 1 });
 });
 
 test('zooming out keeps one complete basemap visible through a delayed tile handoff', async ({ page }) => {

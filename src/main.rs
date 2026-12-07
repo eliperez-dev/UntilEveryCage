@@ -30,10 +30,10 @@ use tower_http::cors::{AllowOrigin, CorsLayer};
 
 use deadpool_postgres::{Config, Hook, HookError, ManagerConfig, RecyclingMethod, Runtime};
 use tokio_postgres::NoTls;
-use tokio_postgres_rustls::MakeRustlsConnect;
 use tower_http::services::{ServeDir, ServeFile};
 
 mod private_environment;
+mod database_tls;
 
 // This belongs to the API process's pool only.  It is deliberately not a
 // database-role setting: importers, migrations, and maintenance connections
@@ -998,13 +998,13 @@ async fn main() {
         );
         std::process::exit(2)
     });
-    let build_pool = |url: String| {
+    let build_pool = |url: String, certificate_pin: Option<String>| {
         let config = api_database_config(url, &mode);
         let pool = if mode == "production" {
             let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-            config
-                .builder(MakeRustlsConnect::with_webpki_roots())
-                .map_err(|error| error.to_string())
+            database_tls::connector(certificate_pin.as_deref())
+                .map_err(str::to_owned)
+                .and_then(|tls| config.builder(tls).map_err(|error| error.to_string()))
                 .map(|builder| api_pool_builder(builder).runtime(Runtime::Tokio1))
                 .and_then(|builder| builder.build().map_err(|error| error.to_string()))
         } else {
@@ -1025,11 +1025,11 @@ async fn main() {
             }
         }
     };
-    let database = database_url.and_then(|url| build_pool(url));
+    let database = database_url.and_then(|url| build_pool(url, std::env::var("UEC_DATABASE_TLS_CERT_SHA256").ok()));
     if mode == "production" && database.is_none() {
         std::process::exit(2);
     }
-    let community_database = community_database_url.and_then(|url| build_pool(url));
+    let community_database = community_database_url.and_then(|url| build_pool(url, std::env::var("UEC_COMMUNITY_DATABASE_TLS_CERT_SHA256").ok()));
     if community.enabled && community_database.is_none() {
         eprintln!(
             "{}",
