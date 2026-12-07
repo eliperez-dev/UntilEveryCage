@@ -785,7 +785,11 @@ and required public unreviewed-community context.
   Lead Choose what’s public with anonymous posting, a public username and an
   optional email used privately by the project team for follow-up. Keep these
   choices in one section. Avoid repeated contrast-based explanations.
-  FAQ keeps short, friendly answers and specific credibility/technology details.
+  FAQ keeps eleven short, friendly answers, explains collection and processing
+  methods, and links to the open-source code and independently inspectable
+  original sources. Keep source dates distinct from dataset release dates.
+  Submission/tracking instructions live in Contribute; shared-language guidance
+  lives in the language menu.
   It groups practical questions about discovery,
   records/data, contributions and help. Keep the release explanation and runtime
   newest release date, project links and existing report examples.

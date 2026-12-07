@@ -16,31 +16,27 @@
   type Group = { id: string; title: string; alias?: string; answers: Answer[] };
   const groups: Group[] = $derived([
     { id: 'using-the-map', title: tr('Using the map', $language), answers: [
-      { question: tr('Does the map include every facility?', $language), paragraphs: [tr('We’re still adding sources. Coverage varies by country and activity, and some areas have few records.', $language)] },
+      { question: tr('Does the map include every facility?', $language), paragraphs: [tr('No. We’re still adding sources, and coverage varies by country and activity.', $language)] },
       { question: tr('Why can’t I find a facility I know about?', $language), paragraphs: [tr('Try fewer words or check your filters. Still missing? It may be listed differently or absent from our sources. You can suggest it in Community.', $language)] },
-      { question: tr('Does a record mean a facility is operating now?', $language), paragraphs: [tr('Each record reflects what its source reported at the time. You’ll find its dates and status in the record. Some listed addresses are registered offices.', $language)] },
-      { question: tr('How precise are the pins?', $language), paragraphs: [tr('You’ll find the precision in each record’s location details. Pins may use source coordinates, address matches or approximate locations. Records without a publishable location are still searchable.', $language)] },
+      { question: tr('Does a record mean a facility is operating now?', $language), paragraphs: [tr('No. A record reflects what its source reported at the time. You can check its dates and reported status. Some listed addresses are registered offices.', $language)] },
+      { question: tr('How precise are the pins?', $language), paragraphs: [tr('You’ll find the method and precision in the record’s Location tab. Pins may use source coordinates, address matches or approximate locations. Records without a publishable location remain searchable.', $language)] },
     ] },
     { id: 'record-questions', title: tr('Records and data', $language), answers: [
-      { question: tr('Where do the records come from?', $language), paragraphs: [tr('Open a record’s Source tab for its source, links and dates. Government records can be outdated or contain errors, so it’s worth checking the original.', $language)] },
-      { question: tr('Can I download records or use them from a script?', $language), paragraphs: [tr('Yes, you can. Head to Data for CSV downloads and the public API. Both use a selected dataset release.', $language)], links: [{ href: route('database/downloads'), label: tr('Downloads', $language) }, { href: route('database/api'), label: tr('API', $language) }] },
-    ] },
-    { id: 'contributions', title: tr('Contributions', $language), answers: [
-      { question: tr('What can I contribute?', $language), paragraphs: [tr('You can suggest a facility, add evidence, or share a question, idea or note in Community.', $language)], links: [{ href: route('community'), label: tr('Community', $language) }] },
-      { question: tr('Will my post or reply appear immediately?', $language), paragraphs: [tr('A moderator checks posts and replies before publication. We review the evidence behind claims separately.', $language)] },
-      { question: tr('Does an approved Community post change the map?', $language), paragraphs: [tr('Updates to facility records go through a separate review.', $language)] },
-      { question: tr('How do I track a submission, and is email required?', $language), paragraphs: [tr('Keep your private tracking link so you can check back. An optional email lets the project team follow up with you privately.', $language)], links: [{ href: route('contribution-status'), label: tr('Track a submission', $language) }] },
+      { question: tr('Where do the records come from?', $language), paragraphs: [tr('Our sources include government registers, licensing lists and inspection records. You’ll find the source, links and available dates in each record’s Source tab.', $language)] },
+      { question: tr('How current are the records?', $language), paragraphs: [tr('A release is a dated version of the dataset and can include older records. You can check the available dates in each record’s Source tab.', $language)], release: true },
+      { question: tr('Can I download and reuse the data?', $language), paragraphs: [tr('You’ll find CSV downloads and a public API in Data. Its Reuse and citation section covers credit, licensing and source-specific terms.', $language)], links: [{ href: route('database/downloads'), label: tr('Downloads', $language) }, { href: route('database/api'), label: tr('API', $language) }] },
     ] },
     { id: 'technology', alias: 'records', title: tr('Technology', $language), answers: [
       { question: tr('How does the website work?', $language), paragraphs: [
-        tr('We use Python to collect and standardize public datasets, keeping source links, retrieval dates and SHA-256 file checksums.', $language),
-        tr('We store records and locations in PostgreSQL and PostGIS. A Rust API serves them; MapLibre draws the map. Address-based coordinates carry a precision label, and you can search records without a pin.', $language),
-      ] },
-      { question: tr('What are releases?', $language), paragraphs: [tr('You can think of a release as a dated dataset version. The map, search and downloads use the same one.', $language)], release: true },
-      { question: tr('Do shared links keep my language choice?', $language), paragraphs: [tr('Yes, your links keep their language. A link’s language takes priority over your saved choice and supported browser language.', $language)] },
+        tr('We collect public datasets, save source links, retrieval dates and file checksums that identify the inputs, then standardize the fields and check them before import.', $language),
+        tr('Our code and processing methods are open source. You can inspect them on GitHub and use the available source links to check the originals yourself.', $language),
+      ], links: [{ href: 'https://github.com/eliperez-dev/UntilEveryCage/tree/eli/v2', label: tr('Explore the code and methods', $language) }] },
+    ] },
+    { id: 'contributions', title: tr('Contributions', $language), answers: [
+      { question: tr('When will my contribution appear?', $language), paragraphs: [tr('A moderator reviews posts and replies before they appear. Updates to facility records go through a separate evidence review.', $language)] },
     ] },
     { id: 'help', title: tr('Help, support and connect', $language), answers: [
-      { question: tr('How do I report a correction or privacy concern?', $language), paragraphs: [tr('You can choose Report a problem and include the record or post link. For sensitive details, please contact us privately.', $language)], links: [{ href: route('contribute?type=correction'), label: tr('Report a problem', $language) }, { href: route('contribute?type=privacy_removal'), label: tr('Report a privacy concern', $language) }, { href: route('contribute/bug'), label: tr('report a bug', $language) }, { href: 'mailto:untileverycageproject@protonmail.com', label: tr('contact the project', $language) }] },
+      { question: tr('How do I report a correction or privacy concern?', $language), paragraphs: [tr('Choose Report a problem and include the record or post link and what needs changing. Please send sensitive details privately by email.', $language)], links: [{ href: route('contribute?type=correction'), label: tr('Report a problem', $language) }, { href: route('contribute?type=privacy_removal'), label: tr('Report a privacy concern', $language) }, { href: route('contribute/bug'), label: tr('report a bug', $language) }, { href: 'mailto:untileverycageproject@protonmail.com', label: tr('contact the project', $language) }] },
       { question: tr('How can I help or contact the project?', $language), paragraphs: [tr('You can help with evidence or code, or just get in touch.', $language)], links: [{ href: 'https://github.com/eliperez-dev/UntilEveryCage', label: 'GitHub' }, { href: 'https://discord.gg/wbdTHzAZ4b', label: tr('project Discord', $language) }, { href: 'https://ko-fi.com/untileverycageisempty', label: tr('support the project', $language) }, { href: 'mailto:untileverycageproject@protonmail.com', label: tr('contact the project', $language) }] },
     ] },
   ]);

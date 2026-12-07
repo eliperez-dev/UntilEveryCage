@@ -1558,5 +1558,20 @@
   "Open a record’s Source tab for its source, links and dates. Government records can be outdated or contain errors, so it’s worth checking the original.": "打开记录的“来源”标签页，即可查看来源、链接和日期。政府记录可能过时或存在错误，建议查看原始资料。",
   "A moderator checks posts and replies before publication. We review the evidence behind claims separately.": "版主会在发布前审核帖子和回复。我们会另行审查相关说法的证据。",
   "Updates to facility records go through a separate review.": "设施记录的更新会另行审核。",
-  "Keep your private tracking link so you can check back. An optional email lets the project team follow up with you privately.": "请保存私人跟踪链接，以便回来查看进展。你可以选填邮箱，方便项目团队私下联系你。"
+  "Keep your private tracking link so you can check back. An optional email lets the project team follow up with you privately.": "请保存私人跟踪链接，以便回来查看进展。你可以选填邮箱，方便项目团队私下联系你。",
+  "No. We’re still adding sources, and coverage varies by country and activity.": "没有。我们仍在添加来源，数据覆盖范围因国家和活动类型而异。",
+  "No. A record reflects what its source reported at the time. You can check its dates and reported status. Some listed addresses are registered offices.": "不是。记录反映了来源当时报告的信息。你可以查看日期和报告中的状态。有些所列地址是企业注册办公地址。",
+  "You’ll find the method and precision in the record’s Location tab. Pins may use source coordinates, address matches or approximate locations. Records without a publishable location remain searchable.": "你可以在记录的“位置”标签页查看定位方法和精度。地图点可能来自来源坐标、地址匹配或近似位置。没有可公开位置的记录仍可搜索。",
+  "Our sources include government registers, licensing lists and inspection records. You’ll find the source, links and available dates in each record’s Source tab.": "我们的来源包括政府名录、许可名单和检查记录。你可以在每条记录的“来源”标签页查看来源、链接和可用日期。",
+  "How current are the records?": "记录有多新？",
+  "A release is a dated version of the dataset and can include older records. You can check the available dates in each record’s Source tab.": "数据版本是带日期的数据集快照，其中可能包含较早的记录。你可以在每条记录的“来源”标签页查看可用日期。",
+  "Can I download and reuse the data?": "我可以下载和再利用数据吗？",
+  "You’ll find CSV downloads and a public API in Data. Its Reuse and citation section covers credit, licensing and source-specific terms.": "你可以在“数据”页面找到 CSV 下载和公共 API。“再利用与引用”部分说明了署名、许可和各来源的使用条件。",
+  "We collect public datasets, save source links, retrieval dates and file checksums that identify the inputs, then standardize the fields and check them before import.": "我们收集公共数据集，保存来源链接、获取日期和用于识别输入文件的校验和，然后统一字段格式并在导入前进行检查。",
+  "Our code and processing methods are open source. You can inspect them on GitHub and use the available source links to check the originals yourself.": "我们的代码和处理方法是开源的。你可以在 GitHub 查看，并通过可用的来源链接自行核查原始资料。",
+  "Explore the code and methods": "查看代码和方法",
+  "When will my contribution appear?": "我的贡献何时会显示？",
+  "A moderator reviews posts and replies before they appear. Updates to facility records go through a separate evidence review.": "版主会在帖子和回复显示前审核。设施记录的更新会另行审核相关证据。",
+  "Choose Report a problem and include the record or post link and what needs changing. Please send sensitive details privately by email.": "请选择“报告问题”，提供记录或帖子的链接，并说明需要修改的内容。敏感细节请通过私人邮件发送。",
+  "Shared links keep your selected language. A link’s language takes priority over your saved choice and browser language.": "分享的链接会保留所选语言。链接中的语言优先于你保存的选择和浏览器语言。"
 }

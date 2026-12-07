@@ -62,8 +62,9 @@ for (const width of [320, 390, 1280]) test(`About tabs organize the existing gui
   await tabs.getByRole('link', { name: 'Reports', exact: true }).click();
 
   await tabs.getByRole('link', { name: 'FAQ', exact: true }).click();
-  await expect.poll(() => page.locator('.faq-page details').count()).toBeGreaterThanOrEqual(12);
-  expect(await page.locator('.faq-page details').count()).toBeLessThan(20);
+  await expect.poll(() => page.locator('.faq-page details').count()).toBeGreaterThanOrEqual(10);
+  expect(await page.locator('.faq-page details').count()).toBeLessThan(13);
+  for (const question of ['What can I contribute?', 'How do I track a submission, and is email required?', 'Do shared links keep my language choice?']) await expect(page.locator('.faq-page summary').filter({ hasText: question })).toHaveCount(0);
   await expect(page.locator('.faq-page summary').filter({ hasText: /^What can I type into search\?$/ })).toHaveCount(0);
   await expect(page.locator('.faq-page summary').filter({ hasText: /^Where can I find APHIS research reports\?$/ })).toHaveCount(0);
   await expect(page.locator('.about-guide')).toHaveCount(0);
@@ -77,7 +78,7 @@ for (const width of [320, 390, 1280]) test(`About tabs organize the existing gui
 
 test('FAQ answers support keyboard disclosure and data links retain map context', async ({ page }) => {
   await page.goto('./?lang=en#/about?tab=faq&map=' + encodeURIComponent(map));
-  const question = page.locator('summary').filter({ hasText: /^Can I download records or use them from a script\?$/ });
+  const question = page.locator('summary').filter({ hasText: /^Can I download and reuse the data\?$/ });
   await question.focus(); await question.press('Enter');
   const answer = question.locator('..');
   await expect(answer).toHaveAttribute('open', '');
@@ -85,8 +86,8 @@ test('FAQ answers support keyboard disclosure and data links retain map context'
   await answer.getByRole('link', { name: 'Downloads', exact: true }).click();
   await expect(page.locator('.data-tabs').getByRole('link', { name: 'Downloads', exact: true })).toHaveAttribute('aria-current', 'page');
   await page.goBack();
-  await page.getByText('Does an approved Community post change the map?', { exact: true }).click();
-  await expect(page.getByText('Updates to facility records go through a separate review.', { exact: true })).toBeVisible();
+  await page.getByText('When will my contribution appear?', { exact: true }).click();
+  await expect(page.getByText('A moderator reviews posts and replies before they appear. Updates to facility records go through a separate evidence review.', { exact: true })).toBeVisible();
 });
 
 test('legacy FAQ sections keep their meaning while the old Records tab becomes Reports', async ({ page }) => {
@@ -94,8 +95,9 @@ test('legacy FAQ sections keep their meaning while the old Records tab becomes R
   await expect.poll(() => new URL(page.url()).hash).toBe('#/about?section=records&map=' + encodeURIComponent(map));
   await expect(page.getByRole('navigation', { name: 'About sections' }).getByRole('link', { name: 'FAQ', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(page.locator('#technology details').first()).toHaveAttribute('open', '');
-  await expect(page.getByText('We use Python to collect and standardize public datasets, keeping source links, retrieval dates and SHA-256 file checksums.', { exact: true })).toBeVisible();
-  await expect(page.getByText('We store records and locations in PostgreSQL and PostGIS. A Rust API serves them; MapLibre draws the map. Address-based coordinates carry a precision label, and you can search records without a pin.', { exact: true })).toBeVisible();
+  await expect(page.getByText('We collect public datasets, save source links, retrieval dates and file checksums that identify the inputs, then standardize the fields and check them before import.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Our code and processing methods are open source. You can inspect them on GitHub and use the available source links to check the originals yourself.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Explore the code and methods', exact: true })).toHaveAttribute('href', 'https://github.com/eliperez-dev/UntilEveryCage/tree/eli/v2');
   await page.goto('./?lang=en#/about?tab=records&map=' + encodeURIComponent(map));
   await expect.poll(() => new URL(page.url()).hash).toBe('#/about?tab=reports&map=' + encodeURIComponent(map));
   await expect(page.getByRole('navigation', { name: 'About sections' }).getByRole('link', { name: 'Reports', exact: true })).toHaveAttribute('aria-current', 'page');
@@ -110,6 +112,7 @@ test('translated tabs and expanded answers survive a language change without los
   const first = page.locator('.faq-page details').first();
   await first.locator('summary').click();
   await page.locator('.language-action').click();
+  await expect(page.locator('#shared-language-menu')).toContainText('Shared links keep your selected language.');
   await page.locator('#shared-language-menu').getByRole('button', { name: 'Français', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
   await expect(page.locator('.about-tabs').getByRole('link')).toHaveText([fr['How to use']!, fr.Reports!, fr.Connections!, fr.Contribute!, fr.FAQ!]);
