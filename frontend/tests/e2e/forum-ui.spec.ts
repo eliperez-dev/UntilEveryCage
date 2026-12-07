@@ -23,7 +23,7 @@ for(const width of [1440,390])test(`forum index, thread and form hierarchy at ${
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   if (process.env.UEC_CAPTURE_UI === 'true') await page.screenshot({path:resolve(`../target/community-forum-preview/forum-${width}.png`),fullPage:true});
   await page.getByRole('link',{name:publication.title,exact:true}).click();await expect(page.getByRole('heading',{name:publication.title,level:1})).toBeVisible();await expect(page.locator('.forum-post')).toHaveCount(2);
-  await page.getByRole('button',{name:'Load more replies',exact:true}).click();await expect(page.locator('.forum-post')).toHaveCount(3);await expect(page.locator('.post-author').first()).toContainText('Fieldnotes');
+  await page.getByRole('button',{name:'Load more replies',exact:true}).click();await expect(page.locator('.forum-post')).toHaveCount(3);await expect(page.locator('.community-hub').getByText('Fieldnotes',{exact:true}).first()).toBeVisible();
   await expect(page.getByRole('heading',{name:'Join the conversation',exact:true})).toHaveCount(0);
   await page.getByRole('button',{name:'Reply',exact:true}).click();await expect(page.getByRole('heading',{name:'Join the conversation',exact:true})).toBeVisible();
   if (process.env.UEC_CAPTURE_UI === 'true') await page.screenshot({path:resolve(`../target/community-forum-preview/thread-${width}.png`),fullPage:true});
@@ -53,4 +53,59 @@ for(const width of [1440,390])test(`live unpublished post preview at ${width}px`
   await page.goto(`#/community/contributions/${rootId}`);await expect(page.locator('.forum-post')).toHaveCount(2);await expect(page.getByText('Sources and review',{exact:true})).toHaveCount(0);await expect(page.getByText('Moderation details',{exact:true})).toHaveCount(0);await expect(page.getByText(publication.review_summary,{exact:true})).toHaveCount(0);await expect(page.locator('.forum-post details')).toHaveCount(0);await expect(page.locator('textarea[name=reply_text]')).toHaveCount(0);if (process.env.UEC_CAPTURE_UI === 'true') await page.screenshot({path:resolve(`../target/post-composer-4h2jiueg.da0/thread-${width}.png`),fullPage:true});await page.getByRole('button',{name:'Reply',exact:true}).click();await expect(page.locator('textarea[name=reply_text]')).toBeVisible();
 });
 test('unavailable intake does not invent a public draft preview',async({page})=>{await mock(page);await page.route('**/api/community/capabilities',route=>route.fulfill({json:{enabled:false,types:[]}}));await page.goto('#/contribute');await expect(page.getByRole('heading',{name:'Submissions are unavailable',exact:true})).toBeVisible();await expect(page.getByRole('region',{name:'Draft preview',exact:true})).toHaveCount(0);});
-test('public name initials agree across topic rows, posts and draft previews',async({page})=>{await mock(page);const named={...publication,public_username:'Until Every Cage Moderator'};await page.route('**/api/community/contributions?*',route=>route.fulfill({json:{contributions:[named],next_cursor:null}}));await page.route(`**/api/community/contributions/${rootId}`,route=>route.fulfill({json:named}));await page.goto('#/community');await expect(page.getByText('How contributions work',{exact:true})).toHaveCount(0);await expect(page.getByText('Every post and reply is reviewed before appearing.',{exact:true})).toHaveCount(0);await expect(page.locator('.topic-row>.avatar')).toHaveText('UEC');await page.getByRole('link',{name:publication.title,exact:true}).click();await expect(page.locator('.forum-post').first().locator('.post-author>.avatar')).toHaveText('UEC');await page.goto('#/contribute');await page.getByLabel('Public username',{exact:true}).fill('  Julia   Turner  ');await expect(page.getByRole('region',{name:'Draft preview',exact:true}).locator('.avatar')).toHaveText('JT');});
+test('topic metadata, colored name icons and public links stay consistent across views', async ({ page }) => {
+  await mock(page);
+  const anonymousId = '550e8400-e29b-41d4-a716-446655440003';
+  const named = { ...publication, public_username: 'Until Every Cage Moderator' };
+  const anonymous = { ...publication, contribution_id: anonymousId, title: 'Anonymous inspection note', public_username: null };
+  await page.route('**/api/community/contributions?*', route => route.fulfill({
+    json: { contributions: [named, anonymous], next_cursor: null },
+  }));
+  await page.route(`**/api/community/contributions/${rootId}`, route => route.fulfill({ json: named }));
+  await page.route(`**/api/community/contributions/${anonymousId}`, route => route.fulfill({ json: anonymous }));
+  await page.route(`**/api/community/contributions/${anonymousId}/replies`, route => route.fulfill({
+    json: { contributions: [], next_cursor: null },
+  }));
+  await page.goto('#/community');
+  await expect(page.getByText('How contributions work', { exact: true })).toHaveCount(0);
+  const rows = page.locator('.topic-row');
+  const first = rows.filter({ hasText: named.title });
+  const link = first.getByRole('link', { name: named.title, exact: true });
+  await expect(link).toHaveAttribute('href', `#/community/contributions/${rootId}`);
+  await expect(first.getByRole('link')).toHaveCount(1);
+  await expect(first.getByText(/^\d+ source links?$/i)).toHaveCount(0);
+  await expect(first.getByText('Denmark', { exact: true })).toBeVisible();
+  const positions = await Promise.all([
+    link, first.getByText(named.public_username, { exact: true }), first.getByText('Evidence', { exact: true }),
+  ].map(item => item.boundingBox()));
+  expect(positions[0]!.y).toBeLessThan(positions[1]!.y);
+  expect(positions[1]!.y).toBeLessThan(positions[2]!.y);
+
+  const namedIcon = first.locator('.avatar');
+  await expect(namedIcon).toHaveText('UEC');
+  const namedColor = await namedIcon.evaluate(element => getComputedStyle(element).backgroundColor);
+  expect(namedColor).not.toBe('rgba(0, 0, 0, 0)');
+  await link.click();
+  await expect(page.getByRole('heading', { name: named.title, level: 1 })).toBeVisible();
+  const threadIcon = page.locator('.community-hub .avatar').filter({ hasText: /^UEC$/ }).first();
+  await expect(threadIcon).toBeVisible();
+  await expect(threadIcon).toHaveCSS('background-color', namedColor);
+  await page.reload();
+  await expect(threadIcon).toHaveCSS('background-color', namedColor);
+
+  await page.goto('#/community');
+  const anonymousRow = rows.filter({ hasText: anonymous.title });
+  const anonymousIcon = anonymousRow.locator('.avatar');
+  await expect(anonymousIcon).toHaveText('?');
+  const anonymousColor = await anonymousIcon.evaluate(element => getComputedStyle(element).backgroundColor);
+  await anonymousRow.getByRole('link', { name: anonymous.title, exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`#/community/contributions/${anonymousId}$`));
+  const anonymousThreadIcon = page.locator('.community-hub .avatar').filter({ hasText: /^\?$/ }).first();
+  await expect(anonymousThreadIcon).toBeVisible();
+  await expect(anonymousThreadIcon).toHaveCSS('background-color', anonymousColor);
+
+  await page.goto('#/contribute');
+  await page.getByLabel('Public username', { exact: true }).fill('  Julia   Turner  ');
+  const preview = page.getByRole('region', { name: 'Draft preview', exact: true });
+  await expect(preview.locator('.avatar').first()).toHaveText('JT');
+});

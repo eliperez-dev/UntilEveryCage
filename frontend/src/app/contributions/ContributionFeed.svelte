@@ -4,8 +4,10 @@
   import type { InitialFacilityContributions } from '../recordContributionsData';
   import PublishedContributionCard from './PublishedContribution.svelte';
   import { language, tr } from '../language';
-  let { facilityId = '', releaseId = '', country = '', countries = [], types = [], sort = 'newest', initial, empty, oncount }: {
+  let { facilityId = '', releaseId = '', country = '', countries = [], types = [], sort = 'newest', topicIndex = false, returnMapHref = '', initial, empty, oncount }: {
     facilityId?: string; releaseId?: string; country?: string; countries?: readonly string[]; types?: readonly PostKind[]; sort?: ContributionSort;
+    topicIndex?: boolean;
+    returnMapHref?: string;
     initial?: InitialFacilityContributions | undefined;
     empty?: Snippet;
     oncount?(count: number, exact: boolean): void;
@@ -51,8 +53,8 @@
     finally { if (request === generation) busy = false; }
   }
 </script>
-<div class="contribution-feed" aria-busy={busy}>
-  {#each items as item (item.contribution_id)}<PublishedContributionCard contribution={item} />{/each}
+<div class="contribution-feed" class:topic-index={topicIndex} aria-busy={busy}>
+  {#each items as item (item.contribution_id)}<PublishedContributionCard contribution={item} {topicIndex} {returnMapHref} />{/each}
   {#if busy}<p role="status">{tr('Loading contributions…', $language)}</p>{/if}
   {#if error}<p role="alert">{tr(error, $language)}</p><button type="button" disabled={busy} onclick={() => { if (items.length && next) void more(); else retry += 1; }}>{tr('Retry', $language)}</button>
   {:else if !busy && !items.length && (next === null || total === 0)}
@@ -62,6 +64,7 @@
 </div>
 <style>
   .empty { padding:1rem; color:var(--ink-muted); }
+  .topic-index > p { margin:.85rem 1rem; color:var(--ink-muted); }
   button { margin:.75rem 1rem; min-height:2.75rem; padding:.55rem .85rem; color:var(--ink); background:var(--panel); border:1px solid var(--line-strong); font:inherit; cursor:pointer; }
   button:focus-visible { outline:2px solid var(--focus); outline-offset:3px; }
 </style>

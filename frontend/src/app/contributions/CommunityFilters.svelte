@@ -27,13 +27,56 @@
   <footer><button type="button" onclick={() => { countries = []; types = []; }}>{tr('Clear filters', $language)}</button><button type="button" class="show-results" onclick={onclose}>{tr('Show results', $language)}</button></footer>
 </section>
 <style>
-  .community-filters { margin:1rem 0; padding:1rem; background:var(--panel); border:1px solid var(--line-strong); }
-  header,footer { display:flex; align-items:center; justify-content:space-between; gap:.75rem; }
-  h2 { margin:0; font-size:1rem; } button { min-height:2.75rem; padding:.5rem .75rem; background:var(--panel); color:var(--ink); border:1px solid var(--line-strong); font:inherit; cursor:pointer; }
-  .close { width:2.75rem; font-size:1.4rem; } .choices { display:grid; grid-template-columns:1fr 1fr; gap:1.5rem; margin:1rem 0; }
-  fieldset { padding:0; border:0; margin:0; min-width:0; } legend { font-size:.85rem; font-weight:600; margin-bottom:.4rem; }
-  label { display:flex; gap:.65rem; align-items:center; min-height:2.75rem; font-size:.85rem; overflow-wrap:anywhere; } input { width:1rem; height:1rem; flex:none; accent-color:var(--ink); }
-  .country-list { max-height:16.5rem; overflow:auto; } .show-results { background:var(--ink); color:var(--page); }
-  :is(input,button):focus-visible { outline:2px solid var(--focus); outline-offset:3px; }
-  @media(max-width:38rem) { .choices { grid-template-columns:1fr; gap:1rem; } label,button { font-size:1rem; } }
+  .community-filters {
+    padding: .8rem 1rem 1rem;
+    border-bottom: 1px solid var(--line);
+    background: var(--panel);
+  }
+  header, footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: .5rem;
+  }
+  h2 { margin: 0; font-size: 1rem; }
+  button {
+    min-height: 2.75rem;
+    padding: .5rem .75rem;
+    border: 1px solid var(--line-strong);
+    border-radius: .38rem;
+    background: var(--panel);
+    color: var(--ink);
+    font: inherit;
+    cursor: pointer;
+  }
+  button:not(.show-results):hover { background: var(--panel-hover); }
+  .close { width: 2.75rem; padding: 0; font-size: 1.4rem; }
+  .choices {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 1.5rem;
+    margin: .75rem 0;
+  }
+  fieldset { padding: 0; border: 0; margin: 0; min-width: 0; }
+  legend { margin-bottom: .3rem; font-size: .85rem; font-weight: 650; }
+  label {
+    display: flex;
+    gap: .6rem;
+    align-items: center;
+    min-height: 2.75rem;
+    font-size: .85rem;
+    overflow-wrap: anywhere;
+  }
+  input { width: 1rem; height: 1rem; flex: none; accent-color: var(--ink); }
+  .country-list { max-height: 16.5rem; overflow: auto; padding: .2rem; }
+  .show-results { border-color: var(--ink); background: var(--ink); color: var(--page); }
+  .show-results:hover { opacity: .9; }
+  :is(input, button):focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+  @media (max-width: 38rem) {
+    .community-filters { padding-inline: .65rem; }
+    .choices { grid-template-columns: minmax(0, 1fr); gap: .85rem; }
+    label, button { font-size: 1rem; }
+    .close { font-size: 1.4rem; }
+  }
 </style>

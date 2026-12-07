@@ -47,9 +47,11 @@ async function mock(page: Page, kind: 'evidence' | 'facility' = 'evidence', awai
 for (const width of [1440, 375, 320]) test(`community hub and contribution reading work at ${width}px`, async ({ page }) => {
   await page.setViewportSize({width,height:900}); await mock(page);
   await page.goto('./#/community');
-  if (process.env.UEC_COMMUNITY_CAPTURE_DIR) await page.screenshot({path:`${process.env.UEC_COMMUNITY_CAPTURE_DIR}/community-${width}.png`});
   await expect(page.getByRole('navigation',{name:'Primary'}).getByRole('link',{name:'Community',exact:true})).toHaveAttribute('href',/#\/community/);
-  await page.getByRole('link',{name:publication.title,exact:true}).click();
+  const topicLink = page.getByRole('link', { name: publication.title, exact: true });
+  await expect(topicLink).toBeVisible();
+  if (process.env.UEC_COMMUNITY_CAPTURE_DIR) await page.screenshot({path:`${process.env.UEC_COMMUNITY_CAPTURE_DIR}/community-${width}.png`});
+  await topicLink.click();
   await expect(page.getByRole('heading',{name:publication.title,level:1})).toBeVisible();
   await expect(page.locator('.forum-post')).toContainText(publication.body);
   await expect(page.getByText('Sources and review',{exact:true})).toHaveCount(0);
@@ -71,6 +73,14 @@ for (const width of [320,1440]) test(`community filters, sorting and tracking wo
   await page.setViewportSize({width,height:900}); await mock(page);
   const requests: URL[]=[];
   page.on('request',request => {const url=new URL(request.url());if(url.pathname==='/api/community/contributions')requests.push(url);});
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async (value: string) => {
+        document.documentElement.dataset.copiedTopicLink = value;
+      } },
+    });
+  });
   const map='#/map?lat=45&lon=5&z=2&release_id=synthetic-release';
   await page.goto(`./#/community?map=${encodeURIComponent(map)}`);
   await expect(page.getByRole('heading',{name:'Community',level:1})).toBeVisible();
@@ -100,6 +110,28 @@ for (const width of [320,1440]) test(`community filters, sorting and tracking wo
   await expect(page.locator('.filter-summary')).toHaveText('All types · All countries');
   await filters.getByRole('button',{name:'Close filters',exact:true}).click();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+
+  const topic = page.getByRole('link', { name: publication.title, exact: true });
+  await expect(topic).toHaveAttribute('href', `#/community/contributions/${contributionId}?map=${encodeURIComponent(map)}`);
+  await topic.click();
+  await expect(page.getByRole('heading', { name: publication.title, level: 1 })).toBeVisible();
+  await page.getByRole('button', { name: 'Copy link', exact: true }).click();
+  const canonicalUrl = new URL(`#/community/contributions/${contributionId}`, page.url()).href;
+  await expect(page.locator('html')).toHaveAttribute('data-copied-topic-link', canonicalUrl);
+  await expect(page.getByText('Link copied', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Community', exact: true }).last().click();
+  const sort = page.getByRole('combobox', { name: 'Sort by', exact: true });
+  await expect(sort).toHaveValue('oldest');
+  expect(await sort.evaluate(element => {
+    const select = element as HTMLSelectElement;
+    const style = getComputedStyle(select);
+    const canvas = document.createElement('canvas').getContext('2d')!;
+    canvas.font = style.font;
+    const labelWidth = canvas.measureText(select.selectedOptions[0]!.text).width;
+    const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+    return select.clientWidth >= labelWidth + padding + 20;
+  })).toBe(true);
+  await expect(track).toHaveAttribute('href', `#/contribution-status?map=${encodeURIComponent(map)}`);
 });
 
 test('new facilities can be submitted and approved as standalone community posts', async ({page}) => {

@@ -487,14 +487,19 @@ API schemas own supported fields. They are not additional roadmaps.
 
 ## Contribution behavior
 
-Community opens `#/community` as a traditional forum: topic rows show the public
-author (or Anonymous), title, brief excerpt, type/country, reply count and date.
-The index omits the How contributions work/helper-note row. Name icons use the
-first grapheme of each of the first three whitespace-delimited words, with a
-maximum of three initials. Blank names retain the question-mark icon. The same
-rule applies to posts, draft previews and moderator previews.
-Threads show the original post and approved replies in chronological order, with
-text-only reply intake and private tracking after submission.
+Community opens `#/community` as a compact topic index. Each row shows the title,
+then the public author and initials icon, then an excerpt. Contribution type,
+country when available, and date appear below the excerpt. The reply count
+sits beside this information. Source links belong in eligible posts.
+Topic links use the stable public contribution UUID across published versions.
+A thread opens in a warm-paper reader with the original post, related record
+context where available, and approved replies in chronological order. Replies
+use text-only intake and private tracking after submission.
+Name icons use the first grapheme of each of the first three whitespace-delimited
+words. The approved display name determines a named author's color. An anonymous
+post uses a question mark and a color derived from its public contribution UUID,
+which keeps that post's icon consistent across views. Draft and moderator
+previews use the same initials rule.
 Reply sits directly below the conversation; the Join the conversation composer
 is hidden until Reply is clicked. Root feeds contain
 only facility/evidence/general topics, with
