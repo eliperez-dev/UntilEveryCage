@@ -141,6 +141,7 @@ for (const { route, width, surface, label } of publicViews) {
     }
     if (label === 'About') {
       await page.locator('.about-tabs').getByRole('link', { name: 'FAQ', exact: true }).click();
+      await page.locator('.faq-page summary').first().click();
       await expectReadable(page.locator('.faq-page p').first(), 'FAQ body text');
     }
     if (label === 'facility') {

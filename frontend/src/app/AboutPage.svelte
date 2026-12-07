@@ -37,7 +37,7 @@
 <article class="about-page" aria-label={tr('About Until Every Cage', $language)}>
   <header id="overview" class="about-intro">
     <h1>{tr('About Until Every Cage is Empty', $language)}</h1>
-    <p>{tr('We use public records to show where animals are bred, confined, used in research, and slaughtered. The map brings those records together so you can find a facility, check its sources, and share what you find.', $language)}</p>
+    <p>{tr('We use public records to show where animals are bred, confined, used in research, and slaughtered.', $language)}</p>
     <p class="about-principles">
       <strong>{tr('Traceability and credibility come first.', $language)}</strong>
       {tr('Every record names its source and links to it where available.', $language)}
@@ -59,7 +59,7 @@
   <div class="about-guide" aria-label={tr('How to use', $language)}>
     <section aria-labelledby="about-start">
       <h2 id="about-start">{tr('How to use the map', $language)}</h2>
-      <p>{tr('Search for a facility, place, activity, or record ID. Open Filters to narrow the list by activity, country, or source. Filters apply as soon as you select them.', $language)}</p>
+      <p>{tr('Search by facility, place, activity or record ID. Use Filters to narrow by activity, country or source.', $language)}</p>
       <div class="guide-pair">
         {@render screenshot(searchExample, 'Search for “slaughterhouses in Ohio”', 'The search field contains “slaughterhouses in Ohio” above the results, with red slaughterhouse pins inside the outlined state.', 960, 720, true)}
         {@render screenshot(filtersExample, 'Animal keeping in Austria', 'Animal keeping and Austria are checked, with yellow pins visible on the map of Austria.', 960, 720, true)}
@@ -68,7 +68,7 @@
 
     <section aria-labelledby="about-share-map">
       <h2 id="about-share-map">{tr('Share a map view', $language)}</h2>
-      <p>{tr('Copy the address from your browser or choose Copy link to this map view in Settings. The link opens the map at the same position and zoom with the same filters.', $language)}</p>
+      <p>{tr('Copy your browser’s address, or choose Copy link to this map view in Settings. The link keeps your position, zoom and filters.', $language)}</p>
     </section>
 
     <section aria-labelledby="about-pins">
@@ -82,27 +82,27 @@
     <section aria-labelledby="about-evidence">
       <h2 id="about-evidence">{tr('Open and share a record', $language)}</h2>
       <p>
-        {tr('Select a map pin for a short summary.', $language)}
+        {tr('Click a pin for a summary.', $language)}
         <span class="inline-action"><RecordActionIcon kind="pin" /></span>
-        {tr('The pin button in a search result shows that facility on the map.', $language)}
+        {tr('The pin button finds a search result on the map.', $language)}
         <span class="inline-action"><RecordActionIcon kind="preview" /></span>
-        {tr('The magnifying glass opens the full record in a panel on the right.', $language)}
+        {tr('The magnifying glass opens the record.', $language)}
       </p>
       <div class="guide-pair">
         {@render screenshot(popupExample, 'Facility summary on the map', 'A white popup above the Ernest Fuchs KG pin shows a short summary and an Open full record link.', 1280, 730)}
         {@render screenshot(previewExample, 'The same facility in the record panel', 'The Ernest Fuchs KG record appears on the right with Previous, Next, Copy link, Open full page, and Close Record controls.', 1280, 730)}
       </div>
-      <p>{tr('Use Previous and Next to browse the search results. In a narrow panel they appear as arrow buttons. Select Close Record or press Escape while focused in the panel to close it. Copy link shares this record, and Open full page opens it on its own page.', $language)}</p>
+      <p>{tr('Browse with Previous and Next. Copy link shares the record; Open full page opens it separately. Use Close Record, or press Escape while in the panel.', $language)}</p>
     </section>
 
     <section aria-labelledby="about-aphis">
       <h2 id="about-aphis">{tr('APHIS research reports', $language)}</h2>
       <div class="guide-pair report-overview">
         <div class="report-notes">
-          <p>{tr('Select Research in Filters and open a facility’s Reports tab to see the available USDA Animal and Plant Health Inspection Service (APHIS) documents.', $language)}</p>
+          <p>{tr('Choose Research in Filters, then open a facility’s Reports tab for USDA Animal and Plant Health Inspection Service (APHIS) documents.', $language)}</p>
           <dl>
-            <div><dt>{tr('Annual report', $language)}</dt><dd>{tr('The facility’s yearly account of how many animals it held or used, broken down by species and pain or distress category.', $language)}</dd></div>
-            <div><dt>{tr('Inspection report', $language)}</dt><dd>{tr('A USDA inspector’s findings from a visit, including any animal welfare requirements the inspector found were unmet.', $language)}</dd></div>
+            <div><dt>{tr('Annual report', $language)}</dt><dd>{tr('A yearly count of animals held or used, by species and pain or distress category.', $language)}</dd></div>
+            <div><dt>{tr('Inspection report', $language)}</dt><dd>{tr('A USDA inspector’s findings, including unmet animal welfare requirements.', $language)}</dd></div>
           </dl>
         </div>
         {@render screenshot(reportsExample, 'Reports for Oklahoma State University', 'The Research filter is active. The record panel is scrolled to show Open report and Column E narrative links under Annual reports, followed by Inspection reports.', 1280, 950)}
@@ -112,8 +112,8 @@
           <dt>{tr('Column E narrative', $language)}</dt>
           <dd class="column-e-example">
             <div>
-              <p>{tr('An attachment explaining what caused pain or distress and why appropriate pain relief would have affected the research or its results. It can also describe when animals died or were euthanized.', $language)}</p>
-              <p>{tr('The 2016 narrative for the Merck Sharp and Dohme facility describes animals that died before euthanasia was possible and dogs that were euthanized after complications in a study.', $language)}</p>
+              <p>{tr('An explanation of pain or distress without appropriate relief because relief would affect the research or its results.', $language)}</p>
+              <p>{tr('Merck Sharp and Dohme’s FY2016 narrative describes animals that died before euthanasia was possible, and dogs euthanized after study complications.', $language)}</p>
               <p>{tr('In Reports, select Load more annual reports until FY2016 appears, then select Column E narrative.', $language)}</p>
               <p><a href={columnERecord}>{tr('Open the Merck Sharp and Dohme facility record', $language)}</a></p>
             </div>
@@ -149,9 +149,10 @@
   .about-intro .about-principles { margin-top: .45rem; }
   .about-principles strong { color: var(--ink); font-weight: 650; }
   a { color: var(--link); text-underline-offset: .2em; overflow-wrap: anywhere; }
-  .about-tabs { display: flex; flex-wrap: wrap; gap: 0 1.4rem; border-bottom: 1px solid var(--line); }
-  .about-tabs a { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--ink-secondary); text-decoration: none; border-bottom: 2px solid transparent; }
+  .about-tabs { display: flex; flex-wrap: wrap; gap: 0 .8rem; border-bottom: 1px solid var(--line); }
+  .about-tabs a { display: inline-flex; align-items: center; min-height: 3.25rem; max-width: 100%; box-sizing: border-box; padding: .45rem .6rem; font-size: 1.125rem; font-weight: 600; color: var(--ink-secondary); text-decoration: none; border-bottom: 3px solid transparent; }
   .about-tabs a[aria-current="page"] { color: var(--ink); border-color: currentColor; }
+  .about-tabs a:hover, .about-tabs a:focus-visible { color: var(--ink); background: var(--panel-hover); }
   .about-tabs a:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
   .about-guide { display: grid; gap: 1.35rem; padding-top: 1.35rem; }
   .about-guide > section { display: grid; gap: .6rem; align-items: start; }

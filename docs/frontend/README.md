@@ -755,7 +755,10 @@ and required public unreviewed-community context.
   `https://www.adaptt.org/`. Retain project/support/code links and distinct
   software/data licences; do not restore obsolete country/version claims.
 - About uses the Data page's linked-tab styling directly beneath its coverage
-  statistics. How to use holds map search, sharing and the pin legend. Records
+  statistics, with larger, semibold labels, padded touch targets and a visible
+  hover state. Keep its prose short and direct; retain specific source, review
+  and technology details where they explain credibility or how the site works.
+  How to use holds map search, sharing and the pin legend. Records
   holds opening/sharing records and the APHIS annual, inspection and Column E
   report guidance. FAQ groups expandable practical questions about discovery,
   records/data, contributions and help. Keep the release explanation and runtime

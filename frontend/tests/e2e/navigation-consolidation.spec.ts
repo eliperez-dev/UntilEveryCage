@@ -27,7 +27,7 @@ test('FAQ bookmarks become About sections and retain useful links and map contex
   await expect(page.getByRole('navigation', { name:'Primary' }).getByRole('link')).toHaveText(['Map','Community','About','Data']);
   await expect(page.getByRole('navigation', { name:'Primary' }).getByRole('link', { name:'About', exact:true })).toHaveAttribute('aria-current','page');
   await expect(faq.getByRole('link', { name:'Contribute to the project', exact:true })).toHaveCount(0);
-  await faq.getByText('How do I report a website problem?', { exact:true }).click();
+  await faq.getByText('How do I report a correction or privacy concern?', { exact:true }).click();
   await expect(faq.getByRole('link', { name:'report a bug', exact:true })).toHaveAttribute('href','#/contribute/bug?map=' + encodeURIComponent(map));
   await page.getByRole('navigation', { name:'About sections' }).getByRole('link', { name:'Records', exact:true }).click();
   await expect(page.getByRole('heading', { name:'APHIS research reports', exact:true })).toBeVisible();

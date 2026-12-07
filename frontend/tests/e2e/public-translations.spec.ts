@@ -26,8 +26,8 @@ async function setup(page:Page){
 
 test('all six languages render localized About, FAQ and landing pages',async({page})=>{
   test.setTimeout(90_000);await setup(page);await page.goto('./#/about');
-  const technology='We use Python to collect public datasets. We keep the original files, their links, the dates we got them, and a SHA-256 checksum to identify each file. Every source organizes its data differently, so we put the fields into a common format and check them before import.';
-  const contributions='In Community, choose Contribute to suggest a new facility, add evidence to an existing record, or start a general discussion. General posts can be questions, ideas or notes. Use Report a problem for corrections, duplicates, privacy or removal requests, and website bugs.';
+  const technology='Python collects and standardizes public datasets. We keep source links, retrieval dates and SHA-256 file checksums.';
+  const contributions='Suggest a facility, add evidence, or post a question, idea or note in Community.';
   for(const locale of locales){
     await page.goto('./#/about');await select(page,locale.name);await expect(page.locator('html')).toHaveAttribute('lang',locale.code);
     await expect(page.getByRole('heading', { level: 1, name: text(locale,'About Until Every Cage is Empty') })).toBeVisible();
