@@ -5,6 +5,8 @@ export const LANGUAGE_OPTIONS = [
   { code: 'en', name: 'English' }, { code: 'es', name: 'Español' },
   { code: 'fr', name: 'Français' }, { code: 'de', name: 'Deutsch' },
   { code: 'nl', name: 'Nederlands' }, { code: 'da', name: 'Dansk' },
+  { code: 'it', name: 'Italiano' }, { code: 'pl', name: 'Polski' },
+  { code: 'pt-BR', name: 'Português (Brasil)' }, { code: 'pt-PT', name: 'Português (Portugal)' },
   { code: 'zh-Hans', name: '简体中文' },
 ] as const;
 export type Language = typeof LANGUAGE_OPTIONS[number]['code'];
@@ -24,15 +26,35 @@ const dictionaryUrls = {
   de: new URL('./locales/de.json', import.meta.url).href,
   nl: new URL('./locales/nl.json', import.meta.url).href,
   da: new URL('./locales/da.json', import.meta.url).href,
+  it: new URL('./locales/it.json', import.meta.url).href,
+  pl: new URL('./locales/pl.json', import.meta.url).href,
+  'pt-BR': new URL('./locales/pt.json', import.meta.url).href,
+  'pt-PT': new URL('./locales/pt-PT.json', import.meta.url).href,
   'zh-Hans': new URL('./locales/zh-Hans.json', import.meta.url).href,
 };
 const failedLoads = new Set<Language>();
 async function loadDictionary(value: keyof typeof dictionaryUrls): Promise<LocaleMessages> {
-  const response = await fetch(dictionaryUrls[value], { credentials: 'omit', cache: failedLoads.has(value) ? 'reload' : 'force-cache' });
-  if (!response.ok) throw new Error('Locale unavailable');
-  const messages: unknown = await response.json();
-  if (!messages || typeof messages !== 'object' || Array.isArray(messages) || Object.keys(messages).length !== Object.keys(es).length || Object.keys(es).some(key => typeof (messages as Record<string, unknown>)[key] !== 'string' || !(messages as Record<string, string>)[key]?.trim())) throw new Error('Locale invalid');
-  return messages as LocaleMessages;
+  try {
+    // Both Portuguese variants share one complete catalog. Portugal supplies
+    // only regional wording; selecting it never changes the active language
+    // until both assets have loaded and passed validation.
+    const base = value === 'pt-PT' ? dictionaries['pt-BR'] ?? await loadDictionary('pt-BR') : undefined;
+    if (base) dictionaries['pt-BR'] = base;
+    const response = await fetch(dictionaryUrls[value], { credentials: 'omit', cache: failedLoads.has(value) ? 'reload' : 'force-cache' });
+    if (!response.ok) throw new Error('Locale unavailable');
+    const messages: unknown = await response.json();
+    if (!messages || typeof messages !== 'object' || Array.isArray(messages)) throw new Error('Locale invalid');
+    const entries = Object.entries(messages);
+    if (entries.some(([key, text]) => (base && !Object.hasOwn(base, key)) || typeof text !== 'string' || !text.trim())) throw new Error('Locale invalid');
+    // Every full catalog must cover the established source keys. It may also
+    // translate newer public copy that older locales still show in English.
+    if (!base && Object.keys(es).some(key => !Object.hasOwn(messages, key))) throw new Error('Locale invalid');
+    failedLoads.delete(value);
+    return (base ? { ...base, ...messages } : messages) as LocaleMessages;
+  } catch (cause) {
+    failedLoads.add(value);
+    throw cause;
+  }
 }
 let generation = 0;
 export async function selectLanguage(value: Language): Promise<boolean> {

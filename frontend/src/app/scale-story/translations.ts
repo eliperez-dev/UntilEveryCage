@@ -1,7 +1,14 @@
 import type { StoryMessages } from './messages';
 import { chineseStoryMessages } from './zh-Hans';
+import { italianStoryMessages } from './it';
+import { polishStoryMessages } from './pl';
+import { brazilianPortugueseStoryMessages, europeanPortugueseStoryMessages } from './pt';
 
-export const storyTranslations: Record<'es' | 'fr' | 'de' | 'nl' | 'da' | 'zh-Hans', StoryMessages> = {
+export const storyTranslations: Record<'es' | 'fr' | 'de' | 'nl' | 'da' | 'it' | 'pl' | 'pt-BR' | 'pt-PT' | 'zh-Hans', StoryMessages> = {
+  it: italianStoryMessages,
+  pl: polishStoryMessages,
+  'pt-BR': brazilianPortugueseStoryMessages,
+  'pt-PT': europeanPortugueseStoryMessages,
   'zh-Hans': chineseStoryMessages,
   es: {
     startWithOne: 'Empieza por uno.',

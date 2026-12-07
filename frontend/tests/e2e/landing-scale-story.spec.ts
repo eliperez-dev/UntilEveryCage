@@ -165,10 +165,11 @@ test('all offscreen chapters and route departure stop animation callbacks', asyn
 });
 
 test('scale chapters translate in every supported language at 320px', async ({ page }) => {
+  test.setTimeout(60_000);
   await page.emulateMedia({ reducedMotion: 'reduce' }); await page.setViewportSize({ width: 320, height: 760 });
   await page.goto('./', { waitUntil: 'commit' });
   await page.locator('.scale-story').waitFor();
-  for (const language of ['en', 'es', 'fr', 'de', 'nl', 'da', 'zh-Hans'] as const) {
+  for (const language of ['en', 'es', 'fr', 'de', 'nl', 'da', 'it', 'pl', 'pt-BR', 'pt-PT', 'zh-Hans'] as const) {
     if (language !== 'en') { await page.locator('.masthead .language-action').click(); await page.locator(`#shared-language-menu button[lang="${language}"]`).click(); await expect(page.locator('#shared-language-menu')).toHaveCount(0); }
     const text = language === 'en' ? englishStoryMessages : storyTranslations[language];
     await expect(page.locator('.story-intro')).toHaveCount(0);

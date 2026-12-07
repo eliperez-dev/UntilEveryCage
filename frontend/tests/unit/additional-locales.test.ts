@@ -6,34 +6,97 @@ import de from '../../src/app/locales/de';
 import nl from '../../src/app/locales/nl';
 import da from '../../src/app/locales/da';
 import zhHans from '../../src/app/locales/zh-Hans';
-const dictionaries = { fr, de, nl, da, 'zh-Hans': zhHans };
+import italian from '../../src/app/locales/it';
+import pl from '../../src/app/locales/pl';
+import pt from '../../src/app/locales/pt';
+import ptOverrides from '../../src/app/locales/pt-PT.json';
+import { englishStoryMessages, storyMessages } from '../../src/app/scale-story/messages';
+const dictionaries = { fr, de, nl, da, it: italian, pl, 'pt-BR': pt, 'pt-PT': { ...pt, ...ptOverrides }, 'zh-Hans': zhHans };
+const assets = { fr, de, nl, da, it: italian, pl, pt, 'pt-PT': ptOverrides, 'zh-Hans': zhHans };
 const response = (dictionary: unknown) => ({ ok: true, json: async () => dictionary });
 let fetcher: ReturnType<typeof vi.fn>;
 
 describe('additional interface locales', () => {
   beforeEach(() => {
     vi.resetModules(); vi.restoreAllMocks(); localStorage.clear();
-    fetcher = vi.fn(async (input: string) => response(dictionaries[/\/(fr|de|nl|da|zh-Hans)\.json$/.exec(input)![1] as keyof typeof dictionaries]));
+    fetcher = vi.fn(async (input: string) => response(assets[/\/([^/]+)\.json$/.exec(input)![1] as keyof typeof assets]));
     vi.stubGlobal('fetch', fetcher);
   });
   afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
   it('gives every additional locale the complete source catalog and real public translations', () => {
     const keys = Object.keys(es).sort();
-    for (const dictionary of Object.values(dictionaries)) {
-      expect(Object.keys(dictionary).sort()).toEqual(keys);
+    for (const [locale, dictionary] of Object.entries(dictionaries)) {
+      expect(Object.keys(dictionary).sort()).toEqual(['it', 'pl', 'pt-BR', 'pt-PT'].includes(locale) ? Object.keys(pt).sort() : keys);
+      for (const key of keys) expect(Object.hasOwn(dictionary, key)).toBe(true);
       for (const value of Object.values(dictionary)) expect(value.trim().length).toBeGreaterThan(0);
-      for (const source of keys) expect((dictionary as Record<string, string>)[source]!.match(/\{[^{}]+\}/g)?.sort() ?? []).toEqual(source.match(/\{[^{}]+\}/g)?.sort() ?? []);
+      for (const source of Object.keys(dictionary)) expect((dictionary as Record<string, string>)[source]!.match(/\{[^{}]+\}/g)?.sort() ?? []).toEqual(source.match(/\{[^{}]+\}/g)?.sort() ?? []);
       for (const source of ['Map', 'Search map', 'Add a facility', 'Clear area search', 'Save this link. You cannot access your submission again without it.'] as const) expect(dictionary[source]).not.toBe(source);
+    }
+  });
+  it('translates recent public Community, email and About copy in every new locale', () => {
+    for (const dictionary of [italian, pl, pt, dictionaries['pt-PT']] as Array<Record<string, string>>) {
+      for (const source of ['General post', 'Message', 'Questions, ideas and notes for Community.', 'What the map covers', 'Clusters', 'Facility summary on the map', 'Reports for Oklahoma State University', 'Your email stays private and is kept for up to 180 days for submission status updates and private moderator follow-ups. No spam or promotions. You can stop these emails at any time using the link in an email.']) {
+        expect(typeof dictionary[source]).toBe('string');
+        expect(dictionary[source]).not.toBe(source);
+      }
     }
   });
   it('loads every new locale and keeps unknown source identifiers unchanged', async () => {
     const { selectLanguage, language, tr } = await import('../../src/app/language');
-    for (const locale of ['fr', 'de', 'nl', 'da', 'zh-Hans'] as const) {
+    for (const locale of ['fr', 'de', 'nl', 'da', 'it', 'pl', 'pt-BR', 'pt-PT', 'zh-Hans'] as const) {
       expect(await selectLanguage(locale)).toBe(true);
       expect(get(language)).toBe(locale); expect(document.documentElement.lang).toBe(locale);
       expect(localStorage.getItem('uec-language')).toBe(locale); expect(tr('us.fsis', locale)).toBe('us.fsis');
     }
     const calls = fetcher.mock.calls.length; await selectLanguage('fr'); expect(fetcher.mock.calls).toHaveLength(calls);
+  });
+  it('keeps every translated story complete with the original interpolation fields', () => {
+    for (const locale of Object.keys(dictionaries) as Array<keyof typeof dictionaries>) {
+      const messages = storyMessages(locale);
+      expect(Object.keys(messages).sort()).toEqual(Object.keys(englishStoryMessages).sort());
+      for (const key of Object.keys(englishStoryMessages) as Array<keyof typeof englishStoryMessages>) {
+        expect(messages[key].trim()).not.toBe('');
+        expect(messages[key].match(/\{[^{}]+\}/g)?.sort() ?? []).toEqual(englishStoryMessages[key].match(/\{[^{}]+\}/g)?.sort() ?? []);
+      }
+    }
+  });
+  it('shares the Portuguese base, applies regional wording and restores the chosen variant', async () => {
+    localStorage.setItem('uec-language', 'pt-PT');
+    const { language, languageReady, selectLanguage, tr } = await import('../../src/app/language');
+    await languageReady;
+    expect(get(language)).toBe('pt-PT');
+    expect(document.documentElement.lang).toBe('pt-PT');
+    expect(tr('Map', 'pt-PT')).toBe(dictionaries['pt-PT'].Map);
+    for (const key of Object.keys(ptOverrides)) {
+      expect(Object.hasOwn(pt, key)).toBe(true);
+      expect(tr(key, 'pt-PT')).toBe(ptOverrides[key as keyof typeof ptOverrides]);
+    }
+    const calls = fetcher.mock.calls.length;
+    expect(await selectLanguage('pt-BR')).toBe(true);
+    expect(fetcher).toHaveBeenCalledTimes(calls);
+    expect(localStorage.getItem('uec-language')).toBe('pt-BR');
+  });
+  it('retains the active locale when regional Portuguese fails and recovers on retry', async () => {
+    let unavailable = true;
+    fetcher.mockImplementation(async (input: string) => {
+      if (input.endsWith('/pt-PT.json') && unavailable) throw new Error('Synthetic unavailable override');
+      return response(assets[/\/([^/]+)\.json$/.exec(input)![1] as keyof typeof assets]);
+    });
+    const { language, selectLanguage } = await import('../../src/app/language');
+    await selectLanguage('it');
+    expect(await selectLanguage('pt-PT')).toBe(false);
+    expect(get(language)).toBe('it');
+    expect(localStorage.getItem('uec-language')).toBe('it');
+    unavailable = false;
+    expect(await selectLanguage('pt-PT')).toBe(true);
+    expect(get(language)).toBe('pt-PT');
+    expect(fetcher.mock.calls.at(-1)?.[1]).toMatchObject({ cache: 'reload', credentials: 'omit' });
+  });
+  it('rejects unknown regional override keys rather than silently accepting a broken catalog', async () => {
+    fetcher.mockImplementation(async (input: string) => response(input.endsWith('/pt-PT.json') ? { unknown: 'Invalid' } : pt));
+    const { language, selectLanguage } = await import('../../src/app/language');
+    expect(await selectLanguage('pt-PT')).toBe(false);
+    expect(get(language)).toBe('en');
   });
   it('restores a saved lazy locale without overwriting it with temporary English', async () => {
     localStorage.setItem('uec-language', 'fr');
