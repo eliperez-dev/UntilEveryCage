@@ -25,7 +25,7 @@ test.beforeEach(async ({ context }) => isolate(context));
 test('the About masthead exposes four direct destinations', async ({ page }) => {
   await page.goto('./#/about');
   const nav = page.getByRole('navigation', { name: 'Primary' });
-  await expect(nav.getByRole('link')).toHaveText(['Map', 'Data', 'Community', 'About']);
+  await expect(nav.getByRole('link')).toHaveText(['Map', 'Community', 'Data', 'About']);
   await expect(page.getByRole('button', { name: /Show (About|Database) pages/ })).toHaveCount(0);
   await expect(page.locator('#shared-about-nav, #shared-database-nav')).toHaveCount(0);
   await nav.getByRole('link', { name: 'Data', exact: true }).click();

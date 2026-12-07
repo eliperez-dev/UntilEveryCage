@@ -74,7 +74,7 @@ test('landing shows a source-backed satellite example without loading the intera
   page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) apiRequests.push(request.url()); });
   await page.goto('./');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Find facilities.Check the evidence.');
-  await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link')).toHaveText(['Map', 'Data', 'Community', 'About']);
+  await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link')).toHaveText(['Map', 'Community', 'Data', 'About']);
   await expect(page.locator('.masthead nav [aria-current]')).toHaveCount(0);
   await expect(page.locator('.hero-photo')).toHaveCount(0);
   const heroExample = page.locator('.hero-example');
@@ -158,7 +158,7 @@ test('saved Spanish choice applies to the landing and shared header', async ({ p
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Find facilities.Check the evidence.');
   await expect(page.getByRole('link', { name: 'Abrir el mapa', exact: true }).first()).toBeVisible();
   const nav = page.getByRole('navigation', { name: 'Navegación principal' });
-  await expect(nav.getByRole('link')).toHaveText(['Mapa', 'Datos', 'Comunidad', 'Acerca de']);
+  await expect(nav.getByRole('link')).toHaveText(['Mapa', 'Comunidad', 'Datos', 'Acerca de']);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   for (const link of await nav.getByRole('link').all()) {
     await expect(link).toBeVisible();

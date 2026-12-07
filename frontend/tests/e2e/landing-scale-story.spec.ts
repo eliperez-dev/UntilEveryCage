@@ -80,7 +80,7 @@ function comparisonStatements(text: StoryMessages) {
 
 test('direct dot comparison leads into both funnels while preserving the route, header and discovery', async ({ page }) => {
   await page.goto('./#/?release_id=synthetic-story'); const route = page.url();
-  await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link')).toHaveText(['Map', 'Data', 'Community', 'About']);
+  await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link')).toHaveText(['Map', 'Community', 'Data', 'About']);
   expect((await page.locator('.hero-copy').boundingBox())!.height).toBeLessThan(600);
   await expect(page.getByRole('button', { name: 'See the scale', exact: true })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Scale of Animal Use', level: 2, exact: true })).toBeVisible();
