@@ -190,6 +190,12 @@ clients must validate the identity against their map feed. More than 150,000
 matching mapped IDs returns `413` rather than a partial mask. Existing location
 and map-feed response defaults are unchanged.
 
+Both location routes accept `slaughter_volume`, `processing_volume`, and
+`slaughter_species`. These apply together to one eligible USDA FSIS observation.
+Volume values are source bands, and species require a positive source flag.
+With `include_match_detail=true`, ranked location rows may include one `search_match_detail` with the matched
+public field and value. This field is absent when no allowed display field matches.
+
 Both routes accept `us_state`, an ISO 3166-2 code such as `US-OH`. The
 spatial filter uses eligible public display points and generalized Natural Earth
 state boundaries. Records without a public map point are excluded from state

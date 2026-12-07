@@ -46,6 +46,7 @@
   import MobileSearchFilters from '../../../features/search/MobileSearchFilters.svelte';
   import { PUBLIC_SEARCH_PAGE_SIZE } from '../../dataMode';
   import MobileSearchRecords from '../../../features/search/MobileSearchRecords.svelte';
+  import { FSIS_FILTER_KEYS, FSIS_FILTER_NAMES, FSIS_FILTER_OPTIONS, writeFsisFilters, type FsisFilterKey } from '../../../features/search/fsisFilters';
   import { recordNamePresentation } from '../../../features/locations/recordNamePresentation';
   import { facilityMapZoom } from '../../../features/locations/locationPreview';
   import { DEFAULT_MAP_DISPLAY_SETTINGS, readMapDisplaySettings, saveMapDisplaySettings } from '../../components/mapDisplaySettings';
@@ -795,6 +796,7 @@
       for (const value of mapState.filters.countries) q.append('country', value);
       for (const value of mapState.filters.sources) q.append('source_filter', value);
       for (const value of mapState.filters.activities) q.append('activity', value);
+      writeFsisFilters(q, mapState.filters.fsis);
       if (mapState.selectedId) q.set("selected", mapState.selectedId);
       q.set("lat", String(viewport.centerLat));
       q.set("lon", String(viewport.centerLon));
@@ -1041,7 +1043,7 @@
   function sourceName(value: string) { return sourceDisplayName(value, candidateFacets?.sources.find(facet => facet.value === value)?.label); }
   const shortCategoryLabels: Readonly<Record<string,string>> = { animal_keeping_and_production:'Animal keeping', slaughter:'Slaughter', processing_and_preparation:'Processing', research_and_animal_use:'Research', other_regulated_premises:'Other premises', unclassified:'Unclassified' };
   function categoryName(value: string) { return tr(shortCategoryLabels[value] ?? (value in CATEGORY_PRESENTATIONS ? CATEGORY_PRESENTATIONS[value as keyof typeof CATEGORY_PRESENTATIONS].label : value), $language); }
-  function removeFilter(field: keyof LabFilters, value: string) {
+  function removeFilter(field: Exclude<keyof LabFilters, 'fsis'>, value: string) {
     dispatch({ type: 'filters', value: { ...mapState.filters, [field]: mapState.filters[field].filter(item => item !== value) } });
     dispatch({ type: 'results' });
   }
@@ -1173,7 +1175,12 @@
     dispatch({ type: 'list', value: true });
     selectSearchRecord(id, true, scrollTop);
   }
-  const retainedFilterCount=$derived(mapState.filters.categories.length+mapState.filters.countries.length+mapState.filters.sources.length+(mapState.sourceId?1:0));
+  function removeFsisFilter(key: FsisFilterKey) {
+    const fsis = { ...mapState.filters.fsis };
+    delete fsis[key];
+    updatePublicFilters({ filters: { ...mapState.filters, fsis }, sourceId: mapState.sourceId });
+  }
+  const retainedFilterCount=$derived(mapState.filters.categories.length+mapState.filters.countries.length+mapState.filters.sources.length+(mapState.sourceId?1:0)+Object.keys(mapState.filters.fsis ?? {}).length);
 
 </script>
 
@@ -1188,6 +1195,10 @@
       {#each mapState.filters.countries as value}<button type="button" aria-label={`${tr('Remove filter', $language)}: ${countryName(value)}`} onclick={() => removeFilter('countries', value)}>{countryName(value)} <span aria-hidden="true">×</span></button>{/each}
       {#each mapState.filters.categories as value}<button type="button" aria-label={`${tr('Remove filter', $language)}: ${categoryName(value)}`} onclick={() => removeFilter('categories', value)}>{categoryName(value)} <span aria-hidden="true">×</span></button>{/each}
       {#each mapState.filters.sources as value}<button type="button" aria-label={`${tr('Remove filter', $language)}: ${sourceName(value)}`} onclick={() => removeFilter('sources', value)}>{sourceName(value)} <span aria-hidden="true">×</span></button>{/each}
+      {#each FSIS_FILTER_KEYS as key (key)}
+        {@const option = FSIS_FILTER_OPTIONS[key].find(([code]) => code === mapState.filters.fsis?.[key])}
+        {#if option}<button type="button" aria-label={`${tr('Remove filter', $language)}: ${tr(FSIS_FILTER_NAMES[key], $language)}`} onclick={() => removeFsisFilter(key)}>{tr(option[1], $language)} <span aria-hidden="true">×</span></button>{/if}
+      {/each}
       {#if mapState.sourceId}<button type="button" aria-label={`${tr('Remove filter', $language)}: ${sourceName(mapState.sourceId)}`} onclick={() => chooseSource(null)}>{sourceName(mapState.sourceId)} <span aria-hidden="true">×</span></button>{/if}
     </div>
   {/if}

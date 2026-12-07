@@ -110,5 +110,6 @@ export function publicSearchFilters(state: Pick<LabState, 'query' | 'filters' | 
     ...(sourceIds.length ? { source_id: sourceIds.join(',') } : {}),
     ...(state.filters.precisions.length ? { display_precision: state.filters.precisions.join(',') } : {}),
     ...(scope?.kind === 'state' ? { us_state: scope.code } : {}),
+    ...state.filters.fsis,
   };
 }

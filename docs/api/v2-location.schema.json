@@ -7,6 +7,16 @@
   "required": ["facility_id", "canonical_name", "country_code", "city", "category", "taxonomy_display_category", "taxonomy_primary_categories", "taxonomy_leaf_activities", "taxonomy_assignments", "publication_profile", "factual_review_status", "privacy_screening_status", "project_approval", "reviewer_role", "publication_warning", "display_precision", "geometry_provenance", "latitude", "longitude", "first_observed_at", "last_observed_at", "observation_count", "lifecycle_status", "source_type", "source_rights_status", "provenance_source", "release_id", "release_ruleset_version", "provenance_source_id", "provenance_source_name", "provenance_source_url", "provenance_retrieved_at"],
   "properties": {
     "search_match": {"enum": ["exact", "words", "partial", "similar"], "description": "Present only in opt-in ranked search results; describes text matching, not factual verification."},
+    "search_match_detail": {
+      "type": "object",
+      "description": "At most one allowlisted field that explains a ranked text match.",
+      "required": ["kind", "value"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"enum": ["name", "location", "category", "establishment_id", "alternate_name", "source_classification", "source"]},
+        "value": {"type": "string", "minLength": 1, "maxLength": 160}
+      }
+    },
     "facility_id": {"type": "string", "format": "uuid"}, "canonical_name": {"type": ["string", "null"]}, "country_code": {"type": "string", "pattern": "^[A-Z]{2}$"}, "city": {"type": ["string", "null"]}, "category": {"type": "string"},
     "taxonomy_display_category": {"enum": ["animal_keeping_and_production", "slaughter", "processing_and_preparation", "research_and_animal_use", "other_regulated_premises", "unclassified"]},
     "taxonomy_primary_categories": {"type": "array", "items": {"enum": ["animal_keeping_and_production", "slaughter", "processing_and_preparation", "research_and_animal_use", "other_regulated_premises", "unclassified"]}},

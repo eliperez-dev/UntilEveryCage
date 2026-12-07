@@ -35,9 +35,10 @@ class SeededApiE2ETests(unittest.TestCase):
         self.assertEqual(forward['meta']['count_state'],'deferred')
         self.assertRegex(forward['meta']['manifest_sha256'],r'^[a-f0-9]{64}$')
         self.assertIsInstance(forward['meta']['suppression_generation'],int)
-        partial=self.ranked(q='exac',include_total='false')
+        partial=self.ranked(q='exac',include_total='false',include_match_detail='true')
         self.assertEqual([row['canonical_name'] for row in partial['data']],['E2E exact'])
         self.assertEqual(partial['data'][0]['search_match'],'partial')
+        self.assertEqual(partial['data'][0]['search_match_detail'], {'kind':'name','value':'E2E exact'})
 
     def test_ranked_pagination_count_and_map_use_same_membership(self):
         first=self.ranked(q='E2E',include_total='false',limit=1)

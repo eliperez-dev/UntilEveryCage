@@ -4941,6 +4941,10 @@ pub struct V2LocationParams {
     pub include_total: Option<bool>,
     /// Text search pages may leave the exact total to the matching map request.
     pub defer_total: Option<bool>,
+    pub include_match_detail: Option<bool>,
+    pub slaughter_volume: Option<String>,
+    pub processing_volume: Option<String>,
+    pub slaughter_species: Option<String>,
 }
 
 impl V2LocationParams {
@@ -4951,13 +4955,58 @@ impl V2LocationParams {
         self.country_code.is_none() && self.filters_except_taxonomy_and_country_are_unfiltered()
     }
     fn filters_except_taxonomy_and_country_are_unfiltered(&self) -> bool {
-        self.source_id.is_none() && self.region.is_none() && self.us_state.is_none()
+        self.slaughter_volume.is_none() && self.processing_volume.is_none() && self.slaughter_species.is_none()
+            && self.source_id.is_none() && self.region.is_none() && self.us_state.is_none()
             && self.category.is_none() && self.source_type.is_none()
             && self.display_precision.is_none() && self.lifecycle_status.is_none() && self.q.is_none()
             && self.min_lon.is_none() && self.min_lat.is_none() && self.max_lon.is_none() && self.max_lat.is_none()
             && self.radius_km.is_none() && self.latitude.is_none() && self.longitude.is_none()
     }
 }
+
+// These keys represent positive FSIS directory flags. Generic slaughter
+// markers cannot establish an individual animal group.
+fn fsis_filter_values(params: &V2LocationParams) -> Result<Option<Value>, &'static str> {
+    let species: &[&str] = match params.slaughter_species.as_deref() {
+        None => &[],
+        Some("cattle") => &["cattle", "cattle_slaughter", "beef_cow_slaughter", "dairy_cow_slaughter", "bull_slaughter", "steer_slaughter", "heifer_slaughter", "calf_slaughter", "veal_calf_slaughter"],
+        Some("pigs") => &["pigs", "swine", "hogs", "swine_slaughter", "hog_slaughter", "sow_slaughter"],
+        Some("chickens") => &["chicken", "chickens", "chicken_slaughter", "young_chicken_slaughter", "mature_chicken_slaughter"],
+        Some("turkeys") => &["turkey", "turkeys", "turkey_slaughter", "young_turkey_slaughter", "mature_turkey_slaughter"],
+        Some("ducks") => &["duck", "ducks", "duck_slaughter"],
+        Some("sheep") => &["sheep", "lamb", "sheep_slaughter", "lamb_slaughter"],
+        Some("goats") => &["goat", "goats", "goat_slaughter"],
+        _ => return Err("slaughter_species is unsupported"),
+    };
+    for volume in [&params.slaughter_volume, &params.processing_volume] {
+        if volume.as_deref().is_some_and(|value| !matches!(value, "1" | "2" | "3" | "4" | "5")) {
+            return Err("volume filters must use a band from 1 to 5");
+        }
+    }
+    if params.slaughter_volume.is_none() && params.processing_volume.is_none() && species.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(json!({"slaughter_volume_category": params.slaughter_volume,
+        "processing_volume_category": params.processing_volume, "species": species})))
+}
+
+// All casts operate on allowlisted projection fields. Scope the classification
+// and volume bands to FSIS, whose codebook defines their meaning.
+const FSIS_FILTER_SQL: &str = r#"
+    fsis.provenance_source_id = 'us.fsis'
+    AND NOT EXISTS (
+      SELECT 1 FROM jsonb_each_text($22::text::jsonb - 'species') requested(field,band)
+      WHERE band IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM jsonb_array_elements(COALESCE(fsis.public_detail->'source_volume_categories','[]'::jsonb)) value
+        WHERE COALESCE(value->'provenance'->>'source_field',value->>'provenance')=requested.field
+          AND btrim(value->>'code') ~ ('^' || band || '([.]0+)?$')
+      )
+    )
+    AND (jsonb_array_length($22::text::jsonb->'species')=0 OR EXISTS (
+      SELECT 1 FROM jsonb_each_text(COALESCE(fsis.public_detail->'species_slaughtered','{}'::jsonb)) flag(field,value)
+      WHERE ($22::text::jsonb->'species') ? flag.field AND lower(btrim(flag.value)) IN ('yes','y','true','1')
+    ))
+"#;
 
 /// Query shape for the authenticated, configured candidate release only.
 /// Private acquisition/activity filters remain distinct from public provenance
@@ -5011,6 +5060,8 @@ pub struct V2Location {
     pub provenance_retrieved_at: chrono::DateTime<chrono::Utc>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub search_match: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub search_match_detail: Option<Value>,
 }
 
 fn v2_public_legacy_search_predicate(row: &str, search_parameter: &str) -> String {
@@ -5139,6 +5190,9 @@ pub async fn get_v2_map_matches_handler(
     if params.include_total.is_some() {
         return v2_error(StatusCode::BAD_REQUEST, "invalid_include_total", "map matches always include the exact total");
     }
+    if params.include_match_detail.is_some() {
+        return v2_error(StatusCode::BAD_REQUEST, "invalid_include_match_detail", "map matches return IDs only");
+    }
     get_v2_locations_response(state, params, true).await
 }
 
@@ -5182,6 +5236,11 @@ async fn get_v2_locations_response(
     params: V2LocationParams,
     map_matches: bool,
 ) -> Response<axum::body::Body> {
+    let fsis_filters = match fsis_filter_values(&params) {
+        Ok(filters) => filters,
+        Err(message) => return v2_error(StatusCode::BAD_REQUEST, "invalid_fsis_filter", message),
+    };
+    let fsis_filter_parameter = fsis_filters.as_ref().map(Value::to_string);
     if params
         .profile
         .as_deref()
@@ -5519,7 +5578,7 @@ async fn get_v2_locations_response(
     let requested_profile = params.profile.as_deref().unwrap_or("official");
     let inline_matches = !map_matches && !defer_total && params.include_map_matches == Some(true)
         && requested_profile == "official" && cursor.is_none() && effective_offset == 0
-        && (search_text.is_some() || state_geometry.is_some() || radius_km.is_some() || min_lon.is_some());
+        && (search_text.is_some() || state_geometry.is_some() || radius_km.is_some() || min_lon.is_some() || fsis_filters.is_some());
     let read_map_identity = map_matches || inline_matches || ranked_search;
     let release = transaction.query_opt(r#"
         SELECT r.release_id, r.ruleset_version, r.created_at, r.profile,
@@ -5594,6 +5653,7 @@ async fn get_v2_locations_response(
             "category":params.category,"categories":category_keys,"precision":params.display_precision,
             "lifecycle":params.lifecycle_status,"source_type":params.source_type,"state":params.us_state,
             "bounds":[min_lon,min_lat,max_lon,max_lat],"radius":radius_km,"longitude":longitude,"latitude":latitude,
+            "fsis":fsis_filters,
         })))
     } else { None };
     let ranked_cursor = match (params.cursor.as_deref(), search_fingerprint.as_deref()) {
@@ -5617,6 +5677,11 @@ async fn get_v2_locations_response(
     } else if search_text.is_some() {
         (if ranked_search { public_search::matches_cte("$8", search_mode == "fuzzy") }
          else { v2_public_search_matches_cte("$8") }, "search_matches")
+    } else if fsis_filters.is_some() {
+        (format!(r#"fsis_matches AS MATERIALIZED (
+            SELECT fsis.facility_id, fsis.observation_id FROM uec.public_discovery_read_model_rows fsis
+            WHERE fsis.release_id=$1 AND $8::text IS NULL AND {FSIS_FILTER_SQL}
+        )"#), "fsis_matches")
     } else if state_geometry.is_some() {
         (format!(r#"state_matches AS MATERIALIZED (
           SELECT stored.facility_id, stored.observation_id
@@ -5660,6 +5725,13 @@ async fn get_v2_locations_response(
               AND assignment.primary_key = ANY($20::text[])))"#;
     // Viewport boxes are planar longitude/latitude bounds. Casting a global
     // envelope to geography can be invalid or select the opposite hemisphere.
+    let fsis_predicate = if matches_relation == "fsis_matches" { String::new() } else {
+        format!(r#"AND ($22::text IS NULL OR EXISTS (
+            SELECT 1 FROM uec.public_discovery_read_model_rows fsis
+            WHERE fsis.release_id=$1 AND fsis.facility_id=history.facility_id
+              AND fsis.observation_id=history.observation_id AND {FSIS_FILTER_SQL}
+        ))"#)
+    };
     let discovery_predicates = format!(r#"
           WHERE ($19::text IS NULL OR history.provenance_source_id = ANY(string_to_array($19, ',')))
             AND ($2::text IS NULL OR history.country_code = ANY(string_to_array($2, ',')))
@@ -5672,6 +5744,7 @@ async fn get_v2_locations_response(
             AND ($13::double precision IS NULL OR ST_DWithin(history.display_location, ST_SetSRID(ST_Point($14, $15), 4326)::geography, $13 * 1000))
             {state_filter}
             {taxonomy_filter}
+            {fsis_predicate}
     "#);
     let ranked_column = if ranked_search { ", matches.search_rank" } else { "" };
     let ranked_eligibility = if ranked_search { "AND matches.search_rank > 0" } else { "" };
@@ -5714,16 +5787,16 @@ async fn get_v2_locations_response(
         };
         // The list reserves parameters 16..18 for pagination. The ID projection
         // has none; compact those slots without duplicating filter SQL.
-        let matches_ctes = filtered_ctes.replace("$19", "$16").replace("$20", "$17").replace("$21", "$18");
+        let matches_ctes = filtered_ctes.replace("$19", "$16").replace("$20", "$17").replace("$21", "$18").replace("$22", "$19");
         let query_start = Instant::now();
         let row = match transaction.query_one(&format!(r#"
             WITH {matches_ctes}
             SELECT (SELECT count(*)::bigint FROM filtered),
-                   ARRAY(SELECT facility_id FROM filtered WHERE mapped ORDER BY facility_id LIMIT $19)
+                   ARRAY(SELECT facility_id FROM filtered WHERE mapped ORDER BY facility_id LIMIT $20)
         "#), &[&promoted_release_id, &params.country_code, &params.region, &params.category,
             &params.display_precision, &params.lifecycle_status, &params.source_type, &search_text,
             &min_lon, &min_lat, &max_lon, &max_lat, &radius_km, &longitude, &latitude,
-            &params.source_id, &category_keys, &state_geometry, &(PUBLIC_MAP_FEED_MAX_FEATURES + 1)]).await {
+            &params.source_id, &category_keys, &state_geometry, &fsis_filter_parameter, &(PUBLIC_MAP_FEED_MAX_FEATURES + 1)]).await {
             Ok(row) => row,
             Err(error) => return discovery_query_error(error),
         };
@@ -5784,7 +5857,7 @@ async fn get_v2_locations_response(
             SELECT other.observation_id
             FROM {matches_relation} other
             JOIN LATERAL (
-              SELECT candidate.provenance_source_id, candidate.country_code, candidate.city,
+              SELECT candidate.facility_id, candidate.provenance_source_id, candidate.country_code, candidate.city,
                      candidate.classification_category, candidate.display_precision, candidate.lifecycle_status,
                      candidate.provenance_origin_type, candidate.display_location, candidate.observation_id
               FROM {public_read_model} candidate
@@ -5808,7 +5881,7 @@ async fn get_v2_locations_response(
           SELECT DISTINCT ON (stored.facility_id) stored.facility_id, stored.observation_id
           FROM uec.public_discovery_read_model_rows stored
           JOIN LATERAL (
-            SELECT candidate.provenance_source_id, candidate.country_code, candidate.city,
+            SELECT candidate.facility_id, candidate.provenance_source_id, candidate.country_code, candidate.city,
                    candidate.classification_category, candidate.display_precision, candidate.lifecycle_status,
                    candidate.provenance_origin_type, candidate.display_location, candidate.observation_id
             FROM {public_read_model} candidate
@@ -5867,6 +5940,10 @@ async fn get_v2_locations_response(
         String::new()
     };
     let rank_projection = if ranked_search { "page.search_rank" } else { "0::integer" };
+    let include_match_detail = ranked_search && params.include_match_detail == Some(true);
+    let (match_detail_projection, match_detail_join) = if include_match_detail {
+        (", match_detail.detail::text", public_search::MATCH_DETAIL_JOIN)
+    } else { ("", "") };
     let result_order = if ranked_search { "page.search_rank DESC, history.facility_id, history.observation_id" }
         else { "history.facility_id, history.observation_id" };
     // Both paths enrich only the live-eligible, stable page.
@@ -5888,7 +5965,7 @@ async fn get_v2_locations_response(
                COALESCE(taxonomy.leaf_activities, '[]'::jsonb)::text,
                COALESCE(taxonomy.assignments, '[]'::jsonb)::text,
                history.geometry_provenance::text,
-               page.total_count{inline_projection}, {rank_projection}
+               page.total_count{inline_projection}, {rank_projection}{match_detail_projection}
         FROM page_with_total AS page
         LEFT JOIN LATERAL (
           SELECT eligible.*
@@ -5908,13 +5985,14 @@ async fn get_v2_locations_response(
           WHERE s.observation_id=history.observation_id AND s.taxonomy_version='uec-taxonomy-v1'
             AND NOT EXISTS (SELECT 1 FROM uec.observation_taxonomy_assignment_sets newer WHERE newer.observation_id=s.observation_id AND newer.taxonomy_version=s.taxonomy_version AND (newer.created_at,newer.assignment_set_id)>(s.created_at,s.assignment_set_id))
         ) taxonomy ON TRUE
+        {match_detail_join}
         ORDER BY {result_order}
     "#);
     let query_start = Instant::now();
     let result = if cached_total.is_some() {
         transaction.query(&list_query, &[&promoted_release_id, &cursor, &query_limit, &effective_offset, &category_keys, &params.country_code]).await
     } else {
-        transaction.query(&list_query, &[&promoted_release_id, &params.country_code, &params.region, &params.category, &params.display_precision, &params.lifecycle_status, &params.source_type, &search_text, &min_lon, &min_lat, &max_lon, &max_lat, &radius_km, &longitude, &latitude, &cursor, &query_limit, &effective_offset, &params.source_id, &category_keys, &state_geometry]).await
+        transaction.query(&list_query, &[&promoted_release_id, &params.country_code, &params.region, &params.category, &params.display_precision, &params.lifecycle_status, &params.source_type, &search_text, &min_lon, &min_lat, &max_lon, &max_lat, &radius_km, &longitude, &latitude, &cursor, &query_limit, &effective_offset, &params.source_id, &category_keys, &state_geometry, &fsis_filter_parameter]).await
     };
     let rows = match result {
         Ok(rows) => rows,
@@ -5975,6 +6053,9 @@ async fn get_v2_locations_response(
             provenance_source_url: row.get(21),
             provenance_retrieved_at: row.get(22),
             search_match: ranked_search.then(|| public_search::match_kind(row.get(rank_index)).to_owned()),
+            search_match_detail: if include_match_detail {
+                row.get::<_, Option<String>>(rank_index + 1).and_then(|value| serde_json::from_str(&value).ok())
+            } else { None },
         })
         .collect::<Vec<_>>();
     let next_cursor = if has_next {
@@ -6196,6 +6277,7 @@ pub async fn get_v2_location_detail_handler(
         provenance_source_url: row.get(21),
         provenance_retrieved_at: row.get(22),
         search_match: None,
+        search_match_detail: None,
     };
     if transaction.commit().await.is_err() {
         return (
@@ -7715,6 +7797,7 @@ mod v2_api_tests {
             provenance_source_url: "https://example.invalid".into(),
             provenance_retrieved_at: chrono::Utc::now(),
             search_match: None,
+            search_match_detail: None,
         };
         let json = serde_json::to_value(item).unwrap();
         assert_eq!(json["display_precision"], "city");

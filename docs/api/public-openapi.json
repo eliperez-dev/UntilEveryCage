@@ -74,6 +74,9 @@
           {
             "$ref": "#/components/parameters/q"
           },
+          {"$ref": "#/components/parameters/slaughter_volume"},
+          {"$ref": "#/components/parameters/processing_volume"},
+          {"$ref": "#/components/parameters/slaughter_species"},
           {
             "name": "search_mode", "in": "query", "description": "Literal substring matching by default. words requires every normalized word or partial word; fuzzy adds controlled spelling matches. All existing filters stay strict.",
             "schema": {"type": "string", "enum": ["literal", "words", "fuzzy"], "default": "literal"}
@@ -87,6 +90,12 @@
             "in": "query",
             "description": "On the first official text or spatial search page, optionally include the complete map mask when at most 4,096 facilities match. If omitted from the response, read /api/v2/map/matches separately.",
             "schema": { "type": "boolean" }
+          },
+          {
+            "name": "include_match_detail",
+            "in": "query",
+            "description": "Opt in to one public matching-field explanation per ranked result where available.",
+            "schema": {"type": "boolean", "default": false}
           },
           {
             "name": "defer_total",
@@ -934,6 +943,9 @@
           {
             "$ref": "#/components/parameters/q"
           },
+          {"$ref": "#/components/parameters/slaughter_volume"},
+          {"$ref": "#/components/parameters/processing_volume"},
+          {"$ref": "#/components/parameters/slaughter_species"},
           {
             "name": "search_mode", "in": "query", "description": "Literal substring matching by default. words requires every normalized word or partial word; fuzzy adds controlled spelling matches. All existing filters stay strict.",
             "schema": {"type": "string", "enum": ["literal", "words", "fuzzy"], "default": "literal"}
@@ -2523,6 +2535,9 @@
       }
     },
     "parameters": {
+      "slaughter_volume": {"name": "slaughter_volume", "in": "query", "description": "USDA FSIS slaughter volume band, in head over the trailing 360 days. Bands 1–5 start at under 1,000, 1,000, 10,000, 100,000 and 10 million respectively.", "schema": {"type": "string", "enum": ["1", "2", "3", "4", "5"]}},
+      "processing_volume": {"name": "processing_volume", "in": "query", "description": "USDA FSIS processing volume band, in pounds per month. Bands 1–5 start at under 10,000, 10,000, 100,000, 1 million and 10 million respectively.", "schema": {"type": "string", "enum": ["1", "2", "3", "4", "5"]}},
+      "slaughter_species": {"name": "slaughter_species", "in": "query", "description": "Requires a positive USDA FSIS slaughter flag for the selected animal group.", "schema": {"type": "string", "enum": ["cattle", "pigs", "chickens", "turkeys", "ducks", "sheep", "goats"]}},
       "profile": {
         "name": "profile",
         "in": "query",

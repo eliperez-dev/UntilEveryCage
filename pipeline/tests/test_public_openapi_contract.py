@@ -122,7 +122,7 @@ class PublicOpenApiContractTests(unittest.TestCase):
         schema = self.resolve(location)
         rust_fields = self.fields(self.rust, "V2Location")
         self.assertEqual(set(schema["properties"]), rust_fields)
-        self.assertEqual(set(schema["required"]), rust_fields - {"search_match"})
+        self.assertEqual(set(schema["required"]), rust_fields - {"search_match", "search_match_detail"})
         self.assertEqual(schema["properties"]["search_match"]["enum"], ["exact", "words", "partial", "similar"])
         self.assertFalse(schema["additionalProperties"])
         self.assertEqual(schema["properties"]["privacy_screening_status"], {"const": "passed"})
@@ -131,11 +131,12 @@ class PublicOpenApiContractTests(unittest.TestCase):
         location_queries = self.query_names("/api/v2/locations")
         self.assertEqual(location_queries, self.fields(self.rust, "V2LocationParams"))
         body = self.handler(self.rust, "get_v2_locations_response")
-        self.assertTrue(location_queries <= set(re.findall(r"params\s*\.\s*(\w+)", body)))
+        fsis = self.rust.split("fn fsis_filter_values(", 1)[1].split("const FSIS_FILTER_SQL", 1)[0]
+        self.assertTrue(location_queries <= set(re.findall(r"params\s*\.\s*(\w+)", body + fsis)))
         self.assertIn("get_v2_locations_response(state, params, false)", self.handler(self.rust, "get_v2_locations_handler"))
         matches = self.handler(self.rust, "get_v2_map_matches_handler")
         self.assertIn("get_v2_locations_response(state, params, true)", matches)
-        list_only = {"limit", "offset", "cursor", "include_map_matches", "defer_total", "include_total"}
+        list_only = {"limit", "offset", "cursor", "include_map_matches", "defer_total", "include_total", "include_match_detail"}
         self.assertEqual(self.query_names("/api/v2/map/matches"), location_queries - list_only)
         facets = self.handler(self.rust, "get_v2_facets_handler")
         # Helper methods on the parameter object are not query parameters.

@@ -47,7 +47,9 @@ async function install(page:Page, busyOnceFor?: string, inlineMask?: 'current' |
       (!params.category_keys || String(params.category_keys).split(',').includes(row.category!)) &&
       (!params.display_precision || String(params.display_precision).split(',').includes(row.display_precision)) &&
       (!params.min_lon || (row.longitude !== null && row.latitude !== null && row.longitude >= Number(params.min_lon) && row.longitude <= Number(params.max_lon) && row.latitude >= Number(params.min_lat) && row.latitude <= Number(params.max_lat))) &&
-      (!params.radius_km || row.latitude !== null) && (!params.us_state || row.latitude !== null));
+      (!params.radius_km || row.latitude !== null) && (!params.us_state || row.latitude !== null) &&
+      (!params.slaughter_volume || (params.slaughter_volume === '2' && row.category === 'slaughter')) &&
+      (!params.slaughter_species || (params.slaughter_species === 'cattle' && row.category === 'slaughter')));
     let body:unknown;
     if(path === '/api/v2/releases/manifest') body = {api_version:'v2',data:{...identity,manifest:{}}};
     else if(path === '/api/v2/locations') {
@@ -76,6 +78,29 @@ async function open(page: Page) {
   await page.goto(`./#/map?release_id=${release}&list=closed&lat=38.8&lon=-94.45&z=8`);
   await expect(page.locator('.maplibregl-canvas')).toBeVisible({ timeout: 15_000 });
 }
+
+test('USDA research filters stay in sync with the map and shared URL', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 812 });
+  const { calls } = await install(page);
+  await open(page);
+  await page.getByRole('combobox', { name: 'Search across public release records' }).focus();
+  await page.getByRole('button', { name: 'Filters', exact: true }).click();
+  await page.getByText('USDA slaughter and processing', { exact: true }).click();
+  await page.getByRole('combobox', { name: 'Slaughter volume (animals / 360 days)', exact: true }).selectOption('2');
+  await page.getByRole('combobox', { name: 'Animals slaughtered', exact: true }).selectOption('cattle');
+  await expect.poll(() => calls.some(call => call.path === '/api/v2/map/matches'
+    && call.params.slaughter_volume === '2' && call.params.slaughter_species === 'cattle')).toBe(true);
+  expect(calls.some(call => call.path === '/api/v2/locations'
+    && call.params.slaughter_volume === '2' && call.params.slaughter_species === 'cattle')).toBe(true);
+  await expect.poll(() => new URL(page.url()).hash).toContain('slaughter_species=cattle');
+  await page.getByRole('button', { name: 'Back to results', exact: true }).click();
+  const chip = page.getByRole('button', { name: 'Remove filter: Animals slaughtered', exact: true });
+  await expect(chip).toBeVisible();
+  await chip.click();
+  await expect(chip).toHaveCount(0);
+  await expect.poll(() => new URL(page.url()).hash).not.toContain('slaughter_species=');
+  await expect.poll(() => new URL(page.url()).hash).toContain('slaughter_volume=2');
+});
 
 for (const width of [390, 1440]) test(`search preloads before opening and reuses results at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 812 });

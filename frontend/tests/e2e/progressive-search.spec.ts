@@ -6,7 +6,8 @@ const stamp = '2026-01-01T00:00:00Z';
 const meta = { profile: 'official', release_id: release, ruleset_version: 'synthetic-rules', release_created_at: stamp };
 const id = (index: number) => `550e8400-e29b-41d4-a716-${String(index).padStart(12, '0')}`;
 const row = (index: number, name = `Synthetic Northbrank ${index}`) => ({ facility_id: id(index), canonical_name: name, city: 'Synthetic city', country_code: 'US', category: 'processing_and_preparation', taxonomy_display_category: 'processing_and_preparation', taxonomy_primary_categories: ['processing_and_preparation'], source_type: 'official', publication_profile: 'official', factual_review_status: 'reviewed', privacy_screening_status: 'passed', project_approval: 'approved', reviewer_role: null, publication_warning: null, display_precision: 'unmapped', latitude: null, longitude: null, first_observed_at: null, last_observed_at: stamp, observation_count: 1, lifecycle_status: 'active_observed', provenance_source_id: 'synthetic-source', provenance_source: null, provenance_source_name: 'Synthetic register', provenance_source_url: 'https://example.test/register', provenance_retrieved_at: stamp, source_rights_status: 'cleared', release_id: release, release_ruleset_version: 'synthetic-rules' });
-const strong = { ...row(1, 'Synthetic Northbank Poultry'), search_match: 'words' };
+const strong = { ...row(1, 'Synthetic Northbank Poultry'), search_match: 'words',
+  search_match_detail: { kind: 'alternate_name', value: 'Northbank' } };
 const expanded = [strong, ...Array.from({ length: 26 }, (_, index) => ({ ...row(index + 2), search_match: 'similar' }))];
 function gate() { let release!: () => void; const promise = new Promise<void>(resolve => release = resolve); return { promise, release }; }
 
@@ -62,6 +63,9 @@ for (const width of [390, 1280]) test(`strong results appear before expansion an
   const list = page.locator('#field-record-list');
   await expect(list.locator('[data-record-id]')).toHaveCount(1);
   await expect(list.getByText('Synthetic Northbank Poultry', { exact: true })).toBeVisible();
+  await expect(list.locator('.match-detail')).toHaveText('Also known as · Northbank');
+  await expect(list.locator('.match-detail mark')).toHaveText('Northbank');
+  await expect(list.locator('.row-copy strong mark')).toHaveCount(0);
   await expect(page.getByText('1 shown · searching for similar matches…', { exact: true }).first()).toBeVisible();
   expect(calls.filter(call => call.path === '/api/v2/map/matches' && call.params.q)).toHaveLength(0);
   expect(calls.find(call => call.params.search_mode === 'words')?.params.include_total).toBe('false');

@@ -116,6 +116,10 @@ const detailFactsShape = {
 // and must not be invented in a frontend DTO.
 const locationShape = {
   search_match: z.enum(['exact', 'words', 'partial', 'similar']).optional(),
+  search_match_detail: z.object({
+    kind: z.enum(['name', 'location', 'category', 'establishment_id', 'alternate_name', 'source_classification', 'source']),
+    value: z.string().min(1).max(320),
+  }).strict().optional(),
   facility_id: z.string().uuid(),
   canonical_name: z.string().nullable(),
   country_code: z.string().regex(/^[A-Z]{2}$/),

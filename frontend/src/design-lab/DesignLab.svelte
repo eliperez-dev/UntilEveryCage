@@ -142,6 +142,7 @@
       id: location.id,
       name: location.name,
       ...(location.searchMatch ? { searchMatch: location.searchMatch } : {}),
+      ...(location.searchMatchDetail ? { searchMatchDetail: location.searchMatchDetail } : {}),
       ...(location.nameProvided === undefined ? {} : { nameProvided: location.nameProvided }),
       category: CATEGORY_PRESENTATIONS[location.taxonomy?.displayCategory ?? 'unclassified'].label,
       country: location.countryCode ?? location.region,
@@ -339,10 +340,11 @@
         const manifest = $publicReleaseManifestIdentity;
         const filters = publicSearchFilters({ ...labState, query });
         const ranked = Boolean(filters.q);
-        const includeMapMatches = !ranked && reset && manifest !== null && labState.searchScope !== null;
+        const includeMapMatches = !ranked && reset && manifest !== null
+          && (labState.searchScope !== null || Object.keys(labState.filters.fsis ?? {}).length > 0);
         const deferTotal = manifest !== null && canSearchRecords(filters.q ?? '');
         const requestedMode = ranked ? reset ? 'words' : resolvedSearchMode : undefined;
-        const pageFilters = { ...filters, ...(requestedMode ? { search_mode: requestedMode, include_total: false } : {}), cursor: reset ? undefined : nextCursor ?? undefined, limit: PUBLIC_SEARCH_PAGE_SIZE };
+        const pageFilters = { ...filters, ...(requestedMode ? { search_mode: requestedMode, include_total: false, include_match_detail: true } : {}), cursor: reset ? undefined : nextCursor ?? undefined, limit: PUBLIC_SEARCH_PAGE_SIZE };
         const page = await retrySearchBusy(() => publicLocationRepository.list(
           'official', pageFilters, controller.signal, releaseId, includeMapMatches, deferTotal,
         ), controller.signal, busy => { if (listAbort === controller) listBusy = busy; });
@@ -377,7 +379,7 @@
           // waits for the resolved mode; partial list IDs never become a pin mask.
           searchRefining = true; searchRefinementError = false; listRefreshing = false; candidateTotalCount = null;
           try {
-            const expanded = await retrySearchBusy(() => publicLocationRepository.list('official', { ...filters, search_mode: 'fuzzy', include_total: false, limit: PUBLIC_SEARCH_PAGE_SIZE }, controller.signal, releaseId), controller.signal, busy => { if (listAbort === controller) listBusy = busy; });
+            const expanded = await retrySearchBusy(() => publicLocationRepository.list('official', { ...filters, search_mode: 'fuzzy', include_total: false, include_match_detail: true, limit: PUBLIC_SEARCH_PAGE_SIZE }, controller.signal, releaseId), controller.signal, busy => { if (listAbort === controller) listBusy = busy; });
             if (!current()) return;
             if (!expanded.search || expanded.search.mode !== 'fuzzy' || !manifest || !matchesSearchIdentity(expanded.search, manifest)) throw new Error('Search snapshot changed');
             const suffix = expandedSearchSuffix(mapped, expanded.locations.map(mapPublicLocation));
@@ -469,7 +471,7 @@
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
     if (!dataActive) return;
-    const listKey = `${labState.query}\u0000${sourceId ?? ''}\u0000${labState.filters.categories.join(',')}\u0000${labState.filters.precisions.join(',')}\u0000${labState.filters.countries.join(',')}\u0000${labState.filters.sources.join(',')}\u0000${labState.filters.activities.join(',')}\u0000${JSON.stringify(labState.searchScope)}\u0000${mode === 'public-release' ? $publicReleaseIdentity ?? '' : ''}`;
+    const listKey = `${labState.query}\u0000${sourceId ?? ''}\u0000${JSON.stringify(labState.filters)}\u0000${JSON.stringify(labState.searchScope)}\u0000${mode === 'public-release' ? $publicReleaseIdentity ?? '' : ''}`;
     if (shouldScheduleListLoad(mode, $publicReleaseId, observedListKey, listKey)) {
       observedListKey = listKey;
       if (searchTimer) clearTimeout(searchTimer);
@@ -490,7 +492,8 @@
   // one authoritative all-ID response, never from the currently loaded list page.
   $effect(() => {
     if (!dataActive) return;
-    const required = mode === 'public-release' && (canSearchRecords(labState.query) || labState.searchScope !== null);
+    const required = mode === 'public-release' && (canSearchRecords(labState.query) || labState.searchScope !== null
+      || Object.keys(labState.filters.fsis ?? {}).length > 0);
     const identity = $publicReleaseManifestIdentity;
     if (!required) {
       mapMatchesSearchKey = null;

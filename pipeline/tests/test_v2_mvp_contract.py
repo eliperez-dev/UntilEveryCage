@@ -62,7 +62,7 @@ class V2MvpContractTests(unittest.TestCase):
         properties = set(self.location_schema["properties"])
         required = set(self.location_schema["required"])
         self.assertTrue(self.location_schema["additionalProperties"] is False)
-        self.assertEqual(properties - required, {"search_match"})
+        self.assertEqual(properties - required, {"search_match", "search_match_detail"})
         self.assertTrue(required <= properties)
         self.assertEqual(self.freeze["schema_version"], "uec-location-projection-v1")
 

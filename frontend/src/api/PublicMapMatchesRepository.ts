@@ -26,7 +26,7 @@ export class PublicMapMatchesRepository {
   async get(filters: LocationFilters, expected: PublicReleaseIdentity, signal?: AbortSignal): Promise<PublicMapMatches> {
     const params = new URLSearchParams({ profile: 'official', release_id: expected.releaseId });
     for (const [key, value] of Object.entries(filters)) {
-      if (['cursor', 'offset', 'limit', 'include_total', 'defer_total'].includes(key) || value === undefined || value === '') continue;
+      if (['cursor', 'offset', 'limit', 'include_total', 'defer_total', 'include_match_detail'].includes(key) || value === undefined || value === '') continue;
       if (key === 'category_keys') { if (Array.isArray(value) && value.length) params.set(key, [...new Set(value)].join(',')); }
       else params.set(key, String(value));
     }

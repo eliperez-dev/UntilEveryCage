@@ -79,6 +79,47 @@ pub fn match_kind(rank: i32) -> &'static str {
     match rank { 5000.. => "exact", 3000.. => "words", 2000.. => "partial", _ => "similar" }
 }
 
+// Score only the public fields of the live-eligible page. Never expose the
+// aggregated search document or use it as display text.
+pub const MATCH_DETAIL_JOIN: &str = r#"
+    LEFT JOIN LATERAL (
+      SELECT jsonb_build_object('kind', fields.kind, 'value', left(fields.value, 160)) AS detail
+      FROM uec.public_discovery_read_model_rows stored
+      CROSS JOIN LATERAL (
+        SELECT * FROM (VALUES
+          (1, 'name', history.canonical_name),
+          (2, 'location', concat_ws(', ', history.city, history.country_code)),
+          (3, 'category', replace(history.classification_category, '_', ' ')),
+          (4, 'establishment_id', stored.public_detail->>'establishment_number'),
+          (4, 'establishment_id', stored.public_detail->>'establishment_id'),
+          (6, 'source_classification', stored.public_detail->>'native_activity_label'),
+          (6, 'source_classification', stored.public_detail->>'native_activity_code'),
+          (7, 'source', history.provenance_source_name)
+        ) AS field(priority,kind,value)
+        UNION ALL
+        SELECT 5, 'alternate_name', alias
+        FROM jsonb_array_elements_text(coalesce(stored.public_detail->'alternate_names','[]'::jsonb)) alias
+        UNION ALL
+        SELECT 6, 'source_classification', codes.value
+        FROM jsonb_array_elements(coalesce(taxonomy.assignments,'[]'::jsonb)) AS entries(entry)
+        CROSS JOIN LATERAL (VALUES (entry->>'source_label'), (entry->>'source_code')) codes(value)
+      ) fields
+      CROSS JOIN LATERAL (
+        SELECT uec.public_search_normalize(fields.value) AS value
+      ) normalized
+      CROSS JOIN LATERAL (
+        SELECT COALESCE(NULLIF(uec.public_search_rank(normalized.value, normalized.value, $8, false), 0),
+          (SELECT 1000 + count(*)::integer FROM unnest(uec.public_search_terms($8)) term
+           WHERE length(term)>=2 AND strpos(normalized.value, term)>0 HAVING count(*)>0), 0) AS score
+      ) rating
+      WHERE stored.release_id=history.release_id AND stored.facility_id=history.facility_id
+        AND stored.observation_id=history.observation_id AND fields.value IS NOT NULL
+        AND rating.score>0 AND (fields.kind <> 'establishment_id' OR rating.score=5000)
+      ORDER BY rating.score DESC, fields.priority, fields.value
+      LIMIT 1
+    ) match_detail ON TRUE
+"#;
+
 #[cfg(test)]
 mod tests {
     use super::*;

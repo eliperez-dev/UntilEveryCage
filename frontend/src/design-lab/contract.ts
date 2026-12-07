@@ -6,7 +6,7 @@ export type Direction = (typeof DIRECTIONS)[number];
 export type Scenario = (typeof SCENARIOS)[number];
 export type Precision = 'exact' | 'source_reported' | 'approximate' | 'city' | 'coarse' | 'unmapped';
 export type Basemap = 'vector' | 'muted' | 'satellite';
-export type LabFilters = Readonly<{ categories: readonly string[]; precisions: readonly Precision[]; countries: readonly string[]; sources: readonly string[]; activities: readonly string[] }>;
+export type LabFilters = Readonly<{ categories: readonly string[]; precisions: readonly Precision[]; countries: readonly string[]; sources: readonly string[]; activities: readonly string[]; fsis?: import('../features/search/fsisFilters').FsisFilters }>;
 
 export type LabRecord = Readonly<{
   id: string; name: string; nameProvided?: boolean; category: string; country: string; locality: string;
@@ -18,6 +18,7 @@ export type LabRecord = Readonly<{
   factualReviewStatus?: string; privacyScreeningStatus?: string; publicationStatus?: string;
   projectApproval?: boolean;
   searchMatch?: import('../features/search/rankedSearch').SearchMatch;
+  searchMatchDetail?: import('../features/search/rankedSearch').SearchMatchDetail;
   taxonomy?: import('../domain/taxonomy').TaxonomyClassification;
   sourceName?: string | null;
   sourceUrl?: string | null;

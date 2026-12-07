@@ -2,6 +2,7 @@ import { DEFAULT_LAB_STATE, DIRECTIONS, SCENARIOS, type LabAction, type LabFilte
 import { TAXONOMY_PRIMARY_KEYS } from '../domain/taxonomy';
 import { isSearchScope } from '../features/search/powerSearch';
 import { parseMapStyle, type MapStyle } from '../map/mapStyle';
+import { readFsisFilters, writeFsisFilters } from '../features/search/fsisFilters';
 
 const safeNumber = (value: string | null, fallback: number, min: number, max: number) => {
   if (value === null || value.trim() === '') return fallback;
@@ -20,12 +21,14 @@ export function decodeLabHash(hash: string, preferredStyle?: MapStyle): LabState
   const direction = 'field';
   const scenario = SCENARIOS.find(value => value === q.get('scenario')) ?? DEFAULT_LAB_STATE.scenario;
   const precisionOptions = ['exact', 'source_reported', 'approximate', 'city', 'coarse', 'unmapped'] as const;
+  const fsis = readFsisFilters(q);
   const filters: LabFilters = {
     categories: unique(q.getAll('category').filter(value => categoryOptions.has(value))),
     precisions: unique(q.getAll('precision').filter((value): value is (typeof precisionOptions)[number] => precisionOptions.some(option => option === value))),
     countries: unique(q.getAll('country').filter(value => /^[A-Za-z]{2}$/.test(value)).map(value => value.toUpperCase())),
     sources: unique(q.getAll('source_filter').filter(value => value.length <= 160)),
     activities: unique(q.getAll('activity').filter(value => value.length <= 240)),
+    ...(Object.keys(fsis).length ? { fsis } : {}),
   };
   const source = q.get('source');
   const sourceId = source && /^[A-Za-z0-9.-]{1,80}$/.test(source) ? source : null;
@@ -58,6 +61,7 @@ export function encodeLabHash(state: LabState, privatePreview = true, publicRele
   for (const country of state.filters.countries) q.append('country', country);
   for (const source of state.filters.sources) q.append('source_filter', source);
   for (const activity of state.filters.activities) q.append('activity', activity);
+  writeFsisFilters(q, state.filters.fsis);
   return `#/map?${q.toString()}`;
 }
 export function encodeMapNavigationHash(databaseHref: string, scenario?: string): string {
@@ -75,7 +79,7 @@ export function reduceLabState(state: LabState, action: LabAction): LabState {
     case 'search': return {
       ...state,
       query: action.value.query,
-      filters: { categories: unique(action.value.filters.categories), precisions: unique(action.value.filters.precisions), countries: unique(action.value.filters.countries), sources: unique(action.value.filters.sources), activities: unique(action.value.filters.activities) },
+      filters: { ...action.value.filters, categories: unique(action.value.filters.categories), precisions: unique(action.value.filters.precisions), countries: unique(action.value.filters.countries), sources: unique(action.value.filters.sources), activities: unique(action.value.filters.activities) },
       searchScope: action.value.scope === undefined ? state.searchScope : action.value.scope,
       sourceId: action.value.sourceId === undefined ? state.sourceId : action.value.sourceId,
       selectedId: null,
@@ -97,7 +101,7 @@ export function reduceLabState(state: LabState, action: LabAction): LabState {
     case 'map-style': return { ...state, mapStyle: action.value, basemap: action.value === 'satellite' ? 'satellite' : 'vector' };
     case 'list': return { ...state, listOpen: action.value };
     case 'viewport': return { ...state, viewport: action.value };
-    case 'filters': return { ...state, filters: { categories: unique(action.value.categories), precisions: unique(action.value.precisions), countries: unique(action.value.countries), sources: unique(action.value.sources), activities: unique(action.value.activities) } };
+    case 'filters': return { ...state, filters: { ...action.value, categories: unique(action.value.categories), precisions: unique(action.value.precisions), countries: unique(action.value.countries), sources: unique(action.value.sources), activities: unique(action.value.activities) } };
     // Retain camera, release, and list state, but clear every active criterion.
     case 'reset-filters': return { ...state, query: '', sourceId: null, filters: DEFAULT_LAB_STATE.filters, searchScope: null, selectedId: null, aggregateMemberIds: null };
   }

@@ -3,10 +3,11 @@ import type { ApiError } from './errors';
 import type { Location } from '../domain/location';
 import { isTaxonomyPrimaryKey, TAXONOMY_PRIMARY_KEYS, TAXONOMY_VERSION, type TaxonomyAssignment, type TaxonomyPrimaryKey } from '../domain/taxonomy';
 import type { SearchMode, SearchSnapshot } from '../features/search/rankedSearch';
+import type { FsisFilters } from '../features/search/fsisFilters';
 
 export type FetchLike = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 export type LocalProfile = 'official' | 'secondary' | 'community';
-export type LocationFilters = Readonly<{ q?: string | undefined; search_mode?: SearchMode | undefined; include_total?: boolean | undefined; defer_total?: boolean | undefined; country_code?: string | undefined; source_id?: string | undefined; region?: string | undefined; us_state?: string | undefined; category?: string | undefined; category_keys?: readonly TaxonomyPrimaryKey[] | undefined; source_type?: string | undefined; precision?: string | undefined; display_precision?: string | undefined; lifecycle_status?: string | undefined; min_lon?: number | undefined; min_lat?: number | undefined; max_lon?: number | undefined; max_lat?: number | undefined; latitude?: number | undefined; longitude?: number | undefined; radius_km?: number | undefined; cursor?: string | undefined; offset?: number | undefined; limit?: number | undefined }>;
+export type LocationFilters = Readonly<FsisFilters & {  q?: string | undefined; search_mode?: SearchMode | undefined; include_total?: boolean | undefined; include_match_detail?: boolean | undefined; defer_total?: boolean | undefined; country_code?: string | undefined; source_id?: string | undefined; region?: string | undefined; us_state?: string | undefined; category?: string | undefined; category_keys?: readonly TaxonomyPrimaryKey[] | undefined; source_type?: string | undefined; precision?: string | undefined; display_precision?: string | undefined; lifecycle_status?: string | undefined; min_lon?: number | undefined; min_lat?: number | undefined; max_lon?: number | undefined; max_lat?: number | undefined; latitude?: number | undefined; longitude?: number | undefined; radius_km?: number | undefined; cursor?: string | undefined; offset?: number | undefined; limit?: number | undefined }>;
 export type LocalListResult = Readonly<{ locations: readonly Location[]; releaseId: string; profile: LocalProfile; coverageNote: string; coverageScope?: string; countSemantics?: string; nextCursor: string | null; totalCount?: number; ruleset?: string; mapMatches?: unknown; search?: SearchSnapshot }>;
 export const localOrigin = (value: string | undefined): string | undefined => { if (!value) return undefined; const url = new URL(value); if (url.protocol !== 'http:' || !['127.0.0.1', 'localhost', '::1'].includes(url.hostname)) throw new Error('Local API origin must be loopback HTTP.'); return url.origin; };
 const fail = (kind: ApiError['kind'], message: string, status?: number, code?: string): ApiError => Object.assign(new Error(message), { kind, ...(status === undefined ? {} : { status }), ...(code ? { code } : {}) });
@@ -72,6 +73,7 @@ export const mapWireLocation = (r: WireLocation | WireDetailLocation): Location 
   },
   lat: r.latitude, lon: r.longitude, observed: r.last_observed_at ?? r.first_observed_at ?? 'unknown', source: r.provenance_source_name,
   ...(r.search_match ? { searchMatch: r.search_match } : {}),
+  ...(r.search_match_detail ? { searchMatchDetail: r.search_match_detail } : {}),
   evidence: {
     sourceType: r.source_type, factualReviewStatus: r.factual_review_status, reviewerRole: r.reviewer_role,
   privacyScreeningStatus: r.privacy_screening_status, projectApproval: r.project_approval,

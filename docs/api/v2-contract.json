@@ -103,7 +103,11 @@
         "radius_km",
         "include_map_matches",
         "search_mode",
-        "include_total"
+        "slaughter_volume",
+        "processing_volume",
+        "slaughter_species",
+        "include_total",
+        "include_match_detail"
       ],
       "pagination": {
         "cursor": "preferred continuation: UUID in literal mode; opaque rank/facility/query/public-identity token in words/fuzzy mode",
@@ -285,7 +289,10 @@
         "latitude",
         "longitude",
         "radius_km",
-        "search_mode"
+        "search_mode",
+        "slaughter_volume",
+        "processing_volume",
+        "slaughter_species"
       ],
       "release_id_required": true,
       "pagination": "rejected",

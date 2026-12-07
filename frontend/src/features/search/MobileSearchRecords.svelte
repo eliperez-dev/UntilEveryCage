@@ -24,6 +24,14 @@
     processing_and_preparation: 'Processing', research_and_animal_use: 'Research',
     other_regulated_premises: 'Other premises', unclassified: 'Unclassified',
   };
+  const matchLabels: Partial<Record<NonNullable<LabRecord['searchMatchDetail']>['kind'], string>> = {
+    alternate_name: 'Also known as',
+    establishment_id: 'Establishment ID',
+    source_classification: 'Source classification',
+    source: 'Source',
+    location: 'Location',
+    category: 'Activity category',
+  };
 
   function precision(record: LabRecord) {
     return tr(!publicRelease && record.sourceId === 'us.fsis' && record.coordinatePrecision === 'source-provided'
@@ -53,11 +61,23 @@
       {@const href = publicRelease ? recordhref?.(record.id) : undefined}
       {@const mapped = canShowOnMap(record)}
       {@const actionLabel = tr('Open full record', $language)}
+      {@const match = record.searchMatchDetail}
+      {@const matchInMeta = (match?.kind === 'location' || match?.kind === 'category')
+        && highlightSearchText(meta, query).some(part => part.matched)}
+      {@const matchLabel = match && !matchInMeta ? matchLabels[match.kind] : undefined}
       <li>
         <div class="record-row" data-record-id={record.id} class:active={record.id === selectedId}>
           <div class="record-label">
             <img src={`${import.meta.env.BASE_URL}v1-pins/${category.pinFile}`} alt="" width="16" height="26" />
-            <span class="row-copy"><strong>{#each highlightSearchText(name, query) as part}{#if part.matched}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}</strong><span class="record-meta">{meta}</span>{#if record.searchMatch === 'similar'}<span class="similar-match">{tr('Similar match', $language)}</span>{/if}</span>
+            <span class="row-copy">
+              <strong>{@render highlighted(name, !match || match.kind === 'name' ? query : '')}</strong>
+              <span class="record-meta">{@render highlighted(meta, matchInMeta ? query : '')}</span>
+              {#if match && matchLabel}
+                <span class="match-detail" title={match.value}>{tr(matchLabel, $language)} · {@render highlighted(match.value, query)}</span>
+              {:else if record.searchMatch === 'similar'}
+                <span class="similar-match">{tr('Similar match', $language)}</span>
+              {/if}
+            </span>
           </div>
           <div class="row-actions">
             {#if mapped}
@@ -81,7 +101,12 @@
   </ol>
 </section>
 
+{#snippet highlighted(value: string, term: string)}
+  {#each highlightSearchText(value, term) as part}{#if part.matched}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}
+{/snippet}
+
 <style>
+  .match-detail { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: .75rem; }
   .mobile-record-list { flex: none; }
   ol { list-style: none; margin: 0; padding: 0; }
   li { border-bottom: 1px solid var(--line); }

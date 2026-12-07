@@ -2,6 +2,10 @@ import type { PublicReleaseIdentity } from '../../api/PublicReleaseRepository';
 
 export type SearchMode = 'words' | 'fuzzy';
 export type SearchMatch = 'exact' | 'words' | 'partial' | 'similar';
+export type SearchMatchDetail = Readonly<{
+  kind: 'name' | 'location' | 'category' | 'establishment_id' | 'alternate_name' | 'source_classification' | 'source';
+  value: string;
+}>;
 export type SearchSnapshot = Readonly<{
   mode: SearchMode; countState: 'exact' | 'deferred';
   manifestSha256: string; suppressionGeneration: number;

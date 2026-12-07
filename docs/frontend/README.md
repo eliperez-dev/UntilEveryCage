@@ -358,6 +358,10 @@ API schemas own supported fields. They are not additional roadmaps.
   release. Suggestions appear from two characters. Facility text search starts
   after a 300 ms typing pause at three characters, or immediately on Enter.
   A city centre is never presented as a facility location.
+  The USDA slaughter and processing filters use FSIS directory volume bands
+  and affirmative species flags. The map and list use the same filters, and
+  map links retain the selected bands and species. Ranked results underline
+  the winning displayed field or show one line explaining a source-field match.
   Free text and state scope stay in memory. Filters show readable source names
   and scroll inside the available panel height. On phones, focused search keeps
   the same two panels within the visible area above the keyboard.

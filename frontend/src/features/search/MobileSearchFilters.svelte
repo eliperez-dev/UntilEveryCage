@@ -4,6 +4,7 @@
   import { CATEGORY_PRESENTATIONS } from '../locations/categoryPresentation';
   import { sourceDisplayName } from '../locations/sourcePresentation';
   import { language, tr } from '../../app/language';
+  import { FSIS_FILTER_KEYS, FSIS_FILTER_NAMES, FSIS_FILTER_OPTIONS, type FsisFilterKey } from './fsisFilters';
   let { filters, sourceId, facets, facetsStatus, onchange }: {
     filters:LabFilters; sourceId:string|null; facets:CandidateFacets|null;
     facetsStatus:'loading'|'ready'|'error'|'unauthorized';
@@ -25,6 +26,12 @@
     ...selectedSources.filter(value => !facets?.sources.some(facet => facet.value === value)).map(value => ({ value, count: 0, label: sourceDisplayName(value) })),
   ]);
   function sourceName(value: string) { return sourceDisplayName(value, facets?.sources.find(facet => facet.value === value)?.label); }
+  function setFsisFilter(key: FsisFilterKey, value: string) {
+    const fsis = { ...filters.fsis };
+    if (value) fsis[key] = value;
+    else delete fsis[key];
+    onchange({ filters: { ...filters, fsis }, sourceId });
+  }
 </script>
 <section class="mobile-filter-view" aria-label={tr('Filters',$language)}>
   <div class="mobile-filter-scroll">
@@ -63,6 +70,23 @@
         {/each}
       </fieldset>
     </details>
+    <details open={Object.keys(filters.fsis ?? {}).length > 0}>
+      <summary>{tr('USDA slaughter and processing', $language)}</summary>
+      <div class="fsis-fields">
+        {#each FSIS_FILTER_KEYS as key (key)}
+          <label>
+            <span>{tr(FSIS_FILTER_NAMES[key], $language)}</span>
+            <select value={filters.fsis?.[key] ?? ''} onchange={event => setFsisFilter(key, event.currentTarget.value)}>
+              <option value="">{tr('All', $language)}</option>
+              {#each FSIS_FILTER_OPTIONS[key] as [value, label] (value)}
+                <option {value}>{tr(label, $language)}</option>
+              {/each}
+            </select>
+          </label>
+        {/each}
+        <p>{tr('Applies to USDA FSIS records with a reported value.', $language)}</p>
+      </div>
+    </details>
   </div>
 </section>
 <style>
@@ -86,4 +110,8 @@
   summary::-webkit-details-marker { display: none; }
   p { font-size: .75rem; line-height: 1.5; color: var(--muted); }
   input:focus-visible,summary:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+  .fsis-fields { display: grid; gap: .4rem; padding: .35rem 0 .5rem; }
+  .fsis-fields label { display: grid; gap: .2rem; }
+  .fsis-fields select { min-width: 0; min-height: 2rem; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: .3rem; padding-inline: .4rem; font: inherit; }
+  .fsis-fields p { color: var(--muted); margin: .1rem 0; }
 </style>

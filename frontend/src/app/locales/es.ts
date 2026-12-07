@@ -1,5 +1,18 @@
 // English source labels are the stable interface keys.
 export const es = {
+  "USDA slaughter and processing": "Sacrificio y procesamiento (USDA)",
+  "Applies to USDA FSIS records with a reported value.": "Se aplica a los registros del FSIS del USDA con un valor declarado.",
+  "Slaughter volume (animals / 360 days)": "Volumen de sacrificio (animales / 360 días)",
+  "Processing volume (pounds / month)": "Volumen de procesamiento (libras / mes)",
+  "Animals slaughtered": "Animales sacrificados",
+  "Under 1,000": "Menos de 1000",
+  "1,000 to under 10,000": "1000 – <10.000",
+  "10,000 to under 100,000": "10.000 – <100.000",
+  "100,000 to under 10 million": "100.000 – <10.000.000",
+  "10 million or more": "10.000.000 o más",
+  "Under 10,000": "Menos de 10.000",
+  "100,000 to under 1 million": "100.000 – <1.000.000",
+  "1 million to under 10 million": "1.000.000 – <10.000.000",
   "Results:": "Resultados:",
   "Close filters": "Cerrar filtros",
   "{count} matching record": "{count} registro coincidente",

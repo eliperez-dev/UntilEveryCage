@@ -1,5 +1,6 @@
 import { TAXONOMY_PRIMARY_KEYS } from '../domain/taxonomy';
 import { parseMapStyle } from '../map/mapStyle';
+import { readFsisFilters, writeFsisFilters } from '../features/search/fsisFilters';
 
 export type AboutSection = 'overview' | 'sources' | 'questions' | 'technology' | 'records' | 'contributions' | 'help';
 export type ContributionType = 'facility' | 'evidence' | 'general' | 'correction' | 'duplicate' | 'privacy_removal' | 'bug';
@@ -43,6 +44,7 @@ export function mapHrefFromParams(params: URLSearchParams, releaseOverride?: str
   for (const value of new Set(params.getAll('country').map(value => value.toUpperCase()))) if (/^[A-Z]{2}$/.test(value)) safe.append('country', value);
   for (const value of new Set(params.getAll('source_filter'))) if (/^[A-Za-z0-9._-]{1,160}$/.test(value)) safe.append('source_filter', value);
   for (const value of new Set(params.getAll('activity'))) if (/^[A-Za-z0-9 _.-]{1,240}$/.test(value)) safe.append('activity', value);
+  writeFsisFilters(safe, readFsisFilters(params));
   const source = params.get('source');
   if (source && /^[A-Za-z0-9.-]{1,80}$/.test(source)) safe.set('source', source);
   const selected = selectedOverride;

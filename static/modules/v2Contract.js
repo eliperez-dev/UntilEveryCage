@@ -36,7 +36,7 @@ export const V2_LOCATION_FIELDS = Object.freeze([
     'observation_count', 'lifecycle_status', 'source_type', 'source_rights_status',
     'provenance_source', 'release_id', 'release_ruleset_version',
     'provenance_source_id', 'provenance_source_name', 'provenance_source_url',
-    'provenance_retrieved_at', 'search_match'
+    'provenance_retrieved_at', 'search_match', 'search_match_detail'
 ]);
 
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -60,6 +60,14 @@ export function validateV2Location(record) {
     }
     if (Object.hasOwn(record, 'search_match') && !['exact', 'words', 'partial', 'similar'].includes(record.search_match)) {
         throw new TypeError('V2 location has invalid search_match');
+    }
+    if (Object.hasOwn(record, 'search_match_detail')) {
+        const detail = record.search_match_detail;
+        if (!isObject(detail) || Object.keys(detail).length !== 2
+            || !['name','location','category','establishment_id','alternate_name','source_classification','source'].includes(detail.kind)
+            || !hasString(detail, 'value') || [...detail.value].length > 160) {
+            throw new TypeError('V2 location has invalid search_match_detail');
+        }
     }
     for (const field of ['facility_id', 'country_code', 'category', 'publication_profile', 'factual_review_status',
         'privacy_screening_status', 'project_approval', 'display_precision', 'lifecycle_status', 'source_type',
