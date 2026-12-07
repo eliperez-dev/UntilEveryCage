@@ -246,8 +246,8 @@
     white-space: nowrap;
   }
   .wordmark img { width: 1.625rem; height: 1.625rem; flex: none; object-fit: contain; }
-  nav { display: flex; align-items:center; justify-content:center; justify-self:center; gap: 1.25rem; font: .75rem/1.4 var(--ui-font); }
-  nav a { display:flex; align-items:center; min-height:2.75rem; color:var(--ui-muted); text-decoration:none; white-space:nowrap; }
+  nav { display: flex; align-items:center; justify-content:center; justify-self:center; gap: 1.25rem; font: 1rem/1.4 var(--ui-font); }
+  nav a { display:flex; align-items:center; justify-content:center; min-width:2.75rem; min-height:2.75rem; color:var(--ui-muted); text-decoration:none; white-space:nowrap; }
   nav a:hover { color:var(--ui-ink); }
   nav .nav-separator { width:1px; height:.75rem; margin:0 -.5rem; background:var(--ui-line); }
   nav a[aria-current] { color:var(--ui-ink); font-weight:500; text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:.35rem; }
@@ -312,12 +312,12 @@
   .stacked-navigation { grid-template-columns:minmax(0,1fr) auto; row-gap:0; padding-block:0; }
   .stacked-navigation .wordmark { max-width:100%; white-space:normal; }
   .stacked-navigation nav { grid-column:1 / -1; grid-row:2; }
-  .stacked-navigation nav a { min-height:1.75rem; }
+  .stacked-navigation nav a { min-height:2.75rem; }
   .stacked-navigation .masthead-actions { grid-column:2; grid-row:1; }
   .stacked-navigation .header-menu { max-height:calc(100dvh - 4.75rem); }
   @media (max-width: 38rem) {
     .masthead { padding-inline:1rem; }
-    nav { gap:clamp(.5rem, 4vw, 1.25rem); font-size:.75rem; }
+    nav { gap:clamp(.5rem, 4vw, 1.25rem); }
     .wordmark { font-size:1.125rem; max-width:100%; }
     .tools-menu select, .tools-menu :global(.map-tool-settings select) { font-size:1rem; }
   }
@@ -325,7 +325,7 @@
     .masthead { gap:0 .5rem; padding-inline:.75rem; }
     .wordmark { font-size:clamp(.875rem, 3.9vw, 1.125rem); white-space:normal; }
     .masthead-actions { gap:.25rem; }
-    nav { font-size:.65625rem; gap:.375rem; }
+    nav { gap:.375rem; }
     nav .nav-separator { margin:0; }
   }
   @media (max-width: 22rem) {
@@ -333,8 +333,7 @@
     .wordmark { font-size:.875rem; gap:.375rem; }
     .wordmark img { width:1.375rem; height:1.375rem; }
     .masthead-actions { gap:0; }
-    nav { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:0 .375rem; }
+    nav { width:100%; flex-wrap:wrap; gap:0 .375rem; }
     nav .nav-separator { display:none; }
-    nav a { justify-content:center; text-align:center; white-space:normal; }
   }
 </style>
