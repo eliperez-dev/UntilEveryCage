@@ -41,6 +41,7 @@ export class PublicMapMatchesRepository {
       if (response.status === 429 || response.status === 503) {
         const body = await response.json().catch(() => null);
         if (body?.error?.code === 'search_busy') throw new PublicMapMatchesError(undefined, 'search_busy');
+        if (body?.error?.code === 'search_timed_out') throw new PublicMapMatchesError(undefined, 'search_timed_out');
       }
       throw new PublicMapMatchesError();
     }

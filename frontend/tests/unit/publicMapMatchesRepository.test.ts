@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { PublicMapMatchesRepository } from '../../src/api/PublicMapMatchesRepository';
 
 const id = '550e8400-e29b-41d4-a716-446655440000';
@@ -6,6 +6,11 @@ const identity = { releaseId: 'synthetic-match-release', manifestSha256: 'a'.rep
 const payload = () => ({ api_version: 'v2', data: { facility_ids: [id] }, meta: { profile: 'official', release_id: identity.releaseId, manifest_sha256: identity.manifestSha256, suppression_generation: identity.suppressionGeneration, total_count: 2, mapped_count: 1 } });
 
 describe('public map matching repository', () => {
+  it('preserves a bounded timeout code without repeating the slow request or exposing server text',async()=>{
+    const fetcher=vi.fn(async()=>new Response(JSON.stringify({error:{code:'search_timed_out',message:'sensitive server text'}}),{status:503}));
+    await expect(new PublicMapMatchesRepository(fetcher).get({},identity)).rejects.toMatchObject({code:'search_timed_out',message:'Matching map locations could not be loaded. Try again.'});
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
   it('requests all matching IDs once with list predicates, no pagination, no storage cache', async () => {
     let requestUrl = ''; let requestInit: RequestInit | undefined;
     const controller = new AbortController();

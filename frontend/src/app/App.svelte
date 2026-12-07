@@ -104,10 +104,10 @@
               clearMapBuildRecovery();
             }
           });
-        }).catch(async () => {
+        }).catch(async (error: unknown) => {
           const stillOnMap = () => generation === routeGeneration && route.kind === 'map';
           if (!stillOnMap()) return;
-          if (import.meta.env.PROD && await recoverMapBuild(stillOnMap)) return;
+          if (import.meta.env.PROD && await recoverMapBuild(stillOnMap, error)) return;
           if (stillOnMap()) loadError = 'The public map could not be opened.';
         });
       }

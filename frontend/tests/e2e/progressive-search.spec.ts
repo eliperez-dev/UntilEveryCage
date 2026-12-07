@@ -11,7 +11,7 @@ const strong = { ...row(1, 'Synthetic Northbank Poultry'), search_match: 'words'
 const expanded = [strong, ...Array.from({ length: 26 }, (_, index) => ({ ...row(index + 2), search_match: 'similar' }))];
 function gate() { let release!: () => void; const promise = new Promise<void>(resolve => release = resolve); return { promise, release }; }
 
-async function install(page: Page, options: { fuzzy?: ReturnType<typeof gate>; matching?: ReturnType<typeof gate>; failFuzzy?: boolean; mismatch?: boolean; staleIdentity?: boolean; failMap?: boolean; emptyStrong?: boolean; delayAlpha?: ReturnType<typeof gate> } = {}) {
+async function install(page: Page, options: { fuzzy?: ReturnType<typeof gate>; matching?: ReturnType<typeof gate>; failFuzzy?: boolean; mismatch?: boolean; staleIdentity?: boolean; failMap?: boolean; timeoutMap?: boolean; timeoutFuzzy?: boolean; timeoutWords?: boolean; emptyStrong?: boolean; delayAlpha?: ReturnType<typeof gate> } = {}) {
   const calls: { path: string; params: Record<string, string> }[] = [];
   await page.route('https://**/*', route => route.abort());
   await page.route('**/health/live', route => route.fulfill({ json: { status: 'ok' } }));
@@ -27,8 +27,10 @@ async function install(page: Page, options: { fuzzy?: ReturnType<typeof gate>; m
       if (!params.q) return send({ api_version: 'v2', data: [row(90, 'Synthetic initial result')], meta: { ...meta, total_count: 1, next_cursor: null, coverage_note: 'Synthetic fixture.' } });
       if (params.q === 'alpha' && options.delayAlpha) await options.delayAlpha.promise;
       if (params.q === 'bravo123') return send({ api_version: 'v2', data: [{ ...row(80, 'Synthetic Bravo123'), search_match: 'exact' }], meta: { ...meta, ...identity, search_mode: params.search_mode, count_state: 'deferred', next_cursor: null, coverage_note: 'Synthetic fixture.' } });
+      if (options.timeoutWords && params.q === 'northbank') return send({error:{code:'search_timed_out'}},503);
       if (params.search_mode === 'fuzzy') {
         if (options.fuzzy) await options.fuzzy.promise;
+        if (options.timeoutFuzzy) return send({error:{code:'search_timed_out'}},503);
         if (options.failFuzzy) return send({ error: { code: 'synthetic_failure' } }, 500);
         const candidates = options.emptyStrong
           ? expanded.map(record => ({ ...record, search_match: 'similar', search_match_detail: undefined }))
@@ -41,6 +43,7 @@ async function install(page: Page, options: { fuzzy?: ReturnType<typeof gate>; m
     }
     if (path === '/api/v2/map/matches') {
       if (options.matching) await options.matching.promise;
+      if (options.timeoutMap && params.q === 'northbank') return send({error:{code:'search_timed_out'}},503);
       if (options.failMap) return send({}, 500);
       return send({ api_version: 'v2', data: { facility_ids: [] }, meta: { ...identity, ...(params.search_mode ? { search_mode: params.search_mode } : {}), total_count: params.search_mode === 'fuzzy' ? 27 : 1, mapped_count: 0 } });
     }
@@ -159,4 +162,20 @@ test('composition is not submitted until it ends and ordinary typing uses the sh
   expect(calls.filter(call => call.params.q)).toHaveLength(0);
   await input.dispatchEvent('compositionend');
   await expect.poll(() => calls.some(call => call.params.q === 'northbank'), { timeout: 3000 }).toBe(true);
+});
+
+for (const phase of ['matching','refinement','words'] as const) test(`a ${phase} timeout preserves verified results and offers narrowing instead of Retry`,async({page})=>{
+  const calls=await install(page,{timeoutMap:phase==='matching',timeoutFuzzy:phase==='refinement',timeoutWords:phase==='words'});
+  const input=await open(page);await input.fill('northbank');await input.press('Enter');
+  const warning=page.locator('.map-issue-bar');
+  await expect(warning.getByRole('status')).toHaveAccessibleName('Search timed out. Try more specific words or add filters.');
+  await expect(warning).toContainText('Narrow the search');
+  await expect(warning.getByRole('button',{name:'Retry',exact:true})).toHaveCount(0);
+  await expect(page.locator('#field-record-list [data-record-id]')).toHaveCount(phase==='matching'?20:1);
+  await expect(page.getByText('Similar matches are unavailable.',{exact:true})).toHaveCount(0);
+  await expect(page.getByText('No records match this search and these filters.',{exact:true})).toHaveCount(0);
+  expect(calls.filter(call=>phase==='matching'?call.path==='/api/v2/map/matches'&&call.params.q==='northbank':call.path==='/api/v2/locations'&&call.params.q==='northbank'&&call.params.search_mode===(phase==='words'?'words':'fuzzy'))).toHaveLength(1);
+  await input.fill('bravo123');await input.press('Enter');
+  await expect(warning.filter({hasText:'Narrow the search'})).toHaveCount(0);
+  await expect(page.locator('#field-record-list').getByText('Synthetic Bravo123',{exact:true})).toBeVisible();
 });

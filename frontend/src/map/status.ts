@@ -18,6 +18,7 @@ export const ISSUE_LABELS: Record<MapIssue, string> = {
   'slow-dataset': 'Dataset check slow', 'slow-pins': 'Index building slowly', 'slow-tiles': 'Tiles loading slowly',
   'imagery-failed': 'Imagery unavailable', 'slow-frames': 'Map movement slow', 'terrain-failed': 'Terrain unavailable',
   'filters-failed': 'Filters unavailable',
+  'search-timeout': 'Narrow the search',
 };
 export const ISSUES = {
   'dataset-failed': ['error', 100, 'The selected dataset could not be verified. Please retry.'],
@@ -27,6 +28,7 @@ export const ISSUES = {
   'map-data-failed': ['error', 80, 'Map locations could not be loaded. Please retry.'],
   'offline': ['error', 80, 'Could not reach the map service. Check your connection and retry.'],
   'results-failed': ['error', 75, 'Search results could not be loaded. Please retry.'],
+  'search-timeout': ['warning', 76, 'Search timed out. Try more specific words or add filters.'],
   'details-failed': ['error', 75, 'Record details could not be loaded. Please retry.'],
   'record-unavailable': ['warning', 75, 'This record is unavailable in the selected dataset.'],
   'busy': ['warning', 75, 'Search is busy. Retrying…'],
@@ -112,7 +114,7 @@ export function createMapStatus(options: { now?: () => number; autoTick?: boolea
       const winner = warnings[0], [severity, , message] = ISSUES[winner.issue];
       selected = winner.id;
       revision = winner.entry.order;
-      warning = { id: winner.id, severity, message, issue: winner.issue, retry: winner.entry.retry };
+      warning = { id: winner.id, severity, message, issue: winner.issue, retry: winner.issue === 'search-timeout' ? undefined : winner.entry.retry };
     } else {
       selected = null;
     }
@@ -216,6 +218,7 @@ export type MapStatus = ReturnType<typeof createMapStatus>;
 export function classifyMapFailure(error: unknown, fallback: MapIssue): MapIssue {
   if (!error || typeof error !== 'object') return fallback;
   const value = error as { kind?: string; status?: number; code?: string };
+  if (value.code === 'search_timed_out') return 'search-timeout';
   if (value.status === 429 || value.kind === 'rate-limited') return 'rate-limited';
   if (value.kind === 'invalid-contract') return 'verification-failed';
   if (value.kind === 'restricted' && fallback === 'details-failed') return 'record-unavailable';

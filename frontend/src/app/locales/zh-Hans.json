@@ -1544,5 +1544,7 @@
   "You can think of a release as a dated dataset version. The map, search and downloads use the same one.": "您可以把发布版本理解为带有日期的数据集版本。地图、搜索和下载使用同一版本。",
   "Yes, your links keep their language. A link’s language takes priority over your saved choice and supported browser language.": "会，您的链接会保留其语言。链接中指定的语言优先于您保存的选择和受支持的浏览器语言。",
   "You can choose Report a problem and include the record or post link. For sensitive details, please contact us privately.": "您可以选择“报告问题”，并附上记录或帖子的链接。涉及敏感信息时，请私下联系我们。",
-  "You can help with evidence or code, or just get in touch.": "您可以贡献证据、协助编写代码，或直接联系我们。"
+  "You can help with evidence or code, or just get in touch.": "您可以贡献证据、协助编写代码，或直接联系我们。",
+  "Narrow the search": "缩小搜索范围",
+  "Search timed out. Try more specific words or add filters.": "搜索超时。请使用更具体的词语或添加筛选条件。"
 }

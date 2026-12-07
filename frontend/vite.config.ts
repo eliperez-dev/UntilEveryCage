@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import type { ProxyOptions } from 'vite';
 import { publicReferenceAssets } from './scripts/publicReferenceAssets';
+import { mapRecoveryAssets } from './scripts/mapRecoveryAssets';
 
 export default defineConfig(({ command }) => {
   // The public container serves this build from the Rust service's origin.
@@ -86,7 +87,7 @@ export default defineConfig(({ command }) => {
       ? '/'
       : '/v2-preview/',
     publicDir: 'public',
-    plugins: [svelte(), previewModeMeta, publicReferenceAssets(), referenceBoundary],
+    plugins: [mapRecoveryAssets(), svelte(), previewModeMeta, publicReferenceAssets(), referenceBoundary],
     // This lazy worker dependency must be optimized before the first map visit;
     // discovering it later forces a full page reload and discards UI state.
     optimizeDeps: { include: ['maplibre-gl/dist/maplibre-gl-worker.mjs'] },

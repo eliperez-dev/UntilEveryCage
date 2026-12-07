@@ -223,7 +223,7 @@ describe('validated persisted legacy landing aggregates', () => {
       seed(); const fetcher = vi.fn(async () => result), progress = vi.fn();
       if (result.status === 404) await expect(loadLegacyLandingReleaseSummary(signal(), undefined, fetcher, progress, options)).resolves.toBeNull();
       else await expect(loadLegacyLandingReleaseSummary(signal(), undefined, fetcher, progress, options)).rejects.toThrow();
-      expect(fetcher).toHaveBeenCalledTimes(1); expect(progress).not.toHaveBeenCalled(); expect(localStorage.getItem(LANDING_SUMMARY_CACHE_KEY)).toBeNull();
+      expect(fetcher).toHaveBeenCalledTimes(result.status === 503 ? 2 : 1); expect(progress).not.toHaveBeenCalled(); expect(localStorage.getItem(LANDING_SUMMARY_CACHE_KEY)).toBeNull();
     }
   });
   it('clears a changed restriction or manifest identity before fetching new aggregates', async () => {

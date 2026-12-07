@@ -181,6 +181,7 @@
   let listRefreshing = $state(false);
   let searchRefining = $state(false);
   let searchRefinementError = $state(false);
+  let searchRefinementTimedOut = $state(false);
   let resolvedSearchMode = $state<SearchMode | undefined>();
   let listFailure = $state<MapIssue>('results-failed');
   let detailFailure = $state<MapIssue>('details-failed');
@@ -207,6 +208,7 @@
   $effect(() => {
     const enabled = dataActive && mode === 'public-release';
     const pending = listRefreshing || searchRefining || pageLoading || $dataStatus === 'loading';
+    mapStatus.warning('search-refinement', enabled && searchRefinementError && searchRefinementTimedOut ? 'search-timeout' : null, statusSearchContext);
     mapStatus.observe('results', { kind: 'results', context: statusSearchContext,
       state: !enabled ? 'idle' : pending ? 'loading' : ['error', 'unauthorized'].includes($dataStatus) ? 'error' : 'ready',
       issue: enabled && pending && listBusy && listBusyContext === statusSearchContext ? 'busy' : enabled && !pending && ['error', 'unauthorized'].includes($dataStatus) ? listFailure : undefined,
@@ -379,7 +381,7 @@
         if (reset && page.search?.mode === 'words' && !page.nextCursor && mapped.length < PUBLIC_SEARCH_PAGE_SIZE && canExpandSearch(query)) {
           // Publish the strong cohort before the optional slower request. The map
           // waits for the resolved mode; partial list IDs never become a pin mask.
-          searchRefining = true; searchRefinementError = false; listRefreshing = false; candidateTotalCount = null;
+          searchRefining = true; searchRefinementError = false; searchRefinementTimedOut = false; listRefreshing = false; candidateTotalCount = null;
           try {
             const expanded = await retrySearchBusy(() => publicLocationRepository.list('official', { ...filters, search_mode: 'fuzzy', include_total: false, include_match_detail: true, limit: PUBLIC_SEARCH_PAGE_SIZE }, controller.signal, releaseId), controller.signal, busy => { if (listAbort === controller) listBusy = busy; });
             if (!current()) return;
@@ -389,10 +391,10 @@
             resolvedSearchMode = 'fuzzy'; nextCursor = expanded.nextCursor;
             candidateTotalCount = expanded.totalCount ?? (!expanded.nextCursor ? apiRecords.length : null);
             $dataStatus = apiRecords.length ? 'ready' : 'empty';
-          } catch {
+          } catch (error) {
             if (!current()) return;
             // Retain only the verified strong cohort, including its exact total.
-            searchRefinementError = true; candidateTotalCount = mapped.length;
+            searchRefinementError = true; searchRefinementTimedOut = classifyMapFailure(error, 'results-failed') === 'search-timeout'; candidateTotalCount = mapped.length;
           } finally {
             if (listAbort === controller) searchRefining = false;
           }
@@ -479,7 +481,7 @@
       if (searchTimer) clearTimeout(searchTimer);
       listAbort?.abort();
       listRefreshing = true;
-      searchRefining = false; searchRefinementError = false; resolvedSearchMode = undefined;
+      searchRefining = false; searchRefinementError = false; searchRefinementTimedOut = false; resolvedSearchMode = undefined;
       candidateTotalCount = null;
       nextCursor = null;
       $dataError = '';
@@ -741,7 +743,7 @@
     {#if mode !== 'public-release' || resumeStatus !== 'error'}
     <Field active={dataActive} state={labState} {coverageOpen} records={mode !== 'synthetic' ? apiRecords : model.listRecords} mapRecords={mode !== 'synthetic' ? [] : model.mapRecords} {mode} publicReleaseId={$publicReleaseId} selectedPublicReleaseId={$publicReleaseId ?? $pinnedPublicReleaseId ?? null} publicReleaseIdentity={$publicReleaseIdentity} publicReleaseManifestIdentity={$publicReleaseManifestIdentity} publicMapMeta={$publicMapMeta} releaseOptions={publicReleaseOptions} onreleasechange={selectPublicRelease} onMapFeedMeta={(meta) => { $publicMapMeta = meta; }}
       onStartupSettled={(settled) => { mapStartupSettled = settled; }}
-      dataStatus={$dataStatus} dataError={$dataError} {listRefreshing} {searchRefining} {searchRefinementError} {searchCountPending} searchMode={resolvedSearchMode} {mapMatchingIds} {mapMatchesStatus} {mapMatchesError} {mapMatchesSearchKey} onRetryMapMatches={() => mapMatchesAttempt += 1} onRetrySearch={() => { listRefreshing = true; searchRefinementError = false; if (mapMatchesStatus === 'error') mapMatchesAttempt += 1; void loadPage(labState.query, true); }}
+      dataStatus={$dataStatus} dataError={$dataError} {listRefreshing} {searchRefining} {searchRefinementError} {searchRefinementTimedOut} {searchCountPending} searchMode={resolvedSearchMode} {mapMatchingIds} {mapMatchesStatus} {mapMatchesError} {mapMatchesSearchKey} onRetryMapMatches={() => mapMatchesAttempt += 1} onRetrySearch={() => { listRefreshing = true; searchRefinementError = false; if (mapMatchesStatus === 'error') mapMatchesAttempt += 1; void loadPage(labState.query, true); }}
       {detailRecord} {detailStatus} {detailError} {nextCursor} {pageLoading} {resolvePinSummary} {selectedPinSummary}
       {restoreOverlapId} onOverlapRestored={() => { restoreOverlapId = null; }}
       {facets} {facetsStatus} {candidateFacets} {candidateTotalCount} {mapDiagnostics} {aggregateMemberRecords} {aggregateNextCursor} {aggregateLoading} {aggregateError} onMapTiming={timing=>{sourceMaterializeMs=timing.sourceMaterializeMs;clusterReadyMs=timing.clusterReadyMs;if(timing.zoomSettleMs!==undefined)zoomSettleMs=timing.zoomSettleMs;}} onLoadMore={() => loadPage(labState.query, false)} onMapReference={(key, refSourceId) => void loadReference(key, true, refSourceId)} onLoadMoreAggregate={() => { if (aggregateReferenceKey) void loadReference(aggregateReferenceKey, false); }} {dispatch}/>

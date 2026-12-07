@@ -1544,5 +1544,7 @@
   "You can think of a release as a dated dataset version. The map, search and downloads use the same one.": "Wydanie możesz traktować jako datowaną wersję zbioru danych. Mapa, wyszukiwanie i pobierane pliki korzystają z tej samej wersji.",
   "Yes, your links keep their language. A link’s language takes priority over your saved choice and supported browser language.": "Tak, Twoje linki zachowują swój język. Język w linku ma pierwszeństwo przed zapisanym wyborem i obsługiwanym językiem przeglądarki.",
   "You can choose Report a problem and include the record or post link. For sensitive details, please contact us privately.": "Możesz wybrać Zgłoś problem i dołączyć link do rekordu lub wpisu. W sprawie wrażliwych informacji skontaktuj się z nami prywatnie.",
-  "You can help with evidence or code, or just get in touch.": "Możesz pomóc dowodami lub kodem albo po prostu się odezwać."
+  "You can help with evidence or code, or just get in touch.": "Możesz pomóc dowodami lub kodem albo po prostu się odezwać.",
+  "Narrow the search": "Zawęź wyszukiwanie",
+  "Search timed out. Try more specific words or add filters.": "Wyszukiwanie trwało zbyt długo. Użyj dokładniejszych słów lub dodaj filtry."
 }

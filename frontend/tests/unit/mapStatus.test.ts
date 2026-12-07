@@ -10,6 +10,14 @@ function setup() {
 }
 
 describe('shared map status arbitration', () => {
+  it('gives timed-out searches refinement guidance without offering the same request again',()=>{
+    const {status,read}=setup();
+    const issue=classifyMapFailure({code:'search_timed_out'},'map-data-failed');
+    status.observe('matches',{kind:'locations',context:'synthetic',state:'error',issue,retry:vi.fn()});
+    expect(read()).toMatchObject({severity:'warning',issue:'search-timeout',message:'Search timed out. Try more specific words or add filters.'});
+    expect(read()?.retry).toBeUndefined();
+    status.clear('matches');expect(read()).toBeNull();
+  });
   it('skips the dataset progress bar for fast checks and shows it for slower checks', () => {
     const { status, advance, read } = setup();
     status.observe('dataset', { kind: 'dataset', context: 'first', state: 'loading' });

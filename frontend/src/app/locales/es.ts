@@ -1226,6 +1226,8 @@ export const es = {
   "Yes, your links keep their language. A link’s language takes priority over your saved choice and supported browser language.": "Sí, tus enlaces conservan su idioma. El idioma de un enlace tiene prioridad sobre tu elección guardada y el idioma compatible del navegador.",
   "You can choose Report a problem and include the record or post link. For sensitive details, please contact us privately.": "Puedes elegir Informar de un problema e incluir el enlace al registro o a la publicación. Para detalles sensibles, contacta con nosotros de forma privada.",
   "You can help with evidence or code, or just get in touch.": "Puedes ayudar con pruebas o código, o simplemente ponerte en contacto.",
+  "Narrow the search": "Acota la búsqueda",
+  "Search timed out. Try more specific words or add filters.": "La búsqueda agotó el tiempo. Prueba palabras más específicas o añade filtros.",
 } satisfies Record<string, string>;
 export type TranslationKey = keyof typeof es;
 export type LocaleMessages = Record<TranslationKey, string>;

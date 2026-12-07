@@ -103,3 +103,33 @@ test('does not show the retained map if fresh release validation fails', async (
   // the rejected live map/source was removed above.
   expect(fixture.feedRequests).toBe(1);
 });
+
+for (const fault of ['network','temporary server','unavailable','invalid manifest','persistent server'] as const) test(`return validation handles ${fault} without bypassing the release gate`,async({page})=>{
+  const fixture=await mockMap(page);
+  await page.goto(`./#/map?release_id=${releaseId}`);
+  await expect.poll(()=>fixture.feedRequests).toBe(1);
+  const canvas=await page.locator('canvas.maplibregl-canvas').elementHandle();
+  await page.getByRole('link',{name:'About',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'About Until Every Cage is Empty',exact:true}).first()).toBeVisible();
+  let attempts=0;
+  await page.route(url=>url.pathname==='/api/v2/releases/manifest',async route=>{
+    attempts++;
+    if(fault==='network'&&attempts===1)return route.abort('failed');
+    if((fault==='temporary server'&&attempts===1)||fault==='persistent server')return route.fulfill({status:503,json:{}});
+    if(fault==='unavailable')return route.fulfill({status:404,json:{}});
+    if(fault==='invalid manifest')return route.fulfill({json:{api_version:'v2',data:{}}});
+    return route.fallback();
+  });
+  await page.getByRole('link',{name:'Map',exact:true}).click();
+  const recoverable=fault==='network'||fault==='temporary server';
+  if(recoverable){
+    await expect(page.locator('canvas.maplibregl-canvas')).toBeVisible();
+    await expect(page.locator('.map-issue-bar [role="status"]').filter({hasText:'Dataset check failed'})).toHaveCount(0);
+    expect(await canvas!.evaluate(node=>node.isConnected)).toBe(true);
+    expect(fixture.feedRequests).toBe(1);
+  }else{
+    await expect(page.locator('.map-issue-bar [role="status"]')).toHaveAccessibleName('The selected dataset could not be verified. Please retry.');
+    await expect(page.locator('canvas.maplibregl-canvas')).toHaveCount(0);
+  }
+  expect(attempts).toBe(recoverable||fault==='persistent server'||fault==='unavailable'?2:1);
+});

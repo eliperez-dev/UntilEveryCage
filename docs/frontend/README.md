@@ -180,10 +180,10 @@ API schemas own supported fields. They are not additional roadmaps.
   size and position when reopened in the same map session. The map canvas
   retains its size underneath.
   Temporary record-search failures never unmount the map or replace its basemap with an
-  error screen. Show a translated inline Search unavailable / Retry action,
-  including above the collapsed sheet. Retry keeps camera, filters and sheet
-  position and retries failed matching pins only when needed. Keep status and
-  Retry above the results scroller, identifying retained rows as previous results.
+  error screen. Show the compact translated warning bar. Retry keeps camera,
+  filters and sheet position and retries failed matching pins only when needed.
+  Search timeouts instead ask for more specific wording or filters; they do not
+  repeat the same expensive request. Retained rows stay identified as previous results.
   Existing release,
   suppression and invalid-contract revalidation remains effective; failed or
   pending scope matches do not show stale pins as current results.
@@ -350,7 +350,8 @@ API schemas own supported fields. They are not additional roadmaps.
   arrive before full counting/map matching. Sparse exhausted first pages may
   expand to clearly labeled similar matches, preserving the ordered strong
   cohort and adopting the expanded cursor. Never show a final empty state while
-  expansion is pending. A failed expansion preserves strong results and Retry.
+  expansion is pending. A failed expansion preserves strong results. A timeout offers narrowing guidance
+  in the warning bar; other failures retain the existing Retry action.
   Match highlights preserve original names and render as escaped text.
   Map/count requests use the resolved matching mode and complete match set;
   they never represent only the loaded page. Query, filter, mode and public
@@ -359,7 +360,8 @@ API schemas own supported fields. They are not additional roadmaps.
   results page. The release-pinned `/api/v2/map/matches` read-only route shares
   list predicates and returns mapped facility IDs with manifest/restriction
   identity. Pending or failed matching requests never show unfiltered pins;
-  failed requests offer Retry. Unmapped matches remain in the results.
+  failed requests offer Retry, except query timeouts, which offer narrowing
+  guidance. Unmapped matches remain in the results.
   A filter that crosses the clustering threshold replaces the pins and cluster
   mode together, so the previous collection never expands into individual pins.
   Unchanged map features within the same verified release keep the current
@@ -894,9 +896,18 @@ network data rather than preventing the map from loading. Private preview and
 device-derived search views do not persist indexes, raw queries or camera data.
 Public in-app navigation keeps one hidden, inert map and its built worker index in memory.
 Returning rechecks the selected release's manifest and restriction identity
-before revealing it; changed identities replace the projection, and failed
-validation clears the retained data, unmounts the map and offers Retry. Private preview maps
-are not retained. Changed matching membership or clustering options rebuild
+before revealing it. A network failure or temporary HTTP 408/500/502/503/504
+response gets one fresh no-store retry after 350 ms, cancelled on navigation.
+Unavailable, invalid and wrongly pinned manifests never get this retry. Changed
+identities replace the projection; exhausted or invalid verification clears the
+retained data, unmounts the map and offers Retry. Private preview maps
+are not retained. If the lazy public-map module fails to download, a fresh
+same-origin document check can reload the page once, including an unchanged
+build. For a same-build failure, the generated `map-recovery.json` identifies
+the public map modules and stylesheet for a bounded, same-origin HTTP cache
+refresh before reloading; this also clears WebKit's cached failed downloads.
+A session guard prevents reload loops, navigation cancels recovery, and
+application exceptions alone do not trigger a same-build reload. Changed matching membership or clustering options rebuild
 clusters so counts and membership match the search. Do not reopen
 map-engine selection or redesign approved visual behavior.
 
@@ -997,7 +1008,11 @@ visible tiles after five seconds without progress. Camera health samples only
 visible movement, warning after a two-second window with p95 frame gaps over
 50 ms; idle and hidden-tab frame rates are not treated as failures. Request,
 verification, renderer, imagery, terrain and filter failures have localized
-messages; retryable requests offer Retry for their current context. Errors take
+messages; retryable requests offer Retry for their current context.
+`search_timed_out` remains distinct from connection/admission errors: the bar
+says “Narrow the search”, with specific-word/filter guidance and no Retry.
+A timed-out similar-match expansion keeps only its verified strong cohort and
+does not show a duplicate generic refinement notice or a false final empty state. Errors take
 precedence, with stable selection among equal-priority warnings. Success,
 changed request context and map deactivation clear obsolete status. Short work
 is debounced and announcements exclude changing percentages. Short warning labels

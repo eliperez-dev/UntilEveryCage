@@ -89,6 +89,7 @@
     listRefreshing = false,
     searchRefining = false,
     searchRefinementError = false,
+    searchRefinementTimedOut = false,
     searchCountPending = false,
     searchMode,
     onLoadMore,
@@ -1242,7 +1243,7 @@
       {@render publicFilterButton()}
     </div>
   </div>
-  {#if showCount && !$mobileFiltersOpen && searchRefinementError}<p class="search-error search-refinement-error" role="status"><span>{tr('Similar matches are unavailable.', $language)}</span> <span>{tr('Try a longer name or add a country filter.', $language)}</span> <button type="button" onclick={() => onRetrySearch?.()}>{tr('Retry', $language)}</button></p>{/if}
+  {#if showCount && !$mobileFiltersOpen && searchRefinementError && !searchRefinementTimedOut}<p class="search-error search-refinement-error" role="status"><span>{tr('Similar matches are unavailable.', $language)}</span> <span>{tr('Try a longer name or add a country filter.', $language)}</span> <button type="button" onclick={() => onRetrySearch?.()}>{tr('Retry', $language)}</button></p>{/if}
 {/snippet}
 {#snippet searchInput()}
           <form class="search" role="search" autocomplete="off" onsubmit={(event) => { event.preventDefault(); applyParsedSearch(); }}>

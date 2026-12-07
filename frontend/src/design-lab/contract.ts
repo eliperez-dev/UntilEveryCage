@@ -96,6 +96,7 @@ export interface DirectionViewProps {
   onRetrySearch?(): void;
   searchRefining?: boolean;
   searchRefinementError?: boolean;
+  searchRefinementTimedOut?: boolean;
   searchCountPending?: boolean;
   searchMode?: import('../features/search/rankedSearch').SearchMode | undefined;
   mapDiagnostics?: MapDiagnostics;
