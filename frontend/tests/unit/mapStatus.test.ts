@@ -10,6 +10,15 @@ function setup() {
 }
 
 describe('shared map status arbitration', () => {
+  it('skips the dataset progress bar for fast checks and shows it for slower checks', () => {
+    const { status, advance, read } = setup();
+    status.observe('dataset', { kind: 'dataset', context: 'first', state: 'loading' });
+    advance(120); expect(read()).toBeNull();
+    status.observe('dataset', { kind: 'dataset', context: 'first', state: 'ready' });
+    expect(read()).toBeNull();
+    status.observe('dataset', { kind: 'dataset', context: 'second', state: 'loading' });
+    advance(350); expect(read()?.task).toBe('dataset');
+  });
   it('shows one steady task and its own progress while concurrent tasks change', () => {
     const { status, advance, read } = setup();
     status.observe('feed', { kind: 'locations', context: 'a', state: 'loading' });

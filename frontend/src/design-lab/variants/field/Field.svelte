@@ -1020,13 +1020,12 @@
   const suggestions = $derived(publicMap
     ? publicSearchSuggestions(searchDraft, candidateFacets, $language, $placeSuggestions)
     : searchSuggestions(mapState.query, candidateFacets, $language, 5, false));
-  const showSearchSuggestions = $derived(!$mobileFiltersOpen && $autocompleteOpen && !shortQuery && suggestions.length > 0 &&
-    (!publicMap || searchDraft.trim() !== committedQuery || $suggestionIndex >= 0));
-  const showPhoneMatches = $derived(!shortQuery && !showSearchSuggestions && (!searchDraft.trim() || searchDraft.trim() === committedQuery));
+  const showSearchSuggestions = $derived(!$mobileFiltersOpen && $autocompleteOpen && !shortQuery && suggestions.length > 0);
+  const showPhoneMatches = $derived(!shortQuery && !$mobileFiltersOpen);
   $effect(() => {
     const draft = searchDraft.trim();
     if (!active || !publicMap || !searchFocused || composingSearch || !$autocompleteOpen || $suggestionIndex >= 0
-      || showSearchSuggestions || draft === committedQuery || !canSearchRecords(draft)) return;
+      || draft === committedQuery || !canSearchRecords(draft)) return;
     const timer = setTimeout(() => applyParsedSearch(true), 300);
     return () => clearTimeout(timer);
   });
@@ -1050,9 +1049,7 @@
     const parsed = parseSearch(publicMap ? searchDraft : mapState.query, mapState.filters, candidateFacets, $language, publicMap);
     // Keep place and category suggestions available until the user submits.
     if (automatic && (parsed.filters !== mapState.filters || parsed.scope || suggestions.some(suggestion =>
-      suggestion.kind === 'place'
-        ? suggestion.name.localeCompare(searchDraft.trim(), $language, { sensitivity: 'base' }) === 0
-        : (suggestion.kind === 'country' || suggestion.kind === 'state') && suggestion.query !== '',
+      suggestion.kind === 'place' && suggestion.name.localeCompare(searchDraft.trim(), $language, { sensitivity: 'base' }) === 0,
     ))) return;
     if (parsed.filters.countries !== mapState.filters.countries && mapState.searchScope?.kind === 'state' && !parsed.scope) parsed.scope = null;
     submitSearch(parsed, automatic);
@@ -1103,8 +1100,10 @@
     detailMapPreview.set(false);
     dispatch({ type: 'search', value: selection });
     searchDraft = selection.query;
-    if (publicMap && !keepTyping) closePhoneSearch();
-    else autocompleteOpen.set(false);
+    if (!keepTyping) {
+      if (publicMap) closePhoneSearch();
+      else autocompleteOpen.set(false);
+    }
   }
   function applySuggestion(suggestion: SearchSuggestion | PlaceSuggestion) {
     if (suggestion.kind === 'place') {
@@ -1163,6 +1162,9 @@
   function updatePublicFilters(value:{filters:LabFilters;sourceId:string|null}, clearScope = false) {
     const clearState = clearScope || (mapState.searchScope?.kind === 'state' && value.filters.countries.length > 0);
     dispatch({type:'search',value:{query:mapState.query,...value,...(clearState ? {scope:null} : {})}});
+  }
+  function clearPublicFilters() {
+    updatePublicFilters({ filters: DEFAULT_LAB_STATE.filters, sourceId: null }, true);
   }
   function showPhoneResults() {
     closePhoneSearch();
@@ -1223,7 +1225,7 @@
 {#snippet publicResultsHeading(showCount: boolean, canExpand = false)}
   <div class="public-results-heading" class:filter-heading={$mobileFiltersOpen}>
     {#if $mobileFiltersOpen}
-      <button class="public-filter-button" type="button" onclick={() => updatePublicFilters({ filters: DEFAULT_LAB_STATE.filters, sourceId: null }, true)}>
+      <button class="public-filter-button" type="button" onclick={clearPublicFilters}>
         {tr('Clear filters', $language)}
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17" /></svg>
       </button>
@@ -1262,14 +1264,23 @@
             </div>
           </form>
 {/snippet}
-{#snippet searchSuggestionsPanel()}
+{#snippet searchSuggestionsPanel(inline = false)}
           {#if shortQuery}<p class="search-autocomplete query-hint" id="search-query-hint" role="status">{tr('Enter at least 3 letters or numbers.', $language)}</p>
-          {:else if showSearchSuggestions}<div id="search-suggestions" class="search-autocomplete" role="listbox" aria-label={tr('Search suggestions', $language)}>
+          {:else if showSearchSuggestions}<div id="search-suggestions" class="search-autocomplete" class:inline-suggestions={inline} role="listbox" aria-label={tr('Search suggestions', $language)}>
             {#each suggestions as suggestion, index (`${suggestion.kind}:${suggestion.kind === 'place' ? suggestion.id : suggestion.value}`)}
               <button id={`field-suggestion-${index}`} role="option" aria-selected={$suggestionIndex === index} tabindex="-1" type="button" onmousedown={(event) => event.preventDefault()} onclick={() => applySuggestion(suggestion)}><strong>{suggestion.label}</strong><small>{tr(suggestion.kind === 'country' ? 'Country' : suggestion.kind === 'state' ? 'State' : suggestion.kind === 'place' ? 'City' : suggestion.kind === 'category' ? 'Category' : suggestion.kind === 'source' ? 'Source' : 'Volume', $language)}</small></button>
             {/each}
           </div>{/if}
 
+{/snippet}
+{#snippet inlineSearchSuggestions()}
+  {@render searchSuggestionsPanel(true)}
+{/snippet}
+{#snippet noSearchResults()}
+  <div class="list-empty">
+    <p role="status">{tr('No records match this search and these filters.', $language)}</p>
+    {#if publicMap && retainedFilterCount}<button class="public-filter-button" type="button" onclick={clearPublicFilters}>{tr('Clear filters', $language)}</button>{/if}
+  </div>
 {/snippet}
 {#snippet mapTools()}
   {@const sizeText = `${Math.round($mapDisplaySettings.pinScale * 100)}%`}
@@ -1453,8 +1464,8 @@
               {#if mode !== 'public-release' && (dataStatus === 'error' || dataStatus === 'unauthorized')}
                 <p class="search-error search-list-recovery" role="alert"><span>{tr(resultCount ? 'Search unavailable · showing previous results' : 'Search unavailable', $language)}</span>{#if onRetrySearch}<button type="button" disabled={listRefreshing} onclick={onRetrySearch}>{tr('Retry', $language)}</button>{/if}</p>
               {/if}
-              <MobileSearchRecords query={mapState.query} records={phoneRecords} selectedId={recordDrawer?.id ?? mapState.selectedId} onselect={choosePhoneRecord} recordhref={searchResultHref} onopenrecord={(id, event) => openResultPanel(id, event, true)} />
-              {#if !listRefreshing && !searchRefining && !searchRefinementError && dataStatus === 'empty'}<p class="list-empty" role="status">{tr('No records match this search and these filters.', $language)}</p>{/if}
+              <MobileSearchRecords query={mapState.query} records={phoneRecords} selectedId={recordDrawer?.id ?? mapState.selectedId} onselect={choosePhoneRecord} recordhref={searchResultHref} onopenrecord={(id, event) => openResultPanel(id, event, true)} beforeRecords={showSearchSuggestions ? inlineSearchSuggestions : undefined} />
+              {#if !listRefreshing && !searchRefining && !searchRefinementError && dataStatus === 'empty'}{@render noSearchResults()}{/if}
               {#if records.length > 0}<button type="button" class="load-more" onclick={showPhoneResults}>{tr('Show results', $language)}</button>{/if}
             </div>
           {:else if !$mobileFiltersOpen}
@@ -1475,7 +1486,7 @@
         <header hidden={Boolean(mapState.selectedId) || !workspaceOpen}><strong>{tr('Search records', $language)}</strong><button type="button" aria-label={tr('Close workspace', $language)} onclick={closeWorkspace}>×</button></header>
       {/if}
         <div class="search-tools" id="field-search-content" hidden={resultsHidden || $mobileFiltersOpen}>
-          {#if publicMap && !phoneSearchOpen}{@render searchSuggestionsPanel()}{/if}
+          {#if publicMap && !phoneSearchOpen && shortQuery}{@render searchSuggestionsPanel()}{/if}
           {#if $mobileLayout && !publicMap}{@render searchInput()}{@render searchSuggestionsPanel()}{/if}
           {#if !publicMap}
           <div class="filter-chips" aria-label={tr('Search filters', $language)}>
@@ -1599,11 +1610,11 @@
               ? "record"
               : "records"} from this map reference. Members remain private-preview
             records.
-          </p>{/if}{#if publicMap}<MobileSearchRecords query={mapState.query} records={aggregateRecords} selectedId={recordDrawer?.id ?? mapState.selectedId} onselect={selectSearchRecord} recordhref={searchResultHref} onopenrecord={openResultPanel} />{:else}<RecordList
+          </p>{/if}{#if publicMap}<MobileSearchRecords query={mapState.query} records={aggregateRecords} selectedId={recordDrawer?.id ?? mapState.selectedId} onselect={selectSearchRecord} recordhref={searchResultHref} onopenrecord={openResultPanel} beforeRecords={!phoneSearchOpen && !aggregateOpen && showSearchSuggestions ? inlineSearchSuggestions : undefined} />{:else}<RecordList
           records={aggregateRecords}
           selectedId={mapState.selectedId}
           onselect={selectSearchRecord}
-        />{/if}{#if !aggregateOpen && !resultCount && !listRefreshing && !searchRefining && !searchRefinementError && (dataStatus === 'empty' || mode === 'synthetic')}<p class="list-empty" role="status">{tr('No records match this search and these filters.', $language)}</p>{/if}{#if aggregateOpen && aggregateLoading && !resultCount}<p class="list-empty" role="status">Loading members…</p>{/if}{#if mode !== "synthetic" && nextCursor && !aggregateOpen}<button
+        />{/if}{#if !aggregateOpen && !resultCount && !listRefreshing && !searchRefining && !searchRefinementError && (dataStatus === 'empty' || mode === 'synthetic')}{@render noSearchResults()}{/if}{#if aggregateOpen && aggregateLoading && !resultCount}<p class="list-empty" role="status">Loading members…</p>{/if}{#if mode !== "synthetic" && nextCursor && !aggregateOpen}<button
             type="button"
             disabled={pageLoading || listRefreshing}
             class="load-more"
@@ -1930,6 +1941,10 @@
   .search-autocomplete button[aria-selected="true"] { background: var(--panel-selected); }
   .search-autocomplete strong { font-size: .8125rem; font-weight: 500; }
   .search-autocomplete small { color: var(--muted); font-size: .6875rem; }
+  .workspace.public-map .search-autocomplete.inline-suggestions { position: static; max-height: none; padding: 0; overflow: visible; border: 0; background: transparent; box-shadow: none; }
+  .inline-suggestions button { min-height: 3rem; padding-inline: .85rem; border-bottom: 1px solid var(--line); }
+  .list-empty p { margin: 0; }
+  .list-empty .public-filter-button { margin-top: .4rem; background: var(--panel-hover); }
   .filter-chips { display: flex; flex-wrap: wrap; gap: .4rem; padding: 0 1rem .65rem; }
   .filter-chips:empty { display: none; }
   .filter-chips button { display: inline-flex; align-items: center; gap: .6rem; max-width: 100%; min-height: 1.9rem; padding: .2rem .5rem; border: 1px solid var(--line); color: var(--ink); background: transparent; font-size: .6875rem; line-height: 1.4; text-align: left; overflow-wrap: anywhere; }

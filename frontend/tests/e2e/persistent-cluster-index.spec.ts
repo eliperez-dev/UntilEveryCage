@@ -152,7 +152,7 @@ test('hard reload restores the combined index once and invalidates changed relea
   expect(await page.evaluate(() => (window as any).__indexEvents.filter((event: any) => event.state === 'lookup').length)).toBe(1);
   expect(await clusterSnapshot(page, pointCount)).toEqual(cold);
   expect(await page.evaluate(() => (window as any).__indexEvents.some((event: any) => event.state === 'building'))).toBe(false);
-  await expect(page.locator('.map-status-pill')).not.toContainText('Building cluster index');
+  await expect(page.locator('.map-status-pill').getByRole('status', { name: 'Building cluster index' })).toHaveCount(0);
 
   // The restored native source still supports the actual cluster-click workflow.
   await page.getByRole('button', { name: 'Close settings', exact: true }).click();
@@ -263,14 +263,21 @@ test('rapid native membership updates keep the latest hierarchy when a cached re
   await fixture(page);
   await page.goto(mapUrl());
   await ready(page, 'stored');
+  const initialStored = await page.evaluate(() => (window as any).__indexEvents.filter((event: any) => event.state === 'stored').length);
   await page.evaluate(async () => {
     const source = (window as any).__UEC_LOCAL_PREVIEW_MAP__.getSource('locations');
     const data = await source.getData();
     const latest = { ...data, features: data.features.slice(0, 3000) };
     await source.setData(latest);
+  });
+  await expect.poll(() => page.evaluate(() => (window as any).__indexEvents.filter((event: any) => event.state === 'stored').length)).toBeGreaterThan(initialStored);
+  await page.evaluate(async () => {
+    const source = (window as any).__UEC_LOCAL_PREVIEW_MAP__.getSource('locations');
+    const latest = await source.getData();
+    const interim = { ...latest, features: latest.features.slice(0, 2900) };
     await Promise.all([
       source.setData(latest),
-      source.setData({ ...data, features: data.features.slice(0, 3100) }),
+      source.setData(interim),
       source.setData(latest),
     ]);
   });

@@ -44,7 +44,9 @@ async function install(page:Page, busyOnceFor?: string, inlineMask?: 'current' |
       calls.filter(call => call.path === path && call.params.q === busyOnceFor).length === 1) {
       return route.fulfill({status:503,json:{error:{code:'search_busy',message:'Search is busy. Try again shortly.'}}});
     }
-    const filtered = rows.filter(row => (!params.q || row.canonical_name.toLowerCase().includes(String(params.q).toLowerCase())) &&
+    const filtered = rows.filter(row => (!params.q || (params.q === 'slaugh' ? row.category === 'slaughter'
+      : row.canonical_name.toLowerCase().includes(String(params.q).toLowerCase()))) &&
+      (!params.country_code || params.country_code.split(',').includes(row.country_code)) &&
       (!params.category_keys || String(params.category_keys).split(',').includes(row.category!)) &&
       (!params.display_precision || String(params.display_precision).split(',').includes(row.display_precision)) &&
       (!params.min_lon || (row.longitude !== null && row.latitude !== null && row.longitude >= Number(params.min_lon) && row.longitude <= Number(params.max_lon) && row.latitude >= Number(params.min_lat) && row.latitude <= Number(params.max_lat))) &&
@@ -66,7 +68,7 @@ async function install(page:Page, busyOnceFor?: string, inlineMask?: 'current' |
       body = {api_version:'v2',data:filtered.slice(start,end),meta:{...meta,...mapMatches,...(deferred ? {} : {total_count:filtered.length}),next_cursor:end < filtered.length ? String(end) : null,coverage_note:'Synthetic interface checks.'}};
     }
     else if(path.startsWith('/api/v2/locations/')) body = {api_version:'v2',data:rows.find(row => row.facility_id === path.split('/').pop()),meta};
-    else if(path === '/api/v2/map/feed') body = {api_version:'v2',data:{type:'FeatureCollection',features:rows.filter(row => row.latitude !== null).map(row => ({type:'Feature',id:row.facility_id,geometry:{type:'Point',coordinates:[row.longitude,row.latitude]},properties:{facility_id:row.facility_id,source_id:row.provenance_source_id,category_key:row.category,category_keys:[row.category],precision:row.display_precision,weight:1}}))},meta:{...identity,feature_count:130,public_record_count:132,unmapped_count:2,release_label:'Synthetic area fixture',dataset_version:'synthetic'}};
+    else if(path === '/api/v2/map/feed') body = {api_version:'v2',data:{type:'FeatureCollection',features:rows.filter(row => row.latitude !== null).map(row => ({type:'Feature',id:row.facility_id,geometry:{type:'Point',coordinates:[row.longitude,row.latitude]},properties:{facility_id:row.facility_id,source_id:row.provenance_source_id,country_code:row.country_code,category_key:row.category,category_keys:[row.category],precision:row.display_precision,weight:1}}))},meta:{...identity,feature_count:130,public_record_count:132,unmapped_count:2,release_label:'Synthetic area fixture',dataset_version:'synthetic'}};
     else if(path === '/api/v2/map/matches') body = {api_version:'v2',data:{facility_ids:filtered.filter(row => row.latitude !== null).map(row => row.facility_id)},meta:{...identity,total_count:filtered.length,mapped_count:filtered.filter(row => row.latitude !== null).length}};
     else if(path === '/api/v2/discovery/facets') body = {api_version:'v2',dimensions:{country_code:[{value:'US',count:132},{value:'FR',count:0}],source_id:[{value:'synthetic-source-0',label:'Example register A',count:66},{value:'synthetic-source-1',label:'Example register B',count:66},{value:frenchSource,label:frenchSource,count:12499}]},meta:{...meta,filters:{},coverage_scope:'Synthetic checks',count_semantics:'Matching synthetic records'}};
     else if(path.startsWith('/api/v2/graph/')) body = {api_version:'v2-graph-v1',data:[],meta:{...meta,limit:20,page_max:100,next_cursor:null,public_projection:true}};
@@ -114,6 +116,32 @@ test('a below-threshold filter never expands the previous map pins', async ({ pa
   })).toEqual(Array.from({ length: 22 }, () => 'research_and_animal_use'));
   expect(await calls.jsonValue()).toEqual([]);
   await calls.dispose();
+});
+
+test('a filter that keeps the same map points does not reload the native source', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 812 });
+  await install(page);
+  await open(page);
+  await expect.poll(() => page.evaluate(async () => {
+    const map = (window as unknown as { __UEC_LOCAL_PREVIEW_MAP__: MapLibreMap }).__UEC_LOCAL_PREVIEW_MAP__;
+    const data = await map?.getSource<GeoJSONSource>('locations')?.getData();
+    return data?.type === 'FeatureCollection' ? data.features.length : 0;
+  })).toBe(130);
+  const updates = await page.evaluateHandle(() => {
+    const map = (window as unknown as { __UEC_LOCAL_PREVIEW_MAP__: MapLibreMap }).__UEC_LOCAL_PREVIEW_MAP__;
+    const source = map.getSource<GeoJSONSource>('locations')!;
+    let changes = 0;
+    const setData = source.setData.bind(source);
+    source.setData = data => { changes++; return setData(data); };
+    return { read: () => changes };
+  });
+  await page.getByRole('combobox', { name: 'Search across public release records' }).focus();
+  await page.getByRole('button', { name: 'Filters', exact: true }).click();
+  await page.getByRole('checkbox', { name: /^United States\b/ }).check();
+  await page.getByRole('button', { name: 'Back to results' }).click();
+  await expect(page.locator('.public-results-heading:visible')).toContainText('132 matching records');
+  expect(await updates.evaluate(changes => changes.read())).toBe(0);
+  await updates.dispose();
 });
 
 test('USDA research filters stay in sync with the map and shared URL', async ({ page }) => {
@@ -294,10 +322,35 @@ for (const width of [320, 390, 1440]) {
     await back.click();
 
     await query.fill('Synthetic facility 00');
-    expect(calls.filter(call => call.params.q)).toHaveLength(0);
+    expect(calls.filter(call => call.params.q === 'Synthetic facility 00')).toHaveLength(0);
     await search.getByRole('button', { name: 'Search map' }).click();
     await expect.poll(() => calls.filter(call => call.params.q === 'Synthetic facility 00').map(call => call.path).sort())
       .toEqual(['/api/v2/locations', '/api/v2/map/matches']);
+  });
+}
+
+for (const width of [390, 1280]) {
+  test(`partial suggestions share the searched records list at ${width}px and clearing filters keeps the query`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 812 });
+    const { calls } = await install(page);
+    await open(page);
+    const query = page.getByRole('combobox', { name: 'Search across public release records' });
+    await query.fill('slaugh');
+    const option = page.getByRole('option', { name: 'Slaughter Category' });
+    await expect(option).toBeVisible();
+    await expect.poll(() => calls.filter(call => call.path === '/api/v2/locations' && call.params.q === 'slaugh').length).toBe(1);
+    const list = option.locator('xpath=ancestor::ol');
+    await expect(list.locator(':scope > li').first()).toContainText('Slaughter');
+    await expect(list.locator('[data-record-id]').first()).toContainText('Synthetic facility 001');
+    await page.getByRole('button', { name: 'Filters', exact: true }).click();
+    await page.getByRole('checkbox', { name: 'Research', exact: true }).check();
+    await page.getByRole('button', { name: 'Back to results' }).click();
+    const empty = page.locator('.list-empty:visible');
+    await expect(empty).toContainText('No records match this search and these filters.');
+    await empty.getByRole('button', { name: 'Clear filters' }).click();
+    await expect(query).toHaveValue('slaugh');
+    const resultPanel = page.locator(width === 390 ? '#phone-record-list' : '#field-record-list');
+    await expect(resultPanel.locator('[data-record-id]').first()).toContainText('Synthetic facility 001');
   });
 }
 

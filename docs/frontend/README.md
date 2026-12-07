@@ -223,7 +223,7 @@ API schemas own supported fields. They are not additional roadmaps.
   be collapsed. Each checkbox applies immediately.
   Clear filters resets the selections, and closing keeps the applied filters.
   Opening search shows the current filters and a paginated first set of records,
-  even without search text. Eligible search text runs after a 1.5-second pause.
+  even without search text. Eligible search text runs after a 300 ms pause.
   Enter still runs it immediately.
 
 ## Map
@@ -342,7 +342,11 @@ API schemas own supported fields. They are not additional roadmaps.
 - Debounce/cancel stale requests; preserve input and pagination semantics.
   OR within a filter dimension, AND between dimensions.
 - Free-text search commits after one 300 ms pause, or immediately on Enter;
-  preserve IME composition and selectable suggestions. Ranked words-mode pages
+  preserve IME composition and selectable suggestions. Suggestions sit above
+  records in the same scrolling list. Suggestions stay available while regular
+  text matches load. Use selection or Enter to apply a recognized place or
+  filter. An empty filtered list can clear filters while keeping the query.
+  Ranked words-mode pages
   arrive before full counting/map matching. Sparse exhausted first pages may
   expand to clearly labeled similar matches, preserving the ordered strong
   cohort and adopting the expanded cursor. Never show a final empty state while
@@ -358,6 +362,8 @@ API schemas own supported fields. They are not additional roadmaps.
   failed requests offer Retry. Unmapped matches remain in the results.
   A filter that crosses the clustering threshold replaces the pins and cluster
   mode together, so the previous collection never expands into individual pins.
+  Unchanged map features within the same verified release keep the current
+  native source. The native index is ready to draw before its disk save starts.
 - Search supports removable filter chips, keyboard facet suggestions, phrases
   such as `slaughterhouses in Spain`, U.S. state suggestions and named city
   searches. A full record ID searches for that exact record in the selected

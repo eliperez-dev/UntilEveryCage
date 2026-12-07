@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { createHash } from 'node:crypto';
 import releaseManifest from '../fixtures/release-map/manifest.json' with { type: 'json' };
 
 test('viewed basemap tiles survive zoom return and browser reload, expire correctly, and keep a local world fallback', async ({ page }) => {
@@ -35,8 +36,15 @@ test('viewed basemap tiles survive zoom return and browser reload, expire correc
     return map?.getSource('base') && map.isSourceLoaded('base') && map.isStyleLoaded();
   });
   await waitForBase();
-  expect(tileRequests.size).toBeGreaterThan(0);
-  const initialRequests = new Map(tileRequests);
+  const savedStreetRequests = async () => {
+    const keys = new Set(await page.evaluate(async () =>
+      (await (await caches.open('uec-viewed-map-tiles-v1')).keys()).map(request => new URL(request.url).pathname)));
+    return new Map([...tileRequests].filter(([url]) => keys.has('/__uec_tile_cache__/' + createHash('sha256').update(url).digest('hex'))));
+  };
+  // MapLibre can cancel requests it no longer needs. Compare the requests that
+  // completed persistence before the camera starts moving.
+  await expect.poll(async () => (await savedStreetRequests()).size).toBeGreaterThan(0);
+  const initialRequests = await savedStreetRequests();
   await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.jumpTo({ zoom: 7 }));
   await waitForBase();
   await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.jumpTo({ zoom: 4 }));

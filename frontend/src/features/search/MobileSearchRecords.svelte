@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import type { LabRecord } from '../../design-lab/contract';
   import { language, tr } from '../../app/language';
   import { recordCategoryIdentity } from '../locations/classificationSummary';
@@ -8,7 +9,7 @@
   import { highlightSearchText } from './rankedSearch';
 
   let {
-    records, selectedId, publicRelease = true, onselect, recordhref, onopenrecord, query = '',
+    records, selectedId, publicRelease = true, onselect, recordhref, onopenrecord, query = '', beforeRecords,
   }: {
     records: readonly LabRecord[];
     selectedId: string | null;
@@ -17,6 +18,7 @@
     recordhref?: (id: string) => string | undefined;
     onopenrecord?: (id: string, event: MouseEvent) => void;
     query?: string;
+    beforeRecords?: Snippet | undefined;
   } = $props();
 
   const short: Record<string, string> = {
@@ -52,6 +54,7 @@
 
 <section class="mobile-record-list" aria-label={tr('Records', $language)}>
   <ol>
+    {#if beforeRecords}<li role="presentation">{@render beforeRecords()}</li>{/if}
     {#each records as record (record.id)}
       {@const category = recordCategoryIdentity(record)}
       {@const name = recordNamePresentation(record, label => tr(label, $language))}

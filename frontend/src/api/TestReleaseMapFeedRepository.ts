@@ -12,6 +12,7 @@ export type CandidateMapFilters = Readonly<{ sourceIds?: readonly string[]; coun
 /** Filter the complete configured projection before MapLibre rebuilds clusters. */
 export function filterTestReleaseMapCollection(collection: JsonMapCollection, filters: CandidateMapFilters): JsonMapCollection {
   const sources = new Set(filters.sourceIds ?? []), countries = new Set(filters.countryCodes ?? []), categories = new Set(filters.categoryKeys ?? []), activities = new Set(filters.activityKeys ?? []);
+  if (!sources.size && !countries.size && !categories.size && !activities.size) return collection;
   return { ...collection, features: collection.features.filter(({ properties }) => {
     const strings = (key: string) => Array.isArray(properties[key]) ? properties[key].filter((value): value is string => typeof value === 'string') : [];
     if (sources.size && (typeof properties.source_id !== 'string' || !sources.has(properties.source_id))) return false;

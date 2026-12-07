@@ -83,7 +83,7 @@
   import { clearTestReleaseMapCache, createTestReleaseMapFeedRepository, filterTestReleaseMapCollection, testReleaseMapCacheEntryCount } from "../../api/TestReleaseMapFeedRepository";
   import { canReusePublicMapFeed, clearPublicMapCache, createPublicMapFeedRepository, publicMapCacheEntryCount } from "../../api/PublicMapFeedRepository";
   import { DEFAULT_TERRAIN_MODE, TERRAIN_EXAGGERATION, TERRAIN_SOURCE, TERRAIN_SOURCE_ID, type TerrainMode } from "../../map/terrain";
-  import { CLUSTERING_POPULATION_THRESHOLD, clusterFilteredPopulation, maskPublicMapMatches, representedMappedCount, resizeWorkspaceMap } from './mapWorkspace';
+  import { CLUSTERING_POPULATION_THRESHOLD, clusterFilteredPopulation, maskPublicMapMatches, representedMappedCount, resizeWorkspaceMap, sameVisibleMapFeatures } from './mapWorkspace';
   import { applyFacilityPinScale, DEFAULT_FACILITY_PIN_SCALE } from './facilityPinScale';
   import { mergeMapDisplaySettings, readMapDisplaySettings } from './mapDisplaySettings';
   import { emptyAreaSummary, summarizeMappedArea } from '../../features/search/areaSummary';
@@ -1561,7 +1561,9 @@
         return withReferences(maskPublicMapMatches(collection, matchingIdSet, mapMatchesStatus));
       }
       const filtered = filterTestReleaseMapCollection(collection, { sourceIds, countryCodes: mapState.filters.countries, categoryKeys: publicCategoryFilterKeys() });
-      const precise = { ...filtered, features: filtered.features.filter(feature => !mapState.filters.precisions.length || mapState.filters.precisions.includes(feature.properties.precision as any)) };
+      const precise = mapState.filters.precisions.length
+        ? { ...filtered, features: filtered.features.filter(feature => mapState.filters.precisions.includes(feature.properties.precision as any)) }
+        : filtered;
       return withReferences(maskPublicMapMatches(precise, matchingIdSet, mapMatchesStatus));
     }
     if (mode !== 'candidate-preview') return sourceIds.length
@@ -1638,13 +1640,17 @@
   }
   function applyLocalSourceFilter(sourceId: string | null) {
     if (!active || !map || !nativeFullCollection || !map.getSource("locations")) return;
+    if (mode === 'public-release' && (requestedPublicReleaseId !== publicReleaseId
+      || requestedPublicReleaseIdentity !== publicReleaseIdentity)) return;
     const signature = nativeFilterSignature(sourceId);
     if (appliedNativeFilterSignature === signature && appliedMatchingIds === mapMatchingIds && appliedMatchesStatus === mapMatchesStatus
       && appliedMunicipalityData === municipalityData) return;
-    statusTracker?.clear('pin-error');
-    nativeIndexStartedAt = performance.now();
     const visible = filteredNativeCollection(nativeFullCollection);
-    restoreNativeProjection(map, visible);
+    if (!sameVisibleMapFeatures(visibleNativeCollection, visible)) {
+      statusTracker?.clear('pin-error');
+      nativeIndexStartedAt = performance.now();
+      restoreNativeProjection(map, visible);
+    }
     appliedNativeSourceId = sourceId;
     appliedNativeFilterSignature = signature;
     appliedMatchingIds = mapMatchingIds;
