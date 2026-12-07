@@ -15,6 +15,8 @@ async function choose(page: Page, name: string) {
 }
 
 test.beforeEach(async ({ page }) => {
+  // URL and language checks use local fixtures, without live tile/provider requests.
+  await page.route('https://**/*', route => route.abort());
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
       writeText: async (value: string) => { (window as Window & { __copied?: string }).__copied = value; },
@@ -119,8 +121,24 @@ test('failed incoming lazy language retains its URL and current choice until exp
 
 test('copied map view keeps language and map context while stripping arbitrary top-level query', async ({ page }) => {
   await installEmptyPublicMap(page, release);
+  // Keep the restored tilted view valid without relying on public DEM/raster
+  // services. Missing terrain deliberately flattens the real application's map.
+  const tile = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 64;
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = 'rgb(128, 0, 0)'; // Zero metres in Terrarium encoding.
+    context.fillRect(0, 0, 64, 64);
+    return canvas.toDataURL('image/png').split(',')[1]!;
+  });
+  await page.route(url => ['tile.openstreetmap.org', 'tiles.mapterhorn.com'].includes(url.hostname) || url.pathname.includes('/World_Imagery/'),
+    route => route.fulfill({ body: Buffer.from(tile, 'base64'), contentType: 'image/png' }));
   await page.goto(`./?lang=es&private=remove${map}`);
   await expect(page.locator('#field-search')).toBeVisible({ timeout: 15_000 });
+  await page.waitForFunction(() => {
+    const instance = (window as Window & { __UEC_LOCAL_PREVIEW_MAP__?: import('maplibre-gl').Map }).__UEC_LOCAL_PREVIEW_MAP__;
+    return instance?.getTerrain() && instance.isSourceLoaded('mapterhorn-terrain') && !instance.isMoving() && Math.abs(instance.getPitch() - 40) < 0.01;
+  });
   await page.locator('.header-action[aria-controls="shared-tools-menu"]').click();
   await page.locator('.copy-map').click();
   await expect.poll(() => copied(page)).toBeTruthy();
