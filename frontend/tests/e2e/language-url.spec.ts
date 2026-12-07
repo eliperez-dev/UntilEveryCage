@@ -42,6 +42,36 @@ test('incoming language overrides browser preference, preserves URL state and su
   expect(new URL(page.url()).hash).toBe(hash);
 });
 
+test.describe('first-visit browser language', () => {
+  test.use({ locale: 'fr-CA' });
+
+  test('detects regional browser French and preserves a subsequent explicit choice', async ({ page }) => {
+    await page.goto('./#/about');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
+    expect(lang(page)).toBe('fr');
+    await expect(page.locator('.masthead nav a[href^="#/community"]')).toHaveText('Communauté');
+    await choose(page, 'English');
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    expect(await page.evaluate(() => navigator.language)).toBe('fr-CA');
+    expect(await page.evaluate(() => localStorage.getItem('uec-language'))).toBe('en');
+    // A fresh URL without lang must still respect the saved English selection.
+    await page.goto('./#/about');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    expect(lang(page)).toBe('en');
+  });
+
+  test('a shared link overrides both the saved choice and browser French', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('uec-language', 'en'));
+    await page.goto('./?lang=es#/about');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+    await page.locator('.masthead nav a[href^="#/community"]').click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+    expect(lang(page)).toBe('es');
+    expect(await page.evaluate(() => navigator.language)).toBe('fr-CA');
+  });
+});
+
 for (const search of ['', '?lang=invalid']) test(`saved language is the fallback when URL language is ${search ? 'invalid' : 'absent'}`, async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('uec-language', 'pt-BR'));
   await page.goto(`./${search}#/about`);
