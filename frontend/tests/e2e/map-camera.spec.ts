@@ -66,6 +66,27 @@ async function mockCameraRaster(page: import('@playwright/test').Page) {
 // that deliberately delay or fail tiles register their own routes afterward.
 test.beforeEach(async ({ page }) => { await mockCameraRaster(page); });
 
+for (const width of [390, 1280]) test(`map credits start closed and leave the help button usable at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({width,height:812});
+  await installPublicCameraFixture(page);
+  await page.goto('./#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=5');
+  const credits = page.locator('.maplibregl-ctrl-attrib'), toggle = credits.locator('summary');
+  await expect(toggle).toBeVisible();
+  await expect(credits).toHaveJSProperty('open',false);
+  await page.waitForFunction(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__?.isSourceLoaded('locations'));
+  await expect(credits).toContainText('Natural Earth');
+  await expect(credits).toHaveJSProperty('open',false);
+  await toggle.press('Enter');
+  await expect(credits).toHaveJSProperty('open',true);
+  await expect(credits.locator('.maplibregl-ctrl-attrib-inner')).toBeVisible();
+  await toggle.press('Enter');
+  await expect(credits).toHaveJSProperty('open',false);
+  await page.setViewportSize({width:width === 390 ? 1280 : 390,height:812});
+  await page.getByRole('button',{name:'Pin legend',exact:true}).click();
+  await expect(page.locator('#map-pin-legend')).toBeVisible();
+  await expect(credits).toHaveJSProperty('open',false);
+});
+
 async function observeProgress(page: import('@playwright/test').Page) {
   await page.addInitScript(() => {
     const samples: { at:number; label:string|null; percent:number|null }[] = [];

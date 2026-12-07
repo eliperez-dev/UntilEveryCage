@@ -275,6 +275,9 @@ API schemas own supported fields. They are not additional roadmaps.
   clustering, pin size, and terrain preferences. Reset settings restores their
   defaults and retains the current view, release, filters, and Debug-only tuning.
   The pin legend opens from the question-mark button near the map attribution.
+  Map credits start collapsed on every screen size, including record previews
+  and the contribution pin picker. The native attribution toggle still opens
+  the provider credits and links on demand.
   Opening the legend closes the floating record viewer, and vice versa.
   Selecting a U.S. state outlines the same Natural Earth geometry used by
   the API to filter public map points. Country filters have no outline.
@@ -1012,7 +1015,8 @@ small manifest files. Labels use local system fonts. These are overview baseline
 and Esri providers continue to supply detailed/current map tiles above them.
 Sources, licenses, checksums and reproduction scripts are recorded in
 `frontend/public/world-baseline/NOTICE.txt` and the local manifests. Provider,
-OpenStreetMap, NASA and Natural Earth attribution remain visible.
+OpenStreetMap, NASA and Natural Earth attribution remain accessible from the
+map credit toggle.
 
 World bundles use a separate content-addressed cache with a 30-day lifetime.
 Background warming begins after the map is ready and idle: desktop defaults

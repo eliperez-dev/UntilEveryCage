@@ -1,5 +1,6 @@
 <script lang="ts">
   import { language, tr } from './language';
+  import { createCollapsedAttributionControl } from '../map/attributionControl';
   import { onMount } from 'svelte';
   import * as maplibregl from 'maplibre-gl';
   import type { Map as MapLibreMap, Marker as MapLibreMarker } from 'maplibre-gl';
@@ -67,8 +68,9 @@
         container: host,
         style: createBaseStyle('muted', { includeTransport: false }) as maplibregl.StyleSpecification,
         center: [12, 55], zoom: 3.2, maxZoom: 19,
-        attributionControl: { compact: true }, cooperativeGestures: true,
+        attributionControl: false, cooperativeGestures: true,
       });
+      map.addControl(createCollapsedAttributionControl(maplibregl), 'bottom-right');
       map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
       markerElement = document.createElement('img'); markerElement.className = 'contribution-pin'; markerElement.alt = '';
       markerElement.src = `${import.meta.env.BASE_URL}v1-pins/${locationPreviewPinFile(activity, CATEGORY_PRIMARY_BY_SOURCE_KEY)}`;
