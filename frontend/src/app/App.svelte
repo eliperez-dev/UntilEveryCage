@@ -1,5 +1,5 @@
 <script lang="ts">
-  import MapStatusPill from '../map/MapStatusPill.svelte';
+  import MapStatusStack from '../map/MapStatusStack.svelte';
   import { onMount, setContext } from 'svelte';
   import { createMapStatus, MAP_STATUS_CONTEXT, MAP_STATUS_HOSTED } from '../map/status';
   import { createNavigationCommitGuard } from './navigationCommit';
@@ -41,7 +41,7 @@
   }
   let route = $state<RouteState>(parseRoute(window.location.hash, false, SECURE_INBOX_LOCAL));
   const publicMapStatus = createMapStatus();
-  const publicMapNotice = publicMapStatus.notice;
+  const loadingNotice = publicMapStatus.loadingNotice, warningNotice = publicMapStatus.warningNotice;
   setContext(MAP_STATUS_CONTEXT, publicMapStatus);
   setContext(MAP_STATUS_HOSTED, true);
   $effect(() => {
@@ -172,7 +172,7 @@
   <meta name="description" content="Behind closed doors, animals are bred, confined, experimented on and killed. Until Every Cage maps the industries responsible." />
 </svelte:head>
 
-{#if route.kind === 'map' && !reviewMode}<div class="public-map-status"><MapStatusPill notice={$publicMapNotice} /></div>{/if}
+{#if route.kind === 'map' && !reviewMode}<div class="public-map-status"><MapStatusStack loading={$loadingNotice} warning={$warningNotice} /></div>{/if}
 
 {#if DesignLab && publicMapVisited && !reviewMode}
   <div class="retained-public-map" hidden={route.kind !== 'map'} inert={route.kind !== 'map'}>

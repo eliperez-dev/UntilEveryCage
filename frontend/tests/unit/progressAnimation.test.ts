@@ -39,12 +39,12 @@ describe('logical percentage clock', () => {
     expect(animation.present([2], 299, settings)?.task).toBe('results');
     expect(animation.present([2], 300, settings)).toMatchObject({task:'tiles',percent:60});
   });
-  it('cancels stale jobs, skips unseen completions and lets warnings interrupt completion', () => {
+  it('cancels stale jobs and skips unseen completions', () => {
     const animation = new ProgressAnimation();
     animation.loading(1, 'results', 0, undefined, 0, settings); animation.complete(1, 0, settings);
     expect(animation.present([], 1, settings)).toBeNull();
     animation.loading(2, 'results', 0, 30, 0, settings); animation.present([2], 0, settings);
-    animation.complete(2, 0, settings); animation.interrupt(); expect(animation.present([], 500, settings)).toBeNull();
+    animation.complete(2, 0, settings); animation.cancel(2); expect(animation.present([], 500, settings)).toBeNull();
     animation.loading(3, 'tiles', 0, 20, 0, settings); animation.present([3], 0, settings);
     animation.cancel(3); expect(animation.present([], 500, settings)).toBeNull();
   });

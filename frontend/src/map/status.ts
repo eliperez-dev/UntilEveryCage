@@ -47,9 +47,9 @@ export type MapIssue = keyof typeof ISSUES;
 export type TileProgress = Readonly<{ ready: number; total: number }>;
 export type MapNotice = Readonly<{ id: string; severity: 'loading' | 'warning' | 'error'; message?: string;
   tasks?: readonly MapTask[]; task?: MapTask; label?: string | undefined; iteration?: number; issue?: MapIssue; progress?: TileProgress;
-  percent?: number; estimated?: boolean; retry?: (() => void) | undefined }>;
+  percent?: number; estimated?: boolean; step?: number; total?: number; zoom?: number | undefined; retry?: (() => void) | undefined }>;
 type Observation = { state: 'loading' | 'ready' | 'error' | 'idle'; kind: MapTask; context: string; label?: string | undefined;
-  issue?: MapIssue | undefined; progress?: TileProgress | undefined; suppressSlow?: boolean; retry?: (() => void) | undefined };
+  issue?: MapIssue | undefined; progress?: TileProgress | undefined; zoom?: number | undefined; suppressSlow?: boolean; retry?: (() => void) | undefined };
 type Entry = Observation & { started: number; progressed: number; order: number; iteration: number };
 export const MAP_STATUS_TIMING = { showAfter: 350, data: 3000, tiles: 5000, pins: 10000, frameWindow: 2000, slowFrame: 50 } as const;
 
@@ -63,6 +63,10 @@ export function mapProgressPercent(progress?: TileProgress): number {
 export function createMapStatus(options: { now?: () => number; autoTick?: boolean } = {}) {
   const now = options.now ?? (() => performance.now());
   const notice = writable<MapNotice | null>(null);
+  const loadingNotice = writable<MapNotice | null>(null), warningNotice = writable<MapNotice | null>(null);
+  const batches = new Map<string, number[]>();
+  const group = (kind: MapTask) => kind === 'pins' || kind === 'restore' ? 'index'
+    : ['locations', 'results', 'details', 'filters'].includes(kind) ? 'requests' : kind === 'dataset' ? 'checks' : null;
   let settings = configureProgress(DEFAULT_PROGRESS_SETTINGS, {});
   const animationSettings = writable(settings);
   const animation = new ProgressAnimation();
@@ -72,6 +76,7 @@ export function createMapStatus(options: { now?: () => number; autoTick?: boolea
   let pageVisible = true, hiddenAt = 0, lastFrame = -Infinity, animatedNotice: MapNotice | null = null;
   const entries = new Map<string, Entry>();
   let active = true, offline = false, sequence = 0, selected: string | null = null, loadingSelection: string | null = null, published = '';
+  let loadingPublished = '', warningPublished = '', currentOrder: number | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   function publish() {
     if (timer !== undefined) { clearTimeout(timer); timer = undefined; }
@@ -80,7 +85,7 @@ export function createMapStatus(options: { now?: () => number; autoTick?: boolea
     const pending = [...entries].filter(([, entry]) => entry.state === 'loading');
     if (animate) for (const [, entry] of pending) animation.loading(entry.order, entry.kind, entry.started,
       entry.progress && entry.progress.total > 0 ? Math.min(99, mapProgressPercent(entry.progress)) : undefined, at, settings,
-      { label: entry.label, iteration: entry.iteration });
+      { label: entry.label, iteration: entry.iteration, zoom: entry.zoom });
     else { animation.clear(); animatedNotice = null; }
     for (const [id, entry] of entries) {
       let issue = entry.issue;
@@ -102,44 +107,55 @@ export function createMapStatus(options: { now?: () => number; autoTick?: boolea
       return Number(y[0] === 'error') - Number(x[0] === 'error') || y[1] - x[1]
         || Number(b.id === selected) - Number(a.id === selected) || a.entry.order - b.entry.order;
     });
-    let value: MapNotice | null = null, revision = 0;
+    let warning: MapNotice | null = null, loading: MapNotice | null = null, revision = 0;
     if (active && warnings[0]) {
-      animation.interrupt(); animatedNotice = null; lastFrame = -Infinity;
       const winner = warnings[0], [severity, , message] = ISSUES[winner.issue];
       selected = winner.id;
       revision = winner.entry.order;
-      value = { id: winner.id, severity, message, issue: winner.issue, retry: winner.entry.retry };
+      warning = { id: winner.id, severity, message, issue: winner.issue, retry: winner.entry.retry };
     } else {
       selected = null;
-      const visible = pending.filter(([, entry]) => entry.kind === 'dataset' || now() - entry.started >= MAP_STATUS_TIMING.showAfter);
-      if (active && animate) {
-        if (pageVisible && (at - lastFrame >= 1000 / settings.renderHz || !animatedNotice && visible.length > 0)) {
-          const current = animation.present(visible.map(([, entry]) => entry.order), at, settings);
-          animatedNotice = current ? { id: 'loading', severity: 'loading', task: current.task,
-            label: current.label, iteration: current.iteration, percent: current.percent, estimated: current.estimated } : null;
-          lastFrame = at;
-        }
-        value = animatedNotice;
-      } else if (active && visible.length) {
-        const tasks = [...new Set(visible.map(([, entry]) => entry.kind))];
-        const current = visible.find(([id]) => id === loadingSelection) ?? visible[0]!;
-        loadingSelection = current[0];
-        const { kind: task, progress } = current[1];
-        value = { id: 'loading', severity: 'loading', tasks, task, label: current[1].label, iteration: current[1].iteration, ...(progress ? { progress } : {}) };
-      } else {
-        loadingSelection = null;
-      }
     }
+    const visible = pending.filter(([, entry]) => entry.kind === 'dataset' || now() - entry.started >= MAP_STATUS_TIMING.showAfter);
+    if (active && animate) {
+      if (pageVisible && (at - lastFrame >= 1000 / settings.renderHz || !animatedNotice && visible.length > 0)) {
+        const current = animation.present(visible.map(([, entry]) => entry.order), at, settings);
+        currentOrder = current?.key;
+        animatedNotice = current ? { id: 'loading', severity: 'loading', task: current.task,
+          label: current.label, iteration: current.iteration, zoom: current.zoom, percent: current.percent, estimated: current.estimated } : null;
+        lastFrame = at;
+      }
+      loading = animatedNotice;
+    } else if (active && visible.length) {
+      const tasks = [...new Set(visible.map(([, entry]) => entry.kind))];
+      const current = visible.find(([id]) => id === loadingSelection) ?? visible[0]!;
+      loadingSelection = current[0];
+      const { kind: task, progress } = current[1];
+      currentOrder = current[1].order;
+      loading = { id: 'loading', severity: 'loading', tasks, task, label: current[1].label, iteration: current[1].iteration, zoom: current[1].zoom, ...(progress ? { progress } : {}) };
+    } else {
+      loadingSelection = null;
+    }
+    if (loading?.task && currentOrder !== undefined) {
+      const batch = batches.get(group(loading.task) ?? '');
+      if (batch?.includes(currentOrder)) loading = { ...loading, step: batch.indexOf(currentOrder) + 1, total: batch.length };
+    }
+    if (!pending.length && !animation.finishing && !loading) batches.clear();
+    const loadingSignature = JSON.stringify(loading), warningSignature = JSON.stringify(warning && { ...warning, retry: Boolean(warning.retry), revision });
+    if (loadingSignature !== loadingPublished) { loadingPublished = loadingSignature; loadingNotice.set(loading); }
+    if (warningSignature !== warningPublished) { warningPublished = warningSignature; warningNotice.set(warning); }
+    // Compatibility view for consumers that only need the most urgent status.
+    const value = warning ?? loading;
     const signature = JSON.stringify(value && { ...value, retry: Boolean(value.retry), revision });
     // Timers do not create render work or live announcements when nothing changes.
     if (signature !== published) { published = signature; notice.set(value); }
     if (active && pageVisible && (pending.length || animation.finishing) && options.autoTick !== false) {
-      const delay = animate && !warnings.length ? Math.max(1, 1000 / settings.renderHz - (now() - lastFrame)) : 250;
+      const delay = animate ? Math.max(1, 1000 / settings.renderHz - (now() - lastFrame)) : 250;
       timer = setTimeout(publish, delay);
     }
   }
   return {
-    notice,
+    notice, loadingNotice, warningNotice,
     animationSettings,
     configureAnimation(patch: ProgressPatch) { settings = configureProgress(settings, patch); animationSettings.set(settings); lastFrame = -Infinity; publish(); },
     resetAnimation() { settings = configureProgress(DEFAULT_PROGRESS_SETTINGS, {}); animationSettings.set(settings); lastFrame = -Infinity; publish(); },
@@ -173,6 +189,11 @@ export function createMapStatus(options: { now?: () => number; autoTick?: boolea
       iterations.set(id, iteration);
       entries.set(id, { ...observation, started: same ? previous.started : now(),
         progressed: same && !progressChanged ? previous.progressed : now(), order: same ? previous.order : ++sequence, iteration });
+      const batchGroup = group(observation.kind);
+      if (!same && observation.state === 'loading' && batchGroup) {
+        const batch = batches.get(batchGroup) ?? [];
+        batch.push(sequence); batches.set(batchGroup, batch);
+      }
       publish();
     },
     warning(id: string, issue: MapIssue | null, context = '') {

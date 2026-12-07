@@ -1,5 +1,5 @@
 <script lang="ts">
-  import MapStatusPill from '../map/MapStatusPill.svelte';
+  import MapStatusStack from '../map/MapStatusStack.svelte';
   import { createMapStatus, MAP_STATUS_CONTEXT, MAP_STATUS_HOSTED, classifyMapFailure, type MapIssue, type MapStatus } from '../map/status';
   import { onMount, getContext, setContext, untrack } from 'svelte';
   import { language, tr } from '../app/language';
@@ -37,7 +37,7 @@
   const inheritedStatus = getContext<MapStatus | undefined>(MAP_STATUS_CONTEXT);
   const hostedStatus = getContext<boolean | undefined>(MAP_STATUS_HOSTED) ?? false;
   const mapStatus = inheritedStatus ?? createMapStatus();
-  const mapNotice = mapStatus.notice;
+  const loadingNotice = mapStatus.loadingNotice, warningNotice = mapStatus.warningNotice;
   setContext(MAP_STATUS_CONTEXT, mapStatus);
   let mounted = $state(false);
   let verifiedActivation = $state(-1);
@@ -733,7 +733,7 @@
       <div class="resume-layer">
         <PreviewMasthead current="map" mapHref={resumeMapHref} />
         <main class="resume-map-stage">
-          {#if !hostedStatus}<MapStatusPill notice={$mapNotice} />{/if}
+          {#if !hostedStatus}<MapStatusStack loading={$loadingNotice} warning={$warningNotice} />{/if}
         </main>
       </div>
     {/if}

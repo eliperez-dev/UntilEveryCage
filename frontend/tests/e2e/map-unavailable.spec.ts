@@ -28,7 +28,7 @@ test('GPU failure leaves public search, records and navigation usable', async ({
     meta: { profile: 'official', release_id: release, ruleset_version: 'synthetic-rules', release_created_at: '2026-01-01T00:00:00Z' } } }));
   await page.goto(`./#/map?release_id=${release}&list=open`);
   await expect(page.getByRole('alert')).toHaveText('Map unavailable in this browser.');
-  await expect(page.locator('.map-status-pill [role="status"]')).toHaveAccessibleName('The interactive map could not start. You can still use results.');
+  await expect(page.locator('.map-issue-bar [role="status"]')).toHaveAccessibleName('The interactive map could not start. You can still use results.');
   await expect(page.locator('.resume-status')).toHaveCount(0);
   await expect(page.locator('.map-host canvas')).toHaveCount(0);
   await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link')).toHaveText(['Map', 'Community', 'About', 'Data']);

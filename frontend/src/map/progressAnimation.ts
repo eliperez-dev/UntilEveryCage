@@ -23,7 +23,7 @@ export function configureProgress(previous: ProgressSettings, patch: ProgressPat
       [task, bounded(patch.expectedMs?.[task as MapTask], value, 50, 30000)])) as Record<MapTask, number>,
   };
 }
-type Job = { key: number; task: MapTask; label?: string | undefined; iteration: number; started: number; updated: number; measured: number | undefined;
+type Job = { key: number; task: MapTask; label?: string | undefined; zoom?: number | undefined; iteration: number; started: number; updated: number; measured: number | undefined;
   value: number; finished: boolean; shown: boolean; holdAt: number | null };
 
 /** A logical 1%-per-tick clock, evaluated at the display rate, never a 200 Hz timer. */
@@ -39,7 +39,7 @@ export class ProgressAnimation {
     job.value = target >= previous ? Math.min(target, previous + distance) : Math.max(target, previous - distance);
     job.updated = at;
   }
-  loading(key: number, task: MapTask, started: number, measured: number | undefined, at: number, settings: ProgressSettings, metadata: { label?: string | undefined; iteration: number } = { iteration: 1 }) {
+  loading(key: number, task: MapTask, started: number, measured: number | undefined, at: number, settings: ProgressSettings, metadata: { label?: string | undefined; zoom?: number | undefined; iteration: number } = { iteration: 1 }) {
     let job = this.jobs.get(key);
     if (!job) {
       const value = measured === undefined ? Math.min(settings.ceiling, Math.max(0, at - started) * 100 / (settings.expectedMs[task] * (1 + settings.marginPercent / 100))) : Math.min(99, Math.max(0, measured));
@@ -49,6 +49,7 @@ export class ProgressAnimation {
       this.advance(job, at, settings);
       job.measured = measured === undefined ? undefined : Math.min(99, Math.max(0, measured));
       job.label = metadata.label;
+      job.zoom = metadata.zoom;
       if (!job.shown) job.value = job.measured ?? Math.min(settings.ceiling, Math.max(0, at - started) * 100 / (settings.expectedMs[task] * (1 + settings.marginPercent / 100)));
     }
   }
@@ -59,7 +60,6 @@ export class ProgressAnimation {
   }
   cancel(key: number) { this.jobs.delete(key); if (this.current === key) this.current = null; }
   clear() { this.jobs.clear(); this.current = null; this.hasShown = false; }
-  interrupt() { for (const job of this.jobs.values()) if (job.finished) this.cancel(job.key); }
   resume(at: number, hiddenMs: number) {
     for (const job of this.jobs.values()) { job.updated = at; if (job.holdAt !== null) job.holdAt += hiddenMs; }
   }
@@ -78,7 +78,7 @@ export class ProgressAnimation {
     if (!job.shown && !this.hasShown && job.measured === undefined) job.value = 0;
     this.hasShown = true;
     job.shown = true;
-    return { key: job.key, task: job.task, label: job.label, iteration: job.iteration,
+    return { key: job.key, task: job.task, label: job.label, iteration: job.iteration, zoom: job.zoom,
       percent: Math.floor(job.value + 1e-7), estimated: !job.finished && job.measured === undefined };
   }
   get finishing() { return [...this.jobs.values()].some(job => job.finished); }
