@@ -57,7 +57,6 @@
 {:else if topicIndex}
   <article class="topic-row index-row">
     <h2 class="index-title"><a id={'topic-' + contribution.contribution_id} href={indexHref}>{contribution.title}</a></h2>
-    <ContributionAvatar publicName={contribution.public_username} postId={contribution.contribution_id} compact />
     <p class="topic-byline index-byline">
       <bdi>{author}</bdi>
       {#if contribution.author_role === 'moderator'}<ModeratorBadge />{/if}
@@ -106,11 +105,11 @@
   .index-row {
     position: relative;
     grid-template:
-      "title title replies arrow" auto
-      "avatar author replies arrow" auto
-      "excerpt excerpt replies arrow" auto
-      "meta meta replies arrow" auto
-      / 1.65rem minmax(0, 1fr) auto 1.06rem;
+      "title replies arrow" auto
+      "author replies arrow" auto
+      "excerpt replies arrow" auto
+      "meta replies arrow" auto
+      / minmax(0, 1fr) auto 1.06rem;
     gap: .28rem .6rem;
     padding: .87rem 1rem;
     background: var(--page);
@@ -209,11 +208,11 @@
   @media (max-width: 38rem) {
     .index-row {
       grid-template:
-        "title title title" auto
-        "avatar author author" auto
-        "excerpt excerpt excerpt" auto
-        "meta meta replies" auto
-        / 1.65rem minmax(0, 1fr) auto;
+        "title title" auto
+        "author author" auto
+        "excerpt excerpt" auto
+        "meta replies" auto
+        / minmax(0, 1fr) auto;
       padding: .8rem .78rem;
       gap: .3rem .45rem;
     }

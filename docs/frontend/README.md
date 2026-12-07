@@ -488,14 +488,14 @@ API schemas own supported fields. They are not additional roadmaps.
 ## Contribution behavior
 
 Community opens `#/community` as a compact topic index. Each row shows the title,
-then the public author and initials icon, then an excerpt. Contribution type,
+then the public author, then an excerpt. Contribution type,
 country when available, and date appear below the excerpt. The reply count
 sits beside this information. Source links belong in eligible posts.
 Topic links use the stable public contribution UUID across published versions.
 A thread opens in a warm-paper reader with the original post, related record
 context where available, and approved replies in chronological order. Replies
 use text-only intake and private tracking after submission.
-Name icons use the first grapheme of each of the first three whitespace-delimited
+Name icons in the thread reader use the first grapheme of each of the first three whitespace-delimited
 words. The approved display name determines a named author's color. An anonymous
 post uses a question mark and a color derived from its public contribution UUID,
 which keeps that post's icon consistent across views. Draft and moderator
@@ -543,7 +543,8 @@ version read-only and an explanation of the posting permission requirement;
 hide/decline/delete controls remain available, while public editing and approval
 are withheld. Visitor submissions retain their ordinary review controls.
 
-The operator panel at `#/contribution-review` is a read-first workspace.
+The operator panel at `#/contribution-review` is a read-first workspace with
+queue controls and rows grouped in a graphite panel.
 Submitted version is always visible with immutable author/text, source links,
 observation date, facility/context fields and clearly marked moderator-only
 supporting notes. Replies show one parent context card followed by the full
@@ -641,7 +642,8 @@ posts use moderator-previewed name, country and locality, with no record link
 until a separate curated record workflow exists. Publishing a post never creates
 a facility, source row, map pin or release membership.
 
-Contribute has two top-level categories: Contribute and Report a problem.
+Contribute uses a single form surface with the category and task controls above
+the current form. The two categories are Contribute and Report a problem.
 Contribute offers General post, New facility and Evidence. Report a problem offers Correction,
 Duplicate, Privacy/removal and Website bug. Preserve direct old task URLs and
 independent drafts, target/return-map context, tracking and privacy fallback.
@@ -651,7 +653,7 @@ readable without nested frames or fixed overlays. Preserve older task URLs and
 target/return-map context. Bug reports
 save into the system and return confirmation/tracking, never an email draft.
 Facility and evidence forms put public username, title/name and body first, with
-a live unpublished thread preview that shares the public forum post layout. Only
+a compact, warm-paper draft preview that follows the public thread reader. Only
 those public text fields appear in the preview; private notes, email and precise
 coordinates are excluded. Opting out or disabling publication hides the preview,
 and problem reports have none. Expose every field without collapsed sections. Mark required

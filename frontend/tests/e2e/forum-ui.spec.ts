@@ -20,6 +20,7 @@ async function mock(page:Page){let received:Record<string,unknown>|null=null;let
 }
 for(const width of [1440,390])test(`forum index, thread and form hierarchy at ${width}px`,async({page})=>{await page.setViewportSize({width,height:1000});await mock(page);await page.goto('#/community');
   await expect(page.locator('.topic-row')).toHaveCount(3);await expect(page.locator('.topic-byline').first()).toContainText('Fieldnotes');await expect(page.locator('.topic-byline').last()).toContainText('Anonymous');
+  await expect(page.locator('.index-row .avatar')).toHaveCount(0);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   if (process.env.UEC_CAPTURE_UI === 'true') await page.screenshot({path:resolve(`../target/community-forum-preview/forum-${width}.png`),fullPage:true});
   await page.getByRole('link',{name:publication.title,exact:true}).click();await expect(page.getByRole('heading',{name:publication.title,level:1})).toBeVisible();await expect(page.locator('.forum-post')).toHaveCount(2);
@@ -40,12 +41,12 @@ for(const width of [1440,390])test(`live unpublished post preview at ${width}px`
   const preview=page.getByRole('region',{name:'Draft preview',exact:true});
   await expect(preview).toContainText('Anonymous');await expect(preview.locator('time')).toHaveCount(0);
   await page.getByLabel('Public username',{exact:true}).fill('  Fieldnotes  ');await page.getByLabel('Facility name',{exact:false}).fill('A facility missing from the map');await page.locator('textarea[name=description]').fill('I found a possible processing site in a public register. I would appreciate help comparing it with existing records.');
-  await expect(preview.locator('.post-author strong')).toHaveText('Fieldnotes');await expect(preview.getByRole('heading',{name:'A facility missing from the map',exact:true})).toBeVisible();
+  await expect(preview.getByText('Fieldnotes', { exact: true })).toBeVisible();await expect(preview.getByRole('heading',{name:'A facility missing from the map',exact:true})).toBeVisible();
   await page.getByLabel('Email for follow-up (Optional)',{exact:true}).fill('private-synthetic@example.test');await page.locator('input[name=location_text]').fill('SYNTHETIC PRIVATE LOCATION NOTE');
   await expect(page.locator('.pin-map')).toBeVisible();await page.locator('.coordinate-inputs input').nth(0).fill('12.345678');await page.locator('.coordinate-inputs input').nth(1).fill('34.567891');
   for(const value of ['private-synthetic@example.test','SYNTHETIC PRIVATE LOCATION NOTE','12.345678','34.567891'])await expect(preview).not.toContainText(value);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);if (process.env.UEC_CAPTURE_UI === 'true') await page.screenshot({path:resolve(`../target/post-composer-4h2jiueg.da0/facility-${width}.png`),fullPage:true});
-  await page.getByLabel('Public username',{exact:true}).fill('   ');await expect(preview.locator('.post-author strong')).toHaveText('Anonymous');
+  await page.getByLabel('Public username',{exact:true}).fill('   ');await expect(preview.getByText('Anonymous', { exact: true })).toBeVisible();
   await page.getByRole('checkbox',{name:'Post my contribution to the community board',exact:true}).uncheck();await expect(preview).toHaveCount(0);await page.getByRole('checkbox',{name:'Post my contribution to the community board',exact:true}).check();await expect(preview).toContainText('A facility missing from the map');
   await page.goto('#/contribute?type=evidence');await page.getByLabel('Public username',{exact:true}).fill('ArchiveReader');await page.locator('input[name=title]').fill('An updated source for the riverside record');await page.locator('textarea[name=description]').fill('The newer register separates the operating site from the registered office. This may help explain the location difference.');await page.locator('textarea[name=private_note]').fill('SYNTHETIC MODERATOR NOTE');await page.getByLabel('Email for follow-up (Optional)',{exact:true}).fill('private-evidence@example.test');await expect(preview).toContainText('ArchiveReader');await expect(preview).toContainText('An updated source for the riverside record');await expect(preview).not.toContainText('SYNTHETIC MODERATOR NOTE');await expect(preview).not.toContainText('private-evidence@example.test');
   await page.locator('input[name=title]').fill('A clearer source for the riverside record');await expect(preview).toContainText('A clearer source for the riverside record');await expect(preview).toContainText('Not published');if (process.env.UEC_CAPTURE_UI === 'true') await page.screenshot({path:resolve(`../target/post-composer-4h2jiueg.da0/evidence-${width}.png`),fullPage:true});
@@ -53,15 +54,16 @@ for(const width of [1440,390])test(`live unpublished post preview at ${width}px`
   await page.goto(`#/community/contributions/${rootId}`);await expect(page.locator('.forum-post')).toHaveCount(2);await expect(page.getByText('Sources and review',{exact:true})).toHaveCount(0);await expect(page.getByText('Moderation details',{exact:true})).toHaveCount(0);await expect(page.getByText(publication.review_summary,{exact:true})).toHaveCount(0);await expect(page.locator('.forum-post details')).toHaveCount(0);await expect(page.locator('textarea[name=reply_text]')).toHaveCount(0);if (process.env.UEC_CAPTURE_UI === 'true') await page.screenshot({path:resolve(`../target/post-composer-4h2jiueg.da0/thread-${width}.png`),fullPage:true});await page.getByRole('button',{name:'Reply',exact:true}).click();await expect(page.locator('textarea[name=reply_text]')).toBeVisible();
 });
 test('unavailable intake does not invent a public draft preview',async({page})=>{await mock(page);await page.route('**/api/community/capabilities',route=>route.fulfill({json:{enabled:false,types:[]}}));await page.goto('#/contribute');await expect(page.getByRole('heading',{name:'Submissions are unavailable',exact:true})).toBeVisible();await expect(page.getByRole('region',{name:'Draft preview',exact:true})).toHaveCount(0);});
-test('topic metadata, colored name icons and public links stay consistent across views', async ({ page }) => {
+test('topic metadata and stable links stay in the index while colored name icons stay in posts', async ({ page }) => {
   await mock(page);
   const anonymousId = '550e8400-e29b-41d4-a716-446655440003';
   const named = { ...publication, public_username: 'Until Every Cage Moderator' };
+  let namedDetail = named;
   const anonymous = { ...publication, contribution_id: anonymousId, title: 'Anonymous inspection note', public_username: null };
   await page.route('**/api/community/contributions?*', route => route.fulfill({
     json: { contributions: [named, anonymous], next_cursor: null },
   }));
-  await page.route(`**/api/community/contributions/${rootId}`, route => route.fulfill({ json: named }));
+  await page.route(`**/api/community/contributions/${rootId}`, route => route.fulfill({ json: namedDetail }));
   await page.route(`**/api/community/contributions/${anonymousId}`, route => route.fulfill({ json: anonymous }));
   await page.route(`**/api/community/contributions/${anonymousId}/replies`, route => route.fulfill({
     json: { contributions: [], next_cursor: null },
@@ -81,27 +83,34 @@ test('topic metadata, colored name icons and public links stay consistent across
   expect(positions[0]!.y).toBeLessThan(positions[1]!.y);
   expect(positions[1]!.y).toBeLessThan(positions[2]!.y);
 
-  const namedIcon = first.locator('.avatar');
-  await expect(namedIcon).toHaveText('UEC');
-  const namedColor = await namedIcon.evaluate(element => getComputedStyle(element).backgroundColor);
-  expect(namedColor).not.toBe('rgba(0, 0, 0, 0)');
+  const anonymousRow = rows.filter({ hasText: anonymous.title });
+  await expect(anonymousRow.getByText('Anonymous', { exact: true })).toBeVisible();
+  await expect(first.locator('.avatar')).toHaveCount(0);
+  await expect(anonymousRow.locator('.avatar')).toHaveCount(0);
   await link.click();
   await expect(page.getByRole('heading', { name: named.title, level: 1 })).toBeVisible();
-  const threadIcon = page.locator('.community-hub .avatar').filter({ hasText: /^UEC$/ }).first();
+  const threadIcon = page.locator(`#post-${rootId} .avatar`);
   await expect(threadIcon).toBeVisible();
-  await expect(threadIcon).toHaveCSS('background-color', namedColor);
+  await expect(threadIcon).toHaveText('UEC');
+  const namedColor = await threadIcon.evaluate(element => getComputedStyle(element).backgroundColor);
+  expect(namedColor).not.toBe('rgba(0, 0, 0, 0)');
+  await expect(page.locator(`#post-${replyId} .avatar`)).toBeVisible();
+
+  namedDetail = { ...named, version: 2, title: 'Updated source for the riverside site' };
   await page.reload();
+  await expect(page).toHaveURL(new RegExp(`#/community/contributions/${rootId}$`));
+  await expect(page.getByRole('heading', { name: namedDetail.title, level: 1 })).toBeVisible();
   await expect(threadIcon).toHaveCSS('background-color', namedColor);
 
   await page.goto('#/community');
-  const anonymousRow = rows.filter({ hasText: anonymous.title });
-  const anonymousIcon = anonymousRow.locator('.avatar');
-  await expect(anonymousIcon).toHaveText('?');
-  const anonymousColor = await anonymousIcon.evaluate(element => getComputedStyle(element).backgroundColor);
   await anonymousRow.getByRole('link', { name: anonymous.title, exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`#/community/contributions/${anonymousId}$`));
-  const anonymousThreadIcon = page.locator('.community-hub .avatar').filter({ hasText: /^\?$/ }).first();
+  const anonymousThreadIcon = page.locator(`#post-${anonymousId} .avatar`);
   await expect(anonymousThreadIcon).toBeVisible();
+  await expect(anonymousThreadIcon).toHaveText('?');
+  const anonymousColor = await anonymousThreadIcon.evaluate(element => getComputedStyle(element).backgroundColor);
+  expect(anonymousColor).not.toBe('rgba(0, 0, 0, 0)');
+  await page.reload();
   await expect(anonymousThreadIcon).toHaveCSS('background-color', anonymousColor);
 
   await page.goto('#/contribute');

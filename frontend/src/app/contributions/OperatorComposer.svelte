@@ -57,11 +57,51 @@
   {:else}<ContributionForm {kind} bind:draft={drafts[kind]} moderatorName={publicName} submitLabel="Review moderator post" emailUpdatesEnabled={emailUpdates} submitOverride={submit} onbusychange={working} />{/if}
 </section>
 <style>
-  .operator-composer { max-width:52rem; margin:1rem auto 1.5rem; padding:1.25rem; border:1px solid var(--line-strong); background:var(--panel); min-width:0; }
-  header { display:grid; gap:.75rem; margin-bottom:1rem; padding-bottom:1rem; border-bottom:1px solid var(--line); }h2 { margin:0 0 .35rem; font-size:1.15rem;line-height:1.4; }header p { margin:0; color:var(--ink-muted); font-size:.75rem; }
-  .posting-identity { display:flex; flex-wrap:wrap; align-items:center; gap:.35rem; }.posting-identity strong { color:var(--ink);overflow-wrap:anywhere; }
-  .compose-types { display:flex;flex-wrap:wrap;gap:.35rem;margin-bottom:1.25rem; }button,input { min-height:2.75rem;border:1px solid var(--line-strong);color:var(--ink);background:var(--panel);border-radius:0;padding:.5rem .7rem;font:inherit;font-size:.75rem; }button{cursor:pointer;}button[aria-pressed=true]{background:var(--ink);color:var(--page);border-color:var(--ink);}button:disabled{opacity:.5;cursor:default;}
-  .thread-picker{display:flex;align-items:end;gap:.6rem;}.thread-picker label{display:grid;gap:.35rem;font-size:.75rem;flex:1;}input{width:100%;min-width:0;}.thread-context{margin-top:1rem;padding:.85rem 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);}.thread-context span,.thread-context p,.thread-context a{font-size:.75rem;color:var(--ink-muted);}.thread-context h3{font-size:1rem;overflow-wrap:anywhere;margin:.4rem 0;}.thread-context p{margin:.35rem 0;}.thread-context a{display:inline-flex;align-items:center;min-height:2.75rem;color:var(--ink);}.error{color:var(--form-error);font-size:.75rem;}
-  :is(button,input,a):focus-visible{outline:2px solid var(--focus);outline-offset:3px;}
-  @media(max-width:48rem){.operator-composer{padding:1rem;margin-top:.75rem;}.compose-types{display:grid;grid-template-columns:1fr 1fr;}.thread-picker{align-items:stretch;flex-direction:column;}input{font-size:1rem;}}
+  .operator-composer { max-width: 52rem; margin: .8rem 0 1.25rem; padding: clamp(.8rem, 2.55vw, 1.35rem); border: 1px solid var(--line); border-radius: .4rem; background: var(--panel); min-width: 0; }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .55rem 1rem; margin-bottom: .8rem; }
+  h2 { margin: 0 0 .3rem; font-size: clamp(1.14rem, 2.4vw, 1.42rem); line-height: 1.25; letter-spacing: -.025em; }
+  header p { margin: 0; color: var(--ink-muted); font-size: .82rem; }
+  .posting-identity { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .4rem; }
+  .posting-identity strong { color: var(--ink); overflow-wrap: anywhere; }
+  .compose-types {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .38rem;
+    margin-bottom: 1rem;
+    padding: .52rem;
+    border: 1px solid var(--line);
+    border-radius: .35rem;
+    background: var(--panel-hover);
+  }
+  button, input {
+    min-height: 2.75rem;
+    border: 1px solid var(--line-strong);
+    border-radius: .34rem;
+    color: var(--ink);
+    background: var(--panel);
+    padding: .48rem .65rem;
+    font: inherit;
+    font-size: .84rem;
+  }
+  button { font-weight: 620; cursor: pointer; }
+  button:hover { background: var(--panel-hover); }
+  button[aria-pressed=true] { background: var(--ink); color: var(--page); border-color: var(--ink); }
+  button[aria-pressed=true]:hover { background: var(--ink-secondary); }
+  button:disabled { opacity: .55; cursor: default; }
+  input { width: 100%; min-width: 0; background: var(--page); }
+  .thread-picker { display: flex; flex-wrap: wrap; align-items: end; gap: .55rem; }
+  .thread-picker label { display: grid; gap: .3rem; color: var(--ink-secondary); font-size: .8rem; min-width: 0; flex: 1 1 15rem; }
+  .thread-context { margin-top: .8rem; padding: .68rem .82rem; border: 1px solid var(--line); border-radius: .34rem; background: var(--page); }
+  .thread-context span, .thread-context p { font-size: .82rem; color: var(--ink-muted); }
+  .thread-context h3 { font-size: .99rem; overflow-wrap: anywhere; margin: .32rem 0; }
+  .thread-context p { margin: .3rem 0; }
+  .thread-context a { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--ink); font-size: .83rem; text-underline-offset: .2em; }
+  .error { color: var(--form-error); font-size: .81rem; }
+  :is(button,input,a):focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+
+  @media (max-width: 48rem) {
+    .compose-types { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
+    .thread-picker { display: grid; align-items: stretch; }
+    input { font-size: 1rem; }
+  }
 </style>

@@ -87,7 +87,7 @@
   onMount(()=>{if(!fixtureEnabled)void communityCapabilities().then(value=>{enabled=value.enabled;capabilityLoaded=true;});});
 </script>
 <section class="operator-panel" aria-labelledby="review-title">
-  <header class="page-heading"><div><h1 id="review-title">{tr('Contribution review',$language)}</h1>{#if queue}<p class="operator-identity">{tr('Signed in as',$language)} <strong>{queue.operator.label}</strong></p>{:else}<p>{tr('Review community posts and replies before they go public.',$language)}</p>{/if}</div><div class="header-actions"><a href="#/community">{tr('View Community',$language)} ↗</a>{#if queue}<button type="button" aria-expanded={healthOpened} onclick={()=>healthOpened=!healthOpened}>{tr('Operations health',$language)}</button><button disabled={busy} onclick={()=>void loadQueue()}>{tr('Refresh queue',$language)}</button><button disabled={busy} onclick={close}>{tr('Close queue',$language)}</button>{/if}</div></header>
+  <header class="page-heading"><div><h1 id="review-title">{tr('Contribution review',$language)}</h1>{#if queue}<p class="operator-identity">{tr('Signed in as',$language)} <strong>{queue.operator.label}</strong></p>{/if}</div><div class="header-actions"><a href="#/community">{tr('View Community',$language)} ↗</a>{#if queue}<button type="button" aria-expanded={healthOpened} onclick={()=>healthOpened=!healthOpened}>{tr('Operations health',$language)}</button><button disabled={busy} onclick={()=>void loadQueue()}>{tr('Refresh queue',$language)}</button><button disabled={busy} onclick={close}>{tr('Close queue',$language)}</button>{/if}</div></header>
   {#if !capabilityLoaded}<p role="status">{tr('Loading review access…',$language)}</p>
   {:else if !enabled}<p>{tr('Submission review is unavailable right now.',$language)}</p>
   {:else if !queue}
@@ -95,27 +95,43 @@
   {:else}
     {#if healthOpened}<OperationsHealth {token} />{/if}
     {#if queue.operator.posting_enabled&&queue.operator.public_name}<nav class="operator-workspace" aria-label={tr('Operator workspace',$language)}><button type="button" aria-pressed={!composerOpened} disabled={busy} onclick={()=>composerOpened=false}>{tr('Review submissions',$language)}</button><button type="button" aria-pressed={composerOpened} disabled={busy} onclick={()=>composerOpened=true}>{tr('Write a post or reply',$language)}</button></nav><div hidden={!composerOpened}><OperatorComposer {token} publicName={queue.operator.public_name} oncreated={moderatorCreated} onbusychange={value=>working=value} /></div>{/if}
-    <div hidden={composerOpened}>
+    <div class="queue-board" hidden={composerOpened}>
     <form class="queue-toolbar" onsubmit={event=>{event.preventDefault();void applyQueue();}}>
-      <label class="queue-search">{tr('Search submissions',$language)}<input type="search" maxlength="160" placeholder={tr('Title or public username',$language)} bind:value={searchText} disabled={working} /></label>
+      <div class="queue-search">
+        <label>{tr('Search submissions',$language)}<input type="search" maxlength="160" placeholder={tr('Title or public username',$language)} bind:value={searchText} disabled={working} /></label>
+        <div class="search-actions"><button class="primary" type="submit" disabled={working}>{tr('Search',$language)}</button><button type="button" disabled={working||!searchText&&!applied.q} onclick={clearSearch}>{tr('Clear search',$language)}</button></div>
+      </div>
       <label>{tr('Show submissions',$language)}<select aria-label={tr('Show submissions',$language)} bind:value={filter} disabled={working} onchange={()=>void applyQueue()}>{#each options as option}<option value={option.value}>{tr(option.label,$language)}</option>{/each}</select></label>
       <label>{tr('Submission type',$language)}<select aria-label={tr('Submission type',$language)} bind:value={typeFilter} disabled={working} onchange={()=>void applyQueue()}><option value="">{tr('All types',$language)}</option>{#each Object.entries(kinds) as [value,label]}<option {value}>{tr(label,$language)}</option>{/each}</select></label>
-      <label>{tr('Sort submissions',$language)}<select aria-label={tr('Sort submissions',$language)} bind:value={sort} disabled={working} onchange={()=>void applyQueue()}><option value="oldest">{tr('Oldest first',$language)}</option><option value="newest">{tr('Newest first',$language)}</option><option value="privacy_first">{tr('Privacy reports first',$language)}</option></select></label>
-      <div class="search-actions"><button class="primary" type="submit" disabled={working}>{tr('Search',$language)}</button><button type="button" disabled={working||!searchText&&!applied.q} onclick={clearSearch}>{tr('Clear search',$language)}</button></div>
+      <label class="queue-sort">{tr('Sort submissions',$language)}<select aria-label={tr('Sort submissions',$language)} bind:value={sort} disabled={working} onchange={()=>void applyQueue()}><option value="oldest">{tr('Oldest first',$language)}</option><option value="newest">{tr('Newest first',$language)}</option><option value="privacy_first">{tr('Privacy reports first',$language)}</option></select></label>
+
     </form>
     <div class="queue-results-row"><div class="queue-results-summary"><p><strong>{queue.matching_count===null?queue.submissions.length:queue.matching_count}</strong> {tr(queue.matching_count===null?'shown':'matching submissions',$language)} <span>· {queue.pending_count} {tr('waiting for review in all submissions',$language)}</span></p><p class="applied-scope">{tr('Showing',$language)}: {scopeSummary(applied)}</p></div>
     {#if loading}<p role="status" class="queue-loading">{tr('Loading queue…',$language)}</p>{/if}
     {#if failedRequest}<div class="queue-load-error" role="alert"><p>{tr(error,$language)}</p><p>{tr('Previous results are still shown. The requested view has not loaded.',$language)}</p><button type="button" disabled={busy} onclick={()=>void loadQueue(false,failedRequest!)}>{tr('Retry queue',$language)}</button></div>{/if}
     <div class="queue-pagination" aria-label={tr('Queue pages',$language)}><button type="button" disabled={busy||pageIndex===0} onclick={()=>movePage(-1)}>{tr('Previous page',$language)}</button><span>{tr('Page',$language)} {pageIndex+1}</span><button type="button" disabled={busy||!queue.next_cursor} onclick={()=>movePage(1)}>{tr('Next page',$language)}</button></div></div>
     <p class="private-warning">{tr('Private review area. Submitted content may contain personal or harmful information.',$language)}</p>
+    {#if queue.submissions.length}
+      <nav class="submission-list" aria-label={tr('Submissions to review',$language)}>
+        {#each queue.submissions as row (row.submission_id)}
+          <button class="submission-row" class:active={selectedId===row.submission_id} aria-current={selectedId===row.submission_id?'true':undefined} disabled={busy} onclick={()=>void choose(row)}>
+            <strong>{title(row)}</strong>
+            <span class="row-author"><bdi>{row.public_username||tr('Anonymous',$language)}</bdi> {#if row.author_role==='moderator'}<ModeratorBadge />{/if}</span>
+            {#if row.description}<span class="row-excerpt">{row.description}</span>{/if}
+            <span class="row-meta">{tr(kinds[row.kind]||row.kind,$language)}{#if row.country_code} · {countryName(row.country_code)}{/if} · {date(row.created_at)}</span>
+            <span class="row-state">
+              <small>{tr(states[row.status]||row.status,$language)}</small>
+              {#if row.kind==='report'&&row.report_reason==='privacy'&&!['resolved','rejected','removed','restricted'].includes(row.status)}<small class="privacy-priority">{tr('Unresolved privacy report',$language)}</small>{/if}
+            </span>
+          </button>
+        {/each}
+      </nav>
+    {/if}
     </div>
     {#if notice&&!composerOpened}<p role="status" class="notice">{tr(notice,$language)}</p>{/if}
     <div hidden={composerOpened}>
     {#if queue.submissions.length}<label class="mobile-submission-choice">{tr('Review submission',$language)}<select aria-label={tr('Review submission',$language)} value={selectedId} disabled={busy} onchange={event=>{const row=queue?.submissions.find(item=>item.submission_id===event.currentTarget.value);if(row)void choose(row);}}>{#each queue.submissions as row}<option value={row.submission_id}>{tr(kinds[row.kind]||row.kind,$language)} · {title(row)} · {row.public_username||tr('Anonymous',$language)}</option>{/each}</select></label>{/if}
     <div class="review-layout">
-      <nav class="submission-list" aria-label={tr('Submissions to review',$language)}>
-        {#each queue.submissions as row (row.submission_id)}<button class="submission-row" class:active={selectedId===row.submission_id} aria-current={selectedId===row.submission_id?'true':undefined} disabled={busy} onclick={()=>void choose(row)}><span class="row-meta">{tr(kinds[row.kind]||row.kind,$language)} · {date(row.created_at)}</span><strong>{title(row)}</strong>{#if row.description}<span class="row-excerpt">{row.description}</span>{/if}<span>{row.public_username||tr('Anonymous',$language)} {#if row.author_role==='moderator'}<ModeratorBadge />{/if}{#if row.country_code} · {countryName(row.country_code)}{/if}</span><small>{tr(states[row.status]||row.status,$language)}</small>{#if row.kind==='report'&&row.report_reason==='privacy'&&!['resolved','rejected','removed','restricted'].includes(row.status)}<small class="privacy-priority">{tr('Unresolved privacy report',$language)}</small>{/if}</button>{:else}<div class="empty-queue"><h2>{tr('Nothing to review here',$language)}</h2><p>{tr('Choose another view or refresh the queue.',$language)}</p></div>{/each}
-      </nav>
       {#if selected}{#key `${selected.submission_id}:${queueRevision}`}<article class="review-detail" bind:this={detailHost} tabindex="-1" aria-labelledby="submission-title">
         <header class="submission-heading"><p class="eyebrow">{tr(kinds[selected.kind]||selected.kind,$language)} · {tr(states[selected.status]||selected.status,$language)}</p><h2 id="submission-title">{title(selected)}</h2>{#if selected.status==='published'&&selected.published_contribution_id&&selected.kind!=='reply'}<a href={`#/community/contributions/${selected.parent_contribution_id||selected.published_contribution_id}`} target="_blank" rel="noreferrer">{tr('Open published contribution',$language)} ↗</a>{/if}</header>
         {#if terminal(selected)}<p class="terminal-note">{tr('The submitted content has been deleted. It cannot be edited or published again.',$language)}</p>
@@ -139,18 +155,173 @@
   {#if error&&(!failedRequest||!queue)}<p role="alert" class="error">{tr(error,$language)}</p>{/if}
 </section>
 <style>
-  .operator-workspace {display:flex;gap:.4rem;flex-wrap:wrap;margin:.85rem 0;}.operator-workspace button {font-size:.75rem;}.operator-workspace button[aria-pressed=true]{background:var(--ink);color:var(--page);border-color:var(--ink);}[hidden]{display:none!important;}
-  .privacy-priority { color:var(--form-error)!important; font-size:.75rem; font-weight:500; }
-  .header-actions { display:flex; gap:.45rem; flex-wrap:wrap; align-items:center; justify-content:flex-end; }.header-actions button,.header-actions a { min-height:2.25rem; font-size:.6875rem; padding:.35rem .55rem; }.header-actions>a { display:inline-flex; align-items:center; }.queue-results-row { display:flex; justify-content:space-between; align-items:center; gap:.5rem 1rem; flex-wrap:wrap; }.mobile-submission-choice { display:none; }.more-actions-entry { margin-top:1rem; }.more-actions-entry>button { font-size:.75rem; }.more-actions-entry span { margin-left:.5rem; }
+  .operator-panel {
+    width: min(calc(100% - 3rem), 63.25rem);
+    margin-inline: auto;
+    padding: clamp(1.5rem, 4vw, 3rem) 0 2.5rem;
+    color: var(--ink);
+    font: .875rem/1.5 var(--ui-font);
+    overflow-wrap: anywhere;
+  }
 
-  .submission-list { display:block; }.submission-row { display:grid; width:100%; flex:none; }.submission-row .row-excerpt { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; overflow:hidden; line-height:1.6; color:var(--ink-secondary); }.review-detail { scroll-margin-top:6rem; }
-  .expiry-warning {border-left:2px solid var(--form-error,#b42318);padding:.5rem .75rem;color:var(--form-error,#b42318);}
-  .operator-panel { width:min(calc(100% - 3rem),76rem); margin:0 auto; padding:.85rem 0 2rem; color:var(--ink); font:.8125rem/1.5 var(--ui-font); }h1 { font-size:1.5rem; line-height:1.25; margin:0 0 .2rem; font-weight:600; }h2 { margin:0 0 .4rem; font-size:1.15rem; font-weight:600; }h3,h4 { margin:0 0 .5rem; font-size:.875rem; }p { margin:.4rem 0 .8rem; }a { color:var(--ink); text-underline-offset:.2em; overflow-wrap:anywhere; }.page-heading { display:flex; justify-content:space-between; align-items:flex-start; gap:1rem; }.page-heading>div>p:not(.eyebrow) { color:var(--ink-muted); font-size:.8125rem; }.eyebrow { color:var(--ink-muted); font-size:.6875rem; margin:0 0 .35rem; }
-  button,input,select,textarea { min-height:2.75rem; border:1px solid var(--line-strong); padding:.5rem .7rem; background:var(--panel); color:var(--ink); font:inherit; border-radius:0; max-width:100%; }input,select,textarea { width:100%; min-width:0; }button { cursor:pointer; }button:hover { background:var(--panel-hover); }button:disabled { opacity:.5; cursor:default; }label { display:grid; gap:.35rem; font-size:.75rem; }textarea { resize:vertical; }form { display:grid; gap:.8rem; }.primary { background:var(--ink); color:var(--page); border-color:var(--ink); width:fit-content; }.primary:hover { background:var(--ink-secondary); }.token-form { max-width:30rem; margin:1.5rem 0 0; padding:1.5rem; border:1px solid var(--line-strong); background:var(--panel); }.token-form p { color:var(--ink-muted); font-size:.75rem; margin:0; }
-  .operator-identity { margin:0; font-size:.75rem; color:var(--ink-muted); }.operator-identity strong { color:var(--ink); font-weight:500; }.search-actions { display:flex; gap:.5rem; }.queue-toolbar { display:grid; grid-template-columns:minmax(12rem,2fr) repeat(3,minmax(8rem,1fr)) auto; gap:.7rem; align-items:end; border-top:1px solid var(--line); border-bottom:1px solid var(--line); padding:.45rem 0; margin:.65rem 0 0; }.search-actions button { white-space:nowrap; }.queue-results-summary { margin:.4rem 0; font-size:.75rem; }.queue-results-summary p { margin:.25rem 0; }.queue-results-summary span,.applied-scope { color:var(--ink-muted); font-size:.6875rem; }.queue-pagination { display:flex; justify-content:flex-end; align-items:center; gap:.65rem; margin:.65rem 0; }.queue-pagination span { color:var(--ink-muted); font-size:.75rem; }.queue-pagination button { font-size:.75rem; }.queue-loading { color:var(--ink-muted); font-size:.75rem; }.queue-load-error { padding:.75rem; border-left:2px solid var(--form-error); background:var(--panel); margin:.8rem 0; font-size:.75rem; }.queue-load-error p { margin:.2rem 0 .5rem; }.private-warning { color:var(--ink-muted); font-size:.6875rem; margin:.3rem 0 .65rem; }.review-layout { display:grid; grid-template-columns:17rem minmax(0,1fr); border:1px solid var(--line-strong); background:var(--panel); align-items:start; }.submission-list { min-width:0; }.submission-row { display:grid; gap:.4rem; border:0; border-bottom:1px solid var(--line); width:100%; text-align:left; padding:1rem; overflow-wrap:anywhere; }.submission-row.active { box-shadow:inset 3px 0 var(--ink); background:var(--panel-hover); }.submission-row strong { font-size:.8125rem; }.submission-row span,.submission-row small { font-size:.6875rem; color:var(--ink-muted); }.submission-row .row-meta { color:var(--ink-secondary); }.review-detail { min-width:0; padding:1.1rem 1.4rem; border-left:1px solid var(--line); }.submission-heading { padding-bottom:.65rem; border-bottom:1px solid var(--line); margin-bottom:.6rem; }.submission-heading>p:not(.eyebrow) { color:var(--ink-muted); font-size:.75rem; }.submission-heading a { display:inline-flex; align-items:center; min-height:2.5rem; font-size:.75rem; margin-right:1rem; }summary { cursor:pointer; min-height:2.75rem; display:flex; align-items:center; font-size:.75rem; text-decoration:underline; text-underline-offset:.2em; }
-  .private-review { border-top:1px solid var(--line); margin-top:1rem; padding-top:1rem; }.private-review p,.decision-option p,.advanced p,.delete-area p { color:var(--ink-muted); font-size:.75rem; }.other-actions { margin-top:1rem; padding-top:.7rem; border-top:1px solid var(--line); }.decision-option { display:flex; justify-content:space-between; align-items:center; gap:1rem; padding:.65rem 0; }.decision-option strong { font-size:.75rem; }.decision-option p { margin:.3rem 0 0; }.decision-option button { flex:none; font-size:.75rem; }.email-form { margin:.6rem 0 1rem; }.advanced { margin-top:1rem; border-top:1px solid var(--line); padding-top:.5rem; }.advanced form { margin:.75rem 0; }.advanced button { width:fit-content; }.delete-area { margin-top:1.5rem; padding-top:1rem; border-top:1px solid var(--line); }.delete-area h3 { color:var(--form-error); }.danger { color:var(--form-error); border-color:var(--form-error); font-size:.75rem; }.delete-confirmation { border:1px solid var(--form-error); padding:1rem; margin:.8rem 0; }.confirmation-actions { display:flex; justify-content:flex-end; gap:.5rem; margin-top:1rem; }.notice { border-left:2px solid var(--ink); background:var(--panel); padding:.8rem 1rem; }.error { color:var(--form-error); border-left:2px solid currentColor; padding:.75rem 1rem; margin:1rem 0; }.empty-queue,.no-selection { padding:1.5rem 1rem; }.empty-queue h2 { font-size:.875rem; }.empty-queue p,.no-selection p,.terminal-note { color:var(--ink-muted); font-size:.75rem; }
-  :is(button,a,input,select,textarea,summary):focus-visible { outline:2px solid var(--focus); outline-offset:3px; }
-  @media(max-width:70rem) { .queue-toolbar { grid-template-columns:repeat(3,minmax(0,1fr)); }.queue-search { grid-column:1/3; }.search-actions { grid-column:3; } }
-  @media(max-width:60rem) { .review-layout { grid-template-columns:14rem minmax(0,1fr); }.review-detail { padding:1.2rem; } }
-  @media(max-width:48rem) { .operator-panel { width:calc(100% - 2rem); }.page-heading { flex-wrap:wrap; }.review-layout { grid-template-columns:1fr; }.submission-list { display:none; }.mobile-submission-choice { display:grid; margin:.7rem 0; }.submission-row { width:100%; border-bottom:1px solid var(--line); border-right:0; padding:.8rem 1rem; }.submission-row .row-excerpt { -webkit-line-clamp:1; line-clamp:1; }.review-detail { border-left:0; padding:1rem; }.queue-toolbar { grid-template-columns:1fr 1fr; }.queue-search,.search-actions { grid-column:1/-1; }.header-actions { justify-content:flex-start; }.queue-results-row { gap:.2rem; }.queue-pagination { margin:.2rem 0; }.search-actions>button { flex:1; }.decision-option { align-items:flex-start; flex-direction:column; gap:.65rem; }.decision-option button { width:100%; }input,select,textarea { font-size:1rem; }.confirmation-actions { flex-wrap:wrap; }.confirmation-actions button { flex:1; }.token-form { padding:1rem; } }
+  h1 { margin: 0; font-size: clamp(1.85rem, 3.6vw, 2.65rem); font-weight: 680; line-height: 1.12; letter-spacing: -.04em; }
+  h2 { margin: 0; font-size: clamp(1.15rem, 2.4vw, 1.55rem); font-weight: 670; line-height: 1.25; letter-spacing: -.025em; }
+  h3, h4 { margin: 0 0 .4rem; font-size: .98rem; font-weight: 650; }
+  p { margin: .4rem 0 .65rem; }
+  a { color: var(--ink); text-underline-offset: .2em; }
+  [hidden] { display: none !important; }
+
+  .page-heading {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: .7rem 1.2rem;
+    margin-bottom: 1.15rem;
+  }
+
+  .operator-identity { margin: .42rem 0 0; color: var(--ink-muted); font-size: .85rem; }
+  .operator-identity strong { color: var(--ink); font-weight: 620; }
+  .header-actions, .operator-workspace, .search-actions, .queue-pagination { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+  .header-actions { justify-content: flex-end; }
+  .header-actions a { display: inline-flex; min-height: 2.75rem; align-items: center; padding-inline: .26rem; margin-inline-end: .25rem; }
+
+  :is(button,input,select,textarea) {
+    max-width: 100%;
+    min-height: 2.75rem;
+    border: 1px solid var(--line-strong);
+    border-radius: .35rem;
+    padding: .48rem .63rem;
+    background: var(--panel);
+    color: var(--ink);
+    font: inherit;
+  }
+
+  :is(input,select,textarea) { width: 100%; min-width: 0; }
+  button { font-size: .81rem; font-weight: 610; cursor: pointer; }
+  button:hover { background: var(--panel-hover); }
+  button:disabled { opacity: .55; cursor: default; }
+  input, textarea { background: var(--page); }
+  textarea { resize: vertical; }
+  label { display: grid; gap: .3rem; min-width: 0; font-size: .79rem; color: var(--ink-secondary); }
+  form { display: grid; gap: .75rem; }
+  .primary, .operator-workspace button[aria-pressed=true] { background: var(--ink); color: var(--page); border-color: var(--ink); width: fit-content; }
+  .primary:hover, .operator-workspace button[aria-pressed=true]:hover { background: var(--ink-secondary); }
+
+  .token-form { max-width: 30rem; margin-top: 1rem; padding: clamp(.9rem, 2.6vw, 1.35rem); border: 1px solid var(--line); border-radius: .4rem; background: var(--panel); }
+  .token-form p { color: var(--ink-muted); font-size: .82rem; margin: 0; }
+  .operator-workspace { margin: .6rem 0 .9rem; }
+  .queue-board { border: 1px solid var(--line); }
+  .queue-toolbar {
+    grid-template-columns: minmax(18rem, 2.25fr) repeat(3, minmax(7.15rem, 1fr));
+    align-items: end;
+    border-bottom: 1px solid var(--line);
+    padding: .74rem .9rem;
+    background: var(--panel-hover);
+  }
+  .queue-search { display: flex; align-items: end; flex-wrap: wrap; gap: .42rem; min-width: 0; }
+  .queue-search label { flex: 1 1 8.5rem; }
+  .queue-results-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .45rem .8rem; padding: .55rem .9rem; }
+  .queue-results-summary { min-width: 0; }
+  .queue-results-summary p { margin: .15rem 0; font-size: .82rem; }
+  .queue-results-summary span, .queue-results-summary .applied-scope { color: var(--ink-muted); font-size: .76rem; }
+  .queue-results-summary strong, .queue-pagination span { font-variant-numeric: tabular-nums; }
+  .queue-pagination span { padding-inline: .14rem; color: var(--ink-muted); font-size: .8rem; }
+  .queue-loading { margin: .15rem 0; color: var(--ink-muted); font-size: .79rem; }
+  .queue-load-error { width: 100%; padding: .68rem .8rem; border-inline-start: 2px solid var(--form-error); background: var(--panel); }
+  .queue-load-error p { margin: .18rem 0 .45rem; }
+  .private-warning { margin: 0; padding: .48rem .9rem; border-block: 1px solid var(--line); background: var(--page-sunken); color: var(--ink-secondary); font-size: .77rem; }
+
+  .submission-list { display: block; min-width: 0; }
+  .submission-row {
+    display: grid;
+    grid-template: "title status" auto "author status" auto "excerpt status" auto "meta status" auto / minmax(0, 1fr) auto;
+    align-items: center;
+    width: 100%;
+    gap: .19rem 1rem;
+    padding: .65rem .85rem;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    border-inline-start: 3px solid transparent;
+    border-radius: 0;
+    background: var(--page);
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+  .submission-row:last-child { border-bottom: 0; }
+  .submission-row.active { background: var(--panel-selected); border-inline-start-color: var(--ink-secondary); }
+  .submission-row:not(:disabled):hover { background: var(--panel-hover); }
+  .submission-row > strong { grid-area: title; margin: 0; font-size: .95rem; font-weight: 660; line-height: 1.3; }
+  .row-author { grid-area: author; display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .42rem; color: var(--ink-secondary); font-size: .8rem; font-weight: 550; }
+  .row-excerpt {
+    grid-area: excerpt;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+    overflow: hidden;
+    color: var(--ink-muted);
+    font-size: .81rem;
+    font-weight: 450;
+  }
+  .row-meta { grid-area: meta; color: var(--ink-muted); font-size: .74rem; font-weight: 500; }
+  .row-state { grid-area: status; justify-self: end; display: grid; gap: .24rem; text-align: end; color: var(--ink-secondary); }
+  .row-state small { font-size: .75rem; font-weight: 580; }
+  .privacy-priority, .expiry-warning { color: var(--form-error); font-size: .8rem; }
+
+  .mobile-submission-choice { display: none; }
+  .review-layout { min-width: 0; margin-top: 1.25rem; }
+  .review-detail { min-width: 0; padding: clamp(.8rem, 2.4vw, 1.4rem); border: 1px solid var(--line); border-radius: .4rem; background: var(--panel); scroll-margin-top: 1rem; }
+  .review-detail:focus { outline: none; }
+  .submission-heading { padding-bottom: .8rem; border-bottom: 1px solid var(--line); margin-bottom: .85rem; }
+  .eyebrow { margin: 0 0 .27rem; color: var(--ink-muted); font-size: .8rem; }
+  .submission-heading a { display: inline-flex; align-items: center; min-height: 2.75rem; font-size: .81rem; }
+  .expiry-warning { border-inline-start: 2px solid currentColor; padding: .38rem .65rem; }
+  summary { display: flex; align-items: center; min-height: 2.75rem; cursor: pointer; font-size: .82rem; text-decoration: underline; text-underline-offset: .2em; }
+
+  .private-review, .other-actions, .advanced, .delete-area { margin-top: 1rem; padding-top: .8rem; border-top: 1px solid var(--line); }
+  .private-review p, .decision-option p, .advanced p, .delete-area p { color: var(--ink-muted); font-size: .81rem; }
+  .decision-option { display: flex; align-items: center; justify-content: space-between; gap: .65rem 1rem; padding: .6rem 0; }
+  .decision-option + .decision-option { border-top: 1px solid var(--line); }
+  .decision-option strong { font-size: .84rem; }
+  .decision-option p { margin: .28rem 0 0; }
+  .decision-option button { flex: none; }
+  .email-form { margin: .55rem 0 .9rem; }
+  .advanced form { margin: .7rem 0; }
+  .advanced button { width: fit-content; }
+  .more-actions-entry { margin: .75rem 0; }
+  .more-actions-entry span { margin-inline-start: .45rem; }
+  .delete-area h3, .danger { color: var(--form-error); }
+  .danger { border-color: var(--form-error); }
+  .delete-confirmation { border: 1px solid var(--form-error); border-radius: .35rem; padding: .85rem; margin: .7rem 0; }
+  .confirmation-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; margin-top: .85rem; }
+
+  .notice, .error { padding: .7rem .85rem; background: var(--panel); border-inline-start: 2px solid currentColor; }
+  .error { color: var(--form-error); }
+  .no-selection { padding: 1rem; border: 1px solid var(--line); border-radius: .4rem; background: var(--panel); }
+  .no-selection p, .terminal-note { color: var(--ink-muted); }
+  :is(button,a,input,select,textarea,summary):focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+  .submission-row:focus-visible { outline-offset: -3px; }
+
+  @media (max-width: 62rem) {
+    .queue-toolbar { grid-template-columns: repeat(3, minmax(0,1fr)); }
+    .queue-search { grid-column: 1 / -1; }
+  }
+
+  @media (max-width: 48rem) {
+    .operator-panel { width: calc(100% - 1.75rem); }
+    .header-actions { justify-content: flex-start; }
+    .submission-list { display: none; }
+    .mobile-submission-choice { display: grid; margin-top: .85rem; }
+    .review-layout { margin-top: .8rem; }
+    :is(input,select,textarea) { font-size: 1rem; }
+    .decision-option { align-items: flex-start; flex-direction: column; }
+  }
+
+  @media (max-width: 36rem) {
+    .queue-toolbar { grid-template-columns: repeat(2, minmax(0,1fr)); padding: .64rem; gap: .55rem; }
+    .queue-sort { grid-column: 1 / -1; }
+    .queue-search { display: grid; }
+    .queue-results-row, .private-warning { padding-inline: .64rem; }
+  }
 </style>

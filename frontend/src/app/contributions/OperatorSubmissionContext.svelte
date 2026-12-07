@@ -15,5 +15,39 @@
 </script>
 {#if href}<aside class="submission-relation" aria-label={tr(row.kind==='reply'?'Parent thread':'Related facility',$language)}><span>{tr(row.kind==='reply'?'Reply to':'Evidence for',$language)}</span><a {href} target="_blank" rel="noreferrer">{label||tr(loading?'Loading details…':row.kind==='reply'?'Open parent thread':'Open related facility',$language)} ↗</a>{#if description}<p>{description}</p>{:else if unavailable}<p>{tr('Public details are unavailable. You can still open the link.',$language)}</p>{/if}</aside>{/if}
 <style>
- .submission-relation { display:grid; gap:.3rem; min-width:0; margin:.8rem 0; padding:.65rem .8rem; border-left:2px solid var(--line-strong); background:var(--page); }.submission-relation>span { color:var(--ink-muted); font-size:.6875rem; }.submission-relation>a { color:var(--ink); font-size:.8125rem; font-weight:500; text-underline-offset:.2em; overflow-wrap:anywhere; }.submission-relation>p { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; overflow:hidden; font-size:.75rem; color:var(--ink-muted); line-height:1.6; margin:0; overflow-wrap:anywhere; }a:focus-visible { outline:2px solid var(--focus); outline-offset:3px; }
+  .submission-relation {
+    display: grid;
+    gap: .25rem;
+    min-width: 0;
+    margin: .75rem 0;
+    padding: .62rem .8rem;
+    border: 1px solid var(--line);
+    border-inline-start: 2px solid var(--line-strong);
+    border-radius: .28rem;
+    background: var(--page);
+  }
+  .submission-relation > span { color: var(--ink-muted); font-size: .77rem; }
+  .submission-relation > a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    color: var(--ink);
+    font-size: .89rem;
+    font-weight: 620;
+    text-underline-offset: .2em;
+    overflow-wrap: anywhere;
+  }
+  .submission-relation > p {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    color: var(--ink-muted);
+    font-size: .82rem;
+    line-height: 1.5;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  a:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 </style>
