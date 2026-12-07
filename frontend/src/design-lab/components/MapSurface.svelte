@@ -876,7 +876,7 @@
     const request = ++basemapRequest;
     const controller = new AbortController();
     basemapAbort = controller;
-    nativeMotionController?.cancel();
+    // Swapping imagery leaves the locations source and its motion intact.
     basemapSwitching = true;
     pendingBasemap = basemap;
     basemapError = "";

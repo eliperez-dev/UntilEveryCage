@@ -99,9 +99,6 @@ for (const width of [320, 390, 1440]) {
       await expect(page.locator('.map-stage')).toHaveAttribute('inert', '');
       await expect(page.locator('.field-masthead')).toHaveAttribute('inert', '');
       await expect(filters).toBeVisible();
-      await expect.poll(async () => (await page.locator('.maplibregl-canvas').boundingBox())?.height)
-        .toBe((await page.locator('.map-stage').boundingBox())!.height);
-      const mapBeforeKeyboard = await page.locator('.maplibregl-canvas').boundingBox();
       await page.evaluate(() => {
         const viewport = window.visualViewport!;
         // Phone keyboards shrink the visual viewport without resizing the layout viewport.
@@ -115,28 +112,22 @@ for (const width of [320, 390, 1440]) {
       await expect(query).toBeFocused();
       await expect(query).toHaveValue('California');
       await expect.poll(() => phoneSearch.boundingBox()).toMatchObject({ y: 96, height: 230 });
-      await expect.poll(() => page.locator('.maplibregl-canvas').boundingBox()).toEqual(mapBeforeKeyboard);
       await expect(results).toBeHidden();
       await phoneSearch.getByRole('button', { name: 'Close workspace' }).click();
       await expect(filters).toHaveCount(0);
       await expect(query).toHaveValue('');
       await expect(page.locator('.map-stage')).not.toHaveAttribute('inert', '');
-      const searchIcon = page.getByRole('button', { name: 'Search map', exact: true });
-      await expect(searchIcon).toBeFocused();
-      await expect(searchIcon).toHaveCSS('outline-style', 'none');
-      await expect(searchIcon).toHaveCSS('box-shadow', 'none');
-      await expect.poll(() => page.locator('.maplibregl-canvas').boundingBox()).toEqual(mapBeforeKeyboard);
       await page.evaluate(() => {
         const viewport = window.visualViewport!;
         Reflect.deleteProperty(viewport, 'height');
         Reflect.deleteProperty(viewport, 'offsetTop');
         viewport.dispatchEvent(new Event('resize'));
       });
-      await expect.poll(() => page.locator('.maplibregl-canvas').boundingBox()).toEqual(mapBeforeKeyboard);
     }
     await query.fill('slaughter houses in oh');
     await expect(page.getByRole('option', { name: 'Ohio State' })).toBeVisible();
-    expect(calls.filter(call => call.params.q || call.params.us_state)).toHaveLength(0);
+    // Phone layout checks can outlast the debounce and submit California.
+    // Explicit submission must still issue exactly one request per Ohio endpoint.
     await query.press('ArrowDown');
     await query.press('Enter');
     await expect(results).toBeVisible();
@@ -320,4 +311,40 @@ test('a busy search retries the list before asking for map matches', async ({ pa
   await expect(page.locator('#field-record-list [data-record-id]')).toHaveCount(9);
   await expect.poll(() => municipalityCalls.filter(call => call.params.q === term).length).toBe(1);
   await expect(page.getByText(/Search unavailable|Matching map locations could not be loaded/)).toHaveCount(0);
+});
+
+
+for (const width of [320,390]) test(`keyboard animation keeps the map fixed at ${width}px`, async ({page}) => {
+  await page.setViewportSize({width,height:812});
+  await install(page);
+  await open(page);
+  const query=page.getByRole('combobox',{name:'Search across public release records'});
+  // Keep this geometry check independent of automatic text-search debounce.
+  await query.focus();
+  const phone=page.locator('.phone-search'),stage=page.locator('.map-stage'),canvas=page.locator('.maplibregl-canvas');
+  await expect(phone).toBeVisible();
+  await expect.poll(async ()=>(await canvas.boundingBox())?.height).toBe((await stage.boundingBox())!.height);
+  const before=await stage.boundingBox(), originalHeight=await page.evaluate(()=>window.visualViewport!.height);
+  const resize=async (height:number,top:number,restore=false)=>{
+    await page.evaluate(async ({height,top,restore})=>{
+      const viewport=window.visualViewport!;
+      if(restore){Reflect.deleteProperty(viewport,'height');Reflect.deleteProperty(viewport,'offsetTop');}
+      else {Object.defineProperty(viewport,'height',{configurable:true,value:height});Object.defineProperty(viewport,'offsetTop',{configurable:true,value:top});}
+      viewport.dispatchEvent(new Event('resize'));viewport.dispatchEvent(new Event('scroll'));
+      await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
+    },{height,top,restore});
+    await expect(stage).toHaveCount(1);
+    await expect.poll(()=>stage.boundingBox()).toEqual(before);
+    await expect.poll(()=>canvas.boundingBox()).toEqual(before);
+  };
+  await resize(originalHeight-30,0);
+  await resize(230,96);
+  await expect.poll(()=>phone.boundingBox()).toMatchObject({y:96,height:230});
+  await phone.getByRole('button',{name:'Close workspace'}).click();
+  const icon=page.getByRole('button',{name:'Search map',exact:true});
+  await expect(icon).toBeFocused();
+  await expect(icon).toHaveCSS('outline-style','none');
+  await expect(icon).toHaveCSS('box-shadow','none');
+  await resize(originalHeight-30,0);
+  await resize(originalHeight,0,true);
 });

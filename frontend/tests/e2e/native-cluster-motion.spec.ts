@@ -789,18 +789,37 @@ test('camera idle delay controls expansion timing and dense scenes remain bounde
   await page.locator('#cluster-motion-idle-delay').press('End');
   await expect(page.locator('#cluster-motion-idle-delay')).toHaveValue('500');
   await page.getByRole('button', { name: 'Close debug menu', exact: true }).click();
-  await page.evaluate(() => {
-    const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__, times = { ended: 0, expanded: 0 };
-    (window as any).__motionDelay = times;
-    map.once('zoomend', () => { times.ended = performance.now(); });
-    const canvas = document.querySelector('.native-cluster-motion')!;
-    const observer = new MutationObserver(() => { if (canvas.hasAttribute('data-direction')) { times.expanded = performance.now(); observer.disconnect(); } });
-    observer.observe(canvas, { attributes: true, attributeFilter: ['data-direction'] });
-    map.easeTo({ zoom: 10, duration: 400 });
-  });
-  await expect.poll(() => page.evaluate(() => (window as any).__motionDelay.expanded)).toBeGreaterThan(0);
-  expect(await page.evaluate(() => { const times = (window as any).__motionDelay; return times.expanded - times.ended; })).toBeGreaterThanOrEqual(490);
-  await page.waitForFunction(() => !document.querySelector('.native-cluster-motion')?.hasAttribute('data-phase'));
+  for (const zoom of [10, 6, 10]) {
+    await page.evaluate(zoom => {
+      const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__, times = { ended: 0, started: 0, masked: 0, exposed: 0 };
+      (window as any).__motionDelay = times;
+      map.once('zoomend', () => { times.ended = performance.now(); });
+      const canvas = document.querySelector('.native-cluster-motion')!;
+      const layer = zoom === 10 ? 'v1-source-pins' : 'clusters';
+      const sample = () => {
+        if (!times.ended || canvas.hasAttribute('data-direction')) return;
+        // This viewport is one related cohort, so every target must wait.
+        for (const feature of map.queryRenderedFeatures({ layers: [layer] })) {
+          const state = map.getFeatureState({ source: 'locations', id: feature.id });
+          if (state.__uecClusterMotionHidden) times.masked++;
+          else times.exposed++;
+        }
+      };
+      map.on('render', sample);
+      const observer = new MutationObserver(() => {
+        if (!canvas.hasAttribute('data-direction')) return;
+        times.started = performance.now(); observer.disconnect(); map.off('render', sample);
+      });
+      observer.observe(canvas, { attributes: true, attributeFilter: ['data-direction'] });
+      map.easeTo({ zoom, duration: 400 });
+    }, zoom);
+    await expect.poll(() => page.evaluate(() => (window as any).__motionDelay.started)).toBeGreaterThan(0);
+    const { started, ended, masked, exposed } = await page.evaluate(() => (window as any).__motionDelay);
+    expect(started - ended).toBeGreaterThanOrEqual(490);
+    expect(masked).toBeGreaterThan(0);
+    expect(exposed).toBe(0);
+    await page.waitForFunction(() => !document.querySelector('.native-cluster-motion')?.hasAttribute('data-phase'));
+  }
   await page.locator('#shared-tools-menu .debug-tools > summary').click();
   await interaction.locator('summary').click();
   await page.locator('#cluster-motion-limit').press('Home');
@@ -1145,12 +1164,19 @@ test('animation on and off keep the same 3D camera path and mobile wheel zoom re
 
 test('a reload and repeated warm gestures keep native parent-origin movement without test priming', async ({ page }) => {
   test.setTimeout(60_000);
+  await page.addInitScript(() => {
+    const states: string[] = [];
+    (window as any).__motionIndexStates = states;
+    const channel = new BroadcastChannel('uec-public-cluster-index-diagnostics-v1');
+    channel.onmessage = event => states.push(event.data.state);
+  });
   await fixture(page, 500);
   for (const pass of [0, 1]) {
     if (pass) {
       await page.reload();
       await page.waitForFunction(() => { const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__; return map?.getLayer('clusters') && map.isSourceLoaded('locations') && map.queryRenderedFeatures({ layers: ['clusters'] }).length; });
     }
+    await expect.poll(() => page.evaluate(() => (window as any).__motionIndexStates), { timeout: 20_000 }).toContain(pass ? 'restored' : 'stored');
     // A source can expose its first cluster before initial style/tile placement
     // settles. Start from a genuinely idle map, without priming its hierarchy.
     await page.evaluate(() => new Promise<void>(resolve => {
