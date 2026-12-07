@@ -85,7 +85,7 @@ class PublicDiscoveryQueryContractTests(unittest.TestCase):
 
     def test_literal_search_uses_new_allowlist_and_legacy_fallback_consistently(self):
         source = _source()
-        builder = source[source.index("fn v2_public_search_matches_cte"):source.index("fn v2_public_radius_matches_cte")]
+        builder = source[source.index("fn v2_public_legacy_search_predicate"):source.index("fn v2_public_radius_matches_cte")]
         self.assertIn("public_search_text ILIKE '%'", builder)
         self.assertIn("ESCAPE '\\'", builder)
         self.assertIn("public_search_text = ''", builder)

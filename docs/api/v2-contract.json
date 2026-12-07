@@ -35,7 +35,7 @@
       "format"
     ]
   },
-  "location_list_total_count": "meta.total_count counts all eligible filtered facilities before pagination",
+  "location_list_total_count": "meta.total_count counts all eligible filtered facilities before pagination; defer_total=true omits it for text search other than UUID lookup",
   "endpoints": {
     "GET /health/live": {
       "success": {
@@ -93,16 +93,20 @@
         "cursor",
         "offset",
         "limit",
+        "defer_total",
         "min_lon",
         "min_lat",
         "max_lon",
         "max_lat",
         "latitude",
         "longitude",
-        "radius_km"
+        "radius_km",
+        "include_map_matches",
+        "search_mode",
+        "include_total"
       ],
       "pagination": {
-        "cursor": "preferred; facility_id continuation token scoped to release_id",
+        "cursor": "UUID in literal mode; opaque rank/facility/query/public-identity continuation token in words/fuzzy mode",
         "offset": "retained for compatibility; bounded 0..1000000",
         "limit": "defaults to 100; bounded 1..1000",
         "mutually_exclusive": [
@@ -112,7 +116,25 @@
       },
       "spatial": "bbox or radius, never both",
       "no_release": 200,
-      "pinned_release_withdrawn": 410
+      "pinned_release_withdrawn": 410,
+      "ranked_search": {
+        "search_mode": "literal (default), words or fuzzy",
+        "include_total": "false omits expensive totals and inline map masks; cheap cached totals may remain",
+        "count_state": "exact or deferred; deferred total_count is absent, never null",
+        "identity": [
+          "release_id",
+          "manifest_sha256",
+          "suppression_generation"
+        ],
+        "search_match": [
+          "exact",
+          "words",
+          "partial",
+          "similar"
+        ],
+        "matching": "all normalized terms required across allowlisted fields and latest taxonomy; numeric identifiers are complete tokens; fuzzy adds controlled spelling matches",
+        "ordering": "integer relevance descending, facility UUID ascending; best eligible matching observation per facility"
+      }
     },
     "GET /api/v2/locations/{facility_id}": {
       "success": {
@@ -202,8 +224,21 @@
       "gate": "explicitly promoted non-test release/profile and release-scoped public projection"
     },
     "GET /api/v2/releases": {
-      "query": ["profile"],
-      "success": {"api_version": "v2", "data": [{"release_id": "string", "created_at": "date-time"}], "meta": {"profile": "string"}},
+      "query": [
+        "profile"
+      ],
+      "success": {
+        "api_version": "v2",
+        "data": [
+          {
+            "release_id": "string",
+            "created_at": "date-time"
+          }
+        ],
+        "meta": {
+          "profile": "string"
+        }
+      },
       "eligibility": "promoted releases and validated public history with a manifest-bound public projection, excluding test releases",
       "cache_control": "no-store"
     },
@@ -249,7 +284,8 @@
         "max_lat",
         "latitude",
         "longitude",
-        "radius_km"
+        "radius_km",
+        "search_mode"
       ],
       "release_id_required": true,
       "pagination": "rejected",

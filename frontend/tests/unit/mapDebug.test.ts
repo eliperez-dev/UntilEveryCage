@@ -43,10 +43,16 @@ describe('explicit map diagnostic export', () => {
       requestUrl: 'https://private.example/?token=secret-sentinel',
       search: { ...input.search!, query: 'nested-query-sentinel' },
       layout: { ...input.layout, sourceUrl: 'nested-source-sentinel' },
+      cacheMetrics: { indexState: 'stored', builds: 1, restores: 0, tileEntries: 1, tileBytes: 4, tileHits: 2, tileMisses: 3, tileEvictions: 1, httpDelegations: 0,
+        tileEntryEvictions: 1, tileByteEvictions: 0, tileExpiredEvictions: 0,
+        ramTileCaches: [{ source: 'base', cachedTiles: 12, capacity: 120, tileId: 'private-tile-sentinel' },
+          { source: 'private-source-sentinel', cachedTiles: 1, capacity: 256 }] },
     } as DiagnosticInput);
     const json = JSON.stringify(snapshot);
     expect(json).not.toMatch(/sentinel|12\.345678|98\.765432|centerLat|centerLon|selectedId|requestUrl|address/);
     expect(Object.keys(snapshot.viewport)).toEqual(['width', 'height', 'canvasWidth', 'canvasHeight', 'zoom', 'bearing', 'pitch']);
+    expect(snapshot.cache.ramTileCaches).toEqual([{ source: 'base', cachedTiles: 12, capacity: 120 }]);
+    expect(snapshot.cache.tileEntryEvictions).toBe(1);
   });
 
   it('represents unmeasured metrics as null and rejects unexpected identifier/state strings', () => {

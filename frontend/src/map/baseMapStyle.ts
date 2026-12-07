@@ -56,7 +56,7 @@ export function createBaseStyle(basemap: BasemapKind, options: { includeTranspor
       { id: 'world-streets-labels', maxzoom: 6, type: 'symbol', source: 'world-streets', 'source-layer': 'places', layout: { visibility: satellite ? 'none' : 'visible', 'text-field': ['coalesce', ['get', 'name:en'], ['get', 'name:latin'], ''], 'text-font': ['sans-serif'], 'text-size': 12, 'text-padding': 8 }, paint: { 'text-color': '#4b4b4b', 'text-halo-color': '#f2efe9', 'text-halo-width': 1.3 } },
       // Source detail remains capped at z5. Keep its coarse imagery underneath
       // detailed provider tiles when zooming, including terrain's unfaded swaps.
-      { id: 'world-satellite', type: 'raster', source: 'world-satellite', layout: { visibility: satellite ? 'visible' : 'none' }, paint: { 'raster-fade-duration': 0 } },
+      { id: 'world-satellite', type: 'raster', source: 'world-satellite', layout: { visibility: satellite ? 'visible' : 'none' }, paint: { 'raster-fade-duration': BASE_RASTER_FADE_MS } },
       { id: 'base', type: 'raster', source: 'base', paint: baseRasterPaint(basemap) },
       ...(options.alternateRaster ? [{ id: 'alternate-base', type: 'raster', source: 'alternate-base', layout: { visibility: 'none' }, paint: { 'raster-opacity': 0 } }] : []),
       ...(includeTransport ? [{ id: 'transport', type: 'raster', source: 'transport', paint: { 'raster-opacity': satellite ? 0.72 : 0, 'raster-opacity-transition': { duration: 0, delay: 0 }, 'raster-fade-duration': 0 } }] : []),

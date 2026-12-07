@@ -4939,6 +4939,8 @@ pub struct V2LocationParams {
     pub search_mode: Option<String>,
     /// A progressive first page may omit its total; map/matches remains exact.
     pub include_total: Option<bool>,
+    /// Text search pages may leave the exact total to the matching map request.
+    pub defer_total: Option<bool>,
 }
 
 impl V2LocationParams {
@@ -5011,7 +5013,14 @@ pub struct V2Location {
     pub search_match: Option<String>,
 }
 
-fn v2_public_search_matches_cte(search_parameter: &str) -> String {
+fn v2_public_legacy_search_predicate(row: &str, search_parameter: &str) -> String {
+    format!(r#"(lower(concat_ws(' ', {row}.canonical_name, {row}.city, {row}.country_code,
+                                {row}.classification_category, {row}.provenance_source_name))
+                  LIKE '%' || lower({search_parameter}) || '%' ESCAPE '\'
+                OR {row}.observation_id IN (SELECT observation_id FROM legacy_assignments))"#)
+}
+
+fn v2_public_legacy_search_ctes(search_parameter: &str) -> String {
     format!(r#"
         legacy_rows AS MATERIALIZED (
           SELECT legacy.facility_id, legacy.observation_id, legacy.canonical_name, legacy.city, legacy.country_code,
@@ -5036,7 +5045,13 @@ fn v2_public_search_matches_cte(search_parameter: &str) -> String {
                 AND newer.taxonomy_version = sets.taxonomy_version
                 AND (newer.created_at, newer.assignment_set_id) > (sets.created_at, sets.assignment_set_id)
             )
-        ),
+        )"#)
+}
+
+fn v2_public_search_matches_cte(search_parameter: &str) -> String {
+    let legacy_ctes = v2_public_legacy_search_ctes(search_parameter);
+    let legacy_predicate = v2_public_legacy_search_predicate("legacy", search_parameter);
+    format!(r#"{legacy_ctes},
         search_matches AS MATERIALIZED (
           SELECT stored.facility_id, stored.observation_id
           FROM uec.public_discovery_read_model_rows stored
@@ -5047,12 +5062,7 @@ fn v2_public_search_matches_cte(search_parameter: &str) -> String {
           UNION ALL
           SELECT legacy.facility_id, legacy.observation_id
           FROM legacy_rows legacy
-          WHERE (
-              lower(concat_ws(' ', legacy.canonical_name, legacy.city, legacy.country_code,
-                              legacy.classification_category, legacy.provenance_source_name))
-                LIKE '%' || lower({search_parameter}) || '%' ESCAPE '\'
-              OR legacy.observation_id IN (SELECT observation_id FROM legacy_assignments)
-            )
+          WHERE {legacy_predicate}
         )"#)
 }
 
@@ -5123,6 +5133,12 @@ pub async fn get_v2_map_matches_handler(
     if params.limit.is_some() || params.offset.is_some() || params.cursor.is_some() {
         return v2_error(StatusCode::BAD_REQUEST, "invalid_pagination", "map matches are not paginated");
     }
+    if params.defer_total.is_some() {
+        return v2_error(StatusCode::BAD_REQUEST, "invalid_defer_total", "map matches always include the exact total");
+    }
+    if params.include_total.is_some() {
+        return v2_error(StatusCode::BAD_REQUEST, "invalid_include_total", "map matches always include the exact total");
+    }
     get_v2_locations_response(state, params, true).await
 }
 
@@ -5146,7 +5162,8 @@ static PUBLIC_US_STATES: Lazy<Value> = Lazy::new(|| serde_json::from_str(
 ).expect("bundled Natural Earth state boundaries"));
 
 fn usable_public_search(query: &str) -> bool {
-    query.split(|ch: char| !ch.is_alphanumeric()).any(|word| word.chars().count() >= 3)
+    let letters: String = query.chars().filter(|ch| !matches!(ch, '\u{0300}'..='\u{036f}')).collect();
+    letters.split(|ch: char| !ch.is_alphanumeric()).any(|word| word.chars().count() >= 3)
         || query.split(|ch: char| !matches!(ch, '\u{3400}'..='\u{4dbf}' | '\u{4e00}'..='\u{9fff}'))
             .any(|word| word.chars().count() >= 2)
 }
@@ -5264,7 +5281,8 @@ async fn get_v2_locations_response(
         return v2_error(StatusCode::BAD_REQUEST, "invalid_search_mode", "search_mode must be literal, words or fuzzy");
     }
     let ranked_search = search_mode != "literal" && params.q.is_some();
-    let defer_total = !map_matches && params.include_total == Some(false);
+    let defer_total = !map_matches && params.include_total.map(|include| !include).unwrap_or_else(||
+        params.defer_total == Some(true) && params.q.as_deref().is_some_and(|query| uuid::Uuid::parse_str(query.trim()).is_err()));
     if ranked_search && params.q.as_deref().is_some_and(|query|
         query.split(|ch: char| !ch.is_alphanumeric()).filter(|word| !word.is_empty()).count() > 16) {
         return v2_error(StatusCode::BAD_REQUEST, "invalid_filter", "Use at most sixteen search words.");
@@ -5779,6 +5797,34 @@ async fn get_v2_locations_response(
           ) winner ON winner.observation_id=matches.observation_id
           ORDER BY matches.search_rank DESC, matches.facility_id LIMIT $17 OFFSET $18
         )"#)
+    } else if defer_total && search_text.is_some() && record_id_search.is_none() {
+        let legacy_ctes = v2_public_legacy_search_ctes("$8");
+        let legacy_predicate = v2_public_legacy_search_predicate("stored", "$8");
+        // Let the ordered release index drive broad pages so LIMIT can stop
+        // the live eligibility checks once enough distinct facilities pass.
+        format!(r#"{legacy_ctes},
+        eligible_total AS (SELECT NULL::bigint AS total_count),
+        page AS (
+          SELECT DISTINCT ON (stored.facility_id) stored.facility_id, stored.observation_id
+          FROM uec.public_discovery_read_model_rows stored
+          JOIN LATERAL (
+            SELECT candidate.provenance_source_id, candidate.country_code, candidate.city,
+                   candidate.classification_category, candidate.display_precision, candidate.lifecycle_status,
+                   candidate.provenance_origin_type, candidate.display_location, candidate.observation_id
+            FROM {public_read_model} candidate
+            WHERE candidate.release_id = $1
+              AND candidate.facility_id = stored.facility_id
+              AND candidate.observation_id = stored.observation_id
+            LIMIT 1
+          ) history ON TRUE
+          {discovery_predicates}
+            AND stored.release_id = $1
+            AND ($16::uuid IS NULL OR stored.facility_id > $16)
+            AND ($2::text IS NULL OR stored.country_code = ANY(string_to_array($2, ',')))
+            AND ((stored.public_search_text <> '' AND stored.public_search_text ILIKE '%' || $8 || '%' ESCAPE '\')
+                 OR (stored.public_search_text = '' AND {legacy_predicate}))
+          ORDER BY stored.facility_id, stored.observation_id LIMIT $17 OFFSET $18
+        )"#)
     } else if let Some(total) = cached_total {
         let cached_taxonomy_filter = taxonomy_filter.replace("history.observation_id", "stored.observation_id").replace("$20", "$5");
         format!(r#"
@@ -5948,14 +5994,13 @@ async fn get_v2_locations_response(
         "schema_version": "uec-location-projection-v1",
         "release_created_at": promoted_created_at,
         "profile": promoted_profile,
-        "total_count": total_count,
         "next_cursor": next_cursor,
         "coverage_note": "Results are eligible public facility projection rows from the selected promoted release after current suppression; they are not story-wide or animal counts.",
         "coverage_scope": "selected_promoted_release_public_facilities",
         "count_semantics": "Each row represents a public facility projection, not an animal count.",
         "query": {"q": params.q, "filters": {"country_code": params.country_code, "region": params.region, "us_state": params.us_state, "category": params.category, "source_type": params.source_type, "display_precision": params.display_precision, "lifecycle_status": params.lifecycle_status}}
     });
-    if total_count.is_none() { metadata.as_object_mut().unwrap().remove("total_count"); }
+    if let Some(total) = total_count { metadata["total_count"] = json!(total); }
     if ranked_search || defer_total {
         metadata["count_state"] = json!(if total_count.is_some() { "exact" } else { "deferred" });
     }
@@ -5966,9 +6011,9 @@ async fn get_v2_locations_response(
             metadata["suppression_generation"] = json!(generation);
         }
     }
-    if let (Some(facility_ids), Some((manifest_sha256, generation))) = (inline_mask, map_identity) {
+    if let (Some(total_count), Some(facility_ids), Some((manifest_sha256, generation))) = (total_count, inline_mask, map_identity) {
         metadata["map_matches"] = public_map_matches_body(
-            &promoted_profile, &promoted_release_id, &manifest_sha256, generation, total_count.unwrap_or(0), facility_ids,
+            &promoted_profile, &promoted_release_id, &manifest_sha256, generation, total_count, facility_ids,
         );
     }
     if transaction.commit().await.is_err() {
@@ -7457,7 +7502,7 @@ mod v2_api_tests {
             .and_then(|rest| rest.split("pub async fn get_v2_location_detail_handler").next())
             .expect("public locations handler");
         let search_match_builder = source
-            .split("fn v2_public_search_matches_cte")
+            .split("fn v2_public_legacy_search_predicate")
             .nth(1)
             .and_then(|rest| rest.split("pub async fn get_v2_locations_handler").next())
             .expect("public search candidate CTE builder");
@@ -7473,7 +7518,7 @@ mod v2_api_tests {
         assert!(search_match_builder.contains("stored.public_search_text <> ''"));
         assert!(search_match_builder.contains("stored.public_search_text ILIKE '%' || {search_parameter} || '%'"));
         assert!(search_match_builder.contains("legacy.public_search_text = ''"));
-        assert!(search_match_builder.contains("lower(concat_ws(' ', legacy.canonical_name"));
+        assert!(search_match_builder.contains("lower(concat_ws(' ', {row}.canonical_name"));
         assert!(search_match_builder.contains("assignment.leaf_label, assignment.source_code"));
         assert!(handler.contains("AND candidate.observation_id = matches.observation_id"));
         assert!(handler.contains("LIMIT 1"));

@@ -19,7 +19,7 @@ const rows = Array.from({length:132}, (_, index) => ({
   taxonomy_display_category:categories[index % 6], taxonomy_primary_categories:[categories[index % 6]], taxonomy_leaf_activities:[], taxonomy_assignments:[],
 }));
 
-async function install(page:Page, busyOnceFor?: string, inlineMask?: 'current' | 'stale') {
+async function install(page:Page, busyOnceFor?: string, inlineMask?: 'current' | 'stale' | 'deferred') {
   await page.route('https://**/*', route => process.env.UEC_MOBILE_CAPTURE_DIR && /^https:\/\/(?:tile\.openstreetmap\.org|server\.arcgisonline\.com)\//.test(route.request().url()) ? route.continue() : route.abort());
   const identity = {profile:'official',release_id:release,manifest_sha256:'a'.repeat(64),suppression_generation:1};
   const meta = {profile:'official',release_id:release,ruleset_version:'synthetic-rules',release_created_at:stamp};
@@ -53,13 +53,14 @@ async function install(page:Page, busyOnceFor?: string, inlineMask?: 'current' |
     else if(path === '/api/v2/locations') {
       const start = Number(params.cursor ?? 0), end = start + Number(params.limit ?? 100);
       const facilityIds = filtered.filter(row => row.latitude !== null).map(row => row.facility_id);
-      const mapMatches = inlineMask && params.include_map_matches === 'true' ? {
+      const deferred = inlineMask === 'deferred' && params.defer_total === 'true';
+      const mapMatches = inlineMask && !deferred && params.include_map_matches === 'true' ? {
         map_matches: { api_version: 'v2', data: { facility_ids: facilityIds }, meta: {
           ...identity, suppression_generation: inlineMask === 'stale' ? 0 : identity.suppression_generation,
           total_count: filtered.length, mapped_count: facilityIds.length,
         } },
       } : {};
-      body = {api_version:'v2',data:filtered.slice(start,end),meta:{...meta,...mapMatches,total_count:filtered.length,next_cursor:end < filtered.length ? String(end) : null,coverage_note:'Synthetic interface checks.'}};
+      body = {api_version:'v2',data:filtered.slice(start,end),meta:{...meta,...mapMatches,...(deferred ? {} : {total_count:filtered.length}),next_cursor:end < filtered.length ? String(end) : null,coverage_note:'Synthetic interface checks.'}};
     }
     else if(path.startsWith('/api/v2/locations/')) body = {api_version:'v2',data:rows.find(row => row.facility_id === path.split('/').pop()),meta};
     else if(path === '/api/v2/map/feed') body = {api_version:'v2',data:{type:'FeatureCollection',features:rows.filter(row => row.latitude !== null).map(row => ({type:'Feature',id:row.facility_id,geometry:{type:'Point',coordinates:[row.longitude,row.latitude]},properties:{facility_id:row.facility_id,source_id:row.provenance_source_id,category_key:row.category,category_keys:[row.category],precision:row.display_precision,weight:1}}))},meta:{...identity,feature_count:130,public_record_count:132,unmapped_count:2,release_label:'Synthetic area fixture',dataset_version:'synthetic'}};
@@ -155,6 +156,9 @@ for (const width of [320, 390, 1440]) {
     expect(calls.filter(call => call.params.q)).toHaveLength(0);
 
     await query.fill('California');
+    await expect(page.getByRole('option', { name: 'California State' })).toBeVisible();
+    // Selectable facets must survive the shorter free-text debounce.
+    await page.waitForTimeout(350);
     await expect(page.getByRole('option', { name: 'California State' })).toBeVisible();
     if (width !== 1440) {
       const phoneSearch = page.locator('.phone-search');
@@ -367,13 +371,15 @@ test('filters apply immediately and use readable activity and source labels', as
   await expect(panel.locator('summary').filter({ hasText: /^Source/ })).toContainText('Géorisques ICPE — Animal facilities');
 });
 
-test('a busy search retries the list before asking for map matches', async ({ page }) => {
+for (const width of [390, 1440]) test(`a busy search retries the list before asking for map matches at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 812 });
   const term = 'Synthetic facility 00';
   const { calls, municipalityCalls } = await install(page, term);
   await open(page);
   const query = page.getByRole('combobox', { name: 'Search across public release records' });
   await query.fill(term);
   await query.press('Enter');
+  await expect(page.locator('.map-status-pill [role="status"]')).toHaveText('Search is busy. Retrying…');
   await expect.poll(() => calls.filter(call => call.params.q === term).map(call => call.path)).toEqual([
     '/api/v2/locations',
     '/api/v2/locations',
@@ -381,8 +387,39 @@ test('a busy search retries the list before asking for map matches', async ({ pa
     '/api/v2/map/matches',
   ]);
   await expect(page.locator('#field-record-list [data-record-id]')).toHaveCount(9);
+  await expect(page.locator('.map-status-pill [role="status"]')).not.toHaveText('Search is busy. Retrying…');
   await expect.poll(() => municipalityCalls.filter(call => call.params.q === term).length).toBe(1);
   await expect(page.getByText(/Search unavailable|Matching map locations could not be loaded/)).toHaveCount(0);
+});
+
+test('text results are usable while the exact count is pending', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 812 });
+  const { calls } = await install(page, undefined, 'deferred');
+  let finishMatches!: () => void;
+  const pending = new Promise<void>(resolve => { finishMatches = resolve; });
+  await page.route(url => url.pathname === '/api/v2/map/matches', async route => {
+    await pending;
+    await route.fallback();
+  });
+  try {
+    await open(page);
+    const term = 'Synthetic facility';
+    const query = page.getByRole('combobox', { name: 'Search across public release records' });
+    const matchesRequested = page.waitForRequest(request =>
+      new URL(request.url()).pathname === '/api/v2/map/matches');
+    await query.fill(term);
+    await query.press('Enter');
+    await matchesRequested;
+    const results = page.locator('#field-record-list');
+    await expect(results.locator('[data-record-id]')).toHaveCount(20);
+    await expect(page.getByText('Results: 20 records loaded', { exact: true })).toBeVisible();
+    expect(calls.find(call => call.path === '/api/v2/locations' && call.params.q === term)?.params.defer_total).toBe('true');
+    finishMatches();
+    await expect(page.getByText('Results: 132 matching records', { exact: true })).toBeVisible();
+    await expect(results.locator('[data-record-id]')).toHaveCount(20);
+  } finally {
+    finishMatches();
+  }
 });
 
 for (const inlineMask of ['current', 'stale'] as const) test(`a mobile state search uses a ${inlineMask} inline mask only after release validation`, async ({ page }) => {

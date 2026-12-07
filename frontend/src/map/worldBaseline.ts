@@ -114,7 +114,7 @@ export async function warmWorldBaseline(): Promise<void> {
       if (cached) { await persist(asset, cached, epoch); continue; }
       if (!eligible() || epoch !== generation) break;
       diagnostic.requests++; emit('warming');
-      const response = await fetch(urlFor(asset), { signal: controller.signal, cache: 'default', credentials: 'omit' });
+      const response = await fetch(urlFor(asset), { signal: controller.signal, cache: 'default', credentials: 'omit', priority: 'low' });
       if (!response.ok) throw new Error('World baseline unavailable');
       const data = new Uint8Array(await response.arrayBuffer());
       if (data.byteLength !== asset.bytes || await sha(data) !== asset.sha256) throw new Error('World baseline integrity failed');

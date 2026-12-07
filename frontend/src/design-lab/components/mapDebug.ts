@@ -1,4 +1,5 @@
 import { CLUSTERING_POPULATION_THRESHOLD } from './mapWorkspace';
+import { RAM_TILE_SOURCE_IDS, type RamTileCacheDiagnostic } from '../../map/mapTileMemoryCache';
 export type LayoutTuning = Readonly<{ panelWidthPercent: number; rowPadding: number; typeScale: number; mobileSheetPercent?: number; mobileExpandedPercent?: number }>;
 export type CacheTuning = Readonly<{
   indexEnabled: boolean;
@@ -51,6 +52,8 @@ export type DiagnosticInput = Readonly<{
   worldCacheMetrics?: Readonly<{ status: string; bytes: number; hits: number; requests: number; readyChunks: number; totalChunks: number }>;
   cacheMetrics?: Readonly<{ indexState: string | null; builds: number; restores: number; indexReason?: string | null; indexStoredBytes?: number | null;
     tileEntries: number; tileBytes: number; tileHits: number; tileMisses: number; tileEvictions: number; httpDelegations: number;
+    tileEntryEvictions?: number; tileByteEvictions?: number; tileExpiredEvictions?: number; ramTileCaches?: readonly RamTileCacheDiagnostic[];
+    terrainEnabled?: boolean; effectiveTileFadeMs?: number; worldTileFadeMs?: number;
     streetHits?: number; streetMisses?: number; streetDelegations?: number; satelliteHits?: number; satelliteMisses?: number; satelliteDelegations?: number }>;
 }>;
 
@@ -92,6 +95,14 @@ export function safeDiagnosticSnapshot(input: DiagnosticInput) {
       tileEntries: finite(input.cacheMetrics?.tileEntries ?? null), tileBytes: finite(input.cacheMetrics?.tileBytes ?? null),
       tileHits: finite(input.cacheMetrics?.tileHits ?? null), tileMisses: finite(input.cacheMetrics?.tileMisses ?? null),
       tileEvictions: finite(input.cacheMetrics?.tileEvictions ?? null), httpDelegations: finite(input.cacheMetrics?.httpDelegations ?? null),
+      tileEntryEvictions: finite(input.cacheMetrics?.tileEntryEvictions ?? null),
+      tileByteEvictions: finite(input.cacheMetrics?.tileByteEvictions ?? null),
+      tileExpiredEvictions: finite(input.cacheMetrics?.tileExpiredEvictions ?? null),
+      terrainEnabled: typeof input.cacheMetrics?.terrainEnabled === 'boolean' ? input.cacheMetrics.terrainEnabled : null,
+      effectiveTileFadeMs: finite(input.cacheMetrics?.effectiveTileFadeMs ?? null),
+      worldTileFadeMs: finite(input.cacheMetrics?.worldTileFadeMs ?? null),
+      ramTileCaches: (input.cacheMetrics?.ramTileCaches ?? []).filter(row => (RAM_TILE_SOURCE_IDS as readonly string[]).includes(row.source))
+        .map(row => ({ source: row.source, cachedTiles: finite(row.cachedTiles), capacity: finite(row.capacity) })),
       streetHits: finite(input.cacheMetrics?.streetHits ?? null), streetMisses: finite(input.cacheMetrics?.streetMisses ?? null), streetDelegations: finite(input.cacheMetrics?.streetDelegations ?? null),
       satelliteHits: finite(input.cacheMetrics?.satelliteHits ?? null), satelliteMisses: finite(input.cacheMetrics?.satelliteMisses ?? null), satelliteDelegations: finite(input.cacheMetrics?.satelliteDelegations ?? null),
     },

@@ -335,6 +335,16 @@ API schemas own supported fields. They are not additional roadmaps.
   usable loading/error states without a map-covering loading popup.
 - Debounce/cancel stale requests; preserve input and pagination semantics.
   OR within a filter dimension, AND between dimensions.
+- Free-text search commits after one 300 ms pause, or immediately on Enter;
+  preserve IME composition and selectable suggestions. Ranked words-mode pages
+  arrive before full counting/map matching. Sparse exhausted first pages may
+  expand to clearly labeled similar matches, preserving the ordered strong
+  cohort and adopting the expanded cursor. Never show a final empty state while
+  expansion is pending. A failed expansion preserves strong results and Retry.
+  Match highlights preserve original names and render as escaped text.
+  Map/count requests use the resolved matching mode and complete match set;
+  they never represent only the loaded page. Query, filter, mode and public
+  identity guards discard outdated responses, including pagination and counts.
 - Public map pins follow the complete query/filter match set, not the loaded
   results page. The release-pinned `/api/v2/map/matches` read-only route shares
   list predicates and returns mapped facility IDs with manifest/restriction
@@ -838,7 +848,7 @@ graph. The original main-thread source data and native queries remain intact.
 This adapter is guarded against the pinned engine version and source-parameter
 method; unsupported values and private/device views use native transport.
 Storage failure, corrupt data or an incompatible snapshot falls back to a new
-build. The public map shows “Loading map…” during startup. Cache and index
+build. The public map uses a shared foreground loading/warning pill. Cache and index
 states remain in the debug menu. Projection-cache status and byte
 metrics come from public feed metadata. Projection byte measurements are saved
 with newly cached feeds; older entries may show an unmeasured value rather than
@@ -854,18 +864,54 @@ clusters so counts and membership match the search. Do not reopen
 map-engine selection or redesign approved visual behavior.
 
 Viewed raster tiles use a shared provider-URL-hashed Cache Storage LRU, capped
-at 512 entries/32 MiB by default. Reuse honors provider expiry and a seven-day
-maximum age cap. Initial metadata reads run in bounded batches. A verified
-cache hit returns immediately and updates recency in memory. Recency is saved
+at 1,024 entries/32 MiB by default, with a 2,048-entry debug ceiling. Reuse
+honors provider expiry and a seven-day
+maximum age cap. Initial metadata reads run in bounded background batches;
+visible tiles read their own verified entry without waiting for the inventory.
+New tile writes queue behind unfinished inventory using a separate byte copy,
+bounded by the entry and byte budgets. A verified cache hit returns immediately
+and updates recency in memory. Recency is saved
 in the background at most once per minute per tile.
 If CORS does not expose an absolute freshness deadline, as
 with the current Esri response headers, the browser's HTTP cache remains
 responsible for reuse; do not invent a renewed TTL or prefetch worldwide tiles.
 Private preview/device-camera views bypass this extra persistence, including
 late writes. Native decoded-tile retention defaults to 128 tiles per source.
-Detailed raster tiles use a 240 ms native fade on flat maps. Debug tunes this
+This is an upper bound on unused tiles, further limited by MapLibre's
+viewport-sized cache; active visible tiles are separate. Exported diagnostics
+include actual per-source RAM cache usage/capacity and disk-pruning counts by
+entry, byte and expiry limit. The 64 MiB index limit and existing RAM/world
+budgets remain unchanged.
+Visible provider-tile requests use high fetch priority. World-bundle warming
+uses low priority after startup and idle scheduling. Warming pauses during
+camera movement and while the tab is hidden, then resumes through the idle
+queue. The native tile-cover order remains center-first. A compact bottom-center
+pill leaves the basemap visible throughout startup. Independently tracked tasks
+combine dataset verification, locations, search results, selected-record details,
+filters, pin-index build/restore, visible tiles and terrain. Completed tasks drop
+out; visible-tile counts describe the current source, not worldwide coverage or
+download percentages. Cached search opening does not create work or a pill.
+Background world warming and cache fullness do not affect foreground status.
+
+The same component shows one prioritized warning or error in place of loading.
+Data tasks warn after three seconds, pin preparation after ten, and settled
+visible tiles after five seconds without progress. Camera health samples only
+visible movement, warning after a two-second window with p95 frame gaps over
+50 ms; idle and hidden-tab frame rates are not treated as failures. Request,
+verification, renderer, imagery, terrain and filter failures have localized
+messages; retryable requests offer Retry for their current context. Errors take
+precedence, with stable selection among equal-priority warnings. Success,
+changed request context and map deactivation clear obsolete status. Short work
+is debounced and announcements exclude changing tile counts. Release verification
+continues to gate access to retained pins. Reduced-motion users get a static
+activity icon and no exit fade. Ordinary searches can show foreground status
+without covering the map or reopening a startup overlay.
+Detailed raster tiles, cached world satellite imagery and transport raster
+tiles share a 240 ms native fade on flat maps. Debug tunes this
 from 0–1000 ms. MapLibre disables the native tile fade with terrain, and the
-control shows that limitation. The separate street and satellite transition
+control shows that limitation; exported diagnostics report effective world and
+detail fade values alongside terrain state. Street overview vectors do not use
+raster tile fading. The separate street and satellite transition
 also defaults to 240 ms and has a 0–1000 ms control. The map reuses its two
 raster layers during that transition and hides the inactive provider.
 World preview opacity

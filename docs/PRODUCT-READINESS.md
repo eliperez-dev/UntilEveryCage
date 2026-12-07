@@ -127,6 +127,11 @@ October 27 snapshots were never published and are not the current release.
 
 ## Measured backend follow-ups
 
+- Ranked text search is under integration: independent normalized terms,
+  relevance ordering, controlled typo expansion and first pages before full
+  counts/map matching. The existing literal API remains available. Final
+  acceptance and deployment verification are still pending.
+
 - Combined-filter lists and filtered facet queries retain the exact-count path.
   The global-category repair does not accelerate arbitrary combinations of
   country, source, text, precision and spatial filters. The earlier wide-radius

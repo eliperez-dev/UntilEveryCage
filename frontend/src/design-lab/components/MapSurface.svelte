@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { getContext } from 'svelte';
+  import { MAP_STATUS_CONTEXT, MapFrameHealth, classifyMapFailure, type MapIssue, type MapStatus } from '../../map/status';
   import { language, tr } from '../../app/language';
   import type { TranslationKey } from '../../app/locales/es';
   import { DEFAULT_SATELLITE_ZOOM } from '../../map/mapStyle';
@@ -10,7 +12,7 @@
   import { safeDiagnosticSnapshot, mapFeedCacheDiagnostics, indexCacheReasonLabel, type CacheTuning, type LayoutTuning, type SearchDiagnostics, type WorldCacheTuning } from './mapDebug';
   import { clearClusterIndexCache, trimClusterIndexCache, INDEX_CACHE_CHANNEL, INDEX_CACHE_FIELD, type IndexCacheDiagnostic } from '../../map/clusterIndexCache';
   import { clearTileCache, getTileCacheDiagnostics, getTileCacheSettings, resetTileCacheSettings, setTileCachePersistenceAllowed, subscribeTileCacheDiagnostics, updateTileCacheSettings } from '../../map/tileCache';
-  import { updateMapTileMemoryCache } from '../../map/mapTileMemoryCache';
+  import { getMapTileMemoryCacheDiagnostics, getVisibleMapTileProgress, updateMapTileMemoryCache, type RamTileCacheDiagnostic } from '../../map/mapTileMemoryCache';
   import { BASE_RASTER_FADE_MS, baseRasterSource } from '../../map/baseMapStyle';
   import { applyWorldBaselineBasemap, applyWorldBaselineOpacity, getWorldBaselineSettings, updateWorldBaselineSettings, resetWorldBaselineSettings, getWorldBaselineDiagnostics, subscribeWorldBaselineDiagnostics, warmWorldBaseline, cancelWorldBaselineWarmup, clearWorldBaselineCache } from '../../map/worldBaseline';
   import { syncSelectionOverlayWhenReady } from './selectionOverlay';
@@ -546,6 +548,22 @@
   let feedStatus = $state<"loading" | "ready" | "error">("loading");
   // These are milestones, not a guessed byte or worker percentage.
   let startupStage = $state<"initializing" | "fetching" | "indexing" | "rendering" | "ready">("initializing");
+  let mapFeedFailure = $state<MapIssue>('map-data-failed');
+  let initialForegroundComplete = $state(false);
+  let foregroundDetailsPending = $state(true);
+  const statusTracker = getContext<MapStatus | undefined>(MAP_STATUS_CONTEXT);
+  $effect(() => {
+    const enabled = active && mode === 'public-release';
+    statusTracker?.observe('map-feed', { kind: 'locations', context: publicReleaseIdentity ?? '',
+      state: !enabled ? 'idle' : feedStatus === 'loading' ? 'loading' : feedStatus === 'error' ? 'error' : 'ready',
+      issue: enabled && feedStatus === 'error' ? mapFeedFailure : undefined,
+      retry: () => { void loadNativeFeed(); } });
+    statusTracker?.observe('pin-index', { kind: indexCacheDiagnostic?.state === 'lookup' || indexCacheDiagnostic?.state === 'restored' ? 'restore' : 'pins', context: rendererStatusContext,
+      state: enabled && feedStatus === 'ready' && (nativeIndexStartedAt !== null || startupStage === 'indexing' || startupStage === 'rendering') ? 'loading' : 'ready' });
+    statusTracker?.warning('renderer-error', enabled && rendererUnavailable ? 'renderer-failed' : null);
+    statusTracker?.warning('terrain-error', enabled && terrainError ? 'terrain-failed' : null);
+    statusTracker?.warning('basemap-error', enabled && basemapError ? 'imagery-failed' : null);
+  });
   $effect(() => { onStartupSettled?.(startupStage === 'ready' || feedStatus === 'error' || rendererUnavailable); });
   let pendingReference = $state<
     | Readonly<{ key: string; count: number; observedLoading: boolean }>
@@ -564,6 +582,7 @@
   let nativeFeedMs = $state<number | null>(null);
   let nativeIndexMs = $state<number | null>(null);
   let nativeIndexUpdates = $state(0);
+  const rendererStatusContext = $derived(`${publicReleaseIdentity ?? mode}:${nativeIndexUpdates}`);
   const indexCacheSession = crypto.randomUUID();
   const initialTileCache = getTileCacheSettings();
   const defaultCacheTuning: CacheTuning = { indexEnabled: true, indexMaxMiB: 64,
@@ -573,6 +592,7 @@
   let cacheTuning = $state<CacheTuning>({ ...defaultCacheTuning });
   let indexCacheDiagnostic = $state<IndexCacheDiagnostic | null>(null);
   let tileCacheDiagnostic = $state(getTileCacheDiagnostics());
+  let ramTileCaches = $state<RamTileCacheDiagnostic[]>([]);
   const initialWorldCache = getWorldBaselineSettings();
   let worldTuning = $state<WorldCacheTuning>({ enabled: initialWorldCache.enabled, maxZoom: initialWorldCache.maxZoom, maxMiB: initialWorldCache.maxBytes / 1048576 });
   let worldCacheDiagnostic = $state(getWorldBaselineDiagnostics());
@@ -587,7 +607,7 @@
   let nativeBasemapPendingAtMoveend = $state(false);
   let nativeOverlayPendingAtMoveend = $state(false);
   let nativeCameraStartedAt: number | null = null;
-  let nativeIndexStartedAt: number | null = null;
+  let nativeIndexStartedAt = $state<number | null>(null);
   let hadAggregateInspection = false;
   let mvtCameraStartedAt: number | null = null;
   let mvtResourceWindowStart = 0;
@@ -1142,6 +1162,7 @@
   function sampleDebugDimensions() {
     if (!host || !map) return;
     const canvas = map.getCanvas();
+    ramTileCaches = getMapTileMemoryCacheDiagnostics(map);
     debugDimensions = { width: host.clientWidth, height: host.clientHeight, canvasWidth: canvas.width, canvasHeight: canvas.height };
   }
   const debugClusterMode = $derived(clusterEnabledOverride === null ? 'auto' : clusterEnabledOverride ? 'on' : 'off');
@@ -1226,6 +1247,10 @@
       indexReason: indexCacheDiagnostic?.reason ?? null, indexStoredBytes: indexCacheDiagnostic?.storedBytes ?? null,
       restores: indexCacheDiagnostic?.restores ?? 0, tileEntries: tileCacheDiagnostic.entries, tileBytes: tileCacheDiagnostic.bytes,
       tileHits: tileCacheDiagnostic.hits, tileMisses: tileCacheDiagnostic.misses, tileEvictions: tileCacheDiagnostic.evictions,
+      tileEntryEvictions: tileCacheDiagnostic.entryEvictions, tileByteEvictions: tileCacheDiagnostic.byteEvictions,
+      tileExpiredEvictions: tileCacheDiagnostic.expiredEvictions, ramTileCaches,
+      terrainEnabled, effectiveTileFadeMs: terrainEnabled ? 0 : cacheTuning.tileFadeMs,
+      worldTileFadeMs: terrainEnabled ? 0 : cacheTuning.tileFadeMs,
       httpDelegations: tileCacheDiagnostic.policyDelegations, streetHits: tileCacheDiagnostic.streetHits, streetMisses: tileCacheDiagnostic.streetMisses, streetDelegations: tileCacheDiagnostic.streetDelegations,
       satelliteHits: tileCacheDiagnostic.satelliteHits, satelliteMisses: tileCacheDiagnostic.satelliteMisses, satelliteDelegations: tileCacheDiagnostic.satelliteDelegations },
   }));
@@ -1322,11 +1347,15 @@
     return { ...prepared, [INDEX_CACHE_FIELD]: { ...publicReleaseManifestIdentity, profile: 'official',
       session: indexCacheSession, maxMiB: cacheTuning.indexMaxMiB, enabled: cacheTuning.indexEnabled && !municipalityData?.candidate } } as JsonMapCollection;
   }
+  function applyTileFades(instance: MapLibreMap) {
+    for (const layer of ['base', 'alternate-base', 'world-satellite', 'transport'])
+      if (instance.getLayer(layer)) instance.setPaintProperty(layer, 'raster-fade-duration', cacheTuning.tileFadeMs);
+  }
   function updateCacheTuning(value: CacheTuning) {
     const previous = cacheTuning;
     const bounded = (n: number, low: number, high: number) => Math.max(low, Math.min(high, n));
     cacheTuning = { ...value, indexMaxMiB: bounded(value.indexMaxMiB, 8, 64), tileMaxMiB: bounded(value.tileMaxMiB, 4, 64),
-      tileMaxEntries: bounded(value.tileMaxEntries, 32, 1024), tileTtlHours: bounded(value.tileTtlHours, 1, 168),
+      tileMaxEntries: bounded(value.tileMaxEntries, 32, 2048), tileTtlHours: bounded(value.tileTtlHours, 1, 168),
       ramTiles: bounded(value.ramTiles, 32, 256), baselineOpacity: bounded(value.baselineOpacity, 0, 1),
       tileFadeMs: Number.isFinite(value.tileFadeMs) ? Math.round(bounded(value.tileFadeMs, 0, 1000)) : BASE_RASTER_FADE_MS,
       basemapFadeMs: Number.isFinite(value.basemapFadeMs) ? Math.round(bounded(value.basemapFadeMs, 0, 1000)) : defaultCacheTuning.basemapFadeMs };
@@ -1338,7 +1367,7 @@
     }
     if (map) {
       updateMapTileMemoryCache(map, cacheTuning.ramTiles);
-      if (map.getLayer(activeRaster)) map.setPaintProperty(activeRaster, 'raster-fade-duration', cacheTuning.tileFadeMs);
+      applyTileFades(map);
       if (map.getLayer('world-land')) map.setPaintProperty('world-land', 'fill-opacity', cacheTuning.baselineOpacity);
       applyWorldBaselineOpacity(map, cacheTuning.baselineOpacity);
     }
@@ -1422,6 +1451,7 @@
     const styleGeneration = nativeStyleGeneration;
     feedStatus = "loading";
     startupStage = "fetching";
+    initialForegroundComplete = false;
     nativeCacheStatus = 'unavailable';
     indexCacheDiagnostic = null;
     nativeFeedRequests++;
@@ -1468,6 +1498,7 @@
       feedStatus = "ready";
     } catch (error) {
       if (controller.signal.aborted || generation !== feedGeneration) return;
+      mapFeedFailure = classifyMapFailure(error, nativeIndexStartedAt !== null ? 'pins-failed' : 'map-data-failed');
       if (mode === "candidate-preview" && error instanceof RealPreviewMapFeedError) candidateValidationFailed = true;
       feedStatus = "error";
       onMapFeedMeta?.(null);
@@ -1585,6 +1616,7 @@
     if (appliedNativeFilterSignature === signature && appliedMatchingIds === mapMatchingIds && appliedMatchesStatus === mapMatchesStatus
       && appliedMunicipalityData === municipalityData) return;
     nativeMotionController?.invalidate();
+    statusTracker?.clear('pin-error');
     nativeIndexStartedAt = performance.now();
     const visible = filteredNativeCollection(nativeFullCollection);
     invalidateOverlap(); visibleNativeCollection = visible;
@@ -2268,6 +2300,7 @@
     });
     for (const event of ['rotatestart', 'pitchstart'] as const) instance.on(event, () => nativeMotionController?.cancel());
     instance.on("style.load", () => {
+      applyTileFades(instance);
       nativeMotionController?.cancel(true);
       if (!instance.getSource(activeRaster)) activeRaster = 'base';
       for (const sourceId of ["base", "alternate-base", "transport", "world-streets", "world-satellite"]) {
@@ -2311,6 +2344,8 @@
       })();
     });
     instance.on("error", (event: any) => {
+      if (event?.sourceId === 'locations') statusTracker?.observe('pin-error', { kind: 'pins', context: rendererStatusContext,
+        state: 'error', issue: 'pins-failed', retry: () => { requestedFeedSourceId = undefined; statusTracker?.clear('pin-error'); void loadNativeFeed(); } });
       if (usingMvt && event?.sourceId === "preview-mvt")
         mvtError =
           "Map tiles could not be refreshed. Try panning or selecting a different source.";
@@ -2343,6 +2378,7 @@
           nativeIndexStartedAt !== null && instance.isSourceLoaded("locations")) {
         nativeIndexMs = Math.round(performance.now() - nativeIndexStartedAt);
         nativeIndexStartedAt = null;
+        statusTracker?.clear('pin-error');
         if (startupStage === "indexing") startupStage = "rendering";
       }
       if (usingMvt && event?.sourceId === "preview-mvt") {
@@ -2351,7 +2387,34 @@
         mvtMotionController?.playJoin();
       }
     });
+    let lastStatusSample = -Infinity;
+    let tileView = 0;
+    const sampleMapStatus = () => {
+      if (!active || mode !== 'public-release' || !statusTracker || performance.now() - lastStatusSample < 200) return;
+      lastStatusSample = performance.now();
+      const context = `${publicReleaseIdentity}:${activeRaster}:${tileView}`;
+      const progress = getVisibleMapTileProgress(instance, [activeRaster]);
+      const pending = Boolean(instance.getSource(activeRaster)) && !instance.isSourceLoaded(activeRaster);
+      statusTracker.observe('visible-tiles', { kind: 'tiles', context, state: pending ? 'loading' : progress.failed ? 'error' : 'ready',
+        issue: progress.failed ? 'imagery-failed' : undefined, suppressSlow: instance.isMoving(),
+        ...(progress.total ? { progress: { ready: progress.ready, total: progress.total } } : {}) });
+      statusTracker.observe('terrain', { kind: 'terrain', context, state: terrainPending || terrainEnabled && Boolean(instance.getSource(TERRAIN_SOURCE_ID)) && !instance.isSourceLoaded(TERRAIN_SOURCE_ID) ? 'loading' : 'ready', suppressSlow: instance.isMoving() });
+    };
+    const frameHealth = new MapFrameHealth();
+    let frameRequest: number | undefined;
+    const stopFrames = () => { if (frameRequest !== undefined) cancelAnimationFrame(frameRequest); frameRequest = undefined; statusTracker?.clear('render-frames'); };
+    const sampleFrame = (at: number) => {
+      if (!active || document.hidden || !instance.isMoving()) { stopFrames(); return; }
+      statusTracker?.warning('render-frames', frameHealth.sample(at) ? 'slow-frames' : null);
+      frameRequest = requestAnimationFrame(sampleFrame);
+    };
+    const startFrames = () => { stopFrames(); tileView++; lastStatusSample = -Infinity;
+      if (mode === 'public-release' && active && !document.hidden) { frameHealth.reset(performance.now()); frameRequest = requestAnimationFrame(sampleFrame); } };
+    const visibilityFrames = () => { if (document.hidden) stopFrames(); else if (instance.isMoving()) startFrames(); };
+    instance.on('movestart', startFrames); instance.on('moveend', stopFrames);
+    document.addEventListener('visibilitychange', visibilityFrames);
     instance.on("render", () => {
+      sampleMapStatus();
       nativeMotionController?.onRender();
       if (overlapKeyboardNeedsRefresh && overlapBadgeIndex && !instance.isMoving()
         && instance.getLayer(OVERLAP_BADGE_LAYER) && instance.isSourceLoaded(OVERLAP_BADGE_SOURCE) && instance.isSourceLoaded('locations')) {
@@ -2361,8 +2424,14 @@
       if (restoreOverlapId && !overlapList) restoreOverlapList();
       if (isNativeMap() && startupStage === "rendering" &&
           instance.isSourceLoaded("locations")) startupStage = "ready";
+      if (!initialForegroundComplete) {
+        foregroundDetailsPending = Boolean(instance.getSource(activeRaster)) && !instance.isSourceLoaded(activeRaster);
+        if (startupStage === 'ready' && !foregroundDetailsPending) initialForegroundComplete = true;
+      }
     });
     instance.on("idle", () => {
+      lastStatusSample = -Infinity; sampleMapStatus();
+      if (diagnosticsOpen) sampleDebugDimensions();
       settlePendingSelectionFocus();
       refreshOverlapBadges(instance);
       restoreOverlapList();
@@ -2422,6 +2491,8 @@
     });
     instance.on("pitch", () => updateCameraPitch(instance.getPitch()));
     return () => {
+      stopFrames(); document.removeEventListener('visibilitychange', visibilityFrames);
+      for (const id of ['map-feed', 'pin-index', 'visible-tiles', 'terrain', 'renderer-error', 'terrain-error', 'basemap-error', 'pin-error']) statusTracker?.clear(id);
       closeOverlapList();
       window.removeEventListener('keydown', dismissOverlap, true);
       unsubscribeTiles(); unsubscribeWorld(); cancelWorldBaselineWarmup(); indexCacheChannel?.close(); indexCacheChannel = undefined;
@@ -2449,26 +2520,37 @@
     const enabled = active && mode === 'public-release' && worldTuning.enabled;
     worldTuning.maxZoom; worldTuning.maxMiB;
     const instance = map;
-    if (!enabled || !instance || !nativeStyleReady || startupStage !== 'ready') return;
+    if (!enabled || !instance || !nativeStyleReady || startupStage !== 'ready' || !initialForegroundComplete) return;
     if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
     let cancelled = false;
     let idleHandle: number | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const warm = () => { if (!cancelled && active) void warmWorldBaseline().catch(() => {}); };
+    const cancelScheduled = () => {
+      if (idleHandle !== undefined) cancelIdleCallback(idleHandle);
+      if (timer !== undefined) clearTimeout(timer);
+      idleHandle = undefined; timer = undefined;
+    };
+    const pause = () => { cancelScheduled(); cancelWorldBaselineWarmup(); };
+    const warm = () => {
+      idleHandle = undefined; timer = undefined;
+      if (!cancelled && active && !instance.isMoving() && !document.hidden) void warmWorldBaseline().catch(() => {});
+    };
     const schedule = () => {
-      if (cancelled) return;
+      cancelScheduled();
+      if (cancelled || instance.isMoving() || document.hidden) return;
       if ('requestIdleCallback' in window) idleHandle = requestIdleCallback(warm, { timeout: 2000 });
       else timer = setTimeout(warm, 200);
     };
-    // Unrelated raster/glyph requests must not prevent a cache reset from
-    // restarting. Wait for camera movement, then use the browser's idle queue.
-    if (!instance.isMoving()) schedule();
-    else instance.once('moveend', schedule);
+    // Camera input takes priority over whole-world downloads. Completed bundles
+    // remain reusable when warming resumes after movement and browser idle.
+    const visibility = () => { if (document.hidden) pause(); else schedule(); };
+    instance.on('movestart', pause); instance.on('moveend', schedule);
+    document.addEventListener('visibilitychange', visibility);
+    schedule();
     return () => {
-      cancelled = true; instance.off('moveend', schedule);
-      if (idleHandle !== undefined) cancelIdleCallback(idleHandle);
-      if (timer !== undefined) clearTimeout(timer);
-      cancelWorldBaselineWarmup();
+      cancelled = true; instance.off('movestart', pause); instance.off('moveend', schedule);
+      document.removeEventListener('visibilitychange', visibility);
+      pause();
     };
   });
   $effect(() => {
@@ -2520,12 +2602,15 @@
     const releaseId = publicReleaseId;
     const releaseIdentity = publicReleaseIdentity;
     active;
+    nativeStyleReady;
     if (usingMvt && map?.isStyleLoaded()) {
       source;
       replaceMapProjection();
     } else if (isNativeMap() && map) {
       source; releaseId; releaseIdentity;
-      return ensureNativeFeedWhenStyleReady();
+      // Status and timing updates are outcomes, not new feed requests. In
+      // particular, a failed request must remain retryable without a retry loop.
+      return untrack(ensureNativeFeedWhenStyleReady);
     }
   });
   $effect(() => {

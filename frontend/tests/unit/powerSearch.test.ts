@@ -45,7 +45,7 @@ describe('structured map search', () => {
 
   it('keeps too-short text out of both public queries', () => {
     expect(['e', 'ab', 'a.+b', '   '].map(canSearchRecords)).toEqual([false, false, false, false]);
-    expect(['poultry', '123', '屠宰'].map(canSearchRecords)).toEqual([true, true, true]);
+    expect(['poultry', '123', '屠宰', 'São', 'Sa\u0303o'].map(canSearchRecords)).toEqual([true, true, true, true, true]);
     expect(publicSearchFilters({ ...DEFAULT_LAB_STATE, query: 'e' })).not.toHaveProperty('q');
   });
 

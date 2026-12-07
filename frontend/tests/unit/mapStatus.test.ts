@@ -1,0 +1,102 @@
+import { get } from 'svelte/store';
+import { describe, expect, it, vi } from 'vitest';
+import { createMapStatus, classifyMapFailure, MapFrameHealth } from '../../src/map/status';
+
+function setup() {
+  let now = 0;
+  const status = createMapStatus({ now: () => now, autoTick: false });
+  return { status, advance: (ms: number) => { now += ms; status.tick(); }, read: () => get(status.notice) };
+}
+
+describe('shared map status arbitration', () => {
+  it('stops its bounded task clock after completion or destruction', () => {
+    vi.useFakeTimers();
+    const status = createMapStatus();
+    try {
+      status.observe('feed', { kind: 'locations', context: 'release', state: 'loading' });
+      expect(vi.getTimerCount()).toBe(1);
+      status.clear('feed'); expect(vi.getTimerCount()).toBe(0);
+      status.observe('feed', { kind: 'locations', context: 'release', state: 'loading' });
+      status.destroy(); expect(vi.getTimerCount()).toBe(0); expect(get(status.notice)).toBeNull();
+    } finally { status.destroy(); vi.useRealTimers(); }
+  });
+  it('combines concurrent foreground work and removes completed tasks', () => {
+    const { status, advance, read } = setup();
+    status.observe('feed', { kind: 'locations', context: 'release', state: 'loading' });
+    status.observe('tiles', { kind: 'tiles', context: 'view', state: 'loading', progress: { ready: 18, total: 24 } });
+    expect(read()).toBeNull(); advance(200);
+    expect(read()).toMatchObject({ severity: 'loading', tasks: ['locations', 'tiles'], progress: { ready: 18, total: 24 } });
+    status.observe('feed', { kind: 'locations', context: 'release', state: 'ready' });
+    expect(read()?.tasks).toEqual(['tiles']);
+    status.clear('tiles'); expect(read()).toBeNull();
+  });
+  it('lets warnings override loading and restores current work after recovery', () => {
+    const { status, advance, read } = setup();
+    status.observe('records', { kind: 'results', context: 'query', state: 'loading' });
+    status.observe('pins', { kind: 'pins', context: 'query', state: 'loading' });
+    advance(3000); expect(read()?.message).toBe('Search results are taking longer than usual.');
+    status.clear('records'); expect(read()?.tasks).toEqual(['pins']);
+  });
+  it('prioritizes errors and keeps equal-ranked warnings stable', () => {
+    const { status, read } = setup();
+    status.warning('imagery', 'imagery-failed'); status.warning('tiles', 'slow-tiles');
+    expect(read()?.id).toBe('imagery');
+    status.warning('frames', 'slow-frames'); expect(read()?.id).toBe('imagery');
+    status.warning('data', 'results-failed'); expect(read()?.severity).toBe('error');
+    status.clear('data'); expect(read()?.id).toBe('imagery');
+  });
+  it('resets slow timers and stale errors when request context changes', () => {
+    const { status, advance, read } = setup();
+    status.observe('records', { kind: 'results', context: 'old-query', state: 'loading' }); advance(4000);
+    expect(read()?.severity).toBe('warning');
+    status.observe('records', { kind: 'results', context: 'new-query', state: 'loading' });
+    expect(read()).toBeNull(); advance(200); expect(read()?.severity).toBe('loading');
+    status.observe('records', { kind: 'results', context: 'new-query', state: 'error', issue: 'results-failed' });
+    status.clear('records'); expect(read()).toBeNull();
+  });
+  it('measures stalled visible tiles after progress and never warns during movement', () => {
+    const { status, advance, read } = setup();
+    const tile = { kind: 'tiles' as const, context: 'view', state: 'loading' as const };
+    status.observe('tiles', { ...tile, progress: { ready: 1, total: 10 } }); advance(4000);
+    expect(read()?.severity).toBe('loading');
+    status.observe('tiles', { ...tile, progress: { ready: 2, total: 10 } }); advance(4000);
+    expect(read()?.severity).toBe('loading'); advance(1000); expect(read()?.severity).toBe('warning');
+    status.observe('tiles', { ...tile, suppressSlow: true }); expect(read()?.severity).toBe('loading');
+  });
+  it('allows a normal index build and warns only at the separate index threshold', () => {
+    const { status, advance, read } = setup();
+    status.observe('index', { kind: 'pins', context: 'index', state: 'loading' });
+    advance(6700); expect(read()?.severity).toBe('loading');
+    advance(3300); expect(read()?.message).toBe('Preparing map pins is taking longer than usual.');
+  });
+  it('updates retry handlers for new failures and clears state on deactivation', () => {
+    const { status, read } = setup(); let retried = '';
+    status.observe('request', { kind: 'results', context: 'a', state: 'error', issue: 'results-failed', retry: () => { retried = 'a'; } });
+    status.observe('request', { kind: 'results', context: 'b', state: 'error', issue: 'results-failed', retry: () => { retried = 'b'; } });
+    read()?.retry?.(); expect(retried).toBe('b');
+    status.setActive(false); expect(read()).toBeNull(); status.setActive(true); expect(read()).toBeNull();
+  });
+  it('does not show an offline error without foreground network work', () => {
+    const { status, read } = setup(); status.setOffline(true); expect(read()).toBeNull();
+    status.observe('index', { kind: 'pins', context: 'x', state: 'loading' }); expect(read()).toBeNull();
+    status.observe('request', { kind: 'results', context: 'x', state: 'loading' }); expect(read()?.id).toBe('offline');
+    status.setOffline(false); expect(read()?.severity).not.toBe('error');
+  });
+  it('classifies safe errors without exposing server payloads', () => {
+    expect(classifyMapFailure({ status: 429 }, 'results-failed')).toBe('rate-limited');
+    expect(classifyMapFailure({ kind: 'invalid-contract', message: 'private-sentinel' }, 'results-failed')).toBe('verification-failed');
+    expect(classifyMapFailure({ kind: 'restricted' }, 'details-failed')).toBe('record-unavailable');
+  });
+});
+
+describe('active-camera frame health', () => {
+  it('ignores isolated spikes, detects sustained slow frames and resets cleanly', () => {
+    const health = new MapFrameHealth(); health.reset(0); let slow = false;
+    for (let at = 16; at <= 2400; at += 16) slow = health.sample(at);
+    expect(slow).toBe(false);
+    health.sample(2600); expect(health.sample(2616)).toBe(false);
+    health.reset(0); for (let at = 60; at <= 2400; at += 60) slow = health.sample(at);
+    expect(slow).toBe(true);
+    health.reset(3000); expect(health.sample(3016)).toBe(false);
+  });
+});

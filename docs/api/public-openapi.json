@@ -75,10 +75,24 @@
             "$ref": "#/components/parameters/q"
           },
           {
+            "name": "search_mode", "in": "query", "description": "Literal substring matching by default. words requires every normalized word or partial word; fuzzy adds controlled spelling matches. All existing filters stay strict.",
+            "schema": {"type": "string", "enum": ["literal", "words", "fuzzy"], "default": "literal"}
+          },
+          {
+            "name": "include_total", "in": "query", "description": "Set false for a first page without expensive counting or inline map matching. meta.total_count is omitted when deferred. Overrides defer_total when both are supplied.",
+            "schema": {"type": "boolean", "default": true}
+          },
+          {
             "name": "include_map_matches",
             "in": "query",
             "description": "On the first official text or spatial search page, optionally include the complete map mask when at most 4,096 facilities match. If omitted from the response, read /api/v2/map/matches separately.",
             "schema": { "type": "boolean" }
+          },
+          {
+            "name": "defer_total",
+            "in": "query",
+            "description": "Return a text-search page before counting all matches. For text searches other than UUID lookup, omits meta.total_count and any inline map mask. Use /api/v2/map/matches for the exact total with the same release and filters.",
+            "schema": { "type": "boolean", "default": false }
           },
           {
             "$ref": "#/components/parameters/us_state"
@@ -90,7 +104,7 @@
             "$ref": "#/components/parameters/offset"
           },
           {
-            "$ref": "#/components/parameters/cursor"
+            "name": "cursor", "in": "query", "description": "Literal mode uses a facility UUID. Ranked modes return an opaque continuation bound to the query, filters and current public identity.", "schema": {"type": "string", "maxLength": 120}
           },
           {
             "$ref": "#/components/parameters/min_lon"
@@ -921,6 +935,10 @@
             "$ref": "#/components/parameters/q"
           },
           {
+            "name": "search_mode", "in": "query", "description": "Literal substring matching by default. words requires every normalized word or partial word; fuzzy adds controlled spelling matches. All existing filters stay strict.",
+            "schema": {"type": "string", "enum": ["literal", "words", "fuzzy"], "default": "literal"}
+          },
+          {
             "$ref": "#/components/parameters/us_state"
           },
           {
@@ -1137,6 +1155,7 @@
                 "type": "integer",
                 "minimum": 0
               },
+              "search_mode": {"enum": ["words", "fuzzy"]},
               "total_count": {
                 "type": "integer",
                 "minimum": 0,
@@ -1404,7 +1423,11 @@
               "query"
             ],
             "properties": {
-              "total_count": {"type": "integer", "minimum": 0, "description": "All eligible facilities matching the filters, before cursor and page size."},
+              "search_mode": {"enum": ["words", "fuzzy"]},
+              "count_state": {"enum": ["exact", "deferred"]},
+              "manifest_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+              "suppression_generation": {"type": "integer", "minimum": 0},
+              "total_count": {"type": "integer", "minimum": 0, "description": "All eligible facilities matching the filters, before cursor and page size. Omitted when the text search defers the total."},
               "map_matches": {
                 "$ref": "#/components/schemas/PublicMapMatches"
               },
@@ -1413,7 +1436,7 @@
                   "string",
                   "null"
                 ],
-                "format": "uuid"
+                "maxLength": 120
               },
               "coverage_note": {
                 "type": "string"

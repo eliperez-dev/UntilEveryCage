@@ -12,7 +12,10 @@ type StateBoundary = GeoJSON.Polygon | GeoJSON.MultiPolygon;
 const usStates = stateRows as readonly { code: string; name: string; geometry: StateBoundary }[];
 export const stateSearchName = (code: string) => usStates.find(state => state.code === code)?.name;
 export const stateSearchBoundary = (code: string): StateBoundary | null => usStates.find(state => state.code === code)?.geometry ?? null;
-export const canSearchRecords = (query: string) => /[\p{L}\p{N}]{3}/u.test(query) || /[\u3400-\u4dbf\u4e00-\u9fff]{2}/u.test(query);
+export const canSearchRecords = (query: string) => {
+  const normalized = query.normalize('NFC');
+  return /[\p{L}\p{N}]{3}/u.test(normalized) || /[\u3400-\u4dbf\u4e00-\u9fff]{2}/u.test(normalized);
+};
 
 type SearchSelection = { query: string; filters: LabFilters; scope?: SearchScope };
 export type SearchSuggestion = Readonly<{ kind: 'country' | 'state' | 'category' | 'source'; value: string; label: string; query: string }>;

@@ -3,6 +3,31 @@
  * TileManager.updateCacheSize immediately evicts excess out-of-view tiles;
  * no source is reloaded and the current viewport remains intact.
  */
+export const RAM_TILE_SOURCE_IDS = ['base', 'alternate-base', 'transport', 'world-streets', 'world-satellite', 'locations', 'mapterhorn-terrain'] as const;
+export type RamTileCacheDiagnostic = Readonly<{ source: string; cachedTiles: number; capacity: number }>;
+
+/** Current in-view tile work only; never export tile identities or coordinates. */
+export function getVisibleMapTileProgress(map: unknown, sources: readonly string[]): { ready: number; total: number; failed: number } {
+  const managers = (map as { style?: { tileManagers?: Record<string, { _inViewTiles?: { getAllTiles?: () => { state: string }[] } }> } } | null)?.style?.tileManagers;
+  let ready = 0, total = 0, failed = 0;
+  for (const source of sources) {
+    const tiles = managers?.[source]?._inViewTiles?.getAllTiles?.() ?? [];
+    for (const tile of tiles) { total++; if (tile.state === 'loaded') ready++; else if (tile.state === 'errored') failed++; }
+  }
+  return { ready, total, failed };
+}
+
+/** Only aggregate unused-tile counts; never tile keys, coordinates or URLs. */
+export function getMapTileMemoryCacheDiagnostics(map: unknown): RamTileCacheDiagnostic[] {
+  const managers = (map as { style?: { tileManagers?: Record<string, { _outOfViewCache?: { order?: unknown[]; max?: number } }> } } | null)?.style?.tileManagers;
+  if (!managers) return [];
+  return RAM_TILE_SOURCE_IDS.flatMap(source => {
+    const cache = managers[source]?._outOfViewCache;
+    return cache && Array.isArray(cache.order) && Number.isSafeInteger(cache.max) && cache.max! >= 0
+      ? [{ source, cachedTiles: cache.order.length, capacity: cache.max! }] : [];
+  });
+}
+
 export function updateMapTileMemoryCache(map: unknown, requested: number): boolean {
   if (!map || !Number.isFinite(requested)) return false;
   const instance = map as {

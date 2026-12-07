@@ -122,7 +122,8 @@ class PublicOpenApiContractTests(unittest.TestCase):
         schema = self.resolve(location)
         rust_fields = self.fields(self.rust, "V2Location")
         self.assertEqual(set(schema["properties"]), rust_fields)
-        self.assertEqual(set(schema["required"]), rust_fields)
+        self.assertEqual(set(schema["required"]), rust_fields - {"search_match"})
+        self.assertEqual(schema["properties"]["search_match"]["enum"], ["exact", "words", "partial", "similar"])
         self.assertFalse(schema["additionalProperties"])
         self.assertEqual(schema["properties"]["privacy_screening_status"], {"const": "passed"})
 
@@ -134,7 +135,7 @@ class PublicOpenApiContractTests(unittest.TestCase):
         self.assertIn("get_v2_locations_response(state, params, false)", self.handler(self.rust, "get_v2_locations_handler"))
         matches = self.handler(self.rust, "get_v2_map_matches_handler")
         self.assertIn("get_v2_locations_response(state, params, true)", matches)
-        list_only = {"limit", "offset", "cursor", "include_map_matches"}
+        list_only = {"limit", "offset", "cursor", "include_map_matches", "defer_total", "include_total"}
         self.assertEqual(self.query_names("/api/v2/map/matches"), location_queries - list_only)
         facets = self.handler(self.rust, "get_v2_facets_handler")
         # Helper methods on the parameter object are not query parameters.

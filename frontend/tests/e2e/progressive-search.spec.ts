@@ -105,7 +105,9 @@ test('failed complete map matching leaves the ranked list usable', async ({ page
   await install(page, { failMap: true });
   const input = await open(page); await input.fill('northbank'); await input.press('Enter');
   await expect(page.locator('#field-record-list [data-record-id]')).toHaveCount(20);
-  await expect(page.getByRole('alert').filter({ hasText: 'Matching map locations could not be loaded.' }).first()).toBeVisible();
+  const failure = page.locator('.map-status-pill[data-map-status="error"]');
+  await expect(failure.getByRole('status')).toHaveText('Map locations could not be loaded. Please retry.');
+  await expect(failure.getByRole('button', { name: 'Retry', exact: true })).toBeVisible();
   await expect(page.locator('#field-record-list').getByRole('link', { name: 'Open full record: Synthetic Northbank Poultry', exact: true })).toBeVisible();
 });
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MapStatusPill from '../map/MapStatusPill.svelte';
   import { onMount } from 'svelte';
   import { createNavigationCommitGuard } from './navigationCommit';
   import { clearMapBuildRecovery, recoverMapBuild } from './mapBuildRecovery';
@@ -28,7 +29,6 @@
   let publicMapVisited = $state(false);
   let publicMapActivation = $state(0);
   let mapStartupSettled = $state(false);
-  let publicMapHasOpened = $state(false);
   let wasPublicMap = false;
   let verifiedReleaseLabel = $state<string | null>(null);
 
@@ -121,7 +121,7 @@
       const explicitPublicRoute = (route.kind === 'record' || route.kind === 'database') && (query.has('profile') || query.has('release_id'));
       reviewMode = import.meta.env.DEV && !explicitPublicRoute && (query.has('f1a') || (serverDataMode === 'candidate-preview' && (route.kind === 'map' || route.kind === 'database' || route.kind === 'record')) || (serverDataMode === 'real-preview' && route.kind === 'map'));
       const publicMap = route.kind === 'map' && !reviewMode;
-      if (reviewMode) { publicMapVisited = false; publicMapHasOpened = false; }
+      if (reviewMode) { publicMapVisited = false; }
       if (publicMap) {
         publicMapVisited = true;
         if (!wasPublicMap) { publicMapActivation++; mapStartupSettled = false; }
@@ -164,14 +164,14 @@
 
 {#snippet mapStartup()}
   {#if !mapStartupSettled}
-    <div class="map-startup" class:compact-startup={publicMapHasOpened} role="status">{tr('Loading map…', $language)}</div>
+    <MapStatusPill notice={{ id: 'boot', severity: 'loading', message: 'Loading map…' }} />
   {/if}
 {/snippet}
 
 {#if DesignLab && publicMapVisited && !reviewMode}
   <div class="retained-public-map" hidden={route.kind !== 'map'} inert={route.kind !== 'map'}>
-    <DesignLab active={route.kind === 'map'} activationId={publicMapActivation} initialQuery={legacyBookmark?.query} {mapStartup}
-      onStartupSettled={(settled) => { mapStartupSettled = settled; if (settled) publicMapHasOpened = true; }} />
+    <DesignLab active={route.kind === 'map'} activationId={publicMapActivation} initialQuery={legacyBookmark?.query}
+      onStartupSettled={(settled) => { mapStartupSettled = settled; }} />
   </div>
 {/if}
 
@@ -241,8 +241,6 @@
   .retained-public-map[hidden] { display: none; }
   .initial-map-shell { display: flex; flex-direction: column; min-height: 100dvh; }
   .initial-map-shell .shell-content { position: relative; flex: 1; }
-  .map-startup { position: absolute; inset: 0; z-index: 16; display: grid; place-items: center; background: var(--page); color: var(--ink); pointer-events: none; font: .875rem var(--ui-font); }
-  .map-startup.compact-startup { inset: auto auto 1rem 50%; transform: translateX(-50%); padding: .5rem .75rem; border-radius: 1rem; }
   .review-loading{display:grid;place-content:center;min-height:100dvh;padding:2rem;background:#171a18;color:#f1efe8;font:1rem var(--ui-font);text-align:center}
   .review-loading small{margin-top:.55rem;color:#b9c1b7;font-size:.76rem}
   .shell{max-width:none;padding:0}.shell-content{padding:0}.shell-content > :global(section:not(.contribute-page):not(.about-page):not(.community-page):not(.help-page):not(.api-page):not(.downloads-page):not(.faq-page):not(.public-record)){padding:1.5rem}

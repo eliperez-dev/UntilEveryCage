@@ -261,9 +261,12 @@ Metadata and eligible point membership match the default GeoJSON format.
 See [the read-path decision](../performance/v2-public-projection-read-path.md)
 for startup warming, identity checks and cache limits.
 
-Location-list `meta.total_count` reports all eligible facilities matching the
-request filters before pagination. The frontend offers 25/50/100-row pages;
-those UI choices do not narrow the API's existing page-size contract.
+Location-list `meta.total_count`, when present, reports all eligible facilities
+matching the request filters before pagination. The map requests 20-row pages;
+that choice does not narrow the API's existing page-size contract.
+For text searches other than UUID lookup, `defer_total=true` requests the
+page without the total or an inline map mask. Use the same release and filters
+with `/api/v2/map/matches` to retrieve the exact total separately.
 
 Pagination is deterministic and bounded (`limit` defaults to 100 and is capped at
 1,000). `cursor` is the preferred continuation mechanism and contains the last
@@ -271,6 +274,35 @@ returned `facility_id`. `offset` remains supported for compatibility (default 0,
 bounded to 1,000,000); `cursor` and `offset` cannot be combined. Bbox uses
 `min_lon`, `min_lat`, `max_lon`, and `max_lat`; radius uses `latitude`,
 `longitude`, and `radius_km`; a request cannot use both spatial forms.
+
+Opt-in text searches use `search_mode=words` or `search_mode=fuzzy`. Omitted or
+`literal` retains the existing substring search and UUID cursor. Ranked modes
+require every normalized search term, regardless of word order, across the
+allowlisted public text and latest taxonomy. Case and accents are folded only
+for matching; displayed source text is unchanged. Partial words rank below
+whole-word matches. Fuzzy mode includes the complete words-mode cohort followed
+by approximate matches; only alphabetic terms of at least five characters may
+use spelling similarity. Numeric tokens remain whole-token matches and a full
+record UUID remains an exact record lookup. Ranked queries accept at most
+sixteen words under the existing query-length bound.
+
+Ranked rows carry optional `search_match=exact|words|partial|similar`, describing
+text matching rather than evidence quality. Results choose the best eligible
+matching observation per facility after all filters and live suppression, then
+order by integer relevance descending and facility UUID ascending. Their opaque
+`s1` cursor binds the query, matching mode, filters, release, manifest and current
+suppression generation. Do not construct it or reuse it with another query or
+snapshot; incompatible cursors return `400 invalid_cursor`.
+
+`include_total=false` skips expensive counting and any inline map mask. Deferred
+`total_count` is absent, never null or inferred from a page size; cheap cached
+totals may still be returned. Ranked metadata includes `count_state`,
+`search_mode`, `manifest_sha256` and `suppression_generation`, even for empty
+pages. `include_total` takes precedence over the compatibility `defer_total`
+option. Request `/api/v2/map/matches` separately with the same release, matching
+mode and filters to obtain the complete mapped IDs and exact total, including
+unmapped matches. That endpoint rejects pagination and both count-shaping flags.
+These transient responses use `Cache-Control: no-store`.
 
 Clients should treat `(profile, release_id, ruleset_version, query)` as the
 logical snapshot key and send the displayed `release_id` on list and detail
