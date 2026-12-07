@@ -81,7 +81,7 @@ test('the basemap paints before facility indexing and background world warming',
   await page.goto('./#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=8');
   await expect(page.locator('.maplibregl-canvas')).toBeVisible({ timeout: 15_000 });
   await expect(page.locator('.map-startup')).toHaveClass(/compact-startup/);
-  await expect(page.locator('.map-startup [role="status"]')).toContainText(/Loading (locations|map tiles and locations)…/);
+  await expect(page.locator('.map-startup [role="status"]')).toHaveAccessibleName('Loading locations');
   expect(await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.isSourceLoaded('world-land'))).toBe(true);
   expect(wholeWorldRequests).toBe(0);
   finish();
@@ -96,11 +96,41 @@ test('the loading pill waits for visible imagery after pins are ready', async ({
     await pendingTiles; await route.fallback();
   });
   await page.goto('./#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=5');
-  await expect(page.locator('.map-startup [role="status"]')).toHaveText('Loading map tiles…', { timeout: 15_000 });
+  await expect(page.locator('.map-startup [role="status"]')).toHaveAccessibleName('Loading tiles', { timeout: 15_000 });
   await expect(page.locator('.map-startup')).toHaveClass(/compact-startup/);
   expect(await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.isSourceLoaded('locations'))).toBe(true);
   finish();
   await expect(page.locator('.map-startup')).toHaveCount(0);
+});
+
+test('compact loading stays on one line and keeps action and percent columns aligned', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 812 });
+  await installPublicCameraFixture(page);
+  let finishFeed!: () => void, finishTiles!: () => void;
+  const feed = new Promise<void>(resolve => { finishFeed = resolve; });
+  const tiles = new Promise<void>(resolve => { finishTiles = resolve; });
+  await page.route(url => url.pathname === '/api/v2/map/feed', async route => { await feed; await route.fallback(); });
+  await page.route('https://tile.openstreetmap.org/**', async route => { await tiles; await route.fallback(); });
+  await page.goto('./#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=5');
+  const pill = page.locator('.map-status-pill'), message = pill.getByRole('status');
+  await expect(message).toHaveText('Loading locations');
+  await expect(pill.locator('strong')).toHaveText('locations');
+  await expect(pill.locator('.indicator')).toHaveText('0%');
+  const metrics = () => pill.evaluate(element => {
+    const message = element.querySelector('.message')!, indicator = element.querySelector('.indicator')!;
+    return { x: message.getBoundingClientRect().x, percentX: indicator.getBoundingClientRect().x,
+      percentWidth: indicator.getBoundingClientRect().width, messageHeight: message.getBoundingClientRect().height,
+      lineHeight: Number.parseFloat(getComputedStyle(message).lineHeight), pillHeight: element.getBoundingClientRect().height };
+  });
+  const first = await metrics();
+  finishFeed(); await expect(message).toHaveText('Loading tiles');
+  const second = await metrics();
+  expect(second.x).toBe(first.x); expect(second.percentX).toBe(first.percentX); expect(second.percentWidth).toBe(first.percentWidth);
+  expect(second.messageHeight).toBeLessThanOrEqual(second.lineHeight + 1);
+  expect(second.pillHeight).toBeLessThan(36);
+  await expect(pill.locator('.indicator')).toHaveText(/^\d{1,3}%$/);
+  await expect(pill.locator('svg, .progress')).toHaveCount(0);
+  finishTiles(); await expect(pill).toHaveCount(0);
 });
 
 test('concurrent loading yields to a slow warning and recovers to the remaining task', async ({ page }) => {
@@ -112,12 +142,12 @@ test('concurrent loading yields to a slow warning and recovers to the remaining 
   await page.route('https://tile.openstreetmap.org/**', async route => { await tiles; await route.fallback(); });
   await page.goto('./#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=5');
   const pill = page.locator('.map-status-pill'), message = pill.getByRole('status');
-  await expect(message).toHaveText('Loading map tiles and locations…');
-  await expect(message).toHaveText('Fetching locations is taking longer than usual.', { timeout: 6000 });
+  await expect(message).toHaveText('Loading locations');
+  await expect(message).toHaveAccessibleName('Fetching locations is taking longer than usual.', { timeout: 6000 });
   await expect(pill).toHaveCount(1);
   await expect(pill).toHaveAttribute('data-map-status', 'warning');
   finishFeed();
-  await expect(message).toHaveText('Loading map tiles…');
+  await expect(message).toHaveText('Loading tiles');
   await expect(pill).toHaveAttribute('data-map-status', 'loading');
   finishTiles(); await expect(pill).toHaveCount(0);
 });
@@ -132,7 +162,7 @@ test('a request error overrides loading and Retry restores the current preload',
   });
   await page.goto('./#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=8');
   const pill = page.locator('.map-status-pill');
-  await expect(pill.getByRole('status')).toHaveText('Search results could not be loaded. Please retry.');
+  await expect(pill.getByRole('status')).toHaveAccessibleName('Search results could not be loaded. Please retry.');
   await expect(pill).toHaveAttribute('data-map-status', 'error');
   failed = false; await pill.getByRole('button', { name: 'Retry', exact: true }).click();
   await expect(page.locator('#field-record-list [data-record-id]')).toHaveCount(1);
@@ -155,7 +185,11 @@ test('the mobile status pill fits the viewport and respects reduced motion', asy
   await page.route(url => url.pathname === '/api/v2/map/feed', async route => { await feed; await route.fallback(); });
   await page.goto('./#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=8');
   const pill = page.locator('.map-status-pill');
-  await expect(pill.locator('.activity')).toHaveCSS('animation-name', 'none');
+  await expect(pill.getByRole('status')).toHaveText('Loading locations');
+  await expect(pill.locator('svg')).toHaveCount(0);
+  await expect(pill.locator('.indicator')).toHaveText('0%');
+  await expect(pill.locator('strong')).toHaveText('locations');
+  await expect(pill).toHaveCSS('white-space', 'nowrap');
   const box = await pill.boundingBox();
   expect(box).not.toBeNull(); expect(box!.x).toBeGreaterThanOrEqual(0); expect(box!.x + box!.width).toBeLessThanOrEqual(390);
   finish(); await expect(pill).toHaveCount(0);
@@ -172,7 +206,7 @@ for (const fault of ['network', 'rate-limit', 'invalid-contract'] as const) test
   });
   await page.goto('./#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=5');
   const pill = page.locator('.map-status-pill');
-  await expect(pill.getByRole('status')).toHaveText(fault === 'network' ? 'Could not reach the map service. Check your connection and retry.'
+  await expect(pill.getByRole('status')).toHaveAccessibleName(fault === 'network' ? 'Could not reach the map service. Check your connection and retry.'
     : fault === 'rate-limit' ? 'Too many requests. Please wait a moment.' : 'Map data could not be verified. Please retry.');
   await expect(pill).toHaveAttribute('data-map-status', fault === 'rate-limit' ? 'warning' : 'error');
   await expect(pill).toHaveCount(1);
@@ -192,7 +226,7 @@ for (const task of ['dataset', 'results', 'filters'] as const) test(`a slow ${ta
   await page.route(url => url.pathname === path, async route => { await gate; await route.fallback(); });
   await page.goto('./#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=5');
   const pill = page.locator('.map-status-pill');
-  await expect(pill.getByRole('status')).toHaveText(task === 'dataset' ? 'Checking the dataset is taking longer than usual.'
+  await expect(pill.getByRole('status')).toHaveAccessibleName(task === 'dataset' ? 'Checking the dataset is taking longer than usual.'
     : task === 'filters' ? 'Filters are taking longer than usual to load.' : 'Search results are taking longer than usual.', { timeout: 8000 });
   await expect(pill).toHaveAttribute('data-map-status', 'warning');
   release(); await expect(pill).toHaveCount(0);
@@ -203,7 +237,7 @@ test('filter failure is visible and its Retry clears the warning', async ({ page
   await page.route(url => url.pathname === '/api/v2/discovery/facets', route => failed ? route.fulfill({ status: 500, json: {} }) : route.fallback());
   await page.goto('./#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=5');
   const pill = page.locator('.map-status-pill');
-  await expect(pill.getByRole('status')).toHaveText('Filters could not load. Search is still available.');
+  await expect(pill.getByRole('status')).toHaveAccessibleName('Filters could not load. Search is still available.');
   failed = false; await pill.getByRole('button', { name: 'Retry', exact: true }).click();
   await expect(pill).toHaveCount(0);
 });
@@ -215,9 +249,9 @@ for (const status of [404, 500]) test(`selected detail ${status} produces a visi
   await page.route(url => url.pathname === `/api/v2/locations/${cameraFixtureId}`, async route => { await gate; await route.fulfill({ status, json: {} }); });
   await page.goto(`./#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=5&selected=${cameraFixtureId}`);
   const pill = page.locator('.map-status-pill');
-  await expect(pill.getByRole('status')).toHaveText('This record is taking longer than usual to load.', { timeout: 8000 });
+  await expect(pill.getByRole('status')).toHaveAccessibleName('This record is taking longer than usual to load.', { timeout: 8000 });
   release();
-  await expect(pill.getByRole('status')).toHaveText(status === 404 ? 'This record is unavailable in the selected dataset.' : 'Record details could not be loaded. Please retry.');
+  await expect(pill.getByRole('status')).toHaveAccessibleName(status === 404 ? 'This record is unavailable in the selected dataset.' : 'Record details could not be loaded. Please retry.');
   await expect(pill).toHaveAttribute('data-map-status', status === 404 ? 'warning' : 'error');
   await page.evaluate(() => { const params = new URLSearchParams(location.hash.split('?')[1]); params.delete('selected'); location.hash = `#/map?${params}`; });
   await expect(pill).toHaveCount(0);
@@ -230,7 +264,7 @@ test('stalled visible imagery shows a warning and clears after tiles arrive', as
   await page.route('https://tile.openstreetmap.org/**', async route => { await gate; await route.fallback(); });
   await page.goto('./#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=5');
   const pill = page.locator('.map-status-pill');
-  await expect(pill.getByRole('status')).toHaveText('Some map detail is taking longer than usual.', { timeout: 10000 });
+  await expect(pill.getByRole('status')).toHaveAccessibleName('Some map detail is taking longer than usual.', { timeout: 10000 });
   release(); await expect(pill).toHaveCount(0);
 });
 
@@ -245,7 +279,7 @@ test('sustained slow camera frames show a warning and stop when movement stops',
     map.easeTo({ center: [4.65, 50.95], duration: 6000, essential: true });
     setTimeout(() => clearInterval(busy), 4500);
   });
-  await expect(page.locator('.map-status-pill [role="status"]')).toHaveText('Map movement is running slowly.', { timeout: 5000 });
+  await expect(page.locator('.map-status-pill [role="status"]')).toHaveAccessibleName('Map movement is running slowly.', { timeout: 5000 });
   await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.stop());
   await expect(page.locator('.map-status-pill')).toHaveCount(0);
 });
@@ -257,7 +291,7 @@ test('native pin source errors show a retryable error', async ({ page }) => {
   // Fault injection at the renderer's source-error boundary, preserving the real handler and retry path.
   await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.fire('error', { sourceId: 'locations', error: new Error('Synthetic worker failure') }));
   const pill = page.locator('.map-status-pill');
-  await expect(pill.getByRole('status')).toHaveText('Map pins could not be prepared. Please retry.');
+  await expect(pill.getByRole('status')).toHaveAccessibleName('Map pins could not be prepared. Please retry.');
   await pill.getByRole('button', { name: 'Retry', exact: true }).click();
   await expect(pill).toHaveCount(0);
 });
@@ -278,7 +312,10 @@ test('a delayed native index shows the slow-pin warning until the worker finishe
   });
   await page.goto('./#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=5');
   await expect.poll(() => page.evaluate(() => (window as any).__heldPinMessages.length)).toBeGreaterThan(0);
-  await expect(page.locator('.map-status-pill [role="status"]')).toHaveText('Preparing map pins is taking longer than usual.', { timeout: 13000 });
+  await expect(page.locator('.map-status-pill [role="status"]')).toHaveText('Building cluster index');
+  await expect(page.locator('.map-status-pill strong')).toHaveText('cluster index');
+  await expect(page.locator('.map-status-pill .indicator')).toHaveText('0%');
+  await expect(page.locator('.map-status-pill [role="status"]')).toHaveAccessibleName('Preparing map pins is taking longer than usual.', { timeout: 13000 });
   await page.evaluate(() => (window as any).__releasePinWorker());
   await expect(page.locator('.map-status-pill')).toHaveCount(0);
 });
@@ -292,7 +329,7 @@ test('failed terrain shows the flat-map warning and clears on a successful retry
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   const terrain = page.getByRole('combobox', { name: '3D & Terrain', exact: true });
   await terrain.selectOption('always');
-  await expect(page.locator('.map-status-pill [role="status"]')).toHaveText('Terrain could not load. Showing a flat map.');
+  await expect(page.locator('.map-status-pill [role="status"]')).toHaveAccessibleName('Terrain could not load. Showing a flat map.');
   expect(requests).toBeGreaterThan(0);
   expect(await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getTerrain())).toBeNull();
   await installTerrainFixture(page); await terrain.selectOption('automatic'); await terrain.selectOption('always');
@@ -1278,7 +1315,7 @@ test('failed Satellite tiles immediately retain Street and clear the candidate',
   // An actual source error must reject promptly, rather than consume the
   // longer preparation budget reserved for valid but queued imagery.
   await expect(page.getByRole('alert')).toHaveText('Satellite imagery is unavailable. Street remains selected.', { timeout: 5_000 });
-  await expect(page.locator('.map-status-pill [role="status"]')).toHaveText('Some map imagery could not load.');
+  await expect(page.locator('.map-status-pill [role="status"]')).toHaveAccessibleName('Some map imagery could not load.');
   await expect.poll(() => page.evaluate(visibleBasemap)).toMatchObject({ tiles: [expect.stringContaining('tile.openstreetmap.org')], pending: false, visibleLayers: 1 });
   expect(new URL(page.url()).hash).not.toContain('basemap=satellite');
   await mockCameraRaster(page);

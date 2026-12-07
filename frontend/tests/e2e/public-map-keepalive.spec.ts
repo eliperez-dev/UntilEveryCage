@@ -89,12 +89,12 @@ test('does not show the retained map if fresh release validation fails', async (
   await expect(page.getByRole('heading', { name: 'About Until Every Cage is Empty', exact: true }).first()).toBeVisible();
   fixture.unavailable = true;
   await page.getByRole('link', { name: 'Map', exact: true }).click();
-  await expect(page.locator('.map-status-pill [role="status"]')).toHaveText('The selected dataset could not be verified. Please retry.');
+  await expect(page.locator('.map-status-pill [role="status"]')).toHaveAccessibleName('The selected dataset could not be verified. Please retry.');
   await expect(page.locator('canvas.maplibregl-canvas')).toHaveCount(0);
   await page.getByRole('link', { name: 'About', exact: true }).click();
   await expect(page).toHaveTitle('About · Until Every Cage');
   await page.getByRole('link', { name: 'Map', exact: true }).click();
-  await expect(page.locator('.map-status-pill [role="status"]')).toHaveText('The selected dataset could not be verified. Please retry.');
+  await expect(page.locator('.map-status-pill [role="status"]')).toHaveAccessibleName('The selected dataset could not be verified. Please retry.');
   fixture.unavailable = false;
   await page.getByRole('button', { name: 'Retry', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Search map', exact: false })).toBeVisible();

@@ -2,10 +2,20 @@ import { writable } from 'svelte/store';
 
 export const MAP_STATUS_CONTEXT = Symbol('map-status');
 export type MapTask = 'dataset' | 'locations' | 'results' | 'details' | 'filters' | 'pins' | 'restore' | 'tiles' | 'terrain';
-export const TASK_LABELS: Record<MapTask, string> = {
-  dataset: 'Checking the dataset…', locations: 'Loading locations…', results: 'Loading search results…',
-  details: 'Loading record details…', filters: 'Loading filters…', pins: 'Preparing map pins…',
-  restore: 'Restoring cached pins…', tiles: 'Loading map tiles…', terrain: 'Loading terrain…',
+export const TASK_LABELS: Record<MapTask | 'map', string> = {
+  dataset: 'Checking **dataset**', locations: 'Loading **locations**', results: 'Loading **results**',
+  details: 'Loading **record**', filters: 'Loading **filters**', pins: 'Building **cluster index**',
+  restore: 'Restoring **cluster index**', tiles: 'Loading **tiles**', terrain: 'Loading **terrain**', map: 'Loading **map**',
+};
+export const ISSUE_LABELS: Record<MapIssue, string> = {
+  'dataset-failed': 'Dataset check failed', 'verification-failed': 'Map data rejected', 'renderer-failed': 'Map unavailable',
+  'pins-failed': 'Pins unavailable', 'map-data-failed': 'Locations unavailable', offline: 'Connection failed',
+  'results-failed': 'Search unavailable', 'details-failed': 'Record unavailable', 'record-unavailable': 'Record unavailable',
+  busy: 'Search busy', 'rate-limited': 'Rate limited', 'slow-data': 'Locations loading slowly',
+  'slow-results': 'Search loading slowly', 'slow-filters': 'Filters loading slowly', 'slow-details': 'Record loading slowly',
+  'slow-dataset': 'Dataset check slow', 'slow-pins': 'Index building slowly', 'slow-tiles': 'Tiles loading slowly',
+  'imagery-failed': 'Imagery unavailable', 'slow-frames': 'Map movement slow', 'terrain-failed': 'Terrain unavailable',
+  'filters-failed': 'Filters unavailable',
 };
 export const ISSUES = {
   'dataset-failed': ['error', 100, 'The selected dataset could not be verified. Please retry.'],
@@ -34,18 +44,24 @@ export const ISSUES = {
 export type MapIssue = keyof typeof ISSUES;
 export type TileProgress = Readonly<{ ready: number; total: number }>;
 export type MapNotice = Readonly<{ id: string; severity: 'loading' | 'warning' | 'error'; message?: string;
-  tasks?: readonly MapTask[]; progress?: TileProgress; retry?: (() => void) | undefined }>;
+  tasks?: readonly MapTask[]; task?: MapTask; issue?: MapIssue; progress?: TileProgress; retry?: (() => void) | undefined }>;
 type Observation = { state: 'loading' | 'ready' | 'error' | 'idle'; kind: MapTask; context: string;
   issue?: MapIssue | undefined; progress?: TileProgress | undefined; suppressSlow?: boolean; retry?: (() => void) | undefined };
 type Entry = Observation & { started: number; progressed: number; order: number };
-export const MAP_STATUS_TIMING = { showAfter: 150, data: 3000, tiles: 5000, pins: 10000, frameWindow: 2000, slowFrame: 50 } as const;
+export const MAP_STATUS_TIMING = { showAfter: 350, data: 3000, tiles: 5000, pins: 10000, frameWindow: 2000, slowFrame: 50 } as const;
+
+/** Unknown stage progress is explicitly zero; never derive it from elapsed time. */
+export function mapProgressPercent(progress?: TileProgress): number {
+  if (!progress || !Number.isFinite(progress.ready) || !Number.isFinite(progress.total) || progress.total <= 0) return 0;
+  return Math.round(Math.max(0, Math.min(1, progress.ready / progress.total)) * 100);
+}
 
 /** Per-map, memory-only task state. Contexts are never exposed or persisted. */
 export function createMapStatus(options: { now?: () => number; autoTick?: boolean } = {}) {
   const now = options.now ?? (() => performance.now());
   const notice = writable<MapNotice | null>(null);
   const entries = new Map<string, Entry>();
-  let active = true, offline = false, sequence = 0, selected: string | null = null, published = '';
+  let active = true, offline = false, sequence = 0, selected: string | null = null, loadingSelection: string | null = null, published = '';
   let timer: ReturnType<typeof setInterval> | undefined;
   function publish() {
     const warnings: { id: string; issue: MapIssue; entry: Entry }[] = [];
@@ -75,14 +91,18 @@ export function createMapStatus(options: { now?: () => number; autoTick?: boolea
       const winner = warnings[0], [severity, , message] = ISSUES[winner.issue];
       selected = winner.id;
       revision = winner.entry.order;
-      value = { id: winner.id, severity, message, retry: winner.entry.retry };
+      value = { id: winner.id, severity, message, issue: winner.issue, retry: winner.entry.retry };
     } else {
       selected = null;
       const visible = pending.filter(([, entry]) => entry.kind === 'dataset' || now() - entry.started >= MAP_STATUS_TIMING.showAfter);
       if (active && visible.length) {
         const tasks = [...new Set(visible.map(([, entry]) => entry.kind))];
-        const progress = visible.find(([, entry]) => entry.kind === 'tiles' && entry.progress)?.[1].progress;
-        value = { id: 'loading', severity: 'loading', tasks, ...(progress ? { progress } : {}) };
+        const current = visible.find(([id]) => id === loadingSelection) ?? visible[0]!;
+        loadingSelection = current[0];
+        const { kind: task, progress } = current[1];
+        value = { id: 'loading', severity: 'loading', tasks, task, ...(progress ? { progress } : {}) };
+      } else {
+        loadingSelection = null;
       }
     }
     const signature = JSON.stringify(value && { ...value, retry: Boolean(value.retry), revision });
@@ -111,7 +131,7 @@ export function createMapStatus(options: { now?: () => number; autoTick?: boolea
       publish();
     },
     clear(id: string) { entries.delete(id); publish(); },
-    setActive(value: boolean) { active = value; if (!value) entries.clear(); publish(); },
+    setActive(value: boolean) { active = value; if (!value) { entries.clear(); loadingSelection = null; } publish(); },
     setOffline(value: boolean) { offline = value; publish(); },
     tick: publish,
     destroy() { active = false; entries.clear(); publish(); },
