@@ -127,10 +127,12 @@ October 27 snapshots were never published and are not the current release.
 
 ## Measured backend follow-ups
 
-- Ranked text search is under integration: independent normalized terms,
-  relevance ordering, controlled typo expansion and first pages before full
-  counts/map matching. The existing literal API remains available. Final
-  acceptance and deployment verification are still pending.
+- Ranked text search supports independent normalized terms, relevance ordering,
+  controlled typo expansion and first pages before full counts/map matching.
+  The existing literal API remains available. Local v0 acceptance, synthetic
+  suppression/pagination tests, browser recovery checks and compatibility with
+  the previous binary passed. Full counts/map matching still require separate
+  work; local timings do not establish a production latency guarantee.
 
 - Combined-filter lists and filtered facet queries retain the exact-count path.
   The global-category repair does not accelerate arbitrary combinations of
