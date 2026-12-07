@@ -246,7 +246,10 @@ test('coverage keeps labels visible while loading and About uses the newest rele
     }
     await expect(page.locator('.release-totals dd')).toHaveText(['3', '3', '1', '1']);
   }
-  const release = page.locator('[aria-labelledby="releases-title"] time');
+  await page.locator('.about-tabs').getByRole('link', { name: 'FAQ', exact: true }).click();
+  const releaseAnswer = page.locator('.faq-page details').filter({ has: page.locator('summary').filter({ hasText: /^What are releases\?$/ }) });
+  await releaseAnswer.locator('summary').click();
+  const release = releaseAnswer.locator('time');
   await expect(release).toHaveAttribute('datetime', '2031-01-12');
   await expect(release).toHaveText('1/12/31');
 });
