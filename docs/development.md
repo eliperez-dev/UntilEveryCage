@@ -220,6 +220,13 @@ The legacy suite uses Jest 30 with security overrides for `glob` and
 `npm test -- --coverage`. The V2 suite uses Vitest 4 and Zod 4 with the patched
 Vite 6 build toolchain.
 
+On Windows, the Vite dev server polls source files once per second (binary
+assets every two seconds) to avoid the native watcher loop when a directory
+is deleted and recreated. Build output, coverage and browser-test reports are
+excluded from watching. Source changes still reload normally, with up to a
+one-second detection delay. `tests/unit/devWatcher.test.ts` exercises folder
+replacement and subsequent edits with the application's watcher settings.
+
 ```powershell
 cd frontend
 npm ci
