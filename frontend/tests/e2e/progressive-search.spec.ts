@@ -30,7 +30,9 @@ async function install(page: Page, options: { fuzzy?: ReturnType<typeof gate>; m
       if (params.search_mode === 'fuzzy') {
         if (options.fuzzy) await options.fuzzy.promise;
         if (options.failFuzzy) return send({ error: { code: 'synthetic_failure' } }, 500);
-        const candidates = options.emptyStrong ? expanded.map(record => ({ ...record, search_match: 'similar' })) : expanded;
+        const candidates = options.emptyStrong
+          ? expanded.map(record => ({ ...record, search_match: 'similar', search_match_detail: undefined }))
+          : expanded;
         const data = params.cursor ? candidates.slice(20) : candidates.slice(0, 20);
         return send({ api_version: 'v2', data: options.mismatch ? [{ ...row(99, 'Synthetic unrelated result'), search_match: 'similar' }, ...data.slice(1)] : data,
           meta: { ...meta, ...identity, suppression_generation: options.staleIdentity ? 6 : identity.suppression_generation, search_mode: 'fuzzy', count_state: 'deferred', next_cursor: params.cursor ? null : 'opaque-ranked-next', coverage_note: 'Synthetic fixture.' } });
@@ -70,7 +72,7 @@ for (const width of [390, 1280]) test(`strong results appear before expansion an
   expect(calls.filter(call => call.path === '/api/v2/map/matches' && call.params.q)).toHaveLength(0);
   expect(calls.find(call => call.params.search_mode === 'words')?.params.include_total).toBe('false');
   expect(calls.filter(call => call.params.q).every(call => call.params.country_code === 'US')).toBe(true);
-  await page.screenshot({ path: info.outputPath(`strong-${width}.png`) });
+  if (process.env.UEC_CAPTURE_UI === 'true') await page.screenshot({ path: info.outputPath(`strong-${width}.png`) });
   fuzzy.release();
   await expect(list.locator('[data-record-id]')).toHaveCount(20);
   expect(await list.locator('[data-record-id]').first().getAttribute('data-record-id')).toBe(strong.facility_id);
@@ -80,7 +82,7 @@ for (const width of [390, 1280]) test(`strong results appear before expansion an
   expect(calls.find(call => call.path === '/api/v2/map/matches' && call.params.q)?.params.search_mode).toBe('fuzzy');
   matching.release();
   await expect(page.getByText('Results: 27 matching records', { exact: true }).first()).toBeVisible();
-  await page.screenshot({ path: info.outputPath(`expanded-${width}.png`) });
+  if (process.env.UEC_CAPTURE_UI === 'true') await page.screenshot({ path: info.outputPath(`expanded-${width}.png`) });
   await list.getByRole('button', { name: 'Load more (20 of 27)', exact: true }).press('Enter');
   await expect(list.locator('[data-record-id]')).toHaveCount(27);
   expect(await list.locator('[data-record-id]').first().getAttribute('data-record-id')).toBe(strong.facility_id);

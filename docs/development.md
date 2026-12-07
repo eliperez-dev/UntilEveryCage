@@ -224,6 +224,28 @@ python scripts/dev.py --json doctor
 
 The doctor reports missing dependencies with a corrective command and distinguishes an expected `uec-local-v2` database from an unknown process occupying port 5433. Missing `UEC_RUNTIME_MODE` and `UEC_DATABASE_URL` are informational when documented local defaults apply. For the Svelte preview, install its separate dependencies with `npm --prefix frontend ci`.
 
+## Continuous integration
+
+The `Tests` workflow cancels superseded runs for the same branch or pull request.
+Backend API acceptance runs in three independent shards; each module still owns
+its fresh disposable database. Local `run-suite.ps1 -Suite full` keeps its normal
+unsharded behavior. Add `-ShardIndex 1 -ShardCount 3` to reproduce a CI shard, or
+`-ListTests` to inspect its module inventory without starting Docker.
+
+Frontend build, unit, lint and boundary checks run alongside three browser
+shards. `npm run build` already runs the full type/locale check once. From
+`frontend/`, use `npx playwright test --config=playwright.ci.config.ts --shard=1/3`
+to reproduce a browser shard. The CI config retains the curated Chromium specs
+and mobile-search WebKit coverage. Each shard uses one browser worker to avoid
+competing software-rendered map frames. Failed synthetic traces retain their
+one-day expiry. Set `UEC_CAPTURE_UI=true` when explicitly collecting the
+forum/operator/search review screenshots; ordinary CI omits those unused images.
+
+The stable `frontend` and `e2e` required checks succeed only when every dependent
+check/shard succeeds; failed, cancelled or skipped work cannot produce a green
+gate. Schema, suppression, privacy, backup/restore and package checks remain in
+the workflow.
+
 ## Frontend contributor path
 
 The root JavaScript commands exercise the legacy static/Jest application. The Svelte V2 preview has its own pinned dependencies and commands in [`frontend/`](../frontend/README.md):
