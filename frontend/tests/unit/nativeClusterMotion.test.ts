@@ -463,7 +463,8 @@ describe('newly exposed regions', () => {
     let now = 300;
     const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
     try {
-      const map = { getCenter: () => ({ lng: 0 }), getZoom: () => 8,
+      let zoom = 8;
+      const map = { getCenter: () => ({ lng: 0 }), getZoom: () => zoom, getSource: () => undefined,
         getBounds: () => ({ getWest: () => -1, getEast: () => 1, getSouth: () => -1, getNorth: () => 1 }) };
       const onState = vi.fn();
       let cooldown = 800;
@@ -476,14 +477,17 @@ describe('newly exposed regions', () => {
       controller.draw();
       expect(controller.unmask).toHaveBeenCalledWith(true);
       expect(controller.lastCompletedAt).toBe(300);
-      controller.capture = vi.fn(() => new Map());
+      controller.capture = vi.fn(() => new Map([['c:1', { key: 'c:1', properties: { cluster_id: 1 } }]]));
+      controller.image = vi.fn(() => ({}));
       now = 1099;
       controller.onZoomStart();
+      zoom = 8.2;
+      controller.onRender('before');
       expect(onState).toHaveBeenLastCalledWith('cooldown');
-      expect(controller.capture).not.toHaveBeenCalled();
+      expect(controller.armed).toBe(false);
       cooldown = 500;
       controller.onZoomStart();
-      expect(controller.capture).toHaveBeenCalledOnce();
+      expect(controller.armed).toBe(true);
     } finally { clock.mockRestore(); }
   });
 });

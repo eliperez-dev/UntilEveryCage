@@ -105,7 +105,7 @@ export class NativeClusterMotionController {
   private motion: Motion | undefined;
   private lastCompletedAt = -Infinity;
   private resumeAfterCooldown = false;
-  private settleAfterMerge = false;
+  private settleAfterMerge: 'awaiting-direction' | 'after-cooldown' | undefined;
   private checkpointPending = false;
   private queued = false;
   private targetZoom = 0;
@@ -190,12 +190,8 @@ export class NativeClusterMotionController {
   onZoomStart(): void {
     this.projected.clear(); this.frameScales.clear();
     this.handoff?.finish();
-    if (!this.settleAfterMerge && this.cooldownRemaining() > 0) {
-      this.cancel(false, 'cooldown');
-      this.resumeAfterCooldown = true;
-      return;
-    }
-    if (this.motion && this.after && this.allowed()) {
+    const startingDuringCooldown = !this.settleAfterMerge && this.cooldownRemaining() > 0;
+    if (!startingDuringCooldown && this.motion && this.after && this.allowed()) {
       // Finish the short visible cue rather than snapping partially moved pins
       // to their destinations. Its destination becomes the next held scene.
       this.before = this.after; this.zoom = this.targetZoom; this.armed = true; this.queued = true;
@@ -215,6 +211,7 @@ export class NativeClusterMotionController {
     if (!this.before?.size) { this.before = undefined; this.report('density-limit'); return; }
     if ([...this.before.values()].some(node => !this.image(clusterMotionImage(node.properties)))) { this.before = undefined; this.report('missing-artwork'); return; }
     this.armed = true;
+    this.settleAfterMerge = startingDuringCooldown ? 'awaiting-direction' : undefined;
     this.report('holding');
     // Existing identities remain in their native renderer. New descendants are
     // hidden before placement, so they cannot flash at their final destinations.
@@ -261,6 +258,16 @@ export class NativeClusterMotionController {
     if (!map) return;
     const delta = map.getZoom() - this.lastCameraZoom;
     if (Math.abs(delta) > 0.001) {
+      if (this.settleAfterMerge === 'awaiting-direction') {
+        // A follow-up zoom-out can cross several levels before the pause ends.
+        // Keep its starting scene for one final merge. Splits keep their prior timing.
+        if (delta > 0 && this.cooldownRemaining() > 0) {
+          this.cancel(false, 'cooldown');
+          this.resumeAfterCooldown = true;
+          return;
+        }
+        this.settleAfterMerge = delta < 0 ? 'after-cooldown' : undefined;
+      }
       if (this.direction !== undefined && Math.sign(delta) !== this.direction) this.retarget();
       this.direction = Math.sign(delta);
     }
@@ -387,7 +394,7 @@ export class NativeClusterMotionController {
       const visibleMarks = new Set([...after.keys(), ...participantKeys]).size;
       if ((!pairs.length && !appearing.length) || visibleMarks > this.markLimit() || performance.now() - started > pairingBudget || !this.allowed()) { this.cancel(false, !pairs.length ? 'no-lineage' : visibleMarks > this.markLimit() ? 'density-limit' : 'pairing-timeout'); return; }
       this.armed = mergingDuringZoom;
-      this.settleAfterMerge = false;
+      this.settleAfterMerge = undefined;
       this.emptyLineageZoom = undefined;
       this.queued = mergingDuringZoom;
       const destination = new Map(before);
@@ -416,7 +423,7 @@ export class NativeClusterMotionController {
     const retainCanvas = !clearImages && reason !== 'data-change' && (this.hidden.size > 0 || this.heldDrawn || Boolean(this.motion));
     this.generation++; this.armed = false; this.pending = false; this.before = undefined; this.queued = false;
     this.resumeAfterCooldown = false;
-    this.settleAfterMerge = false;
+    this.settleAfterMerge = undefined;
     this.emptyLineageZoom = undefined;
     this.presentNodes = new Map();
     clearTimeout(this.settleTimeout); this.settleTimeout = undefined; this.after = undefined;
@@ -466,7 +473,7 @@ export class NativeClusterMotionController {
   /** No hierarchy changed: hand the matching snapshot back without a blank frame. */
   private revealSnapshot(): void {
     this.report('unchanged');
-    this.settleAfterMerge = false;
+    this.settleAfterMerge = undefined;
     this.armed = false; this.before = undefined;
     if (this.frame !== undefined) cancelAnimationFrame(this.frame);
     this.frame = undefined;
@@ -772,7 +779,7 @@ export class NativeClusterMotionController {
       if (this.checkpointPending) return;
       const coolingDown = this.cooldownRemaining() > 0;
       if (this.queued && this.before && (!coolingDown || motion.direction === 'merge')) {
-        this.settleAfterMerge = coolingDown;
+        this.settleAfterMerge = coolingDown ? 'after-cooldown' : undefined;
         this.queued = false; this.checkpointPending = true;
         this.mask(new Set(this.before.keys()), true);
         // This can run in an animation RAF, between native map paints. Keep

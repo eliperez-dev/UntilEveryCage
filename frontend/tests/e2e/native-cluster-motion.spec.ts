@@ -83,9 +83,11 @@ async function fixture(page: Page, focusedCount?: number, stableNeighbor = false
 }
 
 for (const pitch of [0, 60]) test(`zoom-out checkpoints retain actual painted pixels until native handoff at pitch ${pitch}`, async ({ page }, testInfo) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await fixture(page, undefined, false, 'spread');
   await page.evaluate(pitch => (window as any).__UEC_LOCAL_PREVIEW_MAP__.jumpTo({ zoom: 5, pitch }), pitch);
   await page.waitForFunction(() => { const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__; return !map.isMoving() && map.isSourceLoaded('locations'); });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.evaluate(async pitch => {
     const url = performance.getEntriesByType('resource').find(entry => entry.name.includes('/nativeClusterMotion.ts'))?.name;
     const { NativeClusterMotionController } = await import(url!);
