@@ -140,6 +140,7 @@ for (const { route, width, surface, label } of publicViews) {
       await expect(page.getByLabel('Theme', { exact: true })).toHaveCount(0);
     }
     if (label === 'About') {
+      await page.locator('.about-tabs').getByRole('link', { name: 'FAQ', exact: true }).click();
       await expectReadable(page.locator('.faq-page p').first(), 'FAQ body text');
     }
     if (label === 'facility') {

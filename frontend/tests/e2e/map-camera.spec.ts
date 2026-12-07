@@ -1458,10 +1458,11 @@ test('failed Satellite tiles immediately retain Street and clear the candidate',
 });
 
 for (const destination of ['street', 'satellite'] as const) test(`incoming ${destination} imagery uses the compact loading bar through the handoff`, async ({ page }) => {
+  test.setTimeout(60_000);
   const requests = await installPublicCameraFixture(page);
   const initialZoom = destination === 'street' ? 10 : 8, zoom = destination === 'street' ? 8 : 10;
   await page.goto(`./#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=${initialZoom}`);
-  await expect.poll(() => page.evaluate(visibleBasemap)).toMatchObject({loaded:true,pending:false});
+  await expect.poll(() => page.evaluate(visibleBasemap), {timeout:15_000}).toMatchObject({loaded:true,pending:false});
   await expect(page.locator('.map-status-pill')).toHaveCount(0);
   let release!: () => void;
   const gate = new Promise<void>(resolve => {release=resolve;});

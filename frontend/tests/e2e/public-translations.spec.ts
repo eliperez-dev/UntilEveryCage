@@ -26,12 +26,16 @@ async function setup(page:Page){
 
 test('all six languages render localized About, FAQ and landing pages',async({page})=>{
   test.setTimeout(90_000);await setup(page);await page.goto('./#/about');
-  const faq='Government datasets are collected, cleaned and standardized, with links back to their sources. Address lookups add coordinates, and matching connects related records. Dated releases supply the map, search and downloads through a Rust API.';
+  const technology='We use Python to collect public datasets. We keep the original files, their links, the dates we got them, and a SHA-256 checksum to identify each file. Every source organizes its data differently, so we put the fields into a common format and check them before import.';
+  const contributions='In Community, choose Contribute to suggest a new facility, add evidence to an existing record, or start a general discussion. General posts can be questions, ideas or notes. Use Report a problem for corrections, duplicates, privacy or removal requests, and website bugs.';
   for(const locale of locales){
     await page.goto('./#/about');await select(page,locale.name);await expect(page.locator('html')).toHaveAttribute('lang',locale.code);
     await expect(page.getByRole('heading', { level: 1, name: text(locale,'About Until Every Cage is Empty') })).toBeVisible();
-    await expect(page.locator('#technology>p')).toHaveText(text(locale,faq));
-    await expect(page.locator('#contributions>p').first()).toHaveText(text(locale,'You can suggest a facility, add evidence, suggest a correction, report a possible duplicate, or request a privacy review. Submissions are reviewed separately from the project dataset and do not automatically change a release.'));
+    await page.locator('.about-tabs').getByRole('link',{name:text(locale,'FAQ'),exact:true}).click();
+    await page.locator('#technology summary').first().click();
+    await expect(page.locator('#technology details').first().getByText(text(locale,technology),{exact:true})).toBeVisible();
+    await page.locator('#contributions summary').first().click();
+    await expect(page.locator('#contributions details').first().getByText(text(locale,contributions),{exact:true})).toBeVisible();
     await page.goto('./#/');
     await expect(page.getByRole('heading', { level: 1 })).toContainText(text(locale,'Find facilities.'));
     await expect(page.getByRole('heading', { name: text(locale,'What the map covers') })).toBeVisible();

@@ -21,6 +21,7 @@ test('the legacy Help route opens its section within About', async ({ page }) =>
   await isolatedPage(page);
   await page.goto('./#/about/help?map=%23%2Fmap%3Flat%3D44.5%26lon%3D8.1');
   await expect(page.getByRole('heading', { name: 'Help, support and connect', exact: true })).toBeVisible();
+  await page.getByText('How do I track a submission, and is email required?', { exact: true }).click();
   await expect(page.locator('#contributions').getByText('Save the private tracking link', { exact: false })).toBeVisible();
   await expect(page.locator('video')).toHaveCount(0);
   await expect(page.locator('#help').getByRole('link', { name: 'GitHub', exact: true })).toBeVisible();
@@ -220,6 +221,7 @@ test('explorer text remains readable and narrow parameters use the available pag
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.goto('./#/about/help');
   const help = await page.locator('.faq-page').boundingBox();
-  const guide = await page.locator('.about-guide').boundingBox();
-  expect(help).toMatchObject({ x: guide!.x, width: guide!.width });
+  const tabs = await page.locator('.about-tabs').boundingBox();
+  expect(help).toMatchObject({ x: tabs!.x, width: tabs!.width });
+  await expect(page.locator('.about-guide')).toHaveCount(0);
 });

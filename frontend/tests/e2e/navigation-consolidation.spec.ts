@@ -20,14 +20,17 @@ test('FAQ bookmarks become About sections and retain useful links and map contex
   await expect(page.getByRole('heading', { level:1, name:'About Until Every Cage is Empty' })).toBeVisible();
   const faq = page.getByRole('region', { name:'FAQ', exact:true });
   await expect(faq.getByRole('heading', { level:2, name:'FAQ', exact:true })).toBeVisible();
-  await expect(faq.getByRole('heading', { level:3 })).toHaveText(['Contributions', 'Technology', 'What are releases?', 'Help, support and connect']);
-  await expect(page.getByRole('heading', { name:'APHIS research reports', exact:true })).toBeVisible();
+  await expect(faq.getByRole('heading', { level:3 })).toHaveText(['Using the map', 'Records and data', 'Contributions', 'Technology', 'Help, support and connect']);
+  await expect(page.getByRole('heading', { name:'APHIS research reports', exact:true })).toHaveCount(0);
   await expect(page.getByRole('heading', { name:'Animals Killed Since You Opened This Page', exact:true })).toHaveCount(0);
   await expect(page.getByRole('main')).toHaveCount(1);
   await expect(page.getByRole('navigation', { name:'Primary' }).getByRole('link')).toHaveText(['Map','Community','About','Data']);
   await expect(page.getByRole('navigation', { name:'Primary' }).getByRole('link', { name:'About', exact:true })).toHaveAttribute('aria-current','page');
   await expect(faq.getByRole('link', { name:'Contribute to the project', exact:true })).toHaveCount(0);
+  await faq.getByText('How do I report a website problem?', { exact:true }).click();
   await expect(faq.getByRole('link', { name:'report a bug', exact:true })).toHaveAttribute('href','#/contribute/bug?map=' + encodeURIComponent(map));
+  await page.getByRole('navigation', { name:'About sections' }).getByRole('link', { name:'Records', exact:true }).click();
+  await expect(page.getByRole('heading', { name:'APHIS research reports', exact:true })).toBeVisible();
 });
 
 test('legacy methodology and Help aliases land in their corresponding About sections', async ({ page }) => {
