@@ -772,6 +772,9 @@ and required public unreviewed-community context.
   guidance. Connections explains record relationships and their evidence with
   explicitly labeled image placeholders. Contribute explains Community posting,
   public visibility, optional anonymous display, private follow-up and tracking.
+  Lead Choose what’s public with anonymous posting, a public username and an
+  optional email used privately by the project team for follow-up. Keep these
+  choices in one section. Avoid repeated contrast-based explanations.
   FAQ keeps short, friendly answers and specific credibility/technology details.
   It groups practical questions about discovery,
   records/data, contributions and help. Keep the release explanation and runtime

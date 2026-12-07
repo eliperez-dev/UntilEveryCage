@@ -47,13 +47,15 @@ for (const width of [320, 390, 1280]) test(`About tabs organize the existing gui
   await expect(page.locator('.about-guide img')).toHaveCount(0);
   await expect(page.locator('.guide-placeholder[role="img"]')).toHaveCount(2);
   for (const placeholder of await page.locator('.guide-placeholder').all()) await expect(placeholder).toContainText('Placeholder:');
-  await expect(page.getByText('An inference score describes that match.', { exact: false })).toContainText('not a measured probability');
+  await expect(page.getByText('The inference score reflects', { exact: false })).toContainText('matching rules and signals');
   await expect(page.getByRole('heading', { name: 'APHIS research reports', exact: true })).toHaveCount(0);
   await tabs.getByRole('link', { name: 'Contribute', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Your name and email', exact: true })).toBeVisible();
-  await expect(page.getByText('Leave Public username blank', { exact: false })).toContainText('Anonymous');
-  await expect(page.getByText('Anonymous posting hides your name', { exact: false })).toContainText('does not make your connection anonymous');
-  await expect(page.getByText('Post my contribution to the community board is checked by default.', { exact: false })).toContainText('Uncheck it');
+  await expect(page.locator('.about-guide h2')).toHaveText(['Choose what’s public', 'What you can share', 'After you submit']);
+  const privacy = page.locator('section[aria-labelledby="about-contribute-public"]');
+  await expect(privacy.locator('p').first()).toHaveText('You can submit evidence anonymously or use a public username. If you add an email for follow-up, it stays private and is used only by the project team.');
+  await expect(page.getByRole('heading', { name: 'Your name and email', exact: true })).toHaveCount(0);
+  await expect(page.getByText('Anonymous posting hides your name', { exact: false })).toHaveCount(0);
+  await expect(privacy).toContainText('uncheck Post my contribution to the community board');
   for (const [name, path] of [['Contribute', 'contribute'], ['Community', 'community'], ['Track a submission', 'contribution-status'], ['Report a privacy concern', 'contribute?type=privacy_removal']] as const) {
     await expect(page.locator('.about-guide').getByRole('link', { name, exact: true })).toHaveAttribute('href', '#/' + path + (path.includes('?') ? '&' : '?') + 'map=' + encodeURIComponent(map));
   }
@@ -84,7 +86,7 @@ test('FAQ answers support keyboard disclosure and data links retain map context'
   await expect(page.locator('.data-tabs').getByRole('link', { name: 'Downloads', exact: true })).toHaveAttribute('aria-current', 'page');
   await page.goBack();
   await page.getByText('Does an approved Community post change the map?', { exact: true }).click();
-  await expect(page.getByText('Not automatically. We review updates to facility records separately from publishing Community posts.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Updates to facility records go through a separate review.', { exact: true })).toBeVisible();
 });
 
 test('legacy FAQ sections keep their meaning while the old Records tab becomes Reports', async ({ page }) => {
