@@ -39,6 +39,7 @@ pub mod community;
 pub mod graph_private;
 pub mod graph_public;
 pub mod municipality_references;
+mod public_search;
 
 pub fn v2_error(
     status: StatusCode,
@@ -4934,6 +4935,10 @@ pub struct V2LocationParams {
     pub offset: Option<String>,
     pub cursor: Option<String>,
     pub include_map_matches: Option<bool>,
+    /// Opt-in relevance/typo matching; omitted preserves the literal API contract.
+    pub search_mode: Option<String>,
+    /// A progressive first page may omit its total; map/matches remains exact.
+    pub include_total: Option<bool>,
 }
 
 impl V2LocationParams {
@@ -5002,6 +5007,8 @@ pub struct V2Location {
     pub provenance_source_name: String,
     pub provenance_source_url: String,
     pub provenance_retrieved_at: chrono::DateTime<chrono::Utc>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub search_match: Option<String>,
 }
 
 fn v2_public_search_matches_cte(search_parameter: &str) -> String {
@@ -5252,6 +5259,16 @@ async fn get_v2_locations_response(
     if params.q.as_deref().is_some_and(|value| !usable_public_search(value)) {
         return v2_error(StatusCode::BAD_REQUEST, "search_too_short", "Enter at least three letters or numbers in a row, or two Han characters.");
     }
+    let search_mode = params.search_mode.as_deref().unwrap_or("literal");
+    if !["literal", "words", "fuzzy"].contains(&search_mode) {
+        return v2_error(StatusCode::BAD_REQUEST, "invalid_search_mode", "search_mode must be literal, words or fuzzy");
+    }
+    let ranked_search = search_mode != "literal" && params.q.is_some();
+    let defer_total = !map_matches && params.include_total == Some(false);
+    if ranked_search && params.q.as_deref().is_some_and(|query|
+        query.split(|ch: char| !ch.is_alphanumeric()).filter(|word| !word.is_empty()).count() > 16) {
+        return v2_error(StatusCode::BAD_REQUEST, "invalid_filter", "Use at most sixteen search words.");
+    }
     let state_geometry = match params.us_state.as_deref() {
         None => None,
         Some(code) => match PUBLIC_US_STATES.as_array().and_then(|states| states.iter().find(|state| state["code"] == code)) {
@@ -5260,13 +5277,14 @@ async fn get_v2_locations_response(
         },
     };
     let record_id_search = params.q.as_deref().and_then(|value| uuid::Uuid::parse_str(value.trim()).ok());
-    // UUID searches use the release/facility index. Preserve literal substring
-    // semantics and escape LIKE metacharacters for ordinary searches.
+    // UUID searches use the release/facility index. Only the legacy mode needs
+    // LIKE escaping; ranked queries are normalized into literal words in SQL.
     let search_text = if let Some(record_id) = record_id_search {
         Some(record_id.to_string())
     } else {
         params.q.as_deref().map(|value| {
-            value.trim().replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_")
+            if ranked_search { value.trim().to_owned() }
+            else { value.trim().replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_") }
         })
     };
     let parse_coordinate = |value: &Option<String>, name: &'static str, min: f64, max: f64| {
@@ -5398,6 +5416,7 @@ async fn get_v2_locations_response(
     let cursor = match params
         .cursor
         .as_deref()
+        .filter(|_| !ranked_search)
         .map(uuid::Uuid::parse_str)
         .transpose()
     {
@@ -5410,7 +5429,7 @@ async fn get_v2_locations_response(
             );
         }
     };
-    let effective_offset = if cursor.is_some() { 0 } else { offset };
+    let effective_offset = if params.cursor.is_some() { 0 } else { offset };
     let filtered_discovery = !params.facets_are_unfiltered() || map_matches;
     let queue_start = Instant::now();
     let _discovery_permit = if filtered_discovery {
@@ -5468,7 +5487,7 @@ async fn get_v2_locations_response(
         }
     };
     let settings = if filtered_discovery {
-        "SET LOCAL jit = off; SET LOCAL statement_timeout = '12s'"
+        "SET LOCAL jit = off; SET LOCAL statement_timeout = '12s'; SET LOCAL pg_trgm.word_similarity_threshold = 0.5"
     } else {
         "SET LOCAL jit = off"
     };
@@ -5480,10 +5499,10 @@ async fn get_v2_locations_response(
         );
     }
     let requested_profile = params.profile.as_deref().unwrap_or("official");
-    let inline_matches = !map_matches && params.include_map_matches == Some(true)
+    let inline_matches = !map_matches && !defer_total && params.include_map_matches == Some(true)
         && requested_profile == "official" && cursor.is_none() && effective_offset == 0
         && (search_text.is_some() || state_geometry.is_some() || radius_km.is_some() || min_lon.is_some());
-    let read_map_identity = map_matches || inline_matches;
+    let read_map_identity = map_matches || inline_matches || ranked_search;
     let release = transaction.query_opt(r#"
         SELECT r.release_id, r.ruleset_version, r.created_at, r.profile,
                (model.release_id IS NOT NULL AND manifest.release_id IS NOT NULL),
@@ -5542,12 +5561,29 @@ async fn get_v2_locations_response(
         match (manifest, sha, generation) {
             (Some(manifest), Some(sha), Some(generation))
                 if format!("{:x}", Sha256::digest(canonical_json(&manifest).as_bytes())) == sha => Some((sha, generation)),
-            (_, None, _) | (_, _, None) if map_matches => return v2_error(StatusCode::SERVICE_UNAVAILABLE, "release_manifest_unavailable", "public map identity unavailable"),
-            _ if map_matches => return v2_error(StatusCode::SERVICE_UNAVAILABLE, "release_manifest_invalid", "release manifest integrity check failed"),
+            (_, None, _) | (_, _, None) if map_matches || ranked_search => return v2_error(StatusCode::SERVICE_UNAVAILABLE, "release_manifest_unavailable", "public map identity unavailable"),
+            _ if map_matches || ranked_search => return v2_error(StatusCode::SERVICE_UNAVAILABLE, "release_manifest_invalid", "release manifest integrity check failed"),
             _ => None,
         }
     } else {
         None
+    };
+    let search_fingerprint = if ranked_search {
+        Some(public_search::fingerprint(&json!({
+            "version":1,"release":promoted_release_id,"profile":promoted_profile,
+            "identity":map_identity,"mode":search_mode,"q":search_text,
+            "country":params.country_code,"source":params.source_id,"region":params.region,
+            "category":params.category,"categories":category_keys,"precision":params.display_precision,
+            "lifecycle":params.lifecycle_status,"source_type":params.source_type,"state":params.us_state,
+            "bounds":[min_lon,min_lat,max_lon,max_lat],"radius":radius_km,"longitude":longitude,"latitude":latitude,
+        })))
+    } else { None };
+    let ranked_cursor = match (params.cursor.as_deref(), search_fingerprint.as_deref()) {
+        (Some(value), Some(fingerprint)) => match public_search::parse_cursor(value, fingerprint) {
+            Some(cursor) => Some(cursor),
+            None => return v2_error(StatusCode::BAD_REQUEST, "invalid_cursor", "search cursor does not match this query and public snapshot"),
+        },
+        _ => None,
     };
     // Keep the total scoped to exactly the same eligible release and filters
     // as the page. It is deliberately not the size of a client-loaded page.
@@ -5556,12 +5592,13 @@ async fn get_v2_locations_response(
     let state_boundary_sql = "SELECT ST_MakeValid(ST_SetSRID(ST_GeomFromGeoJSON($21::text), 4326))";
     let (candidate_cte, matches_relation) = if record_id_search.is_some() {
         (r#"record_matches AS MATERIALIZED (
-          SELECT stored.facility_id, stored.observation_id
+          SELECT stored.facility_id, stored.observation_id, 5000 AS search_rank
           FROM uec.public_discovery_read_model_rows stored
           WHERE stored.release_id = $1 AND stored.facility_id = $8::text::uuid
         )"#.to_owned(), "record_matches")
     } else if search_text.is_some() {
-        (v2_public_search_matches_cte("$8"), "search_matches")
+        (if ranked_search { public_search::matches_cte("$8", search_mode == "fuzzy") }
+         else { v2_public_search_matches_cte("$8") }, "search_matches")
     } else if state_geometry.is_some() {
         (format!(r#"state_matches AS MATERIALIZED (
           SELECT stored.facility_id, stored.observation_id
@@ -5618,11 +5655,15 @@ async fn get_v2_locations_response(
             {state_filter}
             {taxonomy_filter}
     "#);
+    let ranked_column = if ranked_search { ", matches.search_rank" } else { "" };
+    let ranked_eligibility = if ranked_search { "AND matches.search_rank > 0" } else { "" };
+    let observation_order = if ranked_search { "history.facility_id, matches.search_rank DESC, history.observation_id" }
+        else { "history.facility_id, history.observation_id" };
     let filtered_ctes = if !candidate_cte.is_empty() {
         format!(r#"
         {candidate_cte}, filtered AS MATERIALIZED (
           SELECT DISTINCT ON (history.facility_id) history.facility_id, history.observation_id,
-                 (history.display_location IS NOT NULL AND history.display_precision <> 'unmapped') AS mapped
+                 (history.display_location IS NOT NULL AND history.display_precision <> 'unmapped') AS mapped{ranked_column}
           FROM {matches_relation} matches
           JOIN LATERAL (
             SELECT candidate.facility_id, candidate.observation_id, candidate.provenance_source_id,
@@ -5636,7 +5677,8 @@ async fn get_v2_locations_response(
             LIMIT 1
           ) AS history ON TRUE
           {discovery_predicates}
-          ORDER BY history.facility_id, history.observation_id
+          {ranked_eligibility}
+          ORDER BY {observation_order}
         )"#)
     } else {
         format!(r#"filtered AS MATERIALIZED (
@@ -5676,9 +5718,11 @@ async fn get_v2_locations_response(
         if transaction.commit().await.is_err() {
             return v2_error(StatusCode::SERVICE_UNAVAILABLE, "database_transaction_failed", "V2 database transaction failed");
         }
-        return ([("cache-control", "no-store"), ("server-timing", timing.as_str())], Json(public_map_matches_body(
+        let mut body = public_map_matches_body(
             &promoted_profile, &promoted_release_id, &manifest_sha256, generation, total_count, facility_ids,
-        ))).into_response();
+        );
+        if ranked_search { body["meta"]["search_mode"] = json!(search_mode); }
+        return ([("cache-control", "no-store"), ("server-timing", timing.as_str())], Json(body)).into_response();
     }
     // Global counts and category unions come from the same live-eligible snapshot.
     // Additional filters and identity misses retain the exact-count path below.
@@ -5695,7 +5739,47 @@ async fn get_v2_locations_response(
             None => public_facility_total(snapshot, category_keys.as_deref()),
         })
     } else { None };
-    let page_ctes = if let Some(total) = cached_total {
+    let ranked_page_column = if ranked_search { ", search_rank" } else { "" };
+    let page_order = if ranked_search { "search_rank DESC, facility_id" } else { "facility_id" };
+    let rank_boundary = ranked_cursor.map(|cursor| format!(
+        "AND (search_rank < {} OR (search_rank = {} AND facility_id > '{}'::uuid))",
+        cursor.rank, cursor.rank, cursor.facility_id,
+    )).unwrap_or_default();
+    let count_query = if defer_total { "SELECT NULL::bigint AS total_count" }
+        else { "SELECT count(*)::bigint AS total_count FROM filtered" };
+    let page_ctes = if ranked_search && defer_total {
+        // Sort the indexed, public-field candidates before probing live gates.
+        // OFFSET 0 retains this ordered subquery: LIMIT can stop eligibility
+        // work after the requested page, instead of screening every match.
+        // For each facility use its best eligible observation, including when
+        // a higher-ranked observation was restricted or failed another filter.
+        format!(r#"{candidate_cte}, eligible_total AS (SELECT NULL::bigint AS total_count),
+        page AS (
+          SELECT matches.facility_id, winner.observation_id, matches.search_rank
+          FROM (
+            SELECT facility_id, observation_id, search_rank FROM {matches_relation}
+            WHERE search_rank>0 AND ($16::uuid IS NULL OR facility_id>$16)
+              {rank_boundary}
+            ORDER BY search_rank DESC, facility_id, observation_id OFFSET 0
+          ) matches
+          JOIN LATERAL (
+            SELECT other.observation_id
+            FROM {matches_relation} other
+            JOIN LATERAL (
+              SELECT candidate.provenance_source_id, candidate.country_code, candidate.city,
+                     candidate.classification_category, candidate.display_precision, candidate.lifecycle_status,
+                     candidate.provenance_origin_type, candidate.display_location, candidate.observation_id
+              FROM {public_read_model} candidate
+              WHERE candidate.release_id=$1 AND candidate.facility_id=other.facility_id
+                AND candidate.observation_id=other.observation_id LIMIT 1
+            ) history ON TRUE
+            {discovery_predicates}
+              AND other.facility_id=matches.facility_id AND other.search_rank>0
+            ORDER BY other.search_rank DESC, other.observation_id LIMIT 1
+          ) winner ON winner.observation_id=matches.observation_id
+          ORDER BY matches.search_rank DESC, matches.facility_id LIMIT $17 OFFSET $18
+        )"#)
+    } else if let Some(total) = cached_total {
         let cached_taxonomy_filter = taxonomy_filter.replace("history.observation_id", "stored.observation_id").replace("$20", "$5");
         format!(r#"
         eligible_total AS MATERIALIZED (
@@ -5718,12 +5802,13 @@ async fn get_v2_locations_response(
         )"#)
     } else {
         format!(r#"{filtered_ctes}, eligible_total AS MATERIALIZED (
-          SELECT count(*)::bigint AS total_count FROM filtered
+          {count_query}
         ), page AS (
-          SELECT facility_id, observation_id
+          SELECT facility_id, observation_id{ranked_page_column}
           FROM filtered
           WHERE ($16::uuid IS NULL OR facility_id > $16)
-          ORDER BY facility_id LIMIT $17 OFFSET $18
+          {rank_boundary}
+          ORDER BY {page_order} LIMIT $17 OFFSET $18
         )"#)
     };
     // Send the bounded mask once, on the first row (including an empty page).
@@ -5735,10 +5820,13 @@ async fn get_v2_locations_response(
     } else {
         String::new()
     };
+    let rank_projection = if ranked_search { "page.search_rank" } else { "0::integer" };
+    let result_order = if ranked_search { "page.search_rank DESC, history.facility_id, history.observation_id" }
+        else { "history.facility_id, history.observation_id" };
     // Both paths enrich only the live-eligible, stable page.
     let list_query = format!(r#"
         WITH {page_ctes}, page_with_total AS (
-          SELECT page.facility_id, page.observation_id, total.total_count
+          SELECT page.facility_id, page.observation_id, total.total_count{ranked_page_column}
           FROM eligible_total AS total
           LEFT JOIN page ON TRUE
         )
@@ -5754,7 +5842,7 @@ async fn get_v2_locations_response(
                COALESCE(taxonomy.leaf_activities, '[]'::jsonb)::text,
                COALESCE(taxonomy.assignments, '[]'::jsonb)::text,
                history.geometry_provenance::text,
-               page.total_count{inline_projection}
+               page.total_count{inline_projection}, {rank_projection}
         FROM page_with_total AS page
         LEFT JOIN LATERAL (
           SELECT eligible.*
@@ -5774,7 +5862,7 @@ async fn get_v2_locations_response(
           WHERE s.observation_id=history.observation_id AND s.taxonomy_version='uec-taxonomy-v1'
             AND NOT EXISTS (SELECT 1 FROM uec.observation_taxonomy_assignment_sets newer WHERE newer.observation_id=s.observation_id AND newer.taxonomy_version=s.taxonomy_version AND (newer.created_at,newer.assignment_set_id)>(s.created_at,s.assignment_set_id))
         ) taxonomy ON TRUE
-        ORDER BY history.facility_id, history.observation_id
+        ORDER BY {result_order}
     "#);
     let query_start = Instant::now();
     let result = if cached_total.is_some() {
@@ -5787,13 +5875,16 @@ async fn get_v2_locations_response(
         Err(error) => return discovery_query_error(error),
     };
     let timing = filtered_discovery.then(|| search_timing(query_start));
-    let total_count = rows.first().map(|row| row.get::<_, i64>(29)).unwrap_or(0);
+    let total_count = rows.first().and_then(|row| row.get::<_, Option<i64>>(29));
     let inline_mask = if inline_projection.is_empty() {
         None
     } else {
         rows.first().and_then(|row| row.get::<_, Option<Vec<uuid::Uuid>>>(30))
     };
-    let has_next = rows.len() as i64 > limit;
+    let rank_index = if inline_projection.is_empty() { 30 } else { 31 };
+    let last_rank = rows.iter().filter(|row| row.get::<_, Option<uuid::Uuid>>(0).is_some())
+        .take(limit as usize).last().map(|row| row.get::<_, Option<i32>>(rank_index).unwrap_or(0));
+    let has_next = rows.iter().filter(|row| row.get::<_, Option<uuid::Uuid>>(0).is_some()).count() as i64 > limit;
     let data = rows
         .into_iter()
         .filter(|row| row.get::<_, Option<uuid::Uuid>>(0).is_some())
@@ -5837,10 +5928,16 @@ async fn get_v2_locations_response(
             provenance_source_name: row.get(20),
             provenance_source_url: row.get(21),
             provenance_retrieved_at: row.get(22),
+            search_match: ranked_search.then(|| public_search::match_kind(row.get(rank_index)).to_owned()),
         })
         .collect::<Vec<_>>();
     let next_cursor = if has_next {
-        data.last().map(|row| row.facility_id.to_string())
+        data.last().map(|row| match search_fingerprint.as_deref() {
+            Some(fingerprint) => public_search::cursor_text(public_search::Cursor {
+                rank: last_rank.unwrap_or(0), facility_id: row.facility_id,
+            }, fingerprint),
+            None => row.facility_id.to_string(),
+        })
     } else {
         None
     };
@@ -5858,9 +5955,20 @@ async fn get_v2_locations_response(
         "count_semantics": "Each row represents a public facility projection, not an animal count.",
         "query": {"q": params.q, "filters": {"country_code": params.country_code, "region": params.region, "us_state": params.us_state, "category": params.category, "source_type": params.source_type, "display_precision": params.display_precision, "lifecycle_status": params.lifecycle_status}}
     });
+    if total_count.is_none() { metadata.as_object_mut().unwrap().remove("total_count"); }
+    if ranked_search || defer_total {
+        metadata["count_state"] = json!(if total_count.is_some() { "exact" } else { "deferred" });
+    }
+    if ranked_search {
+        metadata["search_mode"] = json!(search_mode);
+        if let Some((manifest_sha256, generation)) = map_identity.as_ref() {
+            metadata["manifest_sha256"] = json!(manifest_sha256);
+            metadata["suppression_generation"] = json!(generation);
+        }
+    }
     if let (Some(facility_ids), Some((manifest_sha256, generation))) = (inline_mask, map_identity) {
         metadata["map_matches"] = public_map_matches_body(
-            &promoted_profile, &promoted_release_id, &manifest_sha256, generation, total_count, facility_ids,
+            &promoted_profile, &promoted_release_id, &manifest_sha256, generation, total_count.unwrap_or(0), facility_ids,
         );
     }
     if transaction.commit().await.is_err() {
@@ -5872,7 +5980,7 @@ async fn get_v2_locations_response(
     }
     let body = Json(serde_json::json!({"data": data, "api_version": "v2", "meta": metadata}));
     let mut response = body.into_response();
-    if inline_matches {
+    if inline_matches || ranked_search || defer_total {
         response.headers_mut().insert(axum::http::header::CACHE_CONTROL, axum::http::HeaderValue::from_static("no-store"));
     }
     if let Some(timing) = timing.and_then(|value| axum::http::HeaderValue::from_str(&value).ok()) {
@@ -6042,6 +6150,7 @@ pub async fn get_v2_location_detail_handler(
         provenance_source_name: row.get(20),
         provenance_source_url: row.get(21),
         provenance_retrieved_at: row.get(22),
+        search_match: None,
     };
     if transaction.commit().await.is_err() {
         return (
@@ -7560,6 +7669,7 @@ mod v2_api_tests {
             provenance_source_name: "test".into(),
             provenance_source_url: "https://example.invalid".into(),
             provenance_retrieved_at: chrono::Utc::now(),
+            search_match: None,
         };
         let json = serde_json::to_value(item).unwrap();
         assert_eq!(json["display_precision"], "city");

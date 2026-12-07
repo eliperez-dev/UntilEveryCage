@@ -26,6 +26,7 @@
   import PreviewMasthead from '../app/PreviewMasthead.svelte';
   import { createMapResumeGuard, releaseIdentityKey } from './mapResume';
   import { createPublicPinSummaries } from './publicPinSummaries';
+  import { appendSearchPage, canExpandSearch, expandedSearchSuffix, matchesSearchIdentity, type SearchMode } from '../features/search/rankedSearch';
 
   let { active = true, activationId = 0, initialQuery, onStartupSettled, mapStartup }: {
     active?: boolean; activationId?: number; initialQuery?: string | undefined;
@@ -135,6 +136,7 @@
     return {
       id: location.id,
       name: location.name,
+      ...(location.searchMatch ? { searchMatch: location.searchMatch } : {}),
       ...(location.nameProvided === undefined ? {} : { nameProvided: location.nameProvided }),
       category: CATEGORY_PRESENTATIONS[location.taxonomy?.displayCategory ?? 'unclassified'].label,
       country: location.countryCode ?? location.region,
@@ -169,6 +171,9 @@
   let nextCursor = $state<string | null>(null);
   let pageLoading = $state(false);
   let listRefreshing = $state(false);
+  let searchRefining = $state(false);
+  let searchRefinementError = $state(false);
+  let resolvedSearchMode = $state<SearchMode | undefined>();
   let counts = $state<RealPreviewCounts | null>(null);
   let coverageOpen = $state(false);
   $effect(() => { if (labState.listOpen && coverageOpen) coverageOpen = false; });
@@ -176,6 +181,7 @@
   let facetsStatus = $state<'loading' | 'ready' | 'error' | 'unauthorized'>('loading');
   let candidateFacets = $state<CandidateFacets | null>(null);
   let candidateTotalCount = $state<number | null>(null);
+  const searchCountPending = $derived(Boolean(resolvedSearchMode && candidateTotalCount === null && !searchRefining && mapMatchesStatus !== 'error'));
   let detailRecord = $state<LabRecord | null>(null);
   let detailStatus = $state<'loading' | 'ready' | 'error' | 'unauthorized'>('ready');
   let detailError = $state('');
@@ -287,16 +293,23 @@
         if (!releaseId) return;
         const requestedIdentity = $publicReleaseIdentity;
         const manifest = $publicReleaseManifestIdentity;
-        const includeMapMatches = reset && manifest !== null && (canSearchRecords(query) || labState.searchScope !== null);
         const filters = publicSearchFilters({ ...labState, query });
-        const pageFilters = { ...filters, cursor: reset ? undefined : nextCursor ?? undefined, limit: PUBLIC_SEARCH_PAGE_SIZE };
+        const ranked = Boolean(filters.q);
+        const includeMapMatches = !ranked && reset && manifest !== null && labState.searchScope !== null;
+        const requestedMode = ranked ? reset ? 'words' : resolvedSearchMode : undefined;
+        const pageFilters = { ...filters, ...(requestedMode ? { search_mode: requestedMode, include_total: false } : {}), cursor: reset ? undefined : nextCursor ?? undefined, limit: PUBLIC_SEARCH_PAGE_SIZE };
         const page = await retrySearchBusy(() => publicLocationRepository.list('official', pageFilters, controller.signal, releaseId, includeMapMatches), controller.signal);
-        if (controller.signal.aborted || requestedIdentity !== $publicReleaseIdentity) return;
+        const current = () => !controller.signal.aborted && listAbort === controller && requestedIdentity === $publicReleaseIdentity
+          && JSON.stringify(filters) === JSON.stringify(publicSearchFilters(labState));
+        if (!current()) return;
+        if (!reset && resolvedSearchMode && !page.search) throw { kind: 'invalid-contract' };
+        if (page.search && (!manifest || !matchesSearchIdentity(page.search, manifest))) throw { kind: 'invalid-contract' };
         const mapped = page.locations.map(mapPublicLocation);
-        apiRecords = reset ? mapped : [...new Map([...apiRecords, ...mapped].map(record => [record.id, record])).values()];
+        apiRecords = reset ? mapped : appendSearchPage(apiRecords, mapped);
         apiRecordsIdentity = requestedIdentity; apiRecordsSearchKey = JSON.stringify(filters);
         nextCursor = page.nextCursor;
-        candidateTotalCount = page.totalCount ?? null;
+        if (reset) resolvedSearchMode = page.search?.mode;
+        candidateTotalCount = page.totalCount ?? (page.search && !page.nextCursor ? apiRecords.length : reset ? null : candidateTotalCount);
         if (manifest && page.mapMatches !== undefined) {
           try {
             const matches = parsePublicMapMatches(page.mapMatches, manifest);
@@ -312,6 +325,27 @@
         }
         if (page.ruleset && publicFacetRelease !== page.releaseId) void loadPublicFacets(page.releaseId, page.ruleset);
         $dataStatus = apiRecords.length ? 'ready' : 'empty';
+        if (reset && page.search?.mode === 'words' && !page.nextCursor && mapped.length < PUBLIC_SEARCH_PAGE_SIZE && canExpandSearch(query)) {
+          // Publish the strong cohort before the optional slower request. The map
+          // waits for the resolved mode; partial list IDs never become a pin mask.
+          searchRefining = true; searchRefinementError = false; listRefreshing = false; candidateTotalCount = null;
+          try {
+            const expanded = await retrySearchBusy(() => publicLocationRepository.list('official', { ...filters, search_mode: 'fuzzy', include_total: false, limit: PUBLIC_SEARCH_PAGE_SIZE }, controller.signal, releaseId), controller.signal);
+            if (!current()) return;
+            if (!expanded.search || expanded.search.mode !== 'fuzzy' || !manifest || !matchesSearchIdentity(expanded.search, manifest)) throw new Error('Search snapshot changed');
+            const suffix = expandedSearchSuffix(mapped, expanded.locations.map(mapPublicLocation));
+            apiRecords = appendSearchPage(mapped, suffix);
+            resolvedSearchMode = 'fuzzy'; nextCursor = expanded.nextCursor;
+            candidateTotalCount = expanded.totalCount ?? (!expanded.nextCursor ? apiRecords.length : null);
+            $dataStatus = apiRecords.length ? 'ready' : 'empty';
+          } catch {
+            if (!current()) return;
+            // Retain only the verified strong cohort, including its exact total.
+            searchRefinementError = true; candidateTotalCount = mapped.length;
+          } finally {
+            if (listAbort === controller) searchRefining = false;
+          }
+        }
         return;
       }
       if (mode === 'candidate-preview') {
@@ -350,6 +384,7 @@
       if (listAbort === controller) {
         pageLoading = false;
         listRefreshing = false;
+        searchRefining = false;
       }
     }
   }
@@ -393,11 +428,13 @@
       if (searchTimer) clearTimeout(searchTimer);
       listAbort?.abort();
       listRefreshing = true;
+      searchRefining = false; searchRefinementError = false; resolvedSearchMode = undefined;
+      candidateTotalCount = null;
       nextCursor = null;
       $dataError = '';
       if (!apiRecords.length) $dataStatus = 'loading';
       const query = labState.query;
-      searchTimer = setTimeout(() => void loadPage(query, true), mode === 'public-release' && initial ? 0 : 180);
+      searchTimer = setTimeout(() => void loadPage(query, true), mode === 'public-release' ? 0 : initial ? 0 : 180);
     }
   });
 
@@ -423,7 +460,7 @@
       return;
     }
     let filters: import('../api/LocalLocationRepository').LocationFilters;
-    try { filters = publicSearchFilters(labState); }
+    try { filters = { ...publicSearchFilters(labState), ...(resolvedSearchMode ? { search_mode: resolvedSearchMode } : {}) }; }
     catch {
       mapMatchesSearchKey = null;
       if (matchesTimer) clearTimeout(matchesTimer);
@@ -440,7 +477,7 @@
     mapMatchingIds = []; mapMatchesStatus = 'loading'; mapMatchesError = '';
     // List and map matching use the same search predicates. Give the visible
     // list the first slot and coalesce rapid filter edits before either request.
-    if (listRefreshing) {
+    if (listRefreshing || searchRefining) {
       observedMatchKey = undefined;
       return;
     }
@@ -449,10 +486,12 @@
     matchesAbort = controller;
     matchesTimer = setTimeout(() => {
       void retrySearchBusy(() => publicMapMatchesRepository.get(filters, identity, controller.signal), controller.signal).then(matches => {
-        if (controller.signal.aborted || matchesAbort !== controller || $publicReleaseManifestIdentity?.releaseId !== identity.releaseId || $publicReleaseManifestIdentity.manifestSha256 !== identity.manifestSha256 || $publicReleaseManifestIdentity.suppressionGeneration !== identity.suppressionGeneration) return;
+        if (controller.signal.aborted || matchesAbort !== controller || $publicReleaseManifestIdentity?.releaseId !== identity.releaseId || $publicReleaseManifestIdentity.manifestSha256 !== identity.manifestSha256 || $publicReleaseManifestIdentity.suppressionGeneration !== identity.suppressionGeneration
+          || JSON.stringify(filters) !== JSON.stringify({ ...publicSearchFilters(labState), ...(resolvedSearchMode ? { search_mode: resolvedSearchMode } : {}) })) return;
         mapMatchingIds = matches.facilityIds;
         mapMatchesSearchKey = JSON.stringify([identity.releaseId, identity.manifestSha256, identity.suppressionGeneration, filters]);
         mapMatchesStatus = 'ready';
+        if (JSON.stringify(filters) === JSON.stringify({ ...publicSearchFilters(labState), ...(resolvedSearchMode ? { search_mode: resolvedSearchMode } : {}) })) candidateTotalCount = matches.totalCount;
       }).catch(() => {
         if (controller.signal.aborted || matchesAbort !== controller) return;
         mapMatchingIds = []; mapMatchesStatus = 'error';
@@ -618,11 +657,11 @@
       resumeGuard.pause(); verifiedActivation = -1;
       if (searchTimer) clearTimeout(searchTimer);
       if (matchesTimer) clearTimeout(matchesTimer);
-      if (listRefreshing || pageLoading || facetsStatus === 'loading') observedListKey = undefined;
+      if (listRefreshing || searchRefining || pageLoading || facetsStatus === 'loading') observedListKey = undefined;
       if (detailStatus === 'loading') observedSelection = undefined;
       if (mapMatchesStatus === 'loading') observedMatchKey = undefined;
       listAbort?.abort(); matchesAbort?.abort(); detailAbort?.abort(); publicFacetAbort?.abort(); referenceAbort?.abort();
-      listRefreshing = false; pageLoading = false;
+      listRefreshing = false; pageLoading = false; searchRefining = false;
     }
   });
 </script>
@@ -645,7 +684,7 @@
     {#if mode !== 'public-release' || resumeStatus !== 'error'}
     <Field active={dataActive} state={labState} {coverageOpen} records={mode !== 'synthetic' ? apiRecords : model.listRecords} mapRecords={mode !== 'synthetic' ? [] : model.mapRecords} {mode} publicReleaseId={$publicReleaseId} selectedPublicReleaseId={$publicReleaseId ?? $pinnedPublicReleaseId ?? null} publicReleaseIdentity={$publicReleaseIdentity} publicReleaseManifestIdentity={$publicReleaseManifestIdentity} publicMapMeta={$publicMapMeta} releaseOptions={publicReleaseOptions} onreleasechange={selectPublicRelease} onMapFeedMeta={(meta) => { $publicMapMeta = meta; }}
       {mapStartup} onStartupSettled={(settled) => { mapStartupSettled = settled; }}
-      dataStatus={$dataStatus} dataError={$dataError} {listRefreshing} {mapMatchingIds} {mapMatchesStatus} {mapMatchesError} {mapMatchesSearchKey} onRetryMapMatches={() => mapMatchesAttempt += 1} onRetrySearch={() => { listRefreshing = true; if (mapMatchesStatus === 'error') mapMatchesAttempt += 1; void loadPage(labState.query, true); }}
+      dataStatus={$dataStatus} dataError={$dataError} {listRefreshing} {searchRefining} {searchRefinementError} {searchCountPending} searchMode={resolvedSearchMode} {mapMatchingIds} {mapMatchesStatus} {mapMatchesError} {mapMatchesSearchKey} onRetryMapMatches={() => mapMatchesAttempt += 1} onRetrySearch={() => { listRefreshing = true; searchRefinementError = false; if (mapMatchesStatus === 'error') mapMatchesAttempt += 1; void loadPage(labState.query, true); }}
       {detailRecord} {detailStatus} {detailError} {nextCursor} {pageLoading} {resolvePinSummary} {selectedPinSummary}
       {restoreOverlapId} onOverlapRestored={() => { restoreOverlapId = null; }}
       {facets} {facetsStatus} {candidateFacets} {candidateTotalCount} {mapDiagnostics} {aggregateMemberRecords} {aggregateNextCursor} {aggregateLoading} {aggregateError} onMapTiming={timing=>{sourceMaterializeMs=timing.sourceMaterializeMs;clusterReadyMs=timing.clusterReadyMs;if(timing.zoomSettleMs!==undefined)zoomSettleMs=timing.zoomSettleMs;}} onLoadMore={() => loadPage(labState.query, false)} onMapReference={(key, refSourceId) => void loadReference(key, true, refSourceId)} onLoadMoreAggregate={() => { if (aggregateReferenceKey) void loadReference(aggregateReferenceKey, false); }} {dispatch}/>

@@ -83,6 +83,10 @@
     nextCursor = null,
     pageLoading = false,
     listRefreshing = false,
+    searchRefining = false,
+    searchRefinementError = false,
+    searchCountPending = false,
+    searchMode,
     onLoadMore,
     onMapReference,
     aggregateMemberRecords = [],
@@ -1018,11 +1022,13 @@
     const draft = searchDraft.trim();
     if (!active || !publicMap || !searchFocused || composingSearch || !$autocompleteOpen || $suggestionIndex >= 0
       || draft === committedQuery || !canSearchRecords(draft)) return;
-    const timer = setTimeout(() => applyParsedSearch(true), 1500);
+    const timer = setTimeout(() => applyParsedSearch(true), 300);
     return () => clearTimeout(timer);
   });
   const publicResultsStatus = $derived.by(() => {
     if (listRefreshing || dataStatus === 'loading') return tr(resultCount ? 'Searching · showing previous results' : 'Searching…', $language);
+    if (searchRefining) return tr('{count} shown · searching for similar matches…', $language).replace('{count}', new Intl.NumberFormat($language).format(resultCount));
+    if (searchCountPending) return tr('{count} shown · counting matches…', $language).replace('{count}', new Intl.NumberFormat($language).format(resultCount));
     const total = candidateTotalCount ?? resultCount;
     const label = candidateTotalCount === null ? '{count} records loaded' : total === 1 ? '{count} matching record' : '{count} matching records';
     return `${tr('Results:', $language)} ${tr(label, $language).replace('{count}', new Intl.NumberFormat($language).format(total))}`;
@@ -1209,6 +1215,7 @@
       {@render publicFilterButton()}
     </div>
   </div>
+  {#if showCount && !$mobileFiltersOpen && searchRefinementError}<p class="search-error search-refinement-error" role="status"><span>{tr('Similar matches are unavailable.', $language)}</span> <button type="button" onclick={() => onRetrySearch?.()}>{tr('Retry', $language)}</button></p>{/if}
 {/snippet}
 {#snippet searchInput()}
           <form class="search" role="search" autocomplete="off" onsubmit={(event) => { event.preventDefault(); applyParsedSearch(); }}>
@@ -1315,6 +1322,7 @@
         {mapMatchesStatus}
         {mapMatchesError}
         {mapMatchesSearchKey}
+        {searchMode}
         {fitResultsRequest}
         searchScope={mapState.searchScope}
         jumpTarget={$jumpTarget}
@@ -1344,7 +1352,7 @@
         onbounds={(bounds) => onViewportBounds?.(bounds)}
       />{/if}
     {#if mode === 'public-release' && dataStatus === 'error' && !workspaceOpen && !mapState.selectedId}<div class="search-recovery" role="alert"><span>{tr('Search unavailable', $language)}</span>{#if onRetrySearch}<button type="button" disabled={listRefreshing} onclick={onRetrySearch}>{tr('Retry', $language)}</button>{/if}</div>{/if}
-    {#if (mode === "synthetic" && (mapState.scenario === "empty" || (mapState.scenario !== "loading" && mapState.scenario !== "error" && records.length === 0))) || (mode !== "synthetic" && dataStatus === "empty")}<div
+    {#if (mode === "synthetic" && (mapState.scenario === "empty" || (mapState.scenario !== "loading" && mapState.scenario !== "error" && records.length === 0))) || (mode !== "synthetic" && dataStatus === "empty" && !searchRefining && !searchRefinementError)}<div
         class="status"
         role="status"
       >
@@ -1422,8 +1430,8 @@
               {#if dataStatus === 'error' || dataStatus === 'unauthorized'}
                 <p class="search-error search-list-recovery" role="alert"><span>{tr(resultCount ? 'Search unavailable · showing previous results' : 'Search unavailable', $language)}</span>{#if onRetrySearch}<button type="button" disabled={listRefreshing} onclick={onRetrySearch}>{tr('Retry', $language)}</button>{/if}</p>
               {/if}
-              <MobileSearchRecords records={phoneRecords} selectedId={recordDrawer?.id ?? mapState.selectedId} onselect={choosePhoneRecord} recordhref={searchResultHref} onopenrecord={(id, event) => openResultPanel(id, event, true)} />
-              {#if !listRefreshing && dataStatus === 'empty'}<p class="list-empty" role="status">{tr('No records match this search and these filters.', $language)}</p>{/if}
+              <MobileSearchRecords query={mapState.query} records={phoneRecords} selectedId={recordDrawer?.id ?? mapState.selectedId} onselect={choosePhoneRecord} recordhref={searchResultHref} onopenrecord={(id, event) => openResultPanel(id, event, true)} />
+              {#if !listRefreshing && !searchRefining && !searchRefinementError && dataStatus === 'empty'}<p class="list-empty" role="status">{tr('No records match this search and these filters.', $language)}</p>{/if}
               {#if records.length > 0}<button type="button" class="load-more" onclick={showPhoneResults}>{tr('Show results', $language)}</button>{/if}
             </div>
           {:else if !$mobileFiltersOpen}
@@ -1486,7 +1494,7 @@
               </div><footer class="filter-actions"><button type="button" class="clear-filters" onclick={clearSearch}>{tr('Clear filters', $language)}</button><button type="button" class="show-results" onclick={() => { if ($filterDisclosure) $filterDisclosure.open = false; }}>{tr('Show results', $language)}</button></footer>
             </div>
           </details>
-          <div class="result-status"><strong class="sr-only">{tr(aggregateOpen ? 'Members' : 'Facility records', $language)}</strong><span role="status" aria-live="polite">{!aggregateOpen && listRefreshing ? tr(resultCount ? 'Searching · showing previous results' : 'Searching…', $language) : !aggregateOpen && (dataStatus === 'error' || dataStatus === 'unauthorized') && resultCount ? tr('Search unavailable · showing previous results', $language) : !aggregateOpen && (mode === 'candidate-preview' || mode === 'public-release') && candidateTotalCount !== null ? tr('{count} matching records · {shown} shown', $language).replace('{count}', new Intl.NumberFormat($language).format(candidateTotalCount)).replace('{shown}', new Intl.NumberFormat($language).format(resultCount)) : tr('{count} records loaded', $language).replace('{count}', new Intl.NumberFormat($language).format(resultCount))}</span></div>
+          <div class="result-status"><strong class="sr-only">{tr(aggregateOpen ? 'Members' : 'Facility records', $language)}</strong><span role="status" aria-live="polite">{!aggregateOpen && (searchRefining || searchCountPending) ? publicResultsStatus : !aggregateOpen && listRefreshing ? tr(resultCount ? 'Searching · showing previous results' : 'Searching…', $language) : !aggregateOpen && (dataStatus === 'error' || dataStatus === 'unauthorized') && resultCount ? tr('Search unavailable · showing previous results', $language) : !aggregateOpen && (mode === 'candidate-preview' || mode === 'public-release') && candidateTotalCount !== null ? tr('{count} matching records · {shown} shown', $language).replace('{count}', new Intl.NumberFormat($language).format(candidateTotalCount)).replace('{shown}', new Intl.NumberFormat($language).format(resultCount)) : tr('{count} records loaded', $language).replace('{count}', new Intl.NumberFormat($language).format(resultCount))}</span></div>
           </div>
           {/if}
         </div>
@@ -1569,11 +1577,11 @@
               ? "record"
               : "records"} from this map reference. Members remain private-preview
             records.
-          </p>{/if}{#if publicMap}<MobileSearchRecords records={aggregateRecords} selectedId={recordDrawer?.id ?? mapState.selectedId} onselect={selectSearchRecord} recordhref={searchResultHref} onopenrecord={openResultPanel} />{:else}<RecordList
+          </p>{/if}{#if publicMap}<MobileSearchRecords query={mapState.query} records={aggregateRecords} selectedId={recordDrawer?.id ?? mapState.selectedId} onselect={selectSearchRecord} recordhref={searchResultHref} onopenrecord={openResultPanel} />{:else}<RecordList
           records={aggregateRecords}
           selectedId={mapState.selectedId}
           onselect={selectSearchRecord}
-        />{/if}{#if !aggregateOpen && !resultCount && !listRefreshing && (dataStatus === 'empty' || mode === 'synthetic')}<p class="list-empty" role="status">{tr('No records match this search and these filters.', $language)}</p>{/if}{#if aggregateOpen && aggregateLoading && !resultCount}<p class="list-empty" role="status">Loading members…</p>{/if}{#if mode !== "synthetic" && nextCursor && !aggregateOpen}<button
+        />{/if}{#if !aggregateOpen && !resultCount && !listRefreshing && !searchRefining && !searchRefinementError && (dataStatus === 'empty' || mode === 'synthetic')}<p class="list-empty" role="status">{tr('No records match this search and these filters.', $language)}</p>{/if}{#if aggregateOpen && aggregateLoading && !resultCount}<p class="list-empty" role="status">Loading members…</p>{/if}{#if mode !== "synthetic" && nextCursor && !aggregateOpen}<button
             type="button"
             disabled={pageLoading || listRefreshing}
             class="load-more"
@@ -1680,6 +1688,7 @@
   .public-results-heading { display: flex; align-items: center; justify-content: space-between; gap: .35rem; min-height: 44px; flex: none; padding-inline-start: .8rem; border-bottom: 1px solid var(--line); }
   .public-results-heading p { min-width: 0; margin: 0; font-size: .8125rem; line-height: 1.35; }
   .public-results-heading p { color: var(--ink-secondary); font-variant-numeric: tabular-nums; }
+  .search-refinement-error { flex: none; margin: 0; padding: .2rem .8rem; border-bottom: 1px solid var(--line); color: var(--ink-secondary); font-size: .75rem; line-height: 1.4; }
   .public-results-heading > .public-filter-button { margin-inline-start: -.35rem; font-size: .8125rem; }
   .results-actions { display: flex; align-items: center; flex: none; margin-inline-start: auto; }
   .results-actions button { font-size: .8125rem; }

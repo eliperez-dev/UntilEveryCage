@@ -995,6 +995,10 @@ export const es = {
   "Open example response": "Abrir respuesta de ejemplo",
   "Could not copy the request.": "No se pudo copiar la solicitud.",
   "Use meta.next_cursor as cursor to fetch the next page.": "Usa meta.next_cursor como cursor para obtener la página siguiente.",
+  "{count} shown · searching for similar matches…": "{count} mostrados · buscando coincidencias similares…",
+  "{count} shown · counting matches…": "{count} mostrados · contando coincidencias…",
+  "Similar matches are unavailable.": "Las coincidencias similares no están disponibles.",
+  "Similar match": "Coincidencia similar",
 } satisfies Record<string, string>;
 export type TranslationKey = keyof typeof es;
 export type LocaleMessages = Record<TranslationKey, string>;

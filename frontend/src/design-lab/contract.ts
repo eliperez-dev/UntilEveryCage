@@ -17,6 +17,7 @@ export type LabRecord = Readonly<{
   defaultMapScope?: boolean; mapScopeReason?: string | null;
   factualReviewStatus?: string; privacyScreeningStatus?: string; publicationStatus?: string;
   projectApproval?: boolean;
+  searchMatch?: import('../features/search/rankedSearch').SearchMatch;
   taxonomy?: import('../domain/taxonomy').TaxonomyClassification;
   sourceName?: string | null;
   sourceUrl?: string | null;
@@ -92,6 +93,10 @@ export interface DirectionViewProps {
   mapMatchesError?: string;
   onRetryMapMatches?(): void;
   onRetrySearch?(): void;
+  searchRefining?: boolean;
+  searchRefinementError?: boolean;
+  searchCountPending?: boolean;
+  searchMode?: import('../features/search/rankedSearch').SearchMode | undefined;
   mapDiagnostics?: MapDiagnostics;
   onMapTiming?(timing: MapTiming): void;
   detailRecord?: LabRecord | null;

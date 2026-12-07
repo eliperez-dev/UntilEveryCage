@@ -5,9 +5,10 @@
   import { recordActivityLabel } from '../locations/classificationExplanation';
   import { recordNamePresentation } from '../locations/recordNamePresentation';
   import RecordActionIcon from './RecordActionIcon.svelte';
+  import { highlightSearchText } from './rankedSearch';
 
   let {
-    records, selectedId, publicRelease = true, onselect, recordhref, onopenrecord,
+    records, selectedId, publicRelease = true, onselect, recordhref, onopenrecord, query = '',
   }: {
     records: readonly LabRecord[];
     selectedId: string | null;
@@ -15,6 +16,7 @@
     onselect(id: string): void;
     recordhref?: (id: string) => string | undefined;
     onopenrecord?: (id: string, event: MouseEvent) => void;
+    query?: string;
   } = $props();
 
   const short: Record<string, string> = {
@@ -55,7 +57,7 @@
         <div class="record-row" data-record-id={record.id} class:active={record.id === selectedId}>
           <div class="record-label">
             <img src={`${import.meta.env.BASE_URL}v1-pins/${category.pinFile}`} alt="" width="16" height="26" />
-            <span class="row-copy"><strong>{name}</strong><span class="record-meta">{meta}</span></span>
+            <span class="row-copy"><strong>{#each highlightSearchText(name, query) as part}{#if part.matched}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}</strong><span class="record-meta">{meta}</span>{#if record.searchMatch === 'similar'}<span class="similar-match">{tr('Similar match', $language)}</span>{/if}</span>
           </div>
           <div class="row-actions">
             {#if mapped}
@@ -97,6 +99,8 @@
     font: 600 calc(.8rem * var(--result-type-scale, 1))/1.35 var(--ui-font); margin: 0 0 .18rem;
   }
   .record-meta { display: block; color: var(--muted); font-size: calc(.75rem * var(--result-type-scale, 1)); line-height: 1.35; overflow-wrap: anywhere; }
+  mark { background: transparent; color: inherit; text-decoration: underline; text-decoration-color: var(--ink-secondary); text-underline-offset: .15em; }
+  .similar-match { display: block; color: var(--muted); font-size: .7rem; line-height: 1.4; }
   .row-actions { display: flex; align-items: center; flex: none; gap: .225rem; margin-right: .72rem; }
   .record-action {
     appearance: none; box-sizing: border-box; display: grid; place-items: center; flex: none;

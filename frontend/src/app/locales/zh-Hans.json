@@ -1313,5 +1313,9 @@
   "Copy request": "复制请求",
   "Open example response": "打开示例响应",
   "Could not copy the request.": "无法复制请求。",
-  "Use meta.next_cursor as cursor to fetch the next page.": "使用 meta.next_cursor 作为游标获取下一页。"
+  "Use meta.next_cursor as cursor to fetch the next page.": "使用 meta.next_cursor 作为游标获取下一页。",
+  "{count} shown · searching for similar matches…": "已显示 {count} 条 · 正在查找相似结果…",
+  "{count} shown · counting matches…": "已显示 {count} 条 · 正在统计结果…",
+  "Similar matches are unavailable.": "相似结果暂不可用。",
+  "Similar match": "相似结果"
 }

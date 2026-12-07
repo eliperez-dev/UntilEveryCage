@@ -2,11 +2,12 @@ import { detailEnvelopeSchema, envelopeSchema, type WireDetailLocation, type Wir
 import type { ApiError } from './errors';
 import type { Location } from '../domain/location';
 import { isTaxonomyPrimaryKey, TAXONOMY_PRIMARY_KEYS, TAXONOMY_VERSION, type TaxonomyAssignment, type TaxonomyPrimaryKey } from '../domain/taxonomy';
+import type { SearchMode, SearchSnapshot } from '../features/search/rankedSearch';
 
 export type FetchLike = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 export type LocalProfile = 'official' | 'secondary' | 'community';
-export type LocationFilters = Readonly<{ q?: string | undefined; country_code?: string | undefined; source_id?: string | undefined; region?: string | undefined; us_state?: string | undefined; category?: string | undefined; category_keys?: readonly TaxonomyPrimaryKey[] | undefined; source_type?: string | undefined; precision?: string | undefined; display_precision?: string | undefined; lifecycle_status?: string | undefined; min_lon?: number | undefined; min_lat?: number | undefined; max_lon?: number | undefined; max_lat?: number | undefined; latitude?: number | undefined; longitude?: number | undefined; radius_km?: number | undefined; cursor?: string | undefined; offset?: number | undefined; limit?: number | undefined }>;
-export type LocalListResult = Readonly<{ locations: readonly Location[]; releaseId: string; profile: LocalProfile; coverageNote: string; coverageScope?: string; countSemantics?: string; nextCursor: string | null; totalCount?: number; ruleset?: string; mapMatches?: unknown }>;
+export type LocationFilters = Readonly<{ q?: string | undefined; search_mode?: SearchMode | undefined; include_total?: boolean | undefined; defer_total?: boolean | undefined; country_code?: string | undefined; source_id?: string | undefined; region?: string | undefined; us_state?: string | undefined; category?: string | undefined; category_keys?: readonly TaxonomyPrimaryKey[] | undefined; source_type?: string | undefined; precision?: string | undefined; display_precision?: string | undefined; lifecycle_status?: string | undefined; min_lon?: number | undefined; min_lat?: number | undefined; max_lon?: number | undefined; max_lat?: number | undefined; latitude?: number | undefined; longitude?: number | undefined; radius_km?: number | undefined; cursor?: string | undefined; offset?: number | undefined; limit?: number | undefined }>;
+export type LocalListResult = Readonly<{ locations: readonly Location[]; releaseId: string; profile: LocalProfile; coverageNote: string; coverageScope?: string; countSemantics?: string; nextCursor: string | null; totalCount?: number; ruleset?: string; mapMatches?: unknown; search?: SearchSnapshot }>;
 export const localOrigin = (value: string | undefined): string | undefined => { if (!value) return undefined; const url = new URL(value); if (url.protocol !== 'http:' || !['127.0.0.1', 'localhost', '::1'].includes(url.hostname)) throw new Error('Local API origin must be loopback HTTP.'); return url.origin; };
 const fail = (kind: ApiError['kind'], message: string, status?: number, code?: string): ApiError => Object.assign(new Error(message), { kind, ...(status === undefined ? {} : { status }), ...(code ? { code } : {}) });
 export const mapWireLocation = (r: WireLocation | WireDetailLocation): Location => {
@@ -70,6 +71,7 @@ export const mapWireLocation = (r: WireLocation | WireDetailLocation): Location 
     taxonomyVersion: assignments[0]?.taxonomyVersion ?? TAXONOMY_VERSION,
   },
   lat: r.latitude, lon: r.longitude, observed: r.last_observed_at ?? r.first_observed_at ?? 'unknown', source: r.provenance_source_name,
+  ...(r.search_match ? { searchMatch: r.search_match } : {}),
   evidence: {
     sourceType: r.source_type, factualReviewStatus: r.factual_review_status, reviewerRole: r.reviewer_role,
   privacyScreeningStatus: r.privacy_screening_status, projectApproval: r.project_approval,
@@ -93,16 +95,24 @@ export class LocalLocationRepository {
   readonly #base: string | undefined;
   constructor(private readonly fetcher: FetchLike = globalThis.fetch, baseUrl?: string) { this.#base = localOrigin(baseUrl); }
   private async json(path: string, signal?: AbortSignal, priority?: RequestPriority) { const init: RequestInit = { cache: 'no-store' }; if (signal) init.signal = signal; if (priority) init.priority = priority; const response = await this.fetcher.call(globalThis, `${this.#base ?? ''}${path}`, init); if (!response.ok) { let code: string | undefined; let message = `Local V2 request failed with status ${response.status}.`; try { const payload = await response.json() as { error?: { code?: string; message?: string } }; code = payload.error?.code; message = payload.error?.message ?? message; } catch { /* Keep the status-safe message. */ } const restricted = response.status === 404 || response.status === 410; const kind: ApiError['kind'] = restricted ? 'restricted' : response.status === 429 ? 'rate-limited' : response.status >= 500 ? 'unavailable' : 'http'; throw fail(kind, restricted ? 'This location snapshot is unavailable.' : message, response.status, code); } try { return await response.json(); } catch { throw fail('invalid-contract', 'Local V2 response was not valid JSON.'); } }
-  async list(profile: LocalProfile = 'official', filters: LocationFilters = {}, signal?: AbortSignal, releaseId?: string, includeMapMatches = false): Promise<LocalListResult> {
+  async list(profile: LocalProfile = 'official', filters: LocationFilters = {}, signal?: AbortSignal, releaseId?: string, includeMapMatches = false, deferTotal = false): Promise<LocalListResult> {
     try {
-      const b = envelopeSchema.safeParse(await this.json(query(profile, filters, releaseId, includeMapMatches), signal));
+      const b = envelopeSchema.safeParse(await this.json(query(profile, deferTotal ? { ...filters, defer_total: true } : filters, releaseId, includeMapMatches), signal));
       if (!b.success || b.data.meta.profile !== profile) throw fail('invalid-contract', 'Local V2 list response was rejected.');
       if (b.data.meta.release_id === null && releaseId !== undefined) throw fail('restricted', 'The requested location release is unavailable.');
       if (b.data.meta.release_id === null) throw fail('no-release', b.data.meta.coverage_note);
       const { release_id, ruleset_version } = b.data.meta;
       if (releaseId !== undefined && release_id !== releaseId) throw fail('restricted', 'The requested location release is unavailable.');
       if (ruleset_version === undefined || b.data.data.some(row => !eligible(row, profile, release_id, ruleset_version))) throw fail('invalid-contract', 'Local V2 list snapshot was rejected.');
-      return { locations: b.data.data.map(mapWireLocation), releaseId: release_id, profile, coverageNote: b.data.meta.coverage_note, coverageScope: b.data.meta.coverage_scope ?? 'selected promoted release public facilities', countSemantics: b.data.meta.count_semantics ?? 'Eligible public facility projection rows, not animals or a story-wide total.', nextCursor: b.data.meta.next_cursor ?? null, ...(b.data.meta.total_count === undefined ? {} : { totalCount: b.data.meta.total_count }), ruleset: ruleset_version, ...(includeMapMatches && b.data.meta.map_matches !== undefined ? { mapMatches: b.data.meta.map_matches } : {}) };
+      const meta = b.data.meta;
+      let search: SearchSnapshot | undefined;
+      if (meta.search_mode !== undefined) {
+        if (meta.search_mode !== filters.search_mode || !meta.count_state || !meta.manifest_sha256 || meta.suppression_generation === undefined
+          || (meta.count_state === 'exact' && meta.total_count === undefined) || (meta.count_state === 'deferred' && meta.total_count !== undefined)
+          || b.data.data.some(row => !row.search_match)) throw fail('invalid-contract', 'Ranked search returned an invalid snapshot.');
+        search = { mode: meta.search_mode, countState: meta.count_state, manifestSha256: meta.manifest_sha256, suppressionGeneration: meta.suppression_generation };
+      }
+      return { locations: b.data.data.map(mapWireLocation), releaseId: release_id, profile, coverageNote: meta.coverage_note, coverageScope: meta.coverage_scope ?? 'selected promoted release public facilities', countSemantics: meta.count_semantics ?? 'Eligible public facility projection rows, not animals or a story-wide total.', nextCursor: meta.next_cursor ?? null, ...(meta.total_count === undefined ? {} : { totalCount: meta.total_count }), ruleset: ruleset_version, ...(includeMapMatches && meta.map_matches !== undefined ? { mapMatches: meta.map_matches } : {}), ...(search ? { search } : {}) };
     } catch (e) { if (e && typeof e === 'object' && 'kind' in e) throw e; if (e instanceof DOMException && e.name === 'AbortError') throw fail('aborted', 'Local V2 request was aborted.'); if (e instanceof TypeError) throw fail('network', 'Local V2 request could not connect.'); throw fail('invalid-contract', 'Local V2 response could not be read safely.'); }
   }
   async detail(id: string, profile: LocalProfile = 'official', signal?: AbortSignal, releaseId?: string, priority?: RequestPriority) {

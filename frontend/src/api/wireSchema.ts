@@ -115,6 +115,7 @@ const detailFactsShape = {
 // that are not present in the current API belong in the convergence gap ledger
 // and must not be invented in a frontend DTO.
 const locationShape = {
+  search_match: z.enum(['exact', 'words', 'partial', 'similar']).optional(),
   facility_id: z.string().uuid(),
   canonical_name: z.string().nullable(),
   country_code: z.string().regex(/^[A-Z]{2}$/),
@@ -261,6 +262,10 @@ export const testReleaseDetailLocationSchema = z.object({
 
 const profile = z.enum(['official', 'secondary', 'community']);
 const listMeta = z.object({
+  search_mode: z.enum(['words', 'fuzzy']).optional(),
+  count_state: z.enum(['exact', 'deferred']).optional(),
+  manifest_sha256: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  suppression_generation: z.number().int().nonnegative().optional(),
   release_id: z.string().nullable(),
   ruleset_version: z.string().optional(),
   data_product_version: z.string().optional(),

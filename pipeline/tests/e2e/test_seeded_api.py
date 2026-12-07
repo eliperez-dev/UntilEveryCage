@@ -1,5 +1,5 @@
 import hashlib
-import json, os, subprocess, sys, unittest, urllib.error, urllib.request
+import json, os, subprocess, sys, unittest, urllib.error, urllib.parse, urllib.request
 import uuid
 from datetime import datetime, timezone
 import psycopg
@@ -18,6 +18,106 @@ class SeededApiE2ETests(unittest.TestCase):
     def tearDownClass(cls): cls.env.stop()
     def get(self, path):
         with urllib.request.urlopen(f'http://localhost:{self.env.api_port}{path}', timeout=10) as r: return json.loads(r.read())
+
+    def ranked(self, path='/api/v2/locations', **filters):
+        return self.get(path+'?'+urllib.parse.urlencode({
+            'profile':'official','release_id':'e2e-promoted','search_mode':'words',**filters,
+        }))
+
+    def test_ranked_words_cross_fields_reverse_and_partial(self):
+        forward=self.ranked(q='exact slaughter',include_total='false')
+        reverse=self.ranked(q='slaughter exact',include_total='false')
+        self.assertEqual([row['canonical_name'] for row in forward['data']],['E2E exact'])
+        self.assertEqual([row['facility_id'] for row in forward['data']], [row['facility_id'] for row in reverse['data']])
+        self.assertEqual(forward['data'][0]['search_match'],'words')
+        self.assertNotIn('total_count',forward['meta'])
+        self.assertNotIn('map_matches',forward['meta'])
+        self.assertEqual(forward['meta']['count_state'],'deferred')
+        self.assertRegex(forward['meta']['manifest_sha256'],r'^[a-f0-9]{64}$')
+        self.assertIsInstance(forward['meta']['suppression_generation'],int)
+        partial=self.ranked(q='exac',include_total='false')
+        self.assertEqual([row['canonical_name'] for row in partial['data']],['E2E exact'])
+        self.assertEqual(partial['data'][0]['search_match'],'partial')
+
+    def test_ranked_pagination_count_and_map_use_same_membership(self):
+        first=self.ranked(q='E2E',include_total='false',limit=1)
+        cursor=first['meta']['next_cursor']
+        self.assertTrue(cursor.startswith('s1.'))
+        second=self.ranked(q='E2E',include_total='false',limit=1,cursor=cursor)
+        self.assertNotEqual(first['data'][0]['facility_id'],second['data'][0]['facility_id'])
+        complete=self.ranked(q='E2E',limit=100)
+        matches=self.ranked('/api/v2/map/matches',q='E2E')
+        self.assertEqual(complete['meta']['total_count'],3)
+        self.assertEqual(matches['meta']['total_count'],3)
+        self.assertEqual(matches['meta']['search_mode'],'words')
+        self.assertEqual(first['data'][0]['facility_id'],complete['data'][0]['facility_id'])
+        self.assertEqual(set(matches['data']['facility_ids']),{
+            row['facility_id'] for row in complete['data'] if row['latitude'] is not None})
+        for change in ({'q':'exact'},{'country_code':'DK'},{'search_mode':'fuzzy'}):
+            with self.subTest(change=change):
+                with self.assertRaises(urllib.error.HTTPError) as invalid:
+                    self.ranked(**{'q':'E2E','cursor':cursor,**change})
+                self.assertEqual(invalid.exception.code,400)
+
+    def test_ranked_fuzzy_is_labeled_and_never_broadens_filters(self):
+        self.assertEqual(self.ranked(q='unmappde')['data'],[])
+        result=self.ranked(q='unmappde',search_mode='fuzzy',include_total='false')
+        self.assertEqual([row['canonical_name'] for row in result['data']],['E2E unmapped'])
+        self.assertEqual(result['data'][0]['search_match'],'similar')
+        for filters in ({'country_code':'ZZ'},{'source_id':'e2e.missing'},{'display_precision':'exact'},{'category':'slaughter'}):
+            with self.subTest(filters=filters):
+                self.assertEqual(self.ranked(q='unmappde',search_mode='fuzzy',**filters)['data'],[])
+        target=result['data'][0]['facility_id']
+        exact=self.ranked(q=target,search_mode='fuzzy',include_total='false')
+        self.assertEqual([row['facility_id'] for row in exact['data']],[target])
+        self.assertEqual(exact['data'][0]['search_match'],'exact')
+
+    def test_ranked_sql_normalizes_accents_and_requires_complete_numeric_tokens(self):
+        with psycopg.connect(self.env.database_url) as db:
+            score=db.execute("SELECT uec.public_search_rank(uec.public_search_normalize('São Paulo'), 'sao paulo poultry', 'Sao Paulo', false)").fetchone()[0]
+            self.assertEqual(score,5000)
+            self.assertEqual(db.execute("SELECT uec.public_search_rank('m12345','m12345 poultry','m1234',true)").fetchone()[0],0)
+        self.assertEqual(self.ranked(q='restricted',search_mode='fuzzy')['data'],[])
+
+    def test_ranked_winner_is_selected_after_filters_and_suppression(self):
+        release='e2e-ranked-observations'
+        facility=uuid.uuid4(); now=datetime.now(timezone.utc)
+        records=[]
+        manifest=json.dumps({'manifest_version':'v1','profile':'official','release_id':release,
+            'ruleset_version':'e2e-v1','eligible_record_count':4,'source_ids':['e2e.official']},sort_keys=True,separators=(',',':'))
+        with psycopg.connect(self.env.database_url) as db:
+            db.execute("INSERT INTO uec.releases(release_id,status,ruleset_version,profile,summary,created_at) VALUES(%s,'promoted','e2e-v1','official','{}',now()-interval '1 day')",(release,))
+            db.execute('INSERT INTO uec.release_manifests(release_id,manifest,manifest_sha256) VALUES(%s,%s::jsonb,%s)',(release,manifest,hashlib.sha256(manifest.encode()).hexdigest()))
+            db.execute("INSERT INTO uec.release_members(release_id,facility_id,observation_id,default_visible) SELECT %s,facility_id,observation_id,default_visible FROM uec.release_members WHERE release_id='e2e-promoted'",(release,))
+            db.execute("INSERT INTO uec.facilities(facility_id,canonical_name,country_code,city) VALUES(%s,'E2E Northbank','DK','Testby')",(facility,))
+            for index,(label,category) in enumerate([('poultry','slaughter'),('poultryworks','fish_processing')]):
+                artifact,record,observation=uuid.uuid4(),uuid.uuid4(),uuid.uuid4();records.append(record)
+                db.execute('INSERT INTO uec.raw_artifacts(artifact_id,storage_key,sha256,byte_size,retrieved_at) VALUES(%s,%s,%s,1,%s)',(artifact,'e2e/ranked-'+str(index),uuid.uuid4().hex*2,now))
+                db.execute("INSERT INTO uec.source_records(source_record_id,source_id,source_record_key,artifact_id,raw_fields,parsed_at) VALUES(%s,'e2e.official',%s,%s,'{}',%s)",(record,'ranked-'+str(index),artifact,now))
+                db.execute("INSERT INTO uec.observations(observation_id,facility_id,source_record_id,observed_at,observation,classification,ruleset_id,rule_id,classification_category,classification_review_status,default_visible,first_observed_at) VALUES(%s,%s,%s,%s,%s::jsonb,'{}','e2e-v1','e2e',%s,'approved',true,%s)",(observation,facility,record,now,json.dumps({'activity_label':label}),category,now))
+                db.execute('INSERT INTO uec.release_members(release_id,facility_id,observation_id,default_visible) VALUES(%s,%s,%s,true)',(release,facility,observation))
+                db.execute("INSERT INTO uec.publication_review_events(source_record_id,release_id,factual_review_status,privacy_screening_status,maintainer_approval,publication_eligible,reviewer_role) VALUES(%s,%s,'reviewed','passed','approved',true,'maintainer')",(record,release))
+        self.env.build_public_read_model(release)
+        def query(**filters):
+            return self.ranked(**{'release_id':release,'q':'northbank poultry',**filters})
+        self.assertEqual(query(include_total='false')['data'][0]['category'],'slaughter')
+        self.assertEqual(query(category='fish_processing',include_total='false')['data'][0]['category'],'fish_processing')
+        cursor=self.ranked(release_id=release,q='E2E',include_total='false',limit=1)['meta']['next_cursor']
+        self.assertIsNotNone(cursor)
+        with psycopg.connect(self.env.database_url) as db:
+            db.execute("INSERT INTO uec.record_access_events(source_record_id,action,reason_category,policy_version,maintainer) VALUES(%s,'public_access_revoked','privacy','ethics-v1','e2e')",(records[0],))
+        after=query(include_total='false')
+        counted=query()
+        self.assertEqual(len(after['data']),1)
+        self.assertEqual(after['data'][0]['category'],'fish_processing')
+        self.assertEqual(after['data'],counted['data'])
+        self.assertEqual(counted['meta']['total_count'],1)
+        matches=self.ranked('/api/v2/map/matches',release_id=release,q='northbank poultry')
+        self.assertEqual(matches['meta']['total_count'],1)
+        self.assertEqual(matches['data']['facility_ids'],[])
+        with self.assertRaises(urllib.error.HTTPError) as invalid:
+            self.ranked(release_id=release,q='E2E',cursor=cursor)
+        self.assertEqual(invalid.exception.code,400)
     def test_exact_city_and_unmapped_are_distinct(self):
         rows = self.get('/api/v2/locations?limit=100')['data']
         self.assertEqual({r['display_precision'] for r in rows}, {'exact','city','unmapped'})

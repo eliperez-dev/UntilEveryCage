@@ -103,6 +103,7 @@
     mapTruncated = false,
     mapMatchingIds = null,
     mapMatchesSearchKey = null,
+    searchMode,
     mapMatchesStatus = 'idle',
     mapMatchesError = '',
     searchScope = null,
@@ -161,6 +162,7 @@
     mapTruncated?: boolean;
     mapMatchingIds?: readonly string[] | null;
     mapMatchesSearchKey?: string | null;
+    searchMode?: import('../../features/search/rankedSearch').SearchMode | undefined;
     mapMatchesStatus?: 'idle' | 'loading' | 'ready' | 'error';
     mapMatchesError?: string;
     searchScope?: SearchScope;
@@ -1534,7 +1536,7 @@
       const identity = publicReleaseManifestIdentity;
       let expectedKey: string;
       try { expectedKey = JSON.stringify([identity.releaseId, identity.manifestSha256, identity.suppressionGeneration,
-        untrack(() => publicSearchFilters({ ...mapState, searchScope }))]); }
+        untrack(() => ({ ...publicSearchFilters({ ...mapState, searchScope }), ...(searchMode ? { search_mode: searchMode } : {}) }))]); }
       catch { return emptyAreaSummary('error'); }
       if (mapMatchesStatus !== 'ready' || mapMatchesSearchKey !== expectedKey || mapMatchingIds === null)
         return emptyAreaSummary('loading');

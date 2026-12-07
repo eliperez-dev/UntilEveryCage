@@ -1313,5 +1313,9 @@
   "Copy request": "Kopiér forespørgsel",
   "Open example response": "Åbn eksempelsvar",
   "Could not copy the request.": "Forespørgslen kunne ikke kopieres.",
-  "Use meta.next_cursor as cursor to fetch the next page.": "Brug meta.next_cursor som markør for at hente næste side."
+  "Use meta.next_cursor as cursor to fetch the next page.": "Brug meta.next_cursor som markør for at hente næste side.",
+  "{count} shown · searching for similar matches…": "{count} vist · søger efter lignende resultater…",
+  "{count} shown · counting matches…": "{count} vist · tæller resultater…",
+  "Similar matches are unavailable.": "Lignende resultater er ikke tilgængelige.",
+  "Similar match": "Lignende resultat"
 }

@@ -458,5 +458,9 @@
   "Copy request": "Copiar pedido",
   "Open example response": "Abrir resposta de exemplo",
   "Could not copy the request.": "Não foi possível copiar o pedido.",
-  "Use meta.next_cursor as cursor to fetch the next page.": "Use meta.next_cursor como cursor para obter a página seguinte."
+  "Use meta.next_cursor as cursor to fetch the next page.": "Use meta.next_cursor como cursor para obter a página seguinte.",
+  "{count} shown · searching for similar matches…": "{count} apresentados · a procurar resultados semelhantes…",
+  "{count} shown · counting matches…": "{count} apresentados · a contar resultados…",
+  "Similar matches are unavailable.": "Os resultados semelhantes não estão disponíveis.",
+  "Similar match": "Resultado semelhante"
 }

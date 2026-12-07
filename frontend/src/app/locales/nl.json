@@ -1313,5 +1313,9 @@
   "Copy request": "Verzoek kopiëren",
   "Open example response": "Voorbeeldantwoord openen",
   "Could not copy the request.": "Het verzoek kon niet worden gekopieerd.",
-  "Use meta.next_cursor as cursor to fetch the next page.": "Gebruik meta.next_cursor als cursor om de volgende pagina op te halen."
+  "Use meta.next_cursor as cursor to fetch the next page.": "Gebruik meta.next_cursor als cursor om de volgende pagina op te halen.",
+  "{count} shown · searching for similar matches…": "{count} getoond · zoeken naar vergelijkbare resultaten…",
+  "{count} shown · counting matches…": "{count} getoond · resultaten tellen…",
+  "Similar matches are unavailable.": "Vergelijkbare resultaten zijn niet beschikbaar.",
+  "Similar match": "Vergelijkbaar resultaat"
 }

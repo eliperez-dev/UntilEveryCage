@@ -385,20 +385,23 @@ test('a busy search retries the list before asking for map matches', async ({ pa
   await expect(page.getByText(/Search unavailable|Matching map locations could not be loaded/)).toHaveCount(0);
 });
 
-for (const inlineMask of ['current', 'stale'] as const) test(`a mobile search uses a ${inlineMask} inline mask only after release validation`, async ({ page }) => {
+for (const inlineMask of ['current', 'stale'] as const) test(`a mobile state search uses a ${inlineMask} inline mask only after release validation`, async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 812 });
-  const term = 'Synthetic facility 00';
+  // Scope-only searches retain the inline optimization. Text searches now
+  // publish a first page before requesting the complete matching set.
+  const term = 'California';
   const { calls } = await install(page, undefined, inlineMask);
   await open(page);
   const query = page.getByRole('combobox', { name: 'Search across public release records' });
   await query.fill(term);
   await query.press('Enter');
-  await expect(page.locator('#field-record-list [data-record-id]')).toHaveCount(9);
+  await expect(page.locator('#field-record-list [data-record-id]')).toHaveCount(20);
   await expect.poll(() => page.evaluate(async () => {
     const source = (window as any).__UEC_LOCAL_PREVIEW_MAP__?.getSource('locations');
     return source ? (await source.getData()).features.length : null;
-  })).toBe(9);
-  const searchCalls = calls.filter(call => call.params.q === term);
+  })).toBe(130);
+  await expect.poll(() => calls.some(call => call.params.us_state === 'US-CA')).toBe(true);
+  const searchCalls = calls.filter(call => call.params.us_state === 'US-CA');
   expect(searchCalls[0]?.params.include_map_matches).toBe('true');
   expect(searchCalls.map(call => call.path)).toEqual(inlineMask === 'current'
     ? ['/api/v2/locations'] : ['/api/v2/locations', '/api/v2/map/matches']);
