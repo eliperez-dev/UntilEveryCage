@@ -1558,5 +1558,17 @@
   "Open a record’s Source tab for its source, links and dates. Government records can be outdated or contain errors, so it’s worth checking the original.": "Otwórz kartę Źródło w rekordzie, aby zobaczyć źródło, linki i daty. Rejestry urzędowe mogą być nieaktualne lub zawierać błędy, więc warto sprawdzić oryginał.",
   "A moderator checks posts and replies before publication. We review the evidence behind claims separately.": "Moderator sprawdza posty i odpowiedzi przed publikacją. Dowody potwierdzające twierdzenia oceniamy osobno.",
   "Updates to facility records go through a separate review.": "Aktualizacje rekordów obiektów przechodzą osobną ocenę.",
-  "Keep your private tracking link so you can check back. An optional email lets the project team follow up with you privately.": "Zachowaj prywatny link do śledzenia, aby móc wrócić do zgłoszenia. Możesz podać e-mail, by zespół projektu mógł skontaktować się z Tobą prywatnie."
+  "Keep your private tracking link so you can check back. An optional email lets the project team follow up with you privately.": "Zachowaj prywatny link do śledzenia, aby móc wrócić do zgłoszenia. Możesz podać e-mail, by zespół projektu mógł skontaktować się z Tobą prywatnie.",
+  "Email me approved replies to this post.": "Wysyłaj mi zatwierdzone odpowiedzi na ten wpis.",
+  "Confirm by email to follow this post for up to 180 days.": "Potwierdź e-mailem, aby obserwować ten wpis przez maksymalnie 180 dni.",
+  "Confirm post updates": "Potwierdź powiadomienia",
+  "Post updates are now enabled for up to 180 days.": "Powiadomienia są włączone na maksymalnie 180 dni.",
+  "Stop post updates": "Wyłącz powiadomienia",
+  "Updates to this post have been stopped.": "Powiadomienia o tym wpisie zostały wyłączone.",
+  "Confirm to receive approved replies to this post.": "Potwierdź, aby otrzymywać zatwierdzone odpowiedzi na ten wpis.",
+  "Stop emails about approved replies to this post.": "Wyłącz e-maile o zatwierdzonych odpowiedziach na ten wpis.",
+  "This post updates link is invalid or expired.": "Ten link powiadomień jest nieprawidłowy lub wygasł.",
+  "New approved replies": "Nowe zatwierdzone odpowiedzi",
+  "Open the post to read the newly approved replies.": "Otwórz wpis, aby przeczytać nowe zatwierdzone odpowiedzi.",
+  "This confirmation link expires after 24 hours.": "Ten link potwierdzający wygasa po 24 godzinach."
 }

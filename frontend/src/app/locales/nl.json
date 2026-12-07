@@ -1558,5 +1558,17 @@
   "Open a record’s Source tab for its source, links and dates. Government records can be outdated or contain errors, so it’s worth checking the original.": "Open het tabblad Bron van een vermelding voor de bron, links en datums. Overheidsregisters kunnen verouderd zijn of fouten bevatten, dus het loont om het origineel te bekijken.",
   "A moderator checks posts and replies before publication. We review the evidence behind claims separately.": "Een moderator bekijkt berichten en reacties voordat ze worden gepubliceerd. We beoordelen het bewijs voor beweringen apart.",
   "Updates to facility records go through a separate review.": "Wijzigingen aan locatievermeldingen worden apart beoordeeld.",
-  "Keep your private tracking link so you can check back. An optional email lets the project team follow up with you privately.": "Bewaar je privévolglink om later nog eens te kijken. Je kunt een e-mailadres toevoegen zodat het projectteam je privé kan benaderen voor opvolging."
+  "Keep your private tracking link so you can check back. An optional email lets the project team follow up with you privately.": "Bewaar je privévolglink om later nog eens te kijken. Je kunt een e-mailadres toevoegen zodat het projectteam je privé kan benaderen voor opvolging.",
+  "Email me approved replies to this post.": "Mail mij goedgekeurde reacties op dit bericht.",
+  "Confirm by email to follow this post for up to 180 days.": "Bevestig per e-mail om dit bericht maximaal 180 dagen te volgen.",
+  "Confirm post updates": "Updates bevestigen",
+  "Post updates are now enabled for up to 180 days.": "Updates zijn nu maximaal 180 dagen ingeschakeld.",
+  "Stop post updates": "Updates stoppen",
+  "Updates to this post have been stopped.": "Updates over dit bericht zijn gestopt.",
+  "Confirm to receive approved replies to this post.": "Bevestig om goedgekeurde reacties op dit bericht te ontvangen.",
+  "Stop emails about approved replies to this post.": "Stop e-mails over goedgekeurde reacties op dit bericht.",
+  "This post updates link is invalid or expired.": "Deze updatelink is ongeldig of verlopen.",
+  "New approved replies": "Nieuwe goedgekeurde reacties",
+  "Open the post to read the newly approved replies.": "Open het bericht om de nieuwe goedgekeurde reacties te lezen.",
+  "This confirmation link expires after 24 hours.": "Deze bevestigingslink verloopt na 24 uur."
 }

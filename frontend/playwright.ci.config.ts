@@ -11,7 +11,7 @@ const chromiumSpecs = [
   'map-tile-cache', 'public-map-keepalive',
   'language-switch', 'new-languages', 'language-url', 'theme', 'about-tabs',
   'mobile-search-discovery', 'progressive-search',
-  'community-pilot', 'reviewed-contributions', 'forum-ui', 'general-posts',
+  'community-pilot', 'reviewed-contributions', 'forum-ui', 'general-posts', 'post-subscriptions',
   'moderator-authorship', 'operator-review-ui', 'operator-read-first',
   'operator-audit-ui', 'community-tools', 'approval-safety', 'mobile-contribution',
 ].map(name => `**/${name}.spec.ts`);

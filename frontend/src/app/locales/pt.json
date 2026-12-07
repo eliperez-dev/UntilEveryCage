@@ -1558,5 +1558,17 @@
   "Open a record’s Source tab for its source, links and dates. Government records can be outdated or contain errors, so it’s worth checking the original.": "Abra a aba Fonte de um registro para ver sua fonte, links e datas. Registros governamentais podem estar desatualizados ou conter erros, então vale conferir o original.",
   "A moderator checks posts and replies before publication. We review the evidence behind claims separately.": "Um moderador analisa publicações e respostas antes da publicação. Analisamos separadamente as evidências que sustentam as alegações.",
   "Updates to facility records go through a separate review.": "As atualizações dos registros de instalações passam por uma análise separada.",
-  "Keep your private tracking link so you can check back. An optional email lets the project team follow up with you privately.": "Guarde seu link privado de acompanhamento para poder voltar e consultar o andamento. Você pode adicionar um e-mail para que a equipe do projeto entre em contato em particular."
+  "Keep your private tracking link so you can check back. An optional email lets the project team follow up with you privately.": "Guarde seu link privado de acompanhamento para poder voltar e consultar o andamento. Você pode adicionar um e-mail para que a equipe do projeto entre em contato em particular.",
+  "Email me approved replies to this post.": "Envie-me por e-mail as respostas aprovadas a esta publicação.",
+  "Confirm by email to follow this post for up to 180 days.": "Confirme por e-mail para acompanhar esta publicação por até 180 dias.",
+  "Confirm post updates": "Confirmar atualizações",
+  "Post updates are now enabled for up to 180 days.": "As atualizações estão ativadas por até 180 dias.",
+  "Stop post updates": "Parar atualizações",
+  "Updates to this post have been stopped.": "As atualizações desta publicação foram interrompidas.",
+  "Confirm to receive approved replies to this post.": "Confirme para receber respostas aprovadas a esta publicação.",
+  "Stop emails about approved replies to this post.": "Parar e-mails sobre respostas aprovadas a esta publicação.",
+  "This post updates link is invalid or expired.": "Este link de atualizações é inválido ou expirou.",
+  "New approved replies": "Novas respostas aprovadas",
+  "Open the post to read the newly approved replies.": "Abra a publicação para ler as novas respostas aprovadas.",
+  "This confirmation link expires after 24 hours.": "Este link de confirmação expira após 24 horas."
 }

@@ -27,10 +27,15 @@ pub(super) struct Config {
     wake: Arc<Notify>,
     unsubscribe_key: String,
     pub(super) daily_cap: i64,
+    pub(super) webhook_secret: Option<String>,
     pub(super) monthly_cap: i64,
 }
 
 impl Config {
+    #[cfg(test)]
+    pub(super) fn subscription_test_config()->Self {
+        Self { api_key:"dummy-subscription-test-key".into(),sender:"sender@example.test".into(),reviewer:"reviewer@example.test".into(),site_origin:"https://example.test".into(),wake:Arc::new(Notify::new()),unsubscribe_key:"dummy-test-signing-key".repeat(2),daily_cap:90,monthly_cap:2700,webhook_secret:Some("whsec_c3ludGhldGljLXNpZ25pbmcta2V5LTEyMzQ1Ng==".into()) }
+    }
     pub(super) fn from_env() -> Result<Self, String> {
         fn required(name: &str) -> Result<String, String> {
             std::env::var(name)
@@ -68,6 +73,7 @@ impl Config {
             reviewer,
             site_origin: site.origin().ascii_serialization(),
             wake: Arc::new(Notify::new()),
+            webhook_secret: std::env::var("UEC_COMMUNITY_EMAIL_WEBHOOK_SECRET").ok(),
             unsubscribe_key,daily_cap:cap("UEC_COMMUNITY_EMAIL_DAILY_CAP",90)?,monthly_cap:cap("UEC_COMMUNITY_EMAIL_MONTHLY_CAP",2700)?,
         })
     }
@@ -79,6 +85,17 @@ impl Config {
         )
     }
 
+    pub(super) fn subscription_token(&self,purpose:&str,id:Uuid)->String {
+        use hmac::{Hmac,Mac,KeyInit};
+        let mut mac=Hmac::<sha2_mac::Sha256>::new_from_slice(self.unsubscribe_key.as_bytes()).expect("configured key");
+        mac.update(b"uec-thread-subscription-v1:");mac.update(purpose.as_bytes());mac.update(id.as_bytes());
+        mac.finalize().into_bytes().iter().map(|b|format!("{b:02x}")).collect()
+    }
+    pub(super) fn site_origin(&self)->&str { &self.site_origin }
+    pub(super) fn message(&self,to:&str,subject:&str,text:&str)->serde_json::Value { json!({"from":self.sender,"to":[to],"reply_to":self.reviewer,"subject":subject,"text":text}) }
+    pub(super) async fn send(&self,http:&reqwest::Client,endpoint:&str,id:Uuid,message:&serde_json::Value)->Result<reqwest::StatusCode,reqwest::Error> {
+        http.post(endpoint).bearer_auth(&self.api_key).header("Idempotency-Key",id.to_string()).json(message).send().await.map(|r|r.status())
+    }
     fn unsubscribe_token(&self,id:Uuid)->String {
         use hmac::{Hmac,Mac,KeyInit};
         let mut mac=Hmac::<sha2_mac::Sha256>::new_from_slice(self.unsubscribe_key.as_bytes()).expect("HMAC accepts configured key");
@@ -240,6 +257,21 @@ fn classify_delivery(status: Result<reqwest::StatusCode, reqwest::Error>) -> Del
 // A reservation commits before networking. A process crash cannot erase its
 // budget use or reopen a retry window beyond Resend's 24-hour idempotency cache.
 enum Reserved { Idle, Processed, Ready { id:Uuid, attempt:i32 } }
+pub(super) async fn reserve_budget(tx: &deadpool_postgres::Transaction<'_>, config: &Config) -> Result<Option<chrono::DateTime<chrono::Utc>>, ()> {
+    tx.query_one("SELECT pg_advisory_xact_lock(773624109)",&[]).await.map_err(|_|())?;
+    let periods=tx.query_one("SELECT (clock_timestamp() AT TIME ZONE 'UTC')::date,date_trunc('month',clock_timestamp() AT TIME ZONE 'UTC')::date",&[]).await.map_err(|_|())?;
+    let day:chrono::NaiveDate=periods.get(0);let month:chrono::NaiveDate=periods.get(1);
+    let mut defer:Option<chrono::DateTime<chrono::Utc>>=None;
+    for (period,start,cap) in [("day",day,config.daily_cap),("month",month,config.monthly_cap)] {
+        tx.execute("INSERT INTO uec.community_email_send_budget(period,starts_on,attempts) VALUES($1,$2,0) ON CONFLICT DO NOTHING",&[&period,&start]).await.map_err(|_|())?;
+        let row=tx.query_one("SELECT attempts,CASE WHEN $1='day' THEN (starts_on+1)::timestamp AT TIME ZONE 'UTC' ELSE (starts_on+interval '1 month')::timestamp AT TIME ZONE 'UTC' END FROM uec.community_email_send_budget WHERE period=$1 AND starts_on=$2",&[&period,&start]).await.map_err(|_|())?;
+        if row.get::<_,i64>(0)>=cap {let next:chrono::DateTime<chrono::Utc>=row.get(1);defer=Some(defer.map_or(next,|old|old.max(next)));}
+    }
+    if defer.is_some() { return Ok(defer); }
+    tx.execute("UPDATE uec.community_email_send_budget SET attempts=attempts+1 WHERE (period='day' AND starts_on=$1) OR (period='month' AND starts_on=$2)",&[&day,&month]).await.map_err(|_|())?;
+    Ok(None)
+}
+
 async fn reserve_next(pool:&deadpool_postgres::Pool,config:&Config)->Result<Reserved,()> {
     let mut client=pool.get().await.map_err(|_|())?;
     let tx=client.transaction().await.map_err(|_|())?;
@@ -251,22 +283,12 @@ async fn reserve_next(pool:&deadpool_postgres::Pool,config:&Config)->Result<Rese
         tx.execute("UPDATE uec.community_email_outbox SET finished_at=clock_timestamp(),content=NULL,delivery_outcome='failed' WHERE id=$1",&[&id]).await.map_err(|_|())?;
         tx.commit().await.map_err(|_|())?;return Ok(Reserved::Processed)
     }
-    tx.query_one("SELECT pg_advisory_xact_lock(773624109)",&[]).await.map_err(|_|())?;
-    let periods=tx.query_one("SELECT (clock_timestamp() AT TIME ZONE 'UTC')::date,date_trunc('month',clock_timestamp() AT TIME ZONE 'UTC')::date",&[]).await.map_err(|_|())?;
-    let day:chrono::NaiveDate=periods.get(0);let month:chrono::NaiveDate=periods.get(1);
-    let mut defer:Option<chrono::DateTime<chrono::Utc>>=None;
-    for (period,start,cap) in [("day",day,config.daily_cap),("month",month,config.monthly_cap)] {
-        tx.execute("INSERT INTO uec.community_email_send_budget(period,starts_on,attempts) VALUES($1,$2,0) ON CONFLICT DO NOTHING",&[&period,&start]).await.map_err(|_|())?;
-        let row=tx.query_one("SELECT attempts,CASE WHEN $1='day' THEN (starts_on+1)::timestamp AT TIME ZONE 'UTC' ELSE (starts_on+interval '1 month')::timestamp AT TIME ZONE 'UTC' END FROM uec.community_email_send_budget WHERE period=$1 AND starts_on=$2",&[&period,&start]).await.map_err(|_|())?;
-        if row.get::<_,i64>(0)>=cap {let next:chrono::DateTime<chrono::Utc>=row.get(1);defer=Some(defer.map_or(next,|old|old.max(next)));}
-    }
-    if let Some(next)=defer {
+    if let Some(next)=reserve_budget(&tx,config).await? {
         // Only jobs known never to have attempted delivery can extend. Legacy
         // jobs and attempted jobs retain their existing bounded retry deadline.
         tx.execute("UPDATE uec.community_email_outbox SET next_attempt_at=$2::timestamptz,expires_at=CASE WHEN attempts=0 AND budget_defer_allowed THEN GREATEST(expires_at,$2::timestamptz+interval '1 day') ELSE expires_at END WHERE id=$1",&[&id,&next]).await.map_err(|_|())?;
         tx.commit().await.map_err(|_|())?;return Ok(Reserved::Processed)
     }
-    tx.execute("UPDATE uec.community_email_send_budget SET attempts=attempts+1 WHERE (period='day' AND starts_on=$1) OR (period='month' AND starts_on=$2)",&[&day,&month]).await.map_err(|_|())?;
     let attempt=previous+1;
     tx.execute("UPDATE uec.community_email_outbox SET attempts=$2,next_attempt_at=clock_timestamp()+interval '30 seconds',expires_at=LEAST(expires_at,clock_timestamp()+interval '24 hours') WHERE id=$1",&[&id,&attempt]).await.map_err(|_|())?;
     tx.commit().await.map_err(|_|())?;
@@ -305,7 +327,8 @@ async fn deliver_next(pool:&deadpool_postgres::Pool,http:&reqwest::Client,config
     Ok(true)
 }
 
-pub(super) async fn run(pool: deadpool_postgres::Pool, config: Config) {
+pub(super) async fn run(api: ApiState, config: Config, subscriptions: bool) {
+    let Some(pool) = api.community_database.as_ref() else { return; };
     let Ok(http) = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(8))
@@ -315,6 +338,12 @@ pub(super) async fn run(pool: deadpool_postgres::Pool, config: Config) {
         return;
     };
     loop {
+        if let Ok(mut client)=pool.get().await {
+            if let Ok(tx)=client.transaction().await {
+                if super::subscriptions::maintenance_cleanup(&tx).await.is_ok() { let _=tx.commit().await; }
+                else { eprintln!("{}", r#"{"event":"community_subscription_cleanup_unavailable"}"#); }
+            }
+        }
         let cleaned = match pool.get().await {
             Ok(client) => {
                 let outbox=client.execute("DELETE FROM uec.community_email_outbox WHERE expires_at <= now()",&[]).await.is_ok();
@@ -329,7 +358,12 @@ pub(super) async fn run(pool: deadpool_postgres::Pool, config: Config) {
             for _ in 0..10 {
                 match deliver_next(&pool, &http, &config, "https://api.resend.com/emails").await {
                     Ok(true) => tokio::time::sleep(Duration::from_secs(1)).await,
-                    Ok(false) => break,
+                    Ok(false) => {
+                        if subscriptions {
+                            match super::subscriptions::deliver_next(&api, &http, &config, "https://api.resend.com/emails").await { Ok(true) => { tokio::time::sleep(Duration::from_secs(1)).await; continue; }, Ok(false) => {}, Err(()) => eprintln!("{}", r#"{"event":"community_subscription_job_unavailable"}"#) }
+                        }
+                        break;
+                    },
                     Err(()) => {
                         eprintln!("{}", r#"{"event":"community_email_job_unavailable"}"#);
                         break;
@@ -412,6 +446,7 @@ mod tests {
         let mut settings =
             CommunityConfig::local_pilot(false, 30, 7, 14, 1000, 1000, token.into()).unwrap();
         let mail = Config {
+            webhook_secret: None,
             api_key: "placeholder-provider-key".into(),
             sender: "sender@example.test".into(),
             reviewer: "review@example.test".into(),

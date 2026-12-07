@@ -16,6 +16,7 @@
   const fixtureEnabled = import.meta.env.VITE_COMMUNITY_ENABLED === 'true' || import.meta.env.VITE_COMMUNITY_PILOT === 'true';
   let capability = $state<'loading' | 'enabled' | 'disabled'>(fixtureEnabled ? 'enabled' : 'loading');
   let emailUpdatesEnabled = $state(false);
+  let threadUpdatesEnabled = $state(false);
   let communityReleasePublished = $state(false);
   const contributing = $derived(formKind === 'facility' || formKind === 'evidence' || formKind === 'general');
   const subtypes = $derived(contributing ? [...(!SECURE_INBOX_LOCAL?[{kind:'general',label:'General post'}]:[]),{kind:'facility',label:'New facility'},{kind:'evidence',label:'Evidence'}] : [{kind:'correction',label:'Correction'},{kind:'duplicate',label:'Duplicate'},{kind:'privacy_removal',label:'Privacy / removal'},{kind:'bug',label:'Website bug'}]);
@@ -36,6 +37,7 @@
     const result = await communityCapabilities(fetch, true);
     capability = result.enabled ? 'enabled' : 'disabled';
     emailUpdatesEnabled = result.emailUpdatesEnabled === true;
+    threadUpdatesEnabled = result.threadUpdatesEnabled === true;
   }
   $effect(() => { if (!SECURE_INBOX_LOCAL && (capability === 'enabled' || formKind === 'bug') && !Form && !loadError) void loadForm(); });
   $effect(() => { if (SECURE_INBOX_LOCAL && !SecureFlow && !loadError) void loadSecureFlow(); });
@@ -90,7 +92,7 @@
         {:else if capability === 'disabled' && formKind !== 'bug'}<section class="unavailable"><h2>{tr('Submissions are unavailable', $language)}</h2><p>{tr('For corrections or privacy requests, contact', $language)} <a href="mailto:untileverycageproject@protonmail.com">untileverycageproject@protonmail.com</a>.</p><button type="button" onclick={() => void loadCapability()}>{tr('Retry', $language)}</button></section>
         {:else if loadError}<p role="alert">{tr(loadError, $language)}</p><button type="button" onclick={() => window.location.reload()}>{tr('Retry', $language)}</button>
         {:else if Form}
-          <Form kind={formKind} bind:draft={drafts[formKind]} {targetRecordId} {returnMapHref} {emailUpdatesEnabled} publicLayout onreceived={received} onbusychange={value => submitting = value} />
+          <Form kind={formKind} bind:draft={drafts[formKind]} {targetRecordId} {returnMapHref} {emailUpdatesEnabled} {threadUpdatesEnabled} publicLayout onreceived={received} onbusychange={value => submitting = value} />
         {:else}<p role="status">{tr('Loading form…', $language)}</p>{/if}
       </div>
     </div>

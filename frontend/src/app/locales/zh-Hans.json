@@ -1558,5 +1558,17 @@
   "Open a record’s Source tab for its source, links and dates. Government records can be outdated or contain errors, so it’s worth checking the original.": "打开记录的“来源”标签页，即可查看来源、链接和日期。政府记录可能过时或存在错误，建议查看原始资料。",
   "A moderator checks posts and replies before publication. We review the evidence behind claims separately.": "版主会在发布前审核帖子和回复。我们会另行审查相关说法的证据。",
   "Updates to facility records go through a separate review.": "设施记录的更新会另行审核。",
-  "Keep your private tracking link so you can check back. An optional email lets the project team follow up with you privately.": "请保存私人跟踪链接，以便回来查看进展。你可以选填邮箱，方便项目团队私下联系你。"
+  "Keep your private tracking link so you can check back. An optional email lets the project team follow up with you privately.": "请保存私人跟踪链接，以便回来查看进展。你可以选填邮箱，方便项目团队私下联系你。",
+  "Email me approved replies to this post.": "通过电子邮件接收此帖已获批准的回复。",
+  "Confirm by email to follow this post for up to 180 days.": "通过电子邮件确认，即可关注此帖最多180天。",
+  "Confirm post updates": "确认帖子更新",
+  "Post updates are now enabled for up to 180 days.": "已启用帖子更新，有效期最长180天。",
+  "Stop post updates": "停止帖子更新",
+  "Updates to this post have been stopped.": "已停止此帖的更新通知。",
+  "Confirm to receive approved replies to this post.": "确认接收此帖已获批准的回复。",
+  "Stop emails about approved replies to this post.": "停止接收有关此帖已获批准回复的电子邮件。",
+  "This post updates link is invalid or expired.": "此帖子更新链接无效或已过期。",
+  "New approved replies": "新获批准的回复",
+  "Open the post to read the newly approved replies.": "打开帖子，阅读新获批准的回复。",
+  "This confirmation link expires after 24 hours.": "此确认链接将在24小时后过期。"
 }

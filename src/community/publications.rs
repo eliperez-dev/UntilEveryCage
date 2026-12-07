@@ -172,6 +172,7 @@ async fn publish(
         ||record_operator_event(&tx,id,"publish_contribution","eligible",None,None,&actor).await.is_err()
         ||tx.execute("UPDATE uec.community_submissions SET status='published',updated_at=clock_timestamp() WHERE submission_id=$1",&[&id]).await.is_err(){return unavailable()}
     if cs.config.email.is_some(){if let Some(message)=email::status_message("published"){if email::enqueue(&tx,Uuid::new_v4(),id,"status_update",Some(message)).await.is_err(){return unavailable()}}}
+    if cs.config.subscriptions_enabled && subscriptions::published(&tx,id,contribution,parent_id,version).await.is_err() { return unavailable(); }
     let review_token=match revisions::current_token(&tx,id).await{Ok(value)=>value,Err(_)=>return unavailable()};
     if tx.commit().await.is_err(){return unavailable()}
     if let Some(config)=&cs.config.email{config.wake_worker()}

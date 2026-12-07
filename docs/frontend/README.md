@@ -696,10 +696,21 @@ approved public versions. Intake never automatically changes the
 curated map, graph or counts. The [contribution contract](../governance/user-submitted-data.md)
 and [production runbook](../deployment/production-operations.md) own operational details.
 Email preference links use `#/email-preferences` with a private fragment capability.
+
+When capabilities enable post subscriptions, public-post and reply forms reveal
+“Email me approved replies to this post.” below a nonempty follow-up email. It is
+checked for a new draft; hiding/revealing it while editing preserves an explicit
+opt-out. Clearing the email or public-posting consent excludes subscription fields
+from submission. Private reports never offer it. Explain mailbox confirmation
+and the 180-day period beside the option and on the received confirmation.
+Preference links render explicit Confirm post updates / Stop post updates actions;
+opening the link alone never mutates consent. After success remove its secret
+from the address bar. Email and thread links preserve the selected language.
 Opening the page does not unsubscribe; an explicit action POSTs it in the body.
 Stopping email deletes that submission contact and queued recipient jobs, while
 preserving the contribution and tracking. Status/follow-up email contains no
-promotional content. Public thread subscriptions remain deferred.
+promotional content. Thread follows use separate confirmation and unsubscribe
+capabilities and remain disabled unless the server explicitly enables them.
 
 Maintainers access `#/contribution-review` with the contribution service's
 operator token. In split-service local previews, public intake/status and

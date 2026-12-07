@@ -217,8 +217,29 @@ Each contributor email has an explicit unsubscribe link. Its independent HMAC
 capability travels in the fragment and a POST body; it only revokes that
 submission contact and cancels recipient mail, not tracking or publication.
 Opening a link alone does not change preferences. No newsletter, promotional
-mail or public-thread subscription is introduced. Existing contributors are not
-enrolled in a future subscription system by this change.
+mail is introduced. Existing contributors are not enrolled in thread subscriptions.
+
+Confirmed thread follows are a separate, default-off capability. New public-post
+and reply forms show a checked follow option only after email follow-up is enabled
+and an address is entered. Visitors can uncheck it independently of status emails.
+Activation requires an explicit mailbox confirmation. Pending requests expire
+after 24 hours; confirmed subscriptions expire 180 days after confirmation,
+without extension from passive delivery or repeated confirmation. A retained
+private receipt and opted-in contact can request a fresh confirmation after expiry.
+One confirmed subscription per mailbox/thread prevents duplicate delivery.
+
+Only newly approved replies generate notices, grouped over ten minutes. Private
+notes, raw submissions and reply bodies are excluded from thread email. Send-time
+checks enforce current source/thread/reply visibility and subscription consent.
+Unsubscribe erases that follow and its jobs without changing the public post,
+tracking or separate status-email contact. Removing/restricting an originating
+submission or root erases affected follows/jobs; routine intake expiry does not
+erase an independently confirmed follow or approved public version. Signed
+provider complaints/bounces cancel follows for the affected mailbox. Completed
+jobs clear message bodies immediately; notification/event metadata expires within
+seven days, and pending work remains bounded by subscription and retry expiry.
+Subscribers, their addresses and the threads they follow remain restricted.
+No visitor account or public follower history is created.
 
 `UEC_COMMUNITY_PUBLIC_ENABLED` controls public access. Apply migrations 123–133 and
 the restricted-role grants in the production runbook before enabling it. No

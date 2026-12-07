@@ -475,6 +475,40 @@ and returns `{unsubscribed:true}`, deletes that contact and cancels recipient jo
 It does not change submission content/status, tracking or public versions. Invalid
 credentials are a generic 404. An email preferences GET does not mutate state.
 
+### Confirmed post subscriptions (default off)
+
+With `UEC_COMMUNITY_SUBSCRIPTIONS_ENABLED=true`, capabilities additionally return
+`thread_updates_enabled:true`. Public-post/reply intake may include
+`thread_updates:true` with `email_updates:true`, `contact_email`, publication
+consent and an optional supported `email_locale` (default `en`). Private reports
+cannot subscribe. These fields are excluded from the stored claim/public DTOs;
+consent and address are private subscription data. Visitor receipts additionally
+return `thread_updates_pending:true` when a confirmation was queued.
+
+`POST /api/community/subscriptions/confirm` and `/unsubscribe` accept only
+`subscription_id` UUID and `token` hex64 in the JSON body, returning respectively
+`{confirmed:true}` and `{unsubscribed:true}`. Separate purpose-bound capabilities
+are delivered in fragment links. GET never changes consent. Confirmation is
+idempotent and does not extend an already confirmed expiry. Invalid, removed or
+expired confirmations return generic 404; a valid unsubscribe remains idempotent.
+
+`POST /api/community/subscriptions` accepts `submission_id`, `receipt_secret` and
+optional `locale`. A valid, unexpired private visitor receipt, public-post consent
+and retained opted-in contact may request/retry a confirmation. Repeating an
+unexpired pending/confirmed request does not enqueue more mail. Admission is
+bounded to three new confirmations per address/day and 10,000 retained follows.
+
+`POST /api/community/email/events` accepts raw provider webhook bodies up to
+32 KiB. Verify the signature and five-minute timestamp window before processing;
+deduplicate event IDs. Bounce, complaint and suppression events cancel matching
+private subscriptions/jobs. No webhook body or recipient list is logged/retained.
+
+Only first publication of a new reply records an event; approval retries and
+edits do not. A bounded worker groups replies for ten minutes and shares the
+existing sending budget. It checks current thread/reply/source eligibility and
+consent before sending. Emails contain a localized notice and public thread link,
+without reply bodies. Subscriber identities/counts never enter public thread DTOs.
+
 Private queue rows add `private_payload_expires_at` and `expiry_warning` for
 unresolved retained payloads within 30 days of expiry. Private operations health
 adds queue `expiring_soon` and optional email `budget` with `daily_used`,

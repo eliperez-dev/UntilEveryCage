@@ -32,9 +32,11 @@ export type ContributionDraft = Readonly<{
   page_url?: string;
   contact_email?: string;
   email_updates?: true;
+  thread_updates?: true;
+  email_locale?: string;
   consent: true;
 }>;
-export type Receipt = Readonly<{ submission_id: string; receipt_secret: string; status: 'received' }>;
+export type Receipt = Readonly<{ submission_id: string; receipt_secret: string; status: 'received'; thread_updates_pending?: true }>;
 export type StatusResult = Readonly<{ submission_id: string; status: ContributionStatus; public_record_url?: string; public_contribution_url?: string }>;
 export type ReviewRow = Readonly<{
   author_role?:AuthorRole;
@@ -95,7 +97,7 @@ export async function reviewFailure(response:Response):Promise<CommunityError|un
 }
 export function isReviewConflict(error:unknown):boolean{return error instanceof CommunityError&&['conflict','request-conflict','review-required'].includes(error.category);}
 export type FetchLike = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
-export type CommunityCapabilities = Readonly<{ enabled: boolean; types: readonly ContributionKind[]; emailUpdatesEnabled?: true; repliesEnabled?: true; reportsEnabled?:true }>;
+export type CommunityCapabilities = Readonly<{ enabled: boolean; types: readonly ContributionKind[]; emailUpdatesEnabled?: true; repliesEnabled?: true; reportsEnabled?:true; threadUpdatesEnabled?:true }>;
 
 let capabilitiesRequest: Promise<CommunityCapabilities> | undefined;
 
@@ -109,6 +111,7 @@ export function communityCapabilities(fetcher: FetchLike = fetch, refresh = fals
       const value = record(await response.json());
       if (value.enabled !== true || !Array.isArray(value.types) || value.types.length < 5 || value.types.length > KINDS.size || new Set(value.types).size !== value.types.length || value.types.some(type => typeof type !== 'string' || !KINDS.has(type as ContributionKind))) return { enabled: false, types: [] };
       return { enabled: true, types: value.types as ContributionKind[],
+        ...(value.thread_updates_enabled === true ? { threadUpdatesEnabled:true as const } : {}),
         ...(value.email_updates_enabled === true ? { emailUpdatesEnabled: true as const } : {}),
         ...(value.replies_enabled === true ? { repliesEnabled: true as const } : {}),
         ...(value.reports_enabled === true ? { reportsEnabled:true as const } : {}) };
@@ -163,7 +166,7 @@ function parseReceipt(value: unknown): Receipt {
   const submission_id = string(row, 'submission_id', 36)!;
   const receipt_secret = string(row, 'receipt_secret', 80)!;
   if (!UUID.test(submission_id) || row.status !== 'received') throw new CommunityError('invalid', 'The community service returned an invalid response.');
-  return { submission_id, receipt_secret, status: 'received' };
+  return { submission_id, receipt_secret, status: 'received', ...(row.thread_updates_pending === true ? {thread_updates_pending:true as const} : {}) };
 }
 export function parseAuthorRole(value:unknown):AuthorRole {
   if(value===undefined)return 'community';
@@ -279,6 +282,7 @@ export function validateContributionDraft(draft: ContributionDraft, requirePrima
   if (draft.kind === 'bug' && (!draft.description?.trim() || !draft.reproduction_steps?.trim())) throw new CommunityError('invalid', 'Describe the issue and how to reproduce it.');
   if (draft.kind !== 'bug' && (draft.expected_behavior !== undefined || draft.reproduction_steps !== undefined || draft.page_url !== undefined)) throw new CommunityError('invalid', 'Bug report fields require a bug report.');
   if (draft.page_url) safeHttpUrl(draft.page_url, 1000);
+  if (draft.thread_updates && (!draft.email_updates || !draft.contact_email || !draft.publication_consent || !["general","facility","evidence","reply"].includes(draft.kind))) throw new CommunityError("invalid", "Enter an email address for updates.");
   if (draft.email_updates && !draft.contact_email) throw new CommunityError('invalid', 'Enter an email address for updates.');
   if (draft.contact_email !== undefined && (draft.contact_email.length > 254 || !/^[^\s@]+@[^\s@]+$/.test(draft.contact_email))) throw new CommunityError('invalid', 'Enter a valid email address or leave it blank.');
   if (draft.target_record_id && !UUID.test(draft.target_record_id)) throw new CommunityError('invalid', 'Enter a valid record identifier.');

@@ -7,12 +7,13 @@
   let { parentId, returnMapHref = '#/map', moderatorName, submitOverride, onbusychange }: { parentId:string; returnMapHref?:string;moderatorName?:string;submitOverride?(payload:ContributionDraft):Promise<void>;onbusychange?(busy:boolean):void } = $props();
   let username=$state(''), message=$state(''), email=$state(''), permission=$state(false), closed=$state(false), busy=$state(false), error=$state('');
   let enabled=$state<boolean|null>(null), emailUpdates=$state(false), receipt=$state<Receipt|null>(null), copied=$state(false), copyFailed=$state(false);
+  let threadUpdatesEnabled=$state(false), threadUpdates=$state(true);
   let errors=$state<Record<string,string>>({});
   let detailsOpen = $state(false);
   let form = $state<HTMLFormElement>();
   const repository=createCommunityRepository();
   $effect(()=>{if(moderatorName)username=moderatorName;});
-  async function capabilities() { const value=await communityCapabilities(fetch,true); enabled=value.enabled && value.repliesEnabled === true; emailUpdates=value.emailUpdatesEnabled===true; }
+  async function capabilities() { const value=await communityCapabilities(fetch,true); enabled=value.enabled && value.repliesEnabled === true; emailUpdates=value.emailUpdatesEnabled===true; threadUpdatesEnabled=value.threadUpdatesEnabled===true; }
   onMount(()=>{void capabilities();});
   async function send(event:SubmitEvent) {
     event.preventDefault();if(busy)return;errors={};error='';
@@ -27,7 +28,7 @@
       return;
     }
     busy=true;onbusychange?.(true);
-    try { const payload:ContributionDraft={kind:'reply',parent_contribution_id:parentId,description:message.trim(),publication_consent:true,consent:true,...(username.trim()?{public_username:username.trim()}:{}),...(email.trim()?{contact_email:email.trim(),...(emailUpdates?{email_updates:true as const}:{})}:{})};if(submitOverride)await submitOverride(payload);else receipt=await repository.submit(payload); }
+    try { const payload:ContributionDraft={kind:'reply',parent_contribution_id:parentId,description:message.trim(),publication_consent:true,consent:true,...(username.trim()?{public_username:username.trim()}:{}),...(email.trim()?{contact_email:email.trim(),...(emailUpdates?{email_updates:true as const}:{}),...(emailUpdates&&threadUpdatesEnabled&&threadUpdates?{thread_updates:true as const,email_locale:$language}:{})}:{})};if(submitOverride)await submitOverride(payload);else receipt=await repository.submit(payload); }
     catch(cause){if(cause instanceof CommunityError&&cause.category==='closed')closed=true;error=cause instanceof CommunityError?cause.message:'Your reply could not be sent. Try again.';}
     finally{busy=false;onbusychange?.(false);}
   }
@@ -50,6 +51,7 @@
     <div class="reply-confirmation" role="status">
       <h2 id="reply-heading">{tr('Reply sent for review', $language)}</h2>
       <p>{tr('Your reply will appear here after moderator approval.', $language)}</p>
+      {#if receipt.thread_updates_pending}<p class="help">{tr('Confirm by email to follow this post for up to 180 days.', $language)}</p>{/if}
       <div class="receipt-actions">
         <a class="primary" href={trackingHref(receipt, returnMapHref)}>{tr('Track reply', $language)}</a>
         <button type="button" onclick={copy}>{tr(copied ? 'Copied' : 'Copy tracking link', $language)}</button>
@@ -103,6 +105,10 @@
               aria-invalid={errors.email ? 'true' : undefined} aria-describedby={errors.email ? 'reply-email-help reply-email-error' : 'reply-email-help'} />
           </label>
           <p class="help" id="reply-email-help">{tr('Your email stays private and is kept for up to 180 days for submission status updates and private moderator follow-ups. No spam or promotions. You can stop these emails at any time using the link in an email.', $language)}</p>
+          {#if threadUpdatesEnabled && emailUpdates && email.trim()}
+            <label class="permission"><input name="thread_updates" type="checkbox" bind:checked={threadUpdates} /><span>{tr('Email me approved replies to this post.', $language)}</span></label>
+            <p class="help">{tr('Confirm by email to follow this post for up to 180 days.', $language)}</p>
+          {/if}
           {#if errors.email}<p class="error" id="reply-email-error" role="alert">{tr(errors.email, $language)}</p>{/if}
         </div>
         {#if error}<p class="error" role="alert">{tr(error, $language)}</p>{/if}

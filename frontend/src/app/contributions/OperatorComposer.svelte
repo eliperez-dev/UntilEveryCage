@@ -16,7 +16,8 @@
   let attempt:{body:string;id:string}|null=null;
   const repository=createCommunityRepository(),publications=createReviewedContributionsRepository();
   const choices=[{kind:'general',label:'General post'},{kind:'facility',label:'New facility'},{kind:'evidence',label:'Evidence'},{kind:'reply',label:'Reply to a thread'}] as const;
-  onMount(()=>{void communityCapabilities().then(value=>{emailUpdates=value.emailUpdatesEnabled===true;});return()=>{++lookup;lookupController?.abort();};});
+  let threadUpdatesEnabled=$state(false);
+  onMount(()=>{void communityCapabilities().then(value=>{emailUpdates=value.emailUpdatesEnabled===true;threadUpdatesEnabled=value.threadUpdatesEnabled===true;});return()=>{++lookup;lookupController?.abort();};});
   function working(value:boolean){busy=value;onbusychange?.(value);}
   async function submit(payload:ContributionDraft){
     const submission={...payload,public_username:publicName};
@@ -54,7 +55,7 @@
     <form class="thread-picker" onsubmit={find}><label>{tr('Community thread link or ID',$language)}<input bind:value={threadInput} maxlength="2048" disabled={busy||finding} autocomplete="off" /></label><button type="submit" disabled={busy||finding}>{tr(finding?'Loading thread…':'Load thread',$language)}</button></form>
     {#if threadError}<p role="alert" class="error">{tr(threadError,$language)}</p>{/if}
     {#if thread}<div class="thread-context"><span>{tr('Replying to',$language)}</span><h3>{thread.title}</h3><p>{tr('Started by',$language)} {thread.public_username||tr('Anonymous',$language)}</p><a href={`#/community/contributions/${thread.contribution_id}`} target="_blank" rel="noreferrer">{tr('Open thread',$language)} ↗</a></div>{#key thread.contribution_id}<ReplyComposer parentId={thread.contribution_id} moderatorName={publicName} submitOverride={submit} onbusychange={working} />{/key}{/if}
-  {:else}<ContributionForm {kind} publicLayout bind:draft={drafts[kind]} moderatorName={publicName} submitLabel="Review moderator post" emailUpdatesEnabled={emailUpdates} submitOverride={submit} onbusychange={working} />{/if}
+  {:else}<ContributionForm {kind} publicLayout bind:draft={drafts[kind]} moderatorName={publicName} submitLabel="Review moderator post" emailUpdatesEnabled={emailUpdates} {threadUpdatesEnabled} submitOverride={submit} onbusychange={working} />{/if}
 </section>
 <style>
   .operator-composer { max-width: 52rem; margin: .8rem 0 1.25rem; padding: clamp(.8rem, 2.55vw, 1.35rem); border: 1px solid var(--line); border-radius: .4rem; background: var(--panel); min-width: 0; }

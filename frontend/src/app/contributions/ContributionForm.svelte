@@ -9,7 +9,7 @@
   import PostComposerSurface from './PostComposerSurface.svelte';
   import ContributionRecordPicker from './ContributionRecordPicker.svelte';
   import { buildIntakePayload, emptyIntakeDraft, intakeTitles, validateIntakeDraft, type IntakeDraft, type IntakeErrors } from './contributionForm';
-  let { kind = 'facility', draft = $bindable(emptyIntakeDraft()), targetRecordId = '', returnMapHref = '#/map', emailUpdatesEnabled = false, publicationEnabled = true, publicLayout = false, onreceived, onbusychange, submitOverride, moderatorName, submitLabel }: { kind?: SubmissionKind; draft?: IntakeDraft; targetRecordId?: string; returnMapHref?: string; emailUpdatesEnabled?: boolean; publicationEnabled?: boolean; publicLayout?: boolean; onreceived?(receipt: Receipt): void; onbusychange?(busy: boolean): void; submitOverride?(payload: ContributionDraft): Promise<void>; moderatorName?:string;submitLabel?:string } = $props();
+  let { kind = 'facility', draft = $bindable(emptyIntakeDraft()), targetRecordId = '', returnMapHref = '#/map', emailUpdatesEnabled = false, threadUpdatesEnabled = false, publicationEnabled = true, publicLayout = false, onreceived, onbusychange, submitOverride, moderatorName, submitLabel }: { kind?: SubmissionKind; draft?: IntakeDraft; targetRecordId?: string; returnMapHref?: string; emailUpdatesEnabled?: boolean; threadUpdatesEnabled?: boolean; publicationEnabled?: boolean; publicLayout?: boolean; onreceived?(receipt: Receipt): void; onbusychange?(busy: boolean): void; submitOverride?(payload: ContributionDraft): Promise<void>; moderatorName?:string;submitLabel?:string } = $props();
   let form: HTMLFormElement;
   let busy = $state(false), submitError = $state('');
   let errors = $state<IntakeErrors>({});
@@ -61,7 +61,7 @@
     const requestKind = kind, requestDraft = draft;
     busy = true; onbusychange?.(true);
     try {
-      const payload = buildIntakePayload(requestKind, { ...requestDraft, publicationConsent: publicationEnabled && requestDraft.publicationConsent }, emailUpdatesEnabled);
+      const payload = buildIntakePayload(requestKind, { ...requestDraft, publicationConsent: publicationEnabled && requestDraft.publicationConsent }, emailUpdatesEnabled, threadUpdatesEnabled, $language);
       if (submitOverride) await submitOverride(payload);
       else { const receipt = await repository.submit(payload); if (kind === requestKind && draft === requestDraft) onreceived?.(receipt); }
     }
@@ -239,6 +239,10 @@
         aria-invalid={errors.contactEmail ? 'true' : undefined} aria-describedby={errors.contactEmail ? 'contact-help contact-error' : 'contact-help'} />
     </label>
     <p id="contact-help" class="field-help">{tr('Your email stays private and is kept for up to 180 days for submission status updates and private moderator follow-ups. No spam or promotions. You can stop these emails at any time using the link in an email.', $language)}</p>
+    {#if threadUpdatesEnabled && emailUpdatesEnabled && publicPost && draft.contactEmail.trim()}
+      <label class="consent"><input name="thread_updates" type="checkbox" bind:checked={draft.threadUpdates} /><span>{tr('Email me approved replies to this post.', $language)}</span></label>
+      <p class="field-help">{tr('Confirm by email to follow this post for up to 180 days.', $language)}</p>
+    {/if}
     {#if errors.contactEmail}<span id="contact-error" class="field-error" role="alert">{tr(errors.contactEmail, $language)}</span>{/if}
   </div>
 {/snippet}
