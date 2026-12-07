@@ -761,13 +761,18 @@ and required public unreviewed-community context.
   statistics, with larger, semibold labels, padded touch targets and a visible
   hover state. Keep its prose short and direct; retain specific source, review
   and technology details where they explain credibility or how the site works.
-  How to use holds map search, sharing and the pin legend. Records
-  holds opening/sharing records and the APHIS annual, inspection and Column E
-  report guidance. FAQ groups expandable practical questions about discovery,
+  How to use starts with the pin legend, followed by map search and opening or
+  sharing a record. Reports holds the APHIS annual, inspection and Column E
+  guidance. Connections explains record relationships and their evidence with
+  explicitly labeled image placeholders. Contribute explains Community posting,
+  public visibility, optional anonymous display, private follow-up and tracking.
+  FAQ keeps short, friendly answers and specific credibility/technology details.
+  It groups practical questions about discovery,
   records/data, contributions and help. Keep the release explanation and runtime
   newest release date, project links and existing report examples.
   Only the selected panel is mounted. An explicit `tab` URL parameter selects
-  How to use, Records or FAQ; existing `section` links retain their earlier FAQ
+  How to use, Reports, Connections, Contribute or FAQ. The old `tab=records`
+  opens Reports; existing `section` links retain their earlier FAQ
   meanings, including the legacy `records` alias for Technology. Tab links retain
   language and safe return-map context and support native Back/Forward.
   About and the landing page share coverage totals. Only the figures show

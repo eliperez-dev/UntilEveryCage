@@ -15,10 +15,13 @@ for (const width of [320, 390, 1280]) test(`About tabs organize the existing gui
   await page.setViewportSize({ width, height: 900 });
   await page.goto('./?lang=en#/about?map=' + encodeURIComponent(map));
   const tabs = page.getByRole('navigation', { name: 'About sections' });
-  await expect(tabs.getByRole('link')).toHaveText(['How to use', 'Records', 'FAQ']);
+  await expect(tabs.getByRole('link')).toHaveText(['How to use', 'Reports', 'Connections', 'Contribute', 'FAQ']);
   await expect(tabs.getByRole('link', { name: 'How to use', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('heading', { name: 'How to use the map', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'What the pins mean', exact: true })).toBeVisible();
+  await expect(page.locator('.about-guide h2')).toHaveText(['What the pins mean', 'How to use the map', 'Open and share a record']);
+  await expect(page.getByRole('heading', { name: 'Share a map view', exact: true })).toHaveCount(0);
+  await expect(page.locator('.guide-figure img')).toHaveCount(4);
   await expect(page.getByRole('heading', { name: 'APHIS research reports', exact: true })).toHaveCount(0);
   await expect(page.locator('.faq-page')).toHaveCount(0);
   const coverage = (await page.locator('.about-coverage').boundingBox())!;
@@ -30,14 +33,31 @@ for (const width of [320, 390, 1280]) test(`About tabs organize the existing gui
     await expect(link).toHaveCSS('font-weight', '600');
   }
 
-  await tabs.getByRole('link', { name: 'Records', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Open and share a record', exact: true })).toBeVisible();
+  await tabs.getByRole('link', { name: 'Reports', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Open and share a record', exact: true })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'APHIS research reports', exact: true })).toBeVisible();
   await expect(page.getByText('Column E narrative', { exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'How to use the map', exact: true })).toHaveCount(0);
   await expect(page.locator('.faq-page')).toHaveCount(0);
   expect(new URLSearchParams(new URL(page.url()).hash.split('?')[1]).get('map')).toBe(map);
   expect(new URL(page.url()).searchParams.get('lang')).toBe('en');
+
+  await tabs.getByRole('link', { name: 'Connections', exact: true }).click();
+  await expect(page.locator('.about-guide h2')).toHaveText(['Connections in a record', 'Read a connection', 'Check the evidence']);
+  await expect(page.locator('.about-guide img')).toHaveCount(0);
+  await expect(page.locator('.guide-placeholder[role="img"]')).toHaveCount(2);
+  for (const placeholder of await page.locator('.guide-placeholder').all()) await expect(placeholder).toContainText('Placeholder:');
+  await expect(page.getByText('An inference score describes that match.', { exact: false })).toContainText('not a measured probability');
+  await expect(page.getByRole('heading', { name: 'APHIS research reports', exact: true })).toHaveCount(0);
+  await tabs.getByRole('link', { name: 'Contribute', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Your name and email', exact: true })).toBeVisible();
+  await expect(page.getByText('Leave Public username blank', { exact: false })).toContainText('Anonymous');
+  await expect(page.getByText('Anonymous posting hides your name', { exact: false })).toContainText('does not make your connection anonymous');
+  await expect(page.getByText('Post my contribution to the community board is checked by default.', { exact: false })).toContainText('Uncheck it');
+  for (const [name, path] of [['Contribute', 'contribute'], ['Community', 'community'], ['Track a submission', 'contribution-status'], ['Report a privacy concern', 'contribute?type=privacy_removal']] as const) {
+    await expect(page.locator('.about-guide').getByRole('link', { name, exact: true })).toHaveAttribute('href', '#/' + path + (path.includes('?') ? '&' : '?') + 'map=' + encodeURIComponent(map));
+  }
+  await tabs.getByRole('link', { name: 'Reports', exact: true }).click();
 
   await tabs.getByRole('link', { name: 'FAQ', exact: true }).click();
   await expect.poll(() => page.locator('.faq-page details').count()).toBeGreaterThanOrEqual(12);
@@ -47,7 +67,7 @@ for (const width of [320, 390, 1280]) test(`About tabs organize the existing gui
   await expect(page.locator('.about-guide')).toHaveCount(0);
   await expect(page.locator('.faq-page details[open]')).toHaveCount(0);
   await page.goBack();
-  await expect(tabs.getByRole('link', { name: 'Records', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(tabs.getByRole('link', { name: 'Reports', exact: true })).toHaveAttribute('aria-current', 'page');
   await page.goForward();
   await expect(tabs.getByRole('link', { name: 'FAQ', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -64,17 +84,19 @@ test('FAQ answers support keyboard disclosure and data links retain map context'
   await expect(page.locator('.data-tabs').getByRole('link', { name: 'Downloads', exact: true })).toHaveAttribute('aria-current', 'page');
   await page.goBack();
   await page.getByText('Does an approved Community post change the map?', { exact: true }).click();
-  await expect(page.getByText('No. Publishing a post and updating the facility records are separate decisions.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Not automatically. We review updates to facility records separately from publishing Community posts.', { exact: true })).toBeVisible();
 });
 
-test('legacy FAQ sections keep their meaning while explicit Records tabs remain separate', async ({ page }) => {
+test('legacy FAQ sections keep their meaning while the old Records tab becomes Reports', async ({ page }) => {
   await page.goto('./?lang=en#/about/faq?map=' + encodeURIComponent(map));
   await expect.poll(() => new URL(page.url()).hash).toBe('#/about?section=records&map=' + encodeURIComponent(map));
   await expect(page.getByRole('navigation', { name: 'About sections' }).getByRole('link', { name: 'FAQ', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(page.locator('#technology details').first()).toHaveAttribute('open', '');
-  await expect(page.getByText('Python collects and standardizes public datasets. We keep source links, retrieval dates and SHA-256 file checksums.', { exact: true })).toBeVisible();
-  await expect(page.getByText('PostgreSQL and PostGIS store records and locations. A Rust API serves them; MapLibre draws the map. Address-based coordinates carry a precision label, and records without a pin remain searchable.', { exact: true })).toBeVisible();
-  await page.getByRole('navigation', { name: 'About sections' }).getByRole('link', { name: 'Records', exact: true }).click();
+  await expect(page.getByText('We use Python to collect and standardize public datasets, keeping source links, retrieval dates and SHA-256 file checksums.', { exact: true })).toBeVisible();
+  await expect(page.getByText('We store records and locations in PostgreSQL and PostGIS. A Rust API serves them; MapLibre draws the map. Address-based coordinates carry a precision label, and you can search records without a pin.', { exact: true })).toBeVisible();
+  await page.goto('./?lang=en#/about?tab=records&map=' + encodeURIComponent(map));
+  await expect.poll(() => new URL(page.url()).hash).toBe('#/about?tab=reports&map=' + encodeURIComponent(map));
+  await expect(page.getByRole('navigation', { name: 'About sections' }).getByRole('link', { name: 'Reports', exact: true })).toHaveAttribute('aria-current', 'page');
   expect(new URLSearchParams(new URL(page.url()).hash.split('?')[1]).has('section')).toBe(false);
   await page.reload();
   await expect(page.getByRole('heading', { name: 'APHIS research reports', exact: true })).toBeVisible();
@@ -88,7 +110,7 @@ test('translated tabs and expanded answers survive a language change without los
   await page.locator('.language-action').click();
   await page.locator('#shared-language-menu').getByRole('button', { name: 'Français', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
-  await expect(page.locator('.about-tabs').getByRole('link')).toHaveText([fr['How to use']!, fr.Records!, fr.FAQ!]);
+  await expect(page.locator('.about-tabs').getByRole('link')).toHaveText([fr['How to use']!, fr.Reports!, fr.Connections!, fr.Contribute!, fr.FAQ!]);
   await expect(first).toHaveAttribute('open', '');
   await expect(first.locator('summary')).toHaveText(fr['Does the map include every facility?']!);
   expect(new URLSearchParams(new URL(page.url()).hash.split('?')[1]).get('map')).toBe(map);

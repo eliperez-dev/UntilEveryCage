@@ -16,6 +16,7 @@
   const activeTab = $derived(tab ?? (section === 'overview' || section === 'sources' ? 'how-to-use' : 'faq'));
   const tabHref = (nextTab: AboutTab) => serializeRoute({ kind: 'about', section: 'overview', tab: nextTab, ...(returnMapHref !== '#/map' ? { returnMapHref } : {}) });
   const faqSection = $derived(section === 'overview' || section === 'sources' ? undefined : section);
+  const guideHref = (path: string) => '#/' + path + (returnMapHref !== '#/map' ? (path.includes('?') ? '&' : '?') + 'map=' + encodeURIComponent(returnMapHref) : '');
   let latestReleaseId = $state<string | null>();
   const columnERecord = '#/records/a03d8f95-3743-5de3-9a91-09947a3bfdb2?profile=official&release_id=release-2026-10-31';
 </script>
@@ -51,12 +52,19 @@
 
   <nav class="about-tabs" aria-label={tr('About sections', $language)}>
     <a href={tabHref('how-to-use')} aria-current={activeTab === 'how-to-use' ? 'page' : undefined}>{tr('How to use', $language)}</a>
-    <a href={tabHref('records')} aria-current={activeTab === 'records' ? 'page' : undefined}>{tr('Records', $language)}</a>
+    <a href={tabHref('reports')} aria-current={activeTab === 'reports' ? 'page' : undefined}>{tr('Reports', $language)}</a>
+    <a href={tabHref('connections')} aria-current={activeTab === 'connections' ? 'page' : undefined}>{tr('Connections', $language)}</a>
+    <a href={tabHref('contribute')} aria-current={activeTab === 'contribute' ? 'page' : undefined}>{tr('Contribute', $language)}</a>
     <a href={tabHref('faq')} aria-current={activeTab === 'faq' ? 'page' : undefined}>{tr('FAQ', $language)}</a>
   </nav>
 
   {#if activeTab === 'how-to-use'}
   <div class="about-guide" aria-label={tr('How to use', $language)}>
+    <section aria-labelledby="about-pins">
+      <h2 id="about-pins">{tr('What the pins mean', $language)}</h2>
+      <MapPinLegend />
+    </section>
+
     <section aria-labelledby="about-start">
       <h2 id="about-start">{tr('How to use the map', $language)}</h2>
       <p>{tr('Search by facility, place, activity or record ID. Use Filters to narrow by activity, country or source.', $language)}</p>
@@ -65,19 +73,6 @@
         {@render screenshot(filtersExample, 'Animal keeping in Austria', 'Animal keeping and Austria are checked, with yellow pins visible on the map of Austria.', 960, 720, true)}
       </div>
     </section>
-
-    <section aria-labelledby="about-share-map">
-      <h2 id="about-share-map">{tr('Share a map view', $language)}</h2>
-      <p>{tr('Copy your browser’s address, or choose Copy link to this map view in Settings. The link keeps your position, zoom and filters.', $language)}</p>
-    </section>
-
-    <section aria-labelledby="about-pins">
-      <h2 id="about-pins">{tr('What the pins mean', $language)}</h2>
-      <MapPinLegend />
-    </section>
-  </div>
-  {:else if activeTab === 'records'}
-  <div class="about-guide" aria-label={tr('Records', $language)}>
 
     <section aria-labelledby="about-evidence">
       <h2 id="about-evidence">{tr('Open and share a record', $language)}</h2>
@@ -94,7 +89,9 @@
       </div>
       <p>{tr('Browse with Previous and Next. Copy link shares the record; Open full page opens it separately. Use Close Record, or press Escape while in the panel.', $language)}</p>
     </section>
-
+  </div>
+  {:else if activeTab === 'reports'}
+  <div class="about-guide" aria-label={tr('Reports', $language)}>
     <section aria-labelledby="about-aphis">
       <h2 id="about-aphis">{tr('APHIS research reports', $language)}</h2>
       <div class="guide-pair report-overview">
@@ -125,6 +122,54 @@
     </section>
   </div>
 
+  {:else if activeTab === 'connections'}
+  <div class="about-guide" aria-label={tr('Connections', $language)}>
+    <section aria-labelledby="about-connections">
+      <h2 id="about-connections">{tr('Connections in a record', $language)}</h2>
+      <p>{tr('Open a record’s Connections tab when it is available. Facility links open another record; organizations appear as names. If no connections are found, the tab is hidden. That does not mean no real-world relationship exists.', $language)}</p>
+      <figure class="guide-figure">
+        <div class="guide-placeholder" role="img" aria-label={tr('Placeholder for a connection list illustration. No real records or relationships are shown.', $language)}><span>{tr('Placeholder: connection list', $language)}</span></div>
+        <figcaption>{tr('Connection list illustration to be added', $language)}</figcaption>
+      </figure>
+    </section>
+    <section aria-labelledby="about-read-connection">
+      <h2 id="about-read-connection">{tr('Read a connection', $language)}</h2>
+      <p>{tr('Each row names the relationship and labels it Exact source or Inferred. Exact source means the source states the relationship or supplies an explicit identifier. Inferred means records were matched using fixed rules.', $language)}</p>
+      <p>{tr('An inference score describes that match. It is not a measured probability or proof of ownership, identity or supply-chain control.', $language)}</p>
+    </section>
+    <section aria-labelledby="about-connection-evidence">
+      <h2 id="about-connection-evidence">{tr('Check the evidence', $language)}</h2>
+      <p>{tr('On the full record, read Method and evidence for the method, source IDs, observed date, matching signals and contradiction count. Check the record’s Source tab for available source links.', $language)}</p>
+      <figure class="guide-figure">
+        <div class="guide-placeholder" role="img" aria-label={tr('Placeholder for a connection evidence illustration. No real source evidence is shown.', $language)}><span>{tr('Placeholder: method and evidence', $language)}</span></div>
+        <figcaption>{tr('Evidence illustration to be added', $language)}</figcaption>
+      </figure>
+    </section>
+  </div>
+  {:else if activeTab === 'contribute'}
+  <div class="about-guide" aria-label={tr('Contribute', $language)}>
+    <section aria-labelledby="about-contribute">
+      <h2 id="about-contribute">{tr('What you can share', $language)}</h2>
+      <p>{tr('Suggest a facility, add evidence to a record, or share a question, idea or note. Choose Report a problem for corrections, duplicates or privacy concerns.', $language)}</p>
+      <p><a href={guideHref('contribute')}>{tr('Contribute', $language)}</a> · <a href={guideHref('community')}>{tr('Community', $language)}</a> · <a href={guideHref('contribute?type=privacy_removal')}>{tr('Report a privacy concern', $language)}</a></p>
+    </section>
+    <section aria-labelledby="about-contribute-public">
+      <h2 id="about-contribute-public">{tr('Choose what’s public', $language)}</h2>
+      <p>{tr('Post my contribution to the community board is checked by default. Uncheck it to keep your contribution off the public board. Moderators review public posts and replies before they appear.', $language)}</p>
+      <p>{tr('Moderators can read your original submission. Evidence and general posts also offer a private supporting note, which stays out of the public version. Send sensitive details privately to the project.', $language)}</p>
+      <p><a href="mailto:untileverycageproject@protonmail.com">{tr('contact the project', $language)}</a></p>
+    </section>
+    <section aria-labelledby="about-contribute-name">
+      <h2 id="about-contribute-name">{tr('Your name and email', $language)}</h2>
+      <p>{tr('Leave Public username blank to appear as Anonymous. Email is optional and kept out of your public post; it lets us follow up. Neither field verifies your identity.', $language)}</p>
+      <p>{tr('Anonymous posting hides your name from other readers; it does not make your connection anonymous.', $language)}</p>
+    </section>
+    <section aria-labelledby="about-contribute-next">
+      <h2 id="about-contribute-next">{tr('After you submit', $language)}</h2>
+      <p>{tr('Keep your tracking link private so you can check the review status. Publishing a post does not automatically change the map. Public posts can remain after private submission details and tracking expire.', $language)}</p>
+      <p><a href={guideHref('contribution-status')}>{tr('Track a submission', $language)}</a></p>
+    </section>
+  </div>
   {:else}
     <FaqPage {returnMapHref} section={faqSection} {latestReleaseId} />
   {/if}
@@ -166,6 +211,7 @@
   dt { font-weight: 600; }
   dd { margin: .15rem 0 0; }
   .guide-figure { margin: 0; }
+  .guide-placeholder { display: grid; place-items: center; box-sizing: border-box; aspect-ratio: 16 / 9; padding: 1.5rem; border: 1px dashed var(--line-strong); border-radius: .45rem; background: var(--page-raised); color: var(--ink-secondary); text-align: center; }
   .screenshot { display: block; overflow: hidden; border: 1px solid var(--line); border-radius: .45rem; cursor: zoom-in; }
   .screenshot img { display: block; width: 100%; height: auto; }
   .focus-search { aspect-ratio: 6 / 5; }
