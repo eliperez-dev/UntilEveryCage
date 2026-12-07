@@ -158,6 +158,11 @@ API schemas own supported fields. They are not additional roadmaps.
   Filters replace the list and show Clear filters beside Back to results.
   The focused phone search sits above the header and disables browser autofill.
   Opening or closing search and filters leaves the facility viewer in place.
+  Once the release identity is verified, preload the first 20 result rows and
+  filter data while search is closed. Keep the current results in memory:
+  opening, closing or reopening search shares any pending preload and renders
+  the retained rows without another list, match or map-feed request. Query,
+  filter and release/restriction identity changes still refresh those results.
   Browser Back and Forward restore committed queries and filters while the app
   is open. The browser history entry contains a key to an in-memory query.
   Basemap controls live in Settings. Automatic basemap shows Street below

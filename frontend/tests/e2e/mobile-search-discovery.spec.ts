@@ -76,6 +76,62 @@ async function open(page: Page) {
   await expect(page.locator('.maplibregl-canvas')).toBeVisible({ timeout: 15_000 });
 }
 
+for (const width of [390, 1440]) test(`search preloads before opening and reuses results at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 812 });
+  const { calls, municipalityCalls } = await install(page);
+  await open(page);
+  const query = page.getByRole('combobox', { name: 'Search across public release records' });
+  const results = page.locator('#field-record-list');
+  await expect(results).toBeHidden();
+  await expect(results.locator('[data-record-id]')).toHaveCount(20);
+  await expect.poll(() => calls.filter(call => call.path === '/api/v2/discovery/facets').length).toBe(1);
+  const lists = () => calls.filter(call => call.path === '/api/v2/locations');
+  expect(lists()).toHaveLength(1);
+  expect(lists()[0]?.params.limit).toBe('20');
+  const reads = calls.length, references = municipalityCalls.length;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await query.focus();
+    const panel = width === 390 ? page.locator('#phone-record-list') : results;
+    await expect(panel).toBeVisible();
+    await expect(panel.locator('[data-record-id]')).toHaveCount(20);
+    await expect(panel.getByText('Searching…', { exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Close workspace', exact: true }).click();
+    await expect(panel).toBeHidden();
+    await expect(results.locator('[data-record-id]')).toHaveCount(20);
+  }
+  // Cross the search debounce to catch a delayed visibility-triggered request.
+  await page.waitForTimeout(250);
+  expect(calls).toHaveLength(reads);
+  expect(municipalityCalls).toHaveLength(references);
+});
+
+test('opening and closing search shares the pending initial preload', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 812 });
+  const { calls } = await install(page);
+  let release!: () => void;
+  let preloadRequests = 0;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route(url => url.pathname === '/api/v2/locations', async route => {
+    preloadRequests++;
+    await pending;
+    await route.fallback();
+  });
+  const started = page.waitForRequest(url => new URL(url.url()).pathname === '/api/v2/locations');
+  await open(page);
+  await started;
+  const query = page.getByRole('combobox', { name: 'Search across public release records' });
+  await query.focus();
+  await expect(page.locator('#phone-record-list')).toBeVisible();
+  await page.getByRole('button', { name: 'Close workspace', exact: true }).click();
+  await query.focus();
+  expect(preloadRequests).toBe(1);
+  release();
+  await expect(page.locator('#phone-record-list [data-record-id]')).toHaveCount(20);
+  await page.waitForTimeout(250);
+  expect(calls.filter(call => call.path === '/api/v2/locations')).toHaveLength(1);
+  expect(preloadRequests).toBe(1);
+});
+
 for (const width of [320, 390, 1440]) {
   test(`search is stable at ${width}px and accepts immediate submission`, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 1440 ? 900 : 812 });
