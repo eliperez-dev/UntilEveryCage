@@ -1,6 +1,17 @@
-import { expect, test } from '@playwright/test';
+import { expect, test as base, webkit } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import releaseManifest from '../fixtures/release-map/manifest.json' with { type: 'json' };
+
+const test = base.extend({
+  context: async ({ context, browserName, baseURL }, use, testInfo) => {
+    if (browserName !== 'webkit') { await use(context); return; }
+    // WebKit's ephemeral test context discards Cache Storage on reload.
+    const persistent = await webkit.launchPersistentContext(testInfo.outputPath('tile-cache-profile'), {
+      baseURL, viewport: testInfo.project.use.viewport,
+    });
+    try { await use(persistent); } finally { await persistent.close(); }
+  },
+});
 
 test('viewed basemap tiles survive zoom return and browser reload, expire correctly, and keep a local world fallback', async ({ page }) => {
   test.setTimeout(60_000);
