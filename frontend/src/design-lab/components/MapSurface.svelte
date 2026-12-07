@@ -1560,7 +1560,6 @@
       && appliedMunicipalityData === municipalityData) return;
     nativeMotionController?.invalidate();
     nativeIndexStartedAt = performance.now();
-    startupStage = "indexing";
     const visible = filteredNativeCollection(nativeFullCollection);
     invalidateOverlap(); visibleNativeCollection = visible;
     filteredMappedCount = representedMappedCount(visible);
@@ -2318,7 +2317,7 @@
           nativeIndexStartedAt !== null && instance.isSourceLoaded("locations")) {
         nativeIndexMs = Math.round(performance.now() - nativeIndexStartedAt);
         nativeIndexStartedAt = null;
-        startupStage = "rendering";
+        if (startupStage === "indexing") startupStage = "rendering";
       }
       if (usingMvt && event?.sourceId === "preview-mvt") {
         markMvtSourceReady(instance);
