@@ -480,10 +480,10 @@
   "Loading map…": "Chargement de la carte…",
   "Preparing **map data**": "Préparation des **données cartographiques**",
   "Estimated progress": "Progression estimée",
-  "Pass {number}": "Passe {number}",
-  "View {number}": "Vue {number}",
-  "Check {number}": "Vérification {number}",
-  "Request {number}": "Requête {number}",
+  "Pass {number}/{total}": "Passe {number}/{total}",
+  "At zoom {zoom}": "Au zoom {zoom}",
+  "Check {number}/{total}": "Vérification {number}/{total}",
+  "Request {number}/{total}": "Requête {number}/{total}",
   "Loading animation": "Animation de chargement",
   "Animate percentages": "Animer les pourcentages",
   "Percent tick rate": "Fréquence du compteur",
@@ -1415,5 +1415,7 @@
   "{count} shown · counting matches…": "{count} affichés · comptage des résultats…",
   "Similar matches are unavailable.": "Les résultats similaires sont indisponibles.",
   "Try a longer name or add a country filter.": "Essayez un nom plus long ou ajoutez un filtre de pays.",
-  "Similar match": "Résultat similaire"
+  "Similar match": "Résultat similaire",
+  "Loading **satellite imagery**": "Chargement des **images satellite**",
+  "Loading **street imagery**": "Chargement du **plan des rues**"
 }

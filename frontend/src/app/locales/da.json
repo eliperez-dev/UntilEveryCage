@@ -480,10 +480,10 @@
   "Loading map…": "Indlæser kort…",
   "Preparing **map data**": "Klargør **kortdata**",
   "Estimated progress": "Anslået fremdrift",
-  "Pass {number}": "Gennemløb {number}",
-  "View {number}": "Visning {number}",
-  "Check {number}": "Kontrol {number}",
-  "Request {number}": "Forespørgsel {number}",
+  "Pass {number}/{total}": "Gennemløb {number}/{total}",
+  "At zoom {zoom}": "Ved zoom {zoom}",
+  "Check {number}/{total}": "Kontrol {number}/{total}",
+  "Request {number}/{total}": "Forespørgsel {number}/{total}",
   "Loading animation": "Indlæsningsanimation",
   "Animate percentages": "Animér procenttal",
   "Percent tick rate": "Tællerfrekvens",
@@ -1415,5 +1415,7 @@
   "{count} shown · counting matches…": "{count} vist · tæller resultater…",
   "Similar matches are unavailable.": "Lignende resultater er ikke tilgængelige.",
   "Try a longer name or add a country filter.": "Prøv et længere navn, eller tilføj et landefilter.",
-  "Similar match": "Lignende resultat"
+  "Similar match": "Lignende resultat",
+  "Loading **satellite imagery**": "Indlæser **satellitbilleder**",
+  "Loading **street imagery**": "Indlæser **gadebilleder**"
 }

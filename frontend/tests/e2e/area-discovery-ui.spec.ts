@@ -615,14 +615,14 @@ for(const width of [390,1280])test(`a failed first search retains the map and re
   await page.route('**/api/v2/locations?**',route=>failList?route.fulfill({status:502,json:{}}):route.fallback());
   await page.goto(`./#/map?release_id=${release}&list=open&category=slaughter&lat=39.25&lon=-94.45&z=8`);
   const canvas=page.locator('.maplibregl-canvas');await expect(canvas).toBeVisible();
-  await expect(page.locator('.search-error').filter({hasText:'Search unavailable'})).toBeVisible();
+  await expect(page.locator('.map-issue-bar').filter({hasText:'Search unavailable'})).toBeVisible();
   expect(await page.locator('[data-record-id]').count()).toBe(0);
   await canvas.evaluate(node=>(window as any).__retainedFailureCanvas=node);
   const originalBox=await canvas.boundingBox();
   const camera=()=>page.evaluate(()=>{const map=(window as any).__UEC_LOCAL_PREVIEW_MAP__,center=map.getCenter();return[center.lat,center.lng,map.getZoom(),map.getPitch(),map.getBearing()];});
   const originalCamera=await camera();
   await page.getByRole('button',{name:'Close workspace',exact:true}).click();
-  const recovery=page.locator('.search-recovery');await expect(recovery).toBeVisible();
+  const recovery=page.locator('.map-issue-bar').filter({hasText:'Search unavailable'});await expect(recovery).toBeVisible();
   await expect(recovery.getByRole('button',{name:'Retry',exact:true})).toBeVisible();
   failList=false;await recovery.getByRole('button',{name:'Retry',exact:true}).click();
   await expect(recovery).toHaveCount(0);

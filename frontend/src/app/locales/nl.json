@@ -480,10 +480,10 @@
   "Loading map…": "Kaart laden…",
   "Preparing **map data**": "Voorbereiden van **kaartgegevens**",
   "Estimated progress": "Geschatte voortgang",
-  "Pass {number}": "Ronde {number}",
-  "View {number}": "Beeld {number}",
-  "Check {number}": "Controle {number}",
-  "Request {number}": "Verzoek {number}",
+  "Pass {number}/{total}": "Ronde {number}/{total}",
+  "At zoom {zoom}": "Op zoom {zoom}",
+  "Check {number}/{total}": "Controle {number}/{total}",
+  "Request {number}/{total}": "Verzoek {number}/{total}",
   "Loading animation": "Laadanimatie",
   "Animate percentages": "Percentages animeren",
   "Percent tick rate": "Tellertempo",
@@ -1415,5 +1415,7 @@
   "{count} shown · counting matches…": "{count} getoond · resultaten tellen…",
   "Similar matches are unavailable.": "Vergelijkbare resultaten zijn niet beschikbaar.",
   "Try a longer name or add a country filter.": "Probeer een langere naam of voeg een landenfilter toe.",
-  "Similar match": "Vergelijkbaar resultaat"
+  "Similar match": "Vergelijkbaar resultaat",
+  "Loading **satellite imagery**": "**Satellietbeelden** laden",
+  "Loading **street imagery**": "**Straatkaart** laden"
 }

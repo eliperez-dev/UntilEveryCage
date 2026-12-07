@@ -1,5 +1,5 @@
 <script lang="ts">
-  import MapStatusPill from '../../../map/MapStatusPill.svelte';
+  import MapStatusStack from '../../../map/MapStatusStack.svelte';
   import { MAP_STATUS_CONTEXT, MAP_STATUS_HOSTED, type MapStatus } from '../../../map/status';
   import { getContext } from 'svelte';
   import { tick, untrack, type Snippet } from "svelte";
@@ -227,7 +227,7 @@
   let phoneSearchOpen = $state(false);
   const statusTracker = getContext<MapStatus | undefined>(MAP_STATUS_CONTEXT);
   const hostedStatus = getContext<boolean | undefined>(MAP_STATUS_HOSTED) ?? false;
-  const mapNotice = statusTracker?.notice ?? writable(null);
+  const loadingNotice = statusTracker?.loadingNotice ?? writable(null), warningNotice = statusTracker?.warningNotice ?? writable(null);
   let recordDrawer = $state<(NonNullable<ReturnType<typeof resultBrowseContext>> & { id: string; searchKey: string }) | null>(null);
   let legendOpen = $state(false);
   let legendTrigger = $state<HTMLButtonElement>();
@@ -1313,7 +1313,7 @@
 <section class="field-view" bind:this={fieldElement}>
   {#if active}<div class="field-masthead" inert={phoneSearchOpen}><PreviewMasthead privateTools={mode === "real-preview" || mode === "candidate-preview"} publicReleaseLabel={mode === "candidate-preview" ? $candidatePreviewLabel : publicReleaseLabel(publicMapMeta?.releaseId, publicMapMeta?.releaseLabel)} releaseDescription={mode === "candidate-preview" && $candidatePreviewLabel ? 'Configured private candidate release.' : null} {releaseOptions} selectedReleaseId={mode === "public-release" ? selectedPublicReleaseId : null} {...(onreleasechange ? { onreleasechange } : {})} current="map" {mapHref} {databaseHref} {copyMapHref} {debugPanel} ondebugchange={(open) => debugOpen.set(open)} mapControlsReady={$mapControlsReady} mapDisplaySettings={$mapDisplaySettings} onmapdisplaychange={changeMapDisplay} onresetmapsettings={resetMapSettings} {mapTools} /></div>{/if}
   <div class="workspace" use:measureWorkspace class:public-map={publicMap} class:workspace-open={workspaceOpen && !detailCollapsed} class:stacked-popup={publicMap && stackSearchPopup && Boolean(mapState.selectedId)} class:detail-active={showingDetail} class:mobile-discovery={$mobileLayout&&mode==='public-release'} class:keyboard-map-held={Boolean(searchMapViewport)} style:--mobile-sheet-height={`${$sheetHeight}px`} style:--visual-workspace-height={`${$workspaceHeight}px`} style:--workspace-width={$railWidth === null ? `${searchWidthPercent}vw` : `${$railWidth}px`} style:--search-dock-width={`${searchDockWidth}px`} style:--result-row-padding={`${$layoutTuning.rowPadding}px`} style:--result-type-scale={$layoutTuning.typeScale}>
-    {#if active && !hostedStatus}<MapStatusPill notice={$mapNotice} />{/if}
+    {#if active && !hostedStatus}<MapStatusStack loading={$loadingNotice} warning={$warningNotice} />{/if}
     <main class="map-stage" inert={phoneSearchOpen} aria-label={tr('Investigative map field', $language)}>
     {#if mode === "synthetic" && mapState.scenario === "loading"}<div class="status" role="status">
         {tr('Loading records…', $language)}
@@ -1376,7 +1376,6 @@
         onviewport={(value) => dispatch({ type: "viewport", value })}
         onbounds={(bounds) => onViewportBounds?.(bounds)}
       />{/if}
-    {#if mode === 'public-release' && dataStatus === 'error' && !workspaceOpen && !mapState.selectedId}<div class="search-recovery" role="alert"><span>{tr('Search unavailable', $language)}</span>{#if onRetrySearch}<button type="button" disabled={listRefreshing} onclick={onRetrySearch}>{tr('Retry', $language)}</button>{/if}</div>{/if}
     {#if (mode === "synthetic" && (mapState.scenario === "empty" || (mapState.scenario !== "loading" && mapState.scenario !== "error" && records.length === 0))) || (mode !== "synthetic" && dataStatus === "empty" && !searchRefining && !searchRefinementError)}<div
         class="status"
         role="status"
@@ -1451,7 +1450,7 @@
           {/if}
           {#if showPhoneMatches}
             <div class="phone-search-results" bind:this={phoneResults} hidden={$mobileFiltersOpen}>
-              {#if dataStatus === 'error' || dataStatus === 'unauthorized'}
+              {#if mode !== 'public-release' && (dataStatus === 'error' || dataStatus === 'unauthorized')}
                 <p class="search-error search-list-recovery" role="alert"><span>{tr(resultCount ? 'Search unavailable · showing previous results' : 'Search unavailable', $language)}</span>{#if onRetrySearch}<button type="button" disabled={listRefreshing} onclick={onRetrySearch}>{tr('Retry', $language)}</button>{/if}</p>
               {/if}
               <MobileSearchRecords query={mapState.query} records={phoneRecords} selectedId={recordDrawer?.id ?? mapState.selectedId} onselect={choosePhoneRecord} recordhref={searchResultHref} onopenrecord={(id, event) => openResultPanel(id, event, true)} />
@@ -1522,8 +1521,7 @@
           </div>
           {/if}
         </div>
-      {#if mapMatchesStatus === 'error' && dataStatus !== 'error'}<p class="search-error" hidden={resultsHidden || $mobileFiltersOpen} role="alert">{mapMatchesError} {#if onRetryMapMatches}<button type="button" onclick={() => onRetryMapMatches?.()}>{tr('Retry', $language)}</button>{/if}</p>{/if}
-      {#if !aggregateOpen && mode !== "synthetic" && (dataStatus === "unauthorized" || dataStatus === "error")}<p class="search-error search-list-recovery" hidden={resultsHidden || $mobileFiltersOpen} role="alert"><span>{mode === 'public-release' ? tr(resultCount ? 'Search unavailable · showing previous results' : 'Search unavailable', $language) : tr(dataError, $language)}</span>{#if onRetrySearch}<button type="button" disabled={listRefreshing} onclick={onRetrySearch}>{tr('Retry', $language)}</button>{/if}</p>{/if}
+      {#if !aggregateOpen && mode !== "synthetic" && mode !== "public-release" && (dataStatus === "unauthorized" || dataStatus === "error")}<p class="search-error search-list-recovery" hidden={resultsHidden || $mobileFiltersOpen} role="alert"><span>{tr(dataError, $language)}</span>{#if onRetrySearch}<button type="button" disabled={listRefreshing} onclick={onRetrySearch}>{tr('Retry', $language)}</button>{/if}</p>{/if}
       <div class="workspace-body" id="field-detail-content" hidden={$mobileFiltersOpen}>
         <div class="list-content" bind:this={listContent} hidden={resultsHidden}>
 {#if aggregateOpen}<details
@@ -1792,9 +1790,8 @@
   .active-search-filters h3 { margin: 0 0 .35rem; font-size: .9375rem; font-weight: 600; }
   .active-search-filters .filter-chips { padding: 0; }
   .active-search-filters button { min-height: 36px; margin: 0; font-size: .8125rem; }
-  .search-recovery { position:absolute;z-index:5;left:50%;bottom:calc(var(--mobile-sheet-height, 0px) + 12px);transform:translateX(-50%);display:flex;align-items:center;gap:12px;max-width:calc(100% - 32px);padding:0 10px 0 14px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-size:.8125rem; }
-  .search-recovery button,.search-error button { min-height:44px;min-width:44px;padding:8px;border:0;background:transparent;color:inherit;font:inherit;text-decoration:underline;cursor:pointer; }
-  .search-recovery button:focus-visible,.search-error button:focus-visible { outline:2px solid var(--focus,var(--ink));outline-offset:-2px; }
+  .search-error button { min-height:44px;min-width:44px;padding:8px;border:0;background:transparent;color:inherit;font:inherit;text-decoration:underline;cursor:pointer; }
+  .search-error button:focus-visible { outline:2px solid var(--focus,var(--ink));outline-offset:-2px; }
   .field-view {
     --mobile-toolbar-inset: .4rem;
     --mobile-toolbar-gap: .4rem;

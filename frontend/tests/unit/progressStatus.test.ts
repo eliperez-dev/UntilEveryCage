@@ -52,3 +52,43 @@ it('does not run a high-frequency timer and stops its display clock while hidden
     status.destroy(); expect(vi.getTimerCount()).toBe(0);
   } finally { status.destroy(); vi.useRealTimers(); }
 });
+
+it('keeps loading and completion progress running beside an independent warning', () => {
+  const { status, tick } = setup();
+  status.observe('dataset', {kind:'dataset',context:'a',state:'loading',progress:{ready:0,total:1}});
+  status.warning('imagery', 'imagery-failed');
+  expect(get(status.warningNotice)?.issue).toBe('imagery-failed');
+  expect(get(status.loadingNotice)?.percent).toBe(0);
+  status.observe('dataset', {kind:'dataset',context:'a',state:'ready'});
+  tick(250); expect(get(status.loadingNotice)?.percent).toBe(50);
+  tick(500); expect(get(status.loadingNotice)?.percent).toBe(100);
+  tick(600); expect(get(status.loadingNotice)).toBeNull();
+  expect(get(status.warningNotice)?.issue).toBe('imagery-failed');
+  status.clear('imagery'); expect(get(status.warningNotice)).toBeNull();
+});
+
+it('counts known operations in each batch and resets after the batch settles', () => {
+  const { status, tick } = setup(); status.setReducedMotion(true);
+  status.observe('results', {kind:'results',context:'a',state:'loading'});
+  status.observe('feed', {kind:'locations',context:'a',state:'loading'});
+  tick(400); expect(get(status.loadingNotice)).toMatchObject({step:1,total:2});
+  status.observe('results', {kind:'results',context:'a',state:'ready'});
+  expect(get(status.loadingNotice)).toMatchObject({task:'locations',step:2,total:2});
+  status.clear('feed');
+  status.observe('results', {kind:'results',context:'b',state:'loading'});
+  tick(800); expect(get(status.loadingNotice)).toMatchObject({step:1,total:1});
+});
+
+it('keeps index phase fractions and actual tile zoom through completion', () => {
+  const { status, tick } = setup();
+  status.observe('pins', {kind:'pins',context:'a',label:'Checking **index cache**',state:'loading'});
+  tick(400);
+  status.observe('pins', {kind:'pins',context:'a',state:'loading'});
+  tick(1000); expect(get(status.loadingNotice)).toMatchObject({step:1,total:2,percent:100});
+  tick(1100); expect(get(status.loadingNotice)).toMatchObject({step:2,total:2});
+  status.clear('pins');
+  status.observe('tiles', {kind:'tiles',context:'view',zoom:11.2,state:'loading',progress:{ready:5,total:10}});
+  tick(1500); expect(get(status.loadingNotice)).toMatchObject({zoom:11.2,percent:50});
+  status.observe('tiles', {kind:'tiles',context:'view',zoom:11.2,state:'ready'});
+  tick(1800); expect(get(status.loadingNotice)).toMatchObject({zoom:11.2,percent:100});
+});

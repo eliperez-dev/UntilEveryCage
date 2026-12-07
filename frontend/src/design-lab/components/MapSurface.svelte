@@ -862,6 +862,12 @@
   function basemapLabel(basemap: Basemap): string {
     return basemap === "satellite" ? "Satellite" : basemap === "muted" ? "Muted Street" : "Street";
   }
+  function reportBasemapTransition(instance: MapLibreMap, state: 'loading' | 'ready' | 'idle', progress?: { ready: number; total: number }) {
+    if (mode !== 'public-release') return;
+    statusTracker?.observe('basemap-transition', { kind: 'tiles', context: `${publicReleaseIdentity}:${basemapRequest}`,
+      label: pendingBasemap === 'satellite' ? 'Loading **satellite imagery**' : 'Loading **street imagery**',
+      state, zoom: Math.round(instance.getZoom() * 10) / 10, progress, suppressSlow: instance.isMoving() });
+  }
   function applyRasterAppearance(instance: MapLibreMap, basemap: Basemap, raster: string): void {
     const paint = baseRasterPaint(basemap);
     for (const property of ["raster-saturation", "raster-contrast", "raster-brightness-min", "raster-brightness-max"] as const)
@@ -908,6 +914,7 @@
     basemapSwitching = true;
     pendingBasemap = basemap;
     basemapError = "";
+    reportBasemapTransition(instance, 'loading');
     const previous = appliedBasemap ?? "vector";
     const previousRaster = activeRaster;
     const stagedRaster = previousRaster === 'base' ? 'alternate-base' : 'base';
@@ -970,6 +977,7 @@
         else removeRaster(instance, stagedRaster);
       }
       if (request === basemapRequest) {
+        reportBasemapTransition(instance, controller.signal.aborted || basemapError ? 'idle' : 'ready');
         if (basemapAbort === controller) basemapAbort = undefined;
         basemapSwitching = false;
         pendingBasemap = undefined;
@@ -2382,11 +2390,15 @@
       const context = `${publicReleaseIdentity}:${activeRaster}:${tileView}`;
       const progress = getVisibleMapTileProgress(instance, [activeRaster]);
       const pending = Boolean(instance.getSource(activeRaster)) && !instance.isSourceLoaded(activeRaster);
-      statusTracker.observe('visible-tiles', { kind: 'tiles', context, state: pending ? 'loading' : progress.failed ? 'error' : 'ready',
+      if (basemapSwitching && pendingBasemap) {
+        const incoming = getVisibleMapTileProgress(instance, [activeRaster === 'base' ? 'alternate-base' : 'base']);
+        reportBasemapTransition(instance, 'loading', incoming.total ? { ready: incoming.ready, total: incoming.total } : undefined);
+      }
+      statusTracker.observe('visible-tiles', { kind: 'tiles', context, zoom: Math.round(instance.getZoom() * 10) / 10, state: basemapSwitching ? 'idle' : pending ? 'loading' : progress.failed ? 'error' : 'ready',
         issue: progress.failed ? 'imagery-failed' : undefined, suppressSlow: instance.isMoving(),
         ...(progress.total ? { progress: { ready: progress.ready, total: progress.total } } : {}) });
       const terrainProgress = getVisibleMapTileProgress(instance, [TERRAIN_SOURCE_ID]);
-      statusTracker.observe('terrain', { kind: 'terrain', context, state: terrainPending || terrainEnabled && Boolean(instance.getSource(TERRAIN_SOURCE_ID)) && !instance.isSourceLoaded(TERRAIN_SOURCE_ID) ? 'loading' : 'ready', suppressSlow: instance.isMoving(),
+      statusTracker.observe('terrain', { kind: 'terrain', context, zoom: Math.round(instance.getZoom() * 10) / 10, state: terrainPending || terrainEnabled && Boolean(instance.getSource(TERRAIN_SOURCE_ID)) && !instance.isSourceLoaded(TERRAIN_SOURCE_ID) ? 'loading' : 'ready', suppressSlow: instance.isMoving(),
         ...(terrainProgress.total ? { progress: { ready: terrainProgress.ready, total: terrainProgress.total } } : {}) });
     };
     const frameHealth = new MapFrameHealth();
@@ -2481,7 +2493,7 @@
     instance.on("pitch", () => updateCameraPitch(instance.getPitch()));
     return () => {
       stopFrames(); document.removeEventListener('visibilitychange', visibilityFrames);
-      for (const id of ['map-feed', 'pin-index', 'visible-tiles', 'terrain', 'renderer-error', 'terrain-error', 'basemap-error', 'pin-error']) statusTracker?.clear(id);
+      for (const id of ['map-feed', 'pin-index', 'visible-tiles', 'basemap-transition', 'terrain', 'renderer-error', 'terrain-error', 'basemap-error', 'pin-error']) statusTracker?.clear(id);
       closeOverlapList();
       window.removeEventListener('keydown', dismissOverlap, true);
       unsubscribeTiles(); unsubscribeWorld(); cancelWorldBaselineWarmup(); indexCacheChannel?.close(); indexCacheChannel = undefined;
@@ -2681,7 +2693,6 @@
 {#if mode !== "synthetic" && feedStatus === "error"}<small class="map-status mvt-status" role="alert"
     >{mvtError}</small
   >{/if}
-{#if mode === 'public-release' && mapMatchesStatus === 'error'}<small class="map-status" role="alert">{mapMatchesError || 'Matching map locations could not be loaded.'}</small>{/if}
 <section
   class="map-surface"
   aria-label={tr('Map showing records', $language)}
@@ -2705,12 +2716,12 @@
   {#if rendererUnavailable}<p class="map-status" role="alert">{tr('Map unavailable in this browser.', $language)}</p>{/if}
   {#if terrainError}<small class="map-status terrain-status" role="alert">{tr(terrainError, $language)}</small>{/if}
   {#if terrainPending}<small class="map-status terrain-status" role="status">{tr('Loading terrain…', $language)}</small>{/if}
-  {#if basemapSwitching && pendingBasemap}<small
+  {#if mode !== 'public-release' && basemapSwitching && pendingBasemap}<small
       class="map-status"
       role="status"
       aria-live="polite"
       >Loading {basemapLabel(pendingBasemap)} imagery…</small
-    >{:else if basemapError}<small class="map-status" role="alert">{basemapError}</small
+    >{:else if mode !== 'public-release' && basemapError}<small class="map-status" role="alert">{basemapError}</small
     >{:else if pendingReference}<small
       class="map-status reference-status"
       role="status"

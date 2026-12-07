@@ -167,10 +167,10 @@
   "Loading map…": "A carregar mapa…",
   "Preparing **map data**": "A preparar **dados do mapa**",
   "Estimated progress": "Progresso estimado",
-  "Pass {number}": "Passagem {number}",
-  "View {number}": "Vista {number}",
-  "Check {number}": "Verificação {number}",
-  "Request {number}": "Pedido {number}",
+  "Pass {number}/{total}": "Passagem {number}/{total}",
+  "At zoom {zoom}": "No zoom {zoom}",
+  "Check {number}/{total}": "Verificação {number}/{total}",
+  "Request {number}/{total}": "Pedido {number}/{total}",
   "Loading animation": "Animação de carregamento",
   "Animate percentages": "Animar percentagens",
   "Percent tick rate": "Frequência do contador",
@@ -543,5 +543,7 @@
   "{count} shown · counting matches…": "{count} apresentados · a contar resultados…",
   "Similar matches are unavailable.": "Os resultados semelhantes não estão disponíveis.",
   "Try a longer name or add a country filter.": "Experimente um nome mais longo ou adicione um filtro de país.",
-  "Similar match": "Resultado semelhante"
+  "Similar match": "Resultado semelhante",
+  "Loading **satellite imagery**": "A carregar **imagens de satélite**",
+  "Loading **street imagery**": "A carregar **mapa de ruas**"
 }

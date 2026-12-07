@@ -861,7 +861,7 @@ graph. The original main-thread source data and native queries remain intact.
 This adapter is guarded against the pinned engine version and source-parameter
 method; unsupported values and private/device views use native transport.
 Storage failure, corrupt data or an incompatible snapshot falls back to a new
-build. The public map uses a shared foreground loading/warning pill. Cache and index
+build. The public map uses a foreground loading and warning bars. Cache and index
 states remain in the debug menu. Projection-cache status and byte
 metrics come from public feed metadata. Projection byte measurements are saved
 with newly cached feeds; older entries may show an unmeasured value rather than
@@ -904,12 +904,18 @@ cover dataset verification, locations, search results, selected-record details,
 filters, pin-index build/restore, visible tiles and terrain. One task stays selected
 until it completes; short tasks wait 350 ms before appearing. The smaller pill
 uses one line: a fixed percentage column with room for `100%`, followed by the action
-and bold subject, for example `67% Building **cluster index** · Pass 2`. Actual
-index passes are numbered, not labeled as separate zoom builds: one index
+and bold subject, for example `67% Building **cluster index** · Pass 1/2`. Observed
+index preparation phases are numbered, not labeled as separate zoom builds: one index
 contains the clustering levels. Worker handoff says “Preparing map data”, cache
 lookup says “Checking index cache”;
 “Restoring” is reserved for a confirmed cache restore. Other tasks identify their
-request, verification check or viewport iteration. There is no spinner or unit
+request or verification check as an observed step/total in the current batch.
+Totals include known work only and can grow when another operation starts;
+they reset when the batch settles. Tile and terrain labels show the actual
+camera zoom (`At zoom 11`), rather than a viewport counter. Street/satellite
+provider handoffs say “Loading street imagery” or “Loading satellite imagery”,
+track the incoming tiles, and finish after the visual handoff completes. Their
+old top-of-map loading and error notices are removed on the public map. There is no spinner or unit
 count. Cached search opening does not create work or a pill.
 Background world warming and cache fullness do not affect foreground status.
 
@@ -921,9 +927,9 @@ completion advances the remaining distance at the configured rate, displays
 100% for at least 50 ms, then selects the next active task or hides. At 200 Hz,
 0–100 takes 500 ms and 50–100 takes 250 ms. Unseen tasks advance independently;
 completed unseen tasks are skipped. No animation delays API data, rendering or
-interaction. Warning/error precedence is immediate. Navigation, changed request
+interaction. Warnings/errors appear immediately in their own bar. Navigation, changed request
 context and failures cancel stale success animations. Hidden tabs suspend the
-display clock. One hosted pill spans module startup, release checks and the
+display clock. One hosted status stack spans module startup, release checks and the
 retained map, avoiding duplicate pills at component handoffs.
 
 Debug → Loading animation controls tick rate, rendering rate, completion hold,
@@ -953,7 +959,15 @@ restore uses the index baseline and module startup the verification baseline.
 Tiles use measured readiness, with the terrain baseline only as a fallback when
 counts are unavailable. No record contents were retained in this timing sample.
 
-The same component shows one prioritized warning or error in place of loading.
+A separate compact bar shows one prioritized warning or error above loading.
+Both bars share a neutral border, fixed height and one-line layout; only the
+severity icon changes color. Retry fits inside that height. A warning that
+appears without loading starts at the bottom. If loading appears later, it
+slides up and stays raised for that visible warning episode, even after loading
+finishes. Cleared warnings fade out over 140 ms. Public search and map-matching
+failures use this bar instead of duplicate inline recovery panels.
+Settings → Debug contains timing, cache and loading-animation controls; there
+is no separate optional performance mini-panel.
 Data tasks warn after three seconds, pin preparation after ten, and settled
 visible tiles after five seconds without progress. Camera health samples only
 visible movement, warning after a two-second window with p95 frame gaps over
