@@ -65,7 +65,6 @@ test('mobile validation, busy guard, receipt and tracking retain the real flow',
   await expect(page.locator('input[name=label]')).toBeFocused(); expect(writes).toBe(0);
   await page.locator('input[name=label]').fill('Synthetic mobile submission'); await page.locator('select[name=claimed_activity]').selectOption('unclassified');
   const email = page.getByLabel('Email for follow-up');
-  await expect(email).toBeHidden(); await optionalSummary(page).click();
   await expect(email).toBeVisible();
   await expect(email).not.toHaveAttribute('required');
   await email.fill('contributor@example.test');

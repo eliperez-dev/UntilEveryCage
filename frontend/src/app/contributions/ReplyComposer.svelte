@@ -21,7 +21,7 @@
     if([...username].length>40)errors.username='Use up to 40 characters for your public username.';
     if(email.trim()&&!/^[^\s@]+@[^\s@]+$/.test(email.trim()))errors.email='Enter a valid email address or leave it blank.';
     if (Object.keys(errors).length) {
-      if (errors.email || (errors.username && !moderatorName)) detailsOpen = true;
+      if (errors.username && !moderatorName) detailsOpen = true;
       await tick();
       form?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
       return;
@@ -81,19 +81,14 @@
           {/snippet}
         </PostComposerSurface>
 
-        {#if moderatorName}{@render publicUsername()}{/if}
-        <details class="optional-details" bind:open={detailsOpen}>
-          <summary>{tr('Additional details (optional)', $language)}</summary>
-          <div class="optional-fields">
-            {#if !moderatorName}{@render publicUsername()}{/if}
-            <label>{tr('Email for follow-up', $language)}
-              <input name="reply_email" type="email" maxlength="254" autocomplete="email" bind:value={email}
-                aria-invalid={errors.email ? 'true' : undefined} aria-describedby={errors.email ? 'reply-email-help reply-email-error' : 'reply-email-help'} />
-            </label>
-            <p class="help" id="reply-email-help">{tr('Your email stays private and is kept for up to 180 days for submission status updates and private moderator follow-ups. No spam or promotions. You can stop these emails at any time using the link in an email.', $language)}</p>
-            {#if errors.email}<p class="error" id="reply-email-error" role="alert">{tr(errors.email, $language)}</p>{/if}
-          </div>
-        </details>
+        {#if moderatorName}
+          {@render publicUsername()}
+        {:else}
+          <details class="optional-details" bind:open={detailsOpen}>
+            <summary>{tr('Additional details (optional)', $language)}</summary>
+            <div class="optional-fields">{@render publicUsername()}</div>
+          </details>
+        {/if}
 
         <label class="permission">
           <input type="checkbox" bind:checked={permission} required aria-invalid={errors.permission ? 'true' : undefined}
@@ -101,6 +96,15 @@
           <span>{tr('I have permission to share this information.', $language)} *</span>
         </label>
         {#if errors.permission}<p class="error" id="reply-permission-error" role="alert">{tr(errors.permission, $language)}</p>{/if}
+        <div class="follow-up">
+          <label>
+            <span>{tr('Email for follow-up', $language)} {tr('(Optional)', $language)}</span>
+            <input name="reply_email" type="email" maxlength="254" autocomplete="email" bind:value={email}
+              aria-invalid={errors.email ? 'true' : undefined} aria-describedby={errors.email ? 'reply-email-help reply-email-error' : 'reply-email-help'} />
+          </label>
+          <p class="help" id="reply-email-help">{tr('Your email stays private and is kept for up to 180 days for submission status updates and private moderator follow-ups. No spam or promotions. You can stop these emails at any time using the link in an email.', $language)}</p>
+          {#if errors.email}<p class="error" id="reply-email-error" role="alert">{tr(errors.email, $language)}</p>{/if}
+        </div>
         {#if error}<p class="error" role="alert">{tr(error, $language)}</p>{/if}
         <div class="submit-row">
           <span class="help">{tr('Your username and approved reply will be public.', $language)}</span>
@@ -121,8 +125,8 @@
   header { margin-bottom: .65rem; }
   h2 { margin: 0 0 .2rem; font-size: 1rem; }
   header p, .reply-confirmation > p, .help { margin: 0; color: var(--ink-muted); font-size: .8rem; }
-  form, .identity { display: grid; gap: .55rem; min-width: 0; }
-  .identity { gap: .25rem; }
+  form, .identity, .follow-up { display: grid; gap: .55rem; min-width: 0; }
+  .identity, .follow-up { gap: .25rem; }
   label { display: grid; gap: .28rem; min-width: 0; font-size: .82rem; font-weight: 580; }
   input, textarea {
     width: 100%;

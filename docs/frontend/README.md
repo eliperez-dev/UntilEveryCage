@@ -487,8 +487,8 @@ API schemas own supported fields. They are not additional roadmaps.
 
 ## Contribution behavior
 
-Community opens `#/community` as a compact topic index. Each row shows the title,
-then the public author, then an excerpt. Contribution type,
+Community opens `#/community` as a compact topic index. Rows use the same warm
+paper as the thread. Each row shows the title, then the public author, then an excerpt. Contribution type,
 country when available, and date appear below the excerpt. The reply count
 sits beside this information. Source links belong in eligible posts.
 Topic links use the stable public contribution UUID across published versions.
@@ -661,8 +661,8 @@ places the name and primary activity in the main form. Reports lead with the
 record or issue being reported. Secondary fields stay available under
 Additional details (optional). Keep draft values when it closes and reopen it
 to show and focus an invalid secondary field. Public posting and sharing
-permission stay visible beside submission. Preview content includes only
-public fields. Follow-up email and supporting notes stay private. Required
+permission stay visible beside submission. Optional follow-up email stays visible
+at the bottom of the form. Preview content includes only public fields. Follow-up email and supporting notes stay private. Required
 fields and errors remain explicit, with 16px mobile inputs and usable touch
 targets.
 The suggested location pin follows the selected primary activity's shared map
@@ -686,10 +686,9 @@ Beside Copy tracking link, show: `Save this link. You cannot access your submiss
 Accept the private tracking link directly or pasted into Track a submission.
 The capability stays in the fragment and status credentials are sent in a
 POST body. Accounts, uploads and receipt recovery are
-not implemented. The optional follow-up email is available under
-Additional details (optional). With email delivery enabled, entering an
-address opts the
-contributor into a confirmation with their private tracking link, status
+not implemented. The optional follow-up email is visible near the send button.
+With email delivery enabled, entering an address opts the contributor into a
+confirmation with their private tracking link, status
 updates and reviewer replies. The private review queue offers Reply only for a
 currently opted-in contact. The legacy unreviewed community browser requires an
 eligible published community release; reviewed evidence browsing uses separately

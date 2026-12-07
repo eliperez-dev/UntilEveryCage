@@ -23,9 +23,11 @@ async function mock(page:Page){let received:Record<string,unknown>|null=null;let
 for(const width of [1440,390])test(`forum index, thread and form hierarchy at ${width}px`,async({page})=>{await page.setViewportSize({width,height:1000});await mock(page);await page.goto('#/community');
   await expect(page.locator('.topic-row')).toHaveCount(3);await expect(page.locator('.topic-byline').first()).toContainText('Fieldnotes');await expect(page.locator('.topic-byline').last()).toContainText('Anonymous');
   await expect(page.locator('.index-row .avatar')).toHaveCount(0);
+  const paperColor = await page.locator('.index-row').first().evaluate(element => getComputedStyle(element).backgroundColor);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   if (process.env.UEC_CAPTURE_UI === 'true') await page.screenshot({path:resolve(`../target/community-forum-preview/forum-${width}.png`),fullPage:true});
   await page.getByRole('link',{name:publication.title,exact:true}).click();await expect(page.getByRole('heading',{name:publication.title,level:1})).toBeVisible();await expect(page.locator('.forum-post')).toHaveCount(2);
+  await expect(page.locator('.thread-reader')).toHaveCSS('background-color', paperColor);
   await page.getByRole('button',{name:'Load more replies',exact:true}).click();await expect(page.locator('.forum-post')).toHaveCount(3);await expect(page.locator('.community-hub').getByText('Fieldnotes',{exact:true}).first()).toBeVisible();
   await expect(page.getByRole('heading',{name:'Join the conversation',exact:true})).toHaveCount(0);
   await page.getByRole('button',{name:'Reply',exact:true}).click();await expect(page.getByRole('heading',{name:'Join the conversation',exact:true})).toBeVisible();
@@ -40,7 +42,7 @@ for(const width of [1440,390])test(`forum index, thread and form hierarchy at ${
   await categories.getByRole('link',{name:/^Report a problem/}).click();await expect(page.locator('textarea[name=description]')).toBeVisible();await expect(page.locator('input[name=public_username]')).toHaveCount(0);
 });
 
-test('reply intake reopens invalid optional details and keeps approved replies unchanged',async({page})=>{
+test('reply intake keeps optional email visible and approved replies unchanged',async({page})=>{
   const submitted=await mock(page);
   await page.goto('#/community/contributions/' + rootId);
   await expect(page.getByLabel('Your reply',{exact:false})).toHaveCount(0);
@@ -50,13 +52,14 @@ test('reply intake reopens invalid optional details and keeps approved replies u
   const reply=composer.getByLabel('Your reply',{exact:false});
   const details=composer.locator('.optional-details');
   const summary=details.getByText('Additional details (optional)',{exact:true});
-  const email=composer.getByLabel('Email for follow-up',{exact:true});
+  const email=composer.getByLabel('Email for follow-up (Optional)',{exact:true});
   const send=composer.getByRole('button',{name:'Submit reply',exact:true});
 
   await send.click();
   await expect(composer.getByText('This is a required field.',{exact:true})).toBeVisible();
   await expect(reply).toBeFocused();
-  await expect(email).toBeHidden();
+  await expect(email).toBeVisible();
+  await expect(email).not.toHaveAttribute('required');
   await reply.fill('Synthetic text waiting for moderation.');
   await summary.click();
   await composer.getByLabel('Public username',{exact:true}).fill('NewContributor');
@@ -66,11 +69,10 @@ test('reply intake reopens invalid optional details and keeps approved replies u
   await summary.click();
   await composer.getByLabel(/I have permission/).check();
   await send.click();
-  await expect(details).toHaveAttribute('open','');
+  await expect(details).not.toHaveAttribute('open','');
   await expect(email).toBeFocused();
   expect(submitted()).toBeNull();
   await email.fill('private@example.test');
-  await summary.click();
   await send.click();
   await expect(composer.getByRole('heading',{name:'Reply sent for review',exact:true})).toBeVisible();
   expect(submitted()).toMatchObject({kind:'reply',parent_contribution_id:rootId,public_username:'NewContributor',description:'Synthetic text waiting for moderation.',publication_consent:true,consent:true,contact_email:'private@example.test'});

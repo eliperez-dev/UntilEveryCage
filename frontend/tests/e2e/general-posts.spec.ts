@@ -26,7 +26,8 @@ for(const width of [1440,390])test(`general posts compose inline, retain optiona
  const summary=details.getByText('Additional details (optional)',{exact:true});
  const email=page.getByLabel('Email for follow-up (Optional)',{exact:true});
  const link=details.locator('input[name=source_url]');
- await expect(email).toBeHidden();
+ await expect(email).toBeVisible();
+ await expect(email).not.toHaveAttribute('required');
  await expect(link).toBeHidden();
  await expect(page.getByRole('combobox',{name:'Country',exact:true})).toBeHidden();
  await summary.click();
@@ -45,6 +46,12 @@ for(const width of [1440,390])test(`general posts compose inline, retain optiona
  await link.fill('https://example.test/context');
  await expect(email).toHaveValue('synthetic@example.test');
  await summary.click();
+ await email.fill('invalid-email');
+ await page.getByRole('button',{name:'Send for review',exact:true}).click();
+ await expect(details).not.toHaveAttribute('open','');
+ await expect(email).toBeFocused();
+ expect(submitted).toBeNull();
+ await email.fill('synthetic@example.test');
  await page.getByRole('button',{name:'Send for review',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Contribution received',exact:true})).toBeVisible();
  expect(submitted).toMatchObject({kind:'general',title:'An idea for the project',source_url:'https://example.test/context',country_code:'FR',contact_email:'synthetic@example.test',email_updates:true,publication_consent:true});

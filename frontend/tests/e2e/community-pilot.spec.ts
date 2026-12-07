@@ -53,7 +53,6 @@ test('email is optional and an eligible reviewer can queue one reply', async ({p
   await page.goto('#/contribute');
   await page.getByLabel('Facility name').fill('Synthetic email test'); await page.locator('select[name=claimed_activity]').selectOption('unclassified');
   const email = page.getByLabel('Email for follow-up');
-  await expect(email).toBeHidden(); await optionalDetails(page).click();
   await expect(email).toBeVisible();
   await expect(email).not.toHaveAttribute('required');
   await page.getByRole('checkbox',{name:'I have permission to share this information.'}).check();
@@ -209,7 +208,6 @@ test('receipt copying reports success/failure and tracking credentials stay in f
   }));
   await page.route('**/api/community/status',async route=>{statusBody=route.request().postDataJSON();await route.fulfill({contentType:'application/json',body:JSON.stringify({submission_id:id,status:'screened',contact_email:email})});});
   await page.goto('#/contribute');await page.getByLabel('Facility name').fill('Synthetic receipt');await page.locator('select[name=claimed_activity]').selectOption('unclassified');await page.getByLabel(/I have permission/).check();
-  await optionalDetails(page).click();
   await page.getByLabel('Email for follow-up').fill(email);
   const tracker=await submitAndTrack(page);await expect(page.getByText('Save this link. You cannot access your submission again without it.',{exact:true})).toBeVisible();await page.getByRole('button',{name:'Copy tracking link',exact:true}).click();await expect(page.getByRole('alert')).toContainText('could not be copied');
   await expect(page.getByText('We review submissions before changing records or publishing claims.', { exact: true })).toHaveCount(0);

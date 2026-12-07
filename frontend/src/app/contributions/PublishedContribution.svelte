@@ -55,7 +55,7 @@
     <ReportContribution contributionId={contribution.contribution_id} reply={contribution.kind === 'reply'} />
   </ForumPost>
 {:else if topicIndex}
-  <article class="topic-row index-row">
+  <article class="topic-row index-row paper-surface">
     <h2 class="index-title"><a id={'topic-' + contribution.contribution_id} href={indexHref}>{contribution.title}</a></h2>
     <p class="topic-byline index-byline">
       <bdi>{author}</bdi>
@@ -112,7 +112,6 @@
       / minmax(0, 1fr) auto 1.06rem;
     gap: .28rem .6rem;
     padding: .87rem 1rem;
-    background: var(--page);
   }
 
   .index-row:focus-within { background: var(--panel-hover); }

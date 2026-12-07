@@ -290,7 +290,6 @@
           {#if kind === 'facility' || kind === 'evidence'}{@render observedOn()}{/if}
           {#if coordinateKind}{@render location()}{/if}
           {#if kind === 'bug'}{@render bugDetails()}{/if}
-          {@render followUp()}
           {#if publicPost && kind !== 'general'}{@render preview()}{/if}
         </div>
       </details>
@@ -329,7 +328,6 @@
     {#if canPost}
       <label class="consent"><input type="checkbox" bind:checked={draft.publicationConsent} /><span>{tr('Post my contribution to the community board', $language)}</span></label>
     {/if}
-    {#if !publicLayout}{@render followUp()}{/if}
     {#if kind !== 'bug'}
       <label class="consent sharing-permission">
         <input type="checkbox" bind:checked={draft.consent} required aria-invalid={errors.consent ? 'true' : undefined} aria-describedby={errors.consent ? 'consent-error' : undefined} />
@@ -337,6 +335,7 @@
       </label>
       {#if errors.consent}<p class="field-error" id="consent-error" role="alert">{tr(errors.consent, $language)}</p>{/if}
     {/if}
+    {@render followUp()}
     {#if submitError}<p class="form-error" role="alert">{tr(submitError, $language)}</p>{/if}
     <div class="form-actions">
       <button class="primary-action" type="submit" disabled={busy}>
