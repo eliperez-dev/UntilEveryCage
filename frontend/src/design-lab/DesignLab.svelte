@@ -436,7 +436,6 @@
     if (!dataActive) return;
     const listKey = `${labState.query}\u0000${sourceId ?? ''}\u0000${labState.filters.categories.join(',')}\u0000${labState.filters.precisions.join(',')}\u0000${labState.filters.countries.join(',')}\u0000${labState.filters.sources.join(',')}\u0000${labState.filters.activities.join(',')}\u0000${JSON.stringify(labState.searchScope)}\u0000${mode === 'public-release' ? $publicReleaseIdentity ?? '' : ''}`;
     if (shouldScheduleListLoad(mode, $publicReleaseId, observedListKey, listKey)) {
-      const initial = observedListKey === undefined;
       observedListKey = listKey;
       if (searchTimer) clearTimeout(searchTimer);
       listAbort?.abort();
@@ -445,7 +444,7 @@
       $dataError = '';
       if (!apiRecords.length) $dataStatus = 'loading';
       const query = labState.query;
-      searchTimer = setTimeout(() => void loadPage(query, true), mode === 'public-release' && initial ? 0 : 180);
+      searchTimer = setTimeout(() => void loadPage(query, true), mode === 'public-release' ? 0 : 180);
     }
   });
 

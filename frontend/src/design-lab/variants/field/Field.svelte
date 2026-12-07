@@ -1021,7 +1021,7 @@
     const draft = searchDraft.trim();
     if (!active || !publicMap || !searchFocused || composingSearch || !$autocompleteOpen || $suggestionIndex >= 0
       || draft === committedQuery || !canSearchRecords(draft)) return;
-    const timer = setTimeout(() => applyParsedSearch(true), 1500);
+    const timer = setTimeout(() => applyParsedSearch(true), 300);
     return () => clearTimeout(timer);
   });
   const publicResultsStatus = $derived.by(() => {
@@ -1041,6 +1041,12 @@
   }
   function applyParsedSearch(automatic = false) {
     const parsed = parseSearch(publicMap ? searchDraft : mapState.query, mapState.filters, candidateFacets, $language, publicMap);
+    // Keep place and category suggestions available until the user submits.
+    if (automatic && (parsed.filters !== mapState.filters || parsed.scope || suggestions.some(suggestion =>
+      suggestion.kind === 'place'
+        ? suggestion.name.localeCompare(searchDraft.trim(), $language, { sensitivity: 'base' }) === 0
+        : (suggestion.kind === 'country' || suggestion.kind === 'state') && suggestion.query !== '',
+    ))) return;
     if (parsed.filters.countries !== mapState.filters.countries && mapState.searchScope?.kind === 'state' && !parsed.scope) parsed.scope = null;
     submitSearch(parsed, automatic);
   }
