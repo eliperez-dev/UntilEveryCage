@@ -353,7 +353,9 @@ API schemas own supported fields. They are not additional roadmaps.
 - Search supports removable filter chips, keyboard facet suggestions, phrases
   such as `slaughterhouses in Spain`, U.S. state suggestions and named city
   searches. A full record ID searches for that exact record in the selected
-  release. A city centre is never presented as a facility location.
+  release. Suggestions appear from two characters. Facility text search starts
+  after a 300 ms typing pause at three characters, or immediately on Enter.
+  A city centre is never presented as a facility location.
   Free text and state scope stay in memory. Filters show readable source names
   and scroll inside the available panel height. On phones, focused search keeps
   the same two panels within the visible area above the keyboard.
