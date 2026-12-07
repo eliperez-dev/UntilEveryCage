@@ -75,6 +75,12 @@
             "$ref": "#/components/parameters/q"
           },
           {
+            "name": "include_map_matches",
+            "in": "query",
+            "description": "On the first official text or spatial search page, optionally include the complete map mask when at most 4,096 facilities match. If omitted from the response, read /api/v2/map/matches separately.",
+            "schema": { "type": "boolean" }
+          },
+          {
             "$ref": "#/components/parameters/us_state"
           },
           {
@@ -1365,6 +1371,9 @@
             ],
             "properties": {
               "total_count": {"type": "integer", "minimum": 0, "description": "All eligible facilities matching the filters, before cursor and page size."},
+              "map_matches": {
+                "$ref": "#/components/schemas/PublicMapMatches"
+              },
               "next_cursor": {
                 "type": [
                   "string",
