@@ -36,7 +36,7 @@ export const V2_LOCATION_FIELDS = Object.freeze([
     'observation_count', 'lifecycle_status', 'source_type', 'source_rights_status',
     'provenance_source', 'release_id', 'release_ruleset_version',
     'provenance_source_id', 'provenance_source_name', 'provenance_source_url',
-    'provenance_retrieved_at'
+    'provenance_retrieved_at', 'search_match'
 ]);
 
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -57,6 +57,9 @@ export function validateV2Location(record) {
     const expected = new Set(V2_LOCATION_FIELDS);
     if (Object.keys(record).some(field => !expected.has(field))) {
         throw new TypeError('V2 location contains an unsupported field');
+    }
+    if (Object.hasOwn(record, 'search_match') && !['exact', 'words', 'partial', 'similar'].includes(record.search_match)) {
+        throw new TypeError('V2 location has invalid search_match');
     }
     for (const field of ['facility_id', 'country_code', 'category', 'publication_profile', 'factual_review_status',
         'privacy_screening_status', 'project_approval', 'display_precision', 'lifecycle_status', 'source_type',

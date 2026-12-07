@@ -111,6 +111,17 @@ test('contract preserves explicit no-release state without inventing records', (
     expect(validateV2Envelope(noPromotedRelease).data).toEqual([]);
 });
 
+test('ranked match labels are optional and accept only the documented tiers', () => {
+    for (const search_match of ['exact', 'words', 'partial', 'similar']) {
+        const location = { ...exactOfficialLocation, search_match };
+        expect(validateV2Location(location)).toBe(location);
+    }
+    for (const search_match of [null, undefined, 'unknown', 1]) {
+        expect(() => validateV2Location({ ...exactOfficialLocation, search_match })).toThrow('invalid search_match');
+    }
+    expect(validateV2Location(exactOfficialLocation)).toBe(exactOfficialLocation);
+});
+
 test('contract rejects privacy-ineligible records before rendering', () => {
     expect(() => validateV2Location(restrictedLocation)).toThrow('not privacy eligible');
 });

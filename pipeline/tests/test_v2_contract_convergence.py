@@ -59,7 +59,7 @@ class V2ContractConvergenceTests(unittest.TestCase):
         rust_fields = set(re.findall(r"pub (\w+):", block))
         self.assertEqual(rust_fields, set(self.schema["properties"]))
         self.assertEqual(rust_fields, set(re.findall(r"'([a-z_]+)'", re.search(r"V2_LOCATION_FIELDS = Object\.freeze\(\[(.*?)\]\)", self.js, re.S).group(1))))
-        self.assertEqual(set(self.schema["required"]), rust_fields)
+        self.assertEqual(set(self.schema["required"]), rust_fields - {"search_match"})
         self.assertIn(".strict()", self.wire)
         for field in rust_fields:
             self.assertIn(field, self.wire)

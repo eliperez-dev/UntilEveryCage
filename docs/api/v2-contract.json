@@ -106,7 +106,7 @@
         "include_total"
       ],
       "pagination": {
-        "cursor": "UUID in literal mode; opaque rank/facility/query/public-identity continuation token in words/fuzzy mode",
+        "cursor": "preferred continuation: UUID in literal mode; opaque rank/facility/query/public-identity token in words/fuzzy mode",
         "offset": "retained for compatibility; bounded 0..1000000",
         "limit": "defaults to 100; bounded 1..1000",
         "mutually_exclusive": [

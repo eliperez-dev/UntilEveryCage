@@ -5,6 +5,7 @@ export type V2LifecycleStatus = 'active_observed' | 'explicitly_closed' | 'not_s
 export declare const V2_LOCATION_FIELDS: readonly string[];
 
 export interface V2Location {
+    search_match?: 'exact' | 'words' | 'partial' | 'similar';
     facility_id: string;
     canonical_name: string | null;
     country_code: string;
