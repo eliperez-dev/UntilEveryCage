@@ -1,6 +1,7 @@
 <script lang="ts">
   import MapStatusPill from '../map/MapStatusPill.svelte';
-  import { onMount } from 'svelte';
+  import { onMount, setContext } from 'svelte';
+  import { createMapStatus, MAP_STATUS_CONTEXT, MAP_STATUS_HOSTED } from '../map/status';
   import { createNavigationCommitGuard } from './navigationCommit';
   import { clearMapBuildRecovery, recoverMapBuild } from './mapBuildRecovery';
   import { canonicalRouteHref, legacyMapBookmark, mapHrefFromHash, parseRoute, safeMapHref, type RouteState } from './routeState';
@@ -28,7 +29,6 @@
   let reviewMode = $state(false);
   let publicMapVisited = $state(false);
   let publicMapActivation = $state(0);
-  let mapStartupSettled = $state(false);
   let wasPublicMap = false;
   let verifiedReleaseLabel = $state<string | null>(null);
 
@@ -40,6 +40,15 @@
     window.history.replaceState(window.history.state, '', url.href);
   }
   let route = $state<RouteState>(parseRoute(window.location.hash, false, SECURE_INBOX_LOCAL));
+  const publicMapStatus = createMapStatus();
+  const publicMapNotice = publicMapStatus.notice;
+  setContext(MAP_STATUS_CONTEXT, publicMapStatus);
+  setContext(MAP_STATUS_HOSTED, true);
+  $effect(() => {
+    const active = route.kind === 'map' && !reviewMode;
+    publicMapStatus.setActive(active);
+    publicMapStatus.observe('map-module', { kind: 'map', context: 'public-map-module', state: active && !DesignLab ? 'loading' : 'ready' });
+  });
   let routeGeneration = 0;
   let navigationCommit: ReturnType<typeof createNavigationCommitGuard> | undefined;
   let loading = $state(true);
@@ -124,7 +133,7 @@
       if (reviewMode) { publicMapVisited = false; }
       if (publicMap) {
         publicMapVisited = true;
-        if (!wasPublicMap) { publicMapActivation++; mapStartupSettled = false; }
+        if (!wasPublicMap) publicMapActivation++;
       }
       wasPublicMap = publicMap;
       if (generation !== routeGeneration) return;
@@ -150,6 +159,7 @@
     window.addEventListener('hashchange', syncRoute);
     return () => {
       navigationCommit?.dispose();
+      publicMapStatus.destroy();
       window.removeEventListener('hashchange', syncRoute);
       window.removeEventListener('popstate', syncLanguage);
       window.removeEventListener('hashchange', syncLanguage);
@@ -162,16 +172,11 @@
   <meta name="description" content="Behind closed doors, animals are bred, confined, experimented on and killed. Until Every Cage maps the industries responsible." />
 </svelte:head>
 
-{#snippet mapStartup()}
-  {#if !mapStartupSettled}
-    <MapStatusPill notice={{ id: 'boot', severity: 'loading', message: 'Loading map…' }} />
-  {/if}
-{/snippet}
+{#if route.kind === 'map' && !reviewMode}<div class="public-map-status"><MapStatusPill notice={$publicMapNotice} /></div>{/if}
 
 {#if DesignLab && publicMapVisited && !reviewMode}
   <div class="retained-public-map" hidden={route.kind !== 'map'} inert={route.kind !== 'map'}>
-    <DesignLab active={route.kind === 'map'} activationId={publicMapActivation} initialQuery={legacyBookmark?.query}
-      onStartupSettled={(settled) => { mapStartupSettled = settled; }} />
+    <DesignLab active={route.kind === 'map'} activationId={publicMapActivation} initialQuery={legacyBookmark?.query} />
   </div>
 {/if}
 
@@ -216,7 +221,7 @@
       {#if SecureReview}<SecureReview />{:else}<p class="state" role="status">{tr('Opening encrypted review…', $language)}</p>{/if}
     {:else if route.kind === 'map'}
       {#if reviewMode}<p class="state" role="status">{tr('Loading map…', $language)}</p>
-      {:else}{@render mapStartup()}{/if}
+      {/if}
     {:else if route.kind === 'record'}
       <PublicRecord id={route.facilityId} profile={route.profile ?? 'official'} releaseId={route.releaseId} returnMapHref={returnMapHref} {...resultLinks} onrelease={label => verifiedReleaseLabel = label} />
     {:else if route.kind === 'community' && route.page === 'email-preferences'}
@@ -238,6 +243,7 @@
 {/if}
 
 <style>
+  .public-map-status { position:fixed; inset:0; z-index:16; pointer-events:none; }
   .retained-public-map[hidden] { display: none; }
   .initial-map-shell { display: flex; flex-direction: column; min-height: 100dvh; }
   .initial-map-shell .shell-content { position: relative; flex: 1; }

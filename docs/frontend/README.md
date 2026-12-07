@@ -899,11 +899,54 @@ cover dataset verification, locations, search results, selected-record details,
 filters, pin-index build/restore, visible tiles and terrain. One task stays selected
 until it completes; short tasks wait 350 ms before appearing. The smaller pill
 uses one line: a fixed percentage column with room for `100%`, followed by the action
-and bold subject, for example `67% Building **cluster index**`. Whole percentages
-come from the selected task's measured visible-tile readiness; unmeasured stages
-show `0%`, without elapsed-time estimates. There is no spinner, unit count or
-trailing progress text. Cached search opening does not create work or a pill.
+and bold subject, for example `67% Building **cluster index** · Pass 2`. Actual
+index passes are numbered, not labeled as separate zoom builds: one index
+contains the clustering levels. Worker handoff says “Preparing map data”, cache
+lookup says “Checking index cache”;
+“Restoring” is reserved for a confirmed cache restore. Other tasks identify their
+request, verification check or viewport iteration. There is no spinner or unit
+count. Cached search opening does not create work or a pill.
 Background world warming and cache fullness do not affect foreground status.
+
+The loading counter has a logical one-percentage-point tick clock (200 Hz by
+default), rendered separately at 30 Hz. Measured tile targets are interpolated
+at that same rate. Unmeasured work follows an estimated timeline, capped at
+90% until actual completion; its tooltip identifies estimated progress. Actual
+completion advances the remaining distance at the configured rate, displays
+100% for at least 50 ms, then selects the next active task or hides. At 200 Hz,
+0–100 takes 500 ms and 50–100 takes 250 ms. Unseen tasks advance independently;
+completed unseen tasks are skipped. No animation delays API data, rendering or
+interaction. Warning/error precedence is immediate. Navigation, changed request
+context and failures cancel stale success animations. Hidden tabs suspend the
+display clock. One hosted pill spans module startup, release checks and the
+retained map, avoiding duplicate pills at component handoffs.
+
+Debug → Loading animation controls tick rate, rendering rate, completion hold,
+estimate ceiling, conservative margin and expected duration for each stage.
+Overrides are temporary; reset restores measured defaults. Diagnostics contain
+these settings and per-stage aggregate session timings, without queries or task
+contexts. OS reduced motion bypasses estimation, interpolation and completion
+holds: unmeasured stages show 0%, measured percentages update immediately, and
+completed stages disappear immediately.
+
+Initial durations use three cold/warm browser pairs against the live Render
+website/database on 2026-12-07 UTC, rounded up to 50 ms plus a 15% margin:
+
+| Stage | Samples | Mean ms | Observed range ms |
+| --- | ---: | ---: | ---: |
+| Dataset verification request | 12 | 538 | 76–2095 |
+| Record-list request | 6 | 285 | 122–446 |
+| Filter request | 6 | 144 | 104–290 |
+| Locations, end to end | 6 | 1036 | 420–1814 |
+| Record-detail request | 6 | 105 | 78–160 |
+| Native index preparation | 6 | 5225 | 4284–6084 |
+| Terrain viewport | 1 | 1173 | 1173 |
+
+These are bounded measurements on one desktop/network, not a latency guarantee.
+No independent successful restore or module-startup sample was available;
+restore uses the index baseline and module startup the verification baseline.
+Tiles use measured readiness, with the terrain baseline only as a fallback when
+counts are unavailable. No record contents were retained in this timing sample.
 
 The same component shows one prioritized warning or error in place of loading.
 Data tasks warn after three seconds, pin preparation after ten, and settled

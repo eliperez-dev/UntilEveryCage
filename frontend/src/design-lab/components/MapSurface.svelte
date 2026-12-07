@@ -558,7 +558,8 @@
       state: !enabled ? 'idle' : feedStatus === 'loading' ? 'loading' : feedStatus === 'error' ? 'error' : 'ready',
       issue: enabled && feedStatus === 'error' ? mapFeedFailure : undefined,
       retry: () => { void loadNativeFeed(); } });
-    statusTracker?.observe('pin-index', { kind: indexCacheDiagnostic?.state === 'lookup' || indexCacheDiagnostic?.state === 'restored' ? 'restore' : 'pins', context: rendererStatusContext,
+    statusTracker?.observe('pin-index', { kind: indexCacheDiagnostic?.state === 'restored' ? 'restore' : 'pins', context: rendererStatusContext,
+      label: !indexCacheDiagnostic ? 'Preparing **map data**' : indexCacheDiagnostic.state === 'lookup' ? 'Checking **index cache**' : undefined,
       state: enabled && feedStatus === 'ready' && (nativeIndexStartedAt !== null || startupStage === 'indexing' || startupStage === 'rendering') ? 'loading' : 'ready' });
     statusTracker?.warning('renderer-error', enabled && rendererUnavailable ? 'renderer-failed' : null);
     statusTracker?.warning('terrain-error', enabled && terrainError ? 'terrain-failed' : null);
@@ -1255,6 +1256,7 @@
       satelliteHits: tileCacheDiagnostic.satelliteHits, satelliteMisses: tileCacheDiagnostic.satelliteMisses, satelliteDelegations: tileCacheDiagnostic.satelliteDelegations },
   }));
   function resetTemporarySettings() {
+    statusTracker?.resetAnimation();
     clusterRadius = DEFAULT_CLUSTER_RADIUS; clusterMaxZoom = DEFAULT_CLUSTER_MAX_ZOOM;
     clusterStartCount = CLUSTERING_POPULATION_THRESHOLD; clusterEnabledOverride = null;
     referenceRadiusKm = DEFAULT_REFERENCE_RADIUS_KM; referenceOpacity = 0.22; coordinateRadius = 6.5;

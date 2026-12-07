@@ -66,6 +66,86 @@ async function mockCameraRaster(page: import('@playwright/test').Page) {
 // that deliberately delay or fail tiles register their own routes afterward.
 test.beforeEach(async ({ page }) => { await mockCameraRaster(page); });
 
+async function observeProgress(page: import('@playwright/test').Page) {
+  await page.addInitScript(() => {
+    const samples: { at:number; label:string|null; percent:number|null }[] = [];
+    (window as any).__progressSamples = samples;
+    new MutationObserver(() => {
+      const pill = document.querySelector('.map-status-pill');
+      const label = pill?.querySelector('[role="status"]')?.getAttribute('aria-label') ?? null;
+      const number = Number.parseInt(pill?.querySelector('.indicator')?.textContent ?? '', 10);
+      const percent = Number.isFinite(number) ? number : null;
+      if (samples.at(-1)?.label !== label || samples.at(-1)?.percent !== percent) samples.push({at:performance.now(),label,percent});
+      if (samples.length > 4096) samples.shift();
+    }).observe(document, {subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-label']});
+  });
+}
+
+test('estimated loading advances, reaches 100 and never holds up usable map pins', async ({ page }) => {
+  const requests = await installPublicCameraFixture(page); await observeProgress(page);
+  let finish!: () => void;
+  const gate = new Promise<void>(resolve => { finish = resolve; });
+  await page.route(url => url.pathname === '/api/v2/map/feed', async route => { await gate; await route.fallback(); });
+  await page.goto('./#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=5');
+  const pill = page.locator('.map-status-pill');
+  await expect(pill.getByRole('status')).toHaveAccessibleName('Loading locations');
+  await expect(pill).toHaveAttribute('data-progress-mode', 'estimated');
+  await expect.poll(() => pill.locator('.indicator').innerText().then(Number.parseInt)).toBeGreaterThan(0);
+  await expect(pill.locator('.qualifier')).toContainText('Request 1');
+  finish();
+  await page.waitForFunction(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__?.isSourceLoaded('locations'));
+  await expect(pill).toHaveCount(0);
+  const samples = await page.evaluate(() => (window as any).__progressSamples as {label:string|null;percent:number|null}[]);
+  expect(samples.some(sample => sample.label === 'Loading locations' && sample.percent === 100)).toBe(true);
+  expect(requests.feeds).toBe(1);
+});
+
+test('measured tile jumps interpolate through intermediate whole percentages', async ({ page }) => {
+  await installPublicCameraFixture(page); await observeProgress(page);
+  const body = await mockCameraRaster(page);
+  const held: import('@playwright/test').Route[] = [];
+  await page.route('https://tile.openstreetmap.org/**', route => { held.push(route); });
+  await page.goto('./#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=5');
+  const pill = page.locator('.map-status-pill');
+  await expect(pill.getByRole('status')).toHaveAccessibleName('Loading tiles');
+  await expect(pill.locator('.indicator')).toHaveText('0%');
+  expect(held.length).toBeGreaterThan(2);
+  const first = held.splice(0, Math.floor(held.length / 2));
+  await Promise.all(first.map(route => route.fulfill({contentType:'image/png',body})));
+  await expect.poll(() => pill.locator('.indicator').innerText().then(Number.parseInt)).toBeGreaterThan(0);
+  await page.waitForTimeout(150);
+  await Promise.all(held.splice(0).map(route => route.fulfill({contentType:'image/png',body})));
+  await expect(pill).toHaveCount(0);
+  const samples = await page.evaluate(() => (window as any).__progressSamples as {label:string|null;percent:number|null}[]);
+  const tiles = samples.filter(sample => sample.label === 'Loading tiles').map(sample => sample.percent);
+  expect(tiles.some(value => value !== null && value > 0 && value < 30)).toBe(true);
+  expect(tiles).toContain(100);
+});
+
+test('loading animation debug controls change the shared clock without rebuilding pins', async ({ page }) => {
+  const requests = await installPublicCameraFixture(page);
+  await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', {configurable:true,value:{writeText:async (value:string) => { (window as any).__loadingDebug = JSON.parse(value).loading; }}}));
+  await page.goto('./#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=5');
+  await page.waitForFunction(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__?.isSourceLoaded('locations'));
+  await expect(page.locator('.map-status-pill')).toHaveCount(0);
+  await page.getByRole('button', {name:'Settings',exact:true}).click();
+  await page.locator('#shared-tools-menu .debug-tools > summary').click();
+  await page.locator('.progress-controls > summary').click();
+  await expect(page.locator('#debug-progress-tick')).toHaveValue('200');
+  await expect(page.locator('#debug-progress-fps')).toHaveValue('30');
+  await expect(page.locator('#debug-progress-hold')).toHaveValue('50');
+  const before = requests.feeds;
+  await page.locator('#debug-progress-tick').press('ArrowRight');
+  await page.locator('#debug-progress-fps').press('End');
+  await page.locator('#debug-progress-stage').selectOption('results');
+  await page.locator('#debug-progress-duration').press('ArrowRight');
+  await page.getByRole('button', {name:'Copy diagnostics',exact:true}).click();
+  expect(await page.evaluate(() => (window as any).__loadingDebug)).toMatchObject({tickHz:225,renderHz:60,holdMs:50,expectedMs:{results:350}});
+  await page.getByRole('button', {name:'Reset loading animation',exact:true}).click();
+  await expect(page.locator('#debug-progress-tick')).toHaveValue('200');
+  expect(requests.feeds).toBe(before);
+});
+
 test('the basemap paints before facility indexing and background world warming', async ({ page }) => {
   await installPublicCameraFixture(page);
   let finish!: () => void;
@@ -113,9 +193,9 @@ test('compact loading stays on one line and keeps action and percent columns ali
   await page.route('https://tile.openstreetmap.org/**', async route => { await tiles; await route.fallback(); });
   await page.goto('./#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=5');
   const pill = page.locator('.map-status-pill'), message = pill.getByRole('status');
-  await expect(message).toHaveText('Loading locations');
+  await expect(message).toHaveAccessibleName('Loading locations');
   await expect(pill.locator('strong')).toHaveText('locations');
-  await expect(pill.locator('.indicator')).toHaveText('0%');
+  await expect(pill.locator('.indicator')).toHaveText(/^\d{1,2}%$/);
   const metrics = () => pill.evaluate(element => {
     const message = element.querySelector('.message')!, indicator = element.querySelector('.indicator')!;
     return { x: message.getBoundingClientRect().x, percentX: indicator.getBoundingClientRect().x,
@@ -123,7 +203,7 @@ test('compact loading stays on one line and keeps action and percent columns ali
       lineHeight: Number.parseFloat(getComputedStyle(message).lineHeight), pillHeight: element.getBoundingClientRect().height };
   });
   const first = await metrics();
-  finishFeed(); await expect(message).toHaveText('Loading tiles');
+  finishFeed(); await expect(message).toHaveAccessibleName('Loading tiles');
   const second = await metrics();
   expect(second.x).toBe(first.x); expect(second.percentX).toBe(first.percentX); expect(second.percentWidth).toBe(first.percentWidth);
   expect(second.messageHeight).toBeLessThanOrEqual(second.lineHeight + 1);
@@ -142,12 +222,12 @@ test('concurrent loading yields to a slow warning and recovers to the remaining 
   await page.route('https://tile.openstreetmap.org/**', async route => { await tiles; await route.fallback(); });
   await page.goto('./#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=5');
   const pill = page.locator('.map-status-pill'), message = pill.getByRole('status');
-  await expect(message).toHaveText('Loading locations');
+  await expect(message).toHaveAccessibleName('Loading locations');
   await expect(message).toHaveAccessibleName('Fetching locations is taking longer than usual.', { timeout: 6000 });
   await expect(pill).toHaveCount(1);
   await expect(pill).toHaveAttribute('data-map-status', 'warning');
   finishFeed();
-  await expect(message).toHaveText('Loading tiles');
+  await expect(message).toHaveAccessibleName('Loading tiles');
   await expect(pill).toHaveAttribute('data-map-status', 'loading');
   finishTiles(); await expect(pill).toHaveCount(0);
 });
@@ -185,7 +265,7 @@ test('the mobile status pill fits the viewport and respects reduced motion', asy
   await page.route(url => url.pathname === '/api/v2/map/feed', async route => { await feed; await route.fallback(); });
   await page.goto('./#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=8');
   const pill = page.locator('.map-status-pill');
-  await expect(pill.getByRole('status')).toHaveText('Loading locations');
+  await expect(pill.getByRole('status')).toHaveAccessibleName('Loading locations');
   await expect(pill.locator('svg')).toHaveCount(0);
   await expect(pill.locator('.indicator')).toHaveText('0%');
   await expect(pill.locator('strong')).toHaveText('locations');
@@ -312,9 +392,9 @@ test('a delayed native index shows the slow-pin warning until the worker finishe
   });
   await page.goto('./#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=5');
   await expect.poll(() => page.evaluate(() => (window as any).__heldPinMessages.length)).toBeGreaterThan(0);
-  await expect(page.locator('.map-status-pill [role="status"]')).toHaveText('Building cluster index');
-  await expect(page.locator('.map-status-pill strong')).toHaveText('cluster index');
-  await expect(page.locator('.map-status-pill .indicator')).toHaveText('0%');
+  await expect(page.locator('.map-status-pill [role="status"]')).toHaveAccessibleName('Preparing map data');
+  await expect(page.locator('.map-status-pill strong')).toHaveText('map data');
+  await expect(page.locator('.map-status-pill .indicator')).toHaveText(/^\d{1,2}%$/);
   await expect(page.locator('.map-status-pill [role="status"]')).toHaveAccessibleName('Preparing map pins is taking longer than usual.', { timeout: 13000 });
   await page.evaluate(() => (window as any).__releasePinWorker());
   await expect(page.locator('.map-status-pill')).toHaveCount(0);

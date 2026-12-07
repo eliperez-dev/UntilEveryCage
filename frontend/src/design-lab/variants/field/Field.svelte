@@ -1,6 +1,6 @@
 <script lang="ts">
   import MapStatusPill from '../../../map/MapStatusPill.svelte';
-  import { MAP_STATUS_CONTEXT, type MapStatus } from '../../../map/status';
+  import { MAP_STATUS_CONTEXT, MAP_STATUS_HOSTED, type MapStatus } from '../../../map/status';
   import { getContext } from 'svelte';
   import { tick, untrack, type Snippet } from "svelte";
   import { get, writable } from "svelte/store";
@@ -226,6 +226,7 @@
   const mobileLayout = writable(false);
   let phoneSearchOpen = $state(false);
   const statusTracker = getContext<MapStatus | undefined>(MAP_STATUS_CONTEXT);
+  const hostedStatus = getContext<boolean | undefined>(MAP_STATUS_HOSTED) ?? false;
   const mapNotice = statusTracker?.notice ?? writable(null);
   let recordDrawer = $state<(NonNullable<ReturnType<typeof resultBrowseContext>> & { id: string; searchKey: string }) | null>(null);
   let legendOpen = $state(false);
@@ -1308,7 +1309,7 @@
 <section class="field-view" bind:this={fieldElement}>
   {#if active}<div class="field-masthead" inert={phoneSearchOpen}><PreviewMasthead privateTools={mode === "real-preview" || mode === "candidate-preview"} publicReleaseLabel={mode === "candidate-preview" ? $candidatePreviewLabel : publicReleaseLabel(publicMapMeta?.releaseId, publicMapMeta?.releaseLabel)} releaseDescription={mode === "candidate-preview" && $candidatePreviewLabel ? 'Configured private candidate release.' : null} {releaseOptions} selectedReleaseId={mode === "public-release" ? selectedPublicReleaseId : null} {...(onreleasechange ? { onreleasechange } : {})} current="map" {mapHref} {databaseHref} {copyMapHref} {debugPanel} ondebugchange={(open) => debugOpen.set(open)} mapControlsReady={$mapControlsReady} mapDisplaySettings={$mapDisplaySettings} onmapdisplaychange={changeMapDisplay} onresetmapsettings={resetMapSettings} {mapTools} /></div>{/if}
   <div class="workspace" use:measureWorkspace class:public-map={publicMap} class:workspace-open={workspaceOpen && !detailCollapsed} class:stacked-popup={publicMap && stackSearchPopup && Boolean(mapState.selectedId)} class:detail-active={showingDetail} class:mobile-discovery={$mobileLayout&&mode==='public-release'} class:keyboard-map-held={Boolean(searchMapViewport)} style:--mobile-sheet-height={`${$sheetHeight}px`} style:--visual-workspace-height={`${$workspaceHeight}px`} style:--workspace-width={$railWidth === null ? `${searchWidthPercent}vw` : `${$railWidth}px`} style:--search-dock-width={`${searchDockWidth}px`} style:--result-row-padding={`${$layoutTuning.rowPadding}px`} style:--result-type-scale={$layoutTuning.typeScale}>
-    {#if active}<MapStatusPill notice={$mapNotice} />{/if}
+    {#if active && !hostedStatus}<MapStatusPill notice={$mapNotice} />{/if}
     <main class="map-stage" inert={phoneSearchOpen} aria-label={tr('Investigative map field', $language)}>
     {#if mode === "synthetic" && mapState.scenario === "loading"}<div class="status" role="status">
         {tr('Loading records…', $language)}
