@@ -367,13 +367,15 @@ test('filters apply immediately and use readable activity and source labels', as
   await expect(panel.locator('summary').filter({ hasText: /^Source/ })).toContainText('Géorisques ICPE — Animal facilities');
 });
 
-test('a busy search retries the list before asking for map matches', async ({ page }) => {
+for (const width of [390, 1440]) test(`a busy search retries the list before asking for map matches at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 812 });
   const term = 'Synthetic facility 00';
   const { calls, municipalityCalls } = await install(page, term);
   await open(page);
   const query = page.getByRole('combobox', { name: 'Search across public release records' });
   await query.fill(term);
   await query.press('Enter');
+  await expect(page.locator('.map-status-pill [role="status"]')).toHaveText('Search is busy. Retrying…');
   await expect.poll(() => calls.filter(call => call.params.q === term).map(call => call.path)).toEqual([
     '/api/v2/locations',
     '/api/v2/locations',
@@ -381,6 +383,7 @@ test('a busy search retries the list before asking for map matches', async ({ pa
     '/api/v2/map/matches',
   ]);
   await expect(page.locator('#field-record-list [data-record-id]')).toHaveCount(9);
+  await expect(page.locator('.map-status-pill [role="status"]')).not.toHaveText('Search is busy. Retrying…');
   await expect.poll(() => municipalityCalls.filter(call => call.params.q === term).length).toBe(1);
   await expect(page.getByText(/Search unavailable|Matching map locations could not be loaded/)).toHaveCount(0);
 });

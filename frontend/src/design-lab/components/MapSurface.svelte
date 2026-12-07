@@ -2600,12 +2600,15 @@
     const releaseId = publicReleaseId;
     const releaseIdentity = publicReleaseIdentity;
     active;
+    nativeStyleReady;
     if (usingMvt && map?.isStyleLoaded()) {
       source;
       replaceMapProjection();
     } else if (isNativeMap() && map) {
       source; releaseId; releaseIdentity;
-      return ensureNativeFeedWhenStyleReady();
+      // Status and timing updates are outcomes, not new feed requests. In
+      // particular, a failed request must remain retryable without a retry loop.
+      return untrack(ensureNativeFeedWhenStyleReady);
     }
   });
   $effect(() => {
