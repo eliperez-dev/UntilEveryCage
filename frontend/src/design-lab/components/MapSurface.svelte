@@ -1,5 +1,6 @@
 <script lang="ts">
   import { getContext } from 'svelte';
+  import { createCollapsedAttributionControl } from '../../map/attributionControl';
   import { MAP_STATUS_CONTEXT, MapFrameHealth, classifyMapFailure, type MapIssue, type MapStatus } from '../../map/status';
   import { language, tr } from '../../app/language';
   import type { TranslationKey } from '../../app/locales/es';
@@ -2237,13 +2238,14 @@
       zoom: mapState.viewport.zoom,
       pitch: terrainMode === 'disabled' ? 0 : mapState.viewport.pitch ?? 0,
       bearing: terrainMode === 'disabled' ? 0 : mapState.viewport.bearing ?? 0,
-      attributionControl: {},
+      attributionControl: false,
       fadeDuration: 0,
       // Retain one extra zoom level of native source tiles so recent pan/zoom
       // positions can reuse MapLibre's buffered tiles without app snapshots.
       maxTileCacheZoomLevels: 6,
       maxTileCacheSize: cacheTuning.ramTiles,
       } as any);
+      instance.addControl(createCollapsedAttributionControl(maplibregl), 'bottom-right');
     } catch {
       // Renderer failure must not abort the parent release/search effects.
       // MapLibre rolls back its container when GPU initialization fails.

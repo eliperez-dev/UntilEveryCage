@@ -1,5 +1,6 @@
 <script lang="ts">
   import { language, tr } from './language';
+  import { createCollapsedAttributionControl } from '../map/attributionControl';
   import 'maplibre-gl/dist/maplibre-gl.css';
   import type { Map as MapLibreMap } from 'maplibre-gl';
   import workerUrl from '../map/persistentMapWorker.ts?worker&url';
@@ -39,9 +40,10 @@
           style: styles.createBaseStyle(imagery, { includeTransport: false }) as never,
           center: [lon, lat],
           zoom: locationPreviewZoom(precisionValue),
-          attributionControl: { compact: true },
+          attributionControl: false,
           interactive: false,
         });
+        instance.addControl(createCollapsedAttributionControl(maplibregl), 'bottom-right');
         map = instance;
         const fitArea = () => {
           if (!area || disposed) return;
