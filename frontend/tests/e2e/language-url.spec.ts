@@ -120,6 +120,7 @@ test('failed incoming lazy language retains its URL and current choice until exp
 });
 
 test('copied map view keeps language and map context while stripping arbitrary top-level query', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 600 });
   await installEmptyPublicMap(page, release);
   // Keep the restored tilted view valid without relying on public DEM/raster
   // services. Missing terrain deliberately flattens the real application's map.
@@ -139,8 +140,10 @@ test('copied map view keeps language and map context while stripping arbitrary t
     const instance = (window as Window & { __UEC_LOCAL_PREVIEW_MAP__?: import('maplibre-gl').Map }).__UEC_LOCAL_PREVIEW_MAP__;
     return instance?.getTerrain() && instance.isSourceLoaded('mapterhorn-terrain') && !instance.isMoving() && Math.abs(instance.getPitch() - 40) < 0.01;
   });
-  await page.locator('.header-action[aria-controls="shared-tools-menu"]').click();
-  await page.locator('.copy-map').click();
+  // Keyboard activation exercises the actual controls without pointer layout
+  // sampling competing with CI's software-rendered terrain frames.
+  await page.locator('.header-action[aria-controls="shared-tools-menu"]').press('Enter');
+  await page.locator('.copy-map').press('Enter');
   await expect.poll(() => copied(page)).toBeTruthy();
   const url = new URL((await copied(page))!);
   expect(url.search).toBe('?lang=es');
