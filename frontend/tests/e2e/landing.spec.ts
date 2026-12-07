@@ -155,7 +155,7 @@ test('saved Spanish choice applies to the landing and shared header', async ({ p
   await page.addInitScript(() => localStorage.setItem('uec-language', 'es'));
   await page.setViewportSize({ width: 320, height: 760 });
   await page.goto('./#/');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Find facilities.Check the evidence.');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Encuentra instalaciones.Consulta la evidencia.');
   await expect(page.getByRole('link', { name: 'Abrir el mapa', exact: true }).first()).toBeVisible();
   const nav = page.getByRole('navigation', { name: 'Navegación principal' });
   await expect(nav.getByRole('link')).toHaveText(['Mapa', 'Comunidad', 'Datos', 'Acerca de']);
