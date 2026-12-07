@@ -8,6 +8,8 @@ mod review;
 mod operations;
 mod revisions;
 mod references;
+#[cfg(test)]
+mod intake_tests;
 
 use crate::{v2_error, ApiState};
 use axum::{
@@ -536,6 +538,13 @@ fn unavailable() -> Response {
         "community service unavailable",
     )
 }
+fn intake_unavailable(stage:&str,error:Option<&tokio_postgres::Error>)->Response {
+    let wrong_type=error.and_then(|error|std::error::Error::source(error))
+        .and_then(|source|source.downcast_ref::<tokio_postgres::types::WrongType>()).map(ToString::to_string);
+    eprintln!("{}",json!({"event":"community_intake_failure","stage":stage,
+        "sqlstate":error.and_then(|error|error.code()).map(|code|code.code()),"parameter_type_error":wrong_type}));
+    unavailable()
+}
 fn bad(message: &'static str) -> Response {
     v2_error(
         StatusCode::BAD_REQUEST,
@@ -865,9 +874,9 @@ async fn store_submission(api:ApiState,cs:CommunityState,input:SubmissionInput,a
     let claim_text = claim.to_string();
     let operator_id=author.as_ref().and_then(|author|author.actor.id.as_deref());
     let fingerprint=author.as_ref().map(|author|author.fingerprint.as_str());
-    let insert = tx.execute("INSERT INTO uec.community_submissions(submission_id,kind,status,claim,receipt_secret_sha256,receipt_expires_at,moderator_operator_id,moderator_request_sha256) VALUES($1,$2,'received',$3::text::jsonb,$4,now()+($5::bigint*interval '1 day'))", &[&submission_id,&input.kind,&claim_text,&receipt_hash,&cs.config.receipt_days,&operator_id,&fingerprint]).await;
-    if insert.is_err() {
-        return unavailable();
+    let insert = tx.execute("INSERT INTO uec.community_submissions(submission_id,kind,status,claim,receipt_secret_sha256,receipt_expires_at,moderator_operator_id,moderator_request_sha256) VALUES($1,$2,'received',$3::text::jsonb,$4,now()+($5::bigint*interval '1 day'),$6,$7)", &[&submission_id,&input.kind,&claim_text,&receipt_hash,&cs.config.receipt_days,&operator_id,&fingerprint]).await;
+    if let Err(error)=insert {
+        return intake_unavailable("insert",Some(&error));
     }
     if let Some(address) = input.contact_email.as_deref() {
         let stored = if cs.config.email.is_some() {
