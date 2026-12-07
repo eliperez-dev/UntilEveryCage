@@ -1573,5 +1573,17 @@
   "When will my contribution appear?": "Kiedy pojawi się mój wkład?",
   "A moderator reviews posts and replies before they appear. Updates to facility records go through a separate evidence review.": "Moderator sprawdza posty i odpowiedzi, zanim się pojawią. Aktualizacje rekordów obiektów przechodzą osobną ocenę dowodów.",
   "Choose Report a problem and include the record or post link and what needs changing. Please send sensitive details privately by email.": "Wybierz Zgłoś problem, podaj link do rekordu lub posta i opisz potrzebne zmiany. Poufne szczegóły prześlij prywatnie e-mailem.",
-  "Shared links keep your selected language. A link’s language takes priority over your saved choice and browser language.": "Udostępniane linki zachowują wybrany język. Język w linku ma pierwszeństwo przed zapisanym wyborem i językiem przeglądarki."
+  "Shared links keep your selected language. A link’s language takes priority over your saved choice and browser language.": "Udostępniane linki zachowują wybrany język. Język w linku ma pierwszeństwo przed zapisanym wyborem i językiem przeglądarki.",
+  "Email me approved replies to this post.": "Wysyłaj mi zatwierdzone odpowiedzi na ten wpis.",
+  "Confirm by email to follow this post for up to 180 days.": "Potwierdź e-mailem, aby obserwować ten wpis przez maksymalnie 180 dni.",
+  "Confirm post updates": "Potwierdź powiadomienia",
+  "Post updates are now enabled for up to 180 days.": "Powiadomienia są włączone na maksymalnie 180 dni.",
+  "Stop post updates": "Wyłącz powiadomienia",
+  "Updates to this post have been stopped.": "Powiadomienia o tym wpisie zostały wyłączone.",
+  "Confirm to receive approved replies to this post.": "Potwierdź, aby otrzymywać zatwierdzone odpowiedzi na ten wpis.",
+  "Stop emails about approved replies to this post.": "Wyłącz e-maile o zatwierdzonych odpowiedziach na ten wpis.",
+  "This post updates link is invalid or expired.": "Ten link powiadomień jest nieprawidłowy lub wygasł.",
+  "New approved replies": "Nowe zatwierdzone odpowiedzi",
+  "Open the post to read the newly approved replies.": "Otwórz wpis, aby przeczytać nowe zatwierdzone odpowiedzi.",
+  "This confirmation link expires after 24 hours.": "Ten link potwierdzający wygasa po 24 godzinach."
 }

@@ -1573,5 +1573,17 @@
   "When will my contribution appear?": "Wann erscheint mein Beitrag?",
   "A moderator reviews posts and replies before they appear. Updates to facility records go through a separate evidence review.": "Ein Moderator prüft Beiträge und Antworten, bevor sie erscheinen. Änderungen an Einrichtungseinträgen durchlaufen eine gesonderte Belegprüfung.",
   "Choose Report a problem and include the record or post link and what needs changing. Please send sensitive details privately by email.": "Wähle Problem melden und gib den Link zum Eintrag oder Beitrag sowie die nötigen Änderungen an. Sende sensible Angaben bitte privat per E-Mail.",
-  "Shared links keep your selected language. A link’s language takes priority over your saved choice and browser language.": "Geteilte Links behalten die gewählte Sprache bei. Die Sprache im Link hat Vorrang vor deiner gespeicherten Auswahl und der Browsersprache."
+  "Shared links keep your selected language. A link’s language takes priority over your saved choice and browser language.": "Geteilte Links behalten die gewählte Sprache bei. Die Sprache im Link hat Vorrang vor deiner gespeicherten Auswahl und der Browsersprache.",
+  "Email me approved replies to this post.": "Genehmigte Antworten auf diesen Beitrag per E-Mail erhalten.",
+  "Confirm by email to follow this post for up to 180 days.": "Per E-Mail bestätigen, um diesem Beitrag bis zu 180 Tage zu folgen.",
+  "Confirm post updates": "Benachrichtigungen bestätigen",
+  "Post updates are now enabled for up to 180 days.": "Benachrichtigungen sind jetzt für bis zu 180 Tage aktiviert.",
+  "Stop post updates": "Benachrichtigungen beenden",
+  "Updates to this post have been stopped.": "Benachrichtigungen zu diesem Beitrag wurden beendet.",
+  "Confirm to receive approved replies to this post.": "Bestätigen, um genehmigte Antworten auf diesen Beitrag zu erhalten.",
+  "Stop emails about approved replies to this post.": "E-Mails zu genehmigten Antworten auf diesen Beitrag beenden.",
+  "This post updates link is invalid or expired.": "Dieser Benachrichtigungslink ist ungültig oder abgelaufen.",
+  "New approved replies": "Neue genehmigte Antworten",
+  "Open the post to read the newly approved replies.": "Öffnen Sie den Beitrag, um die neu genehmigten Antworten zu lesen.",
+  "This confirmation link expires after 24 hours.": "Dieser Bestätigungslink läuft nach 24 Stunden ab."
 }

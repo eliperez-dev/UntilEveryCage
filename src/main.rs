@@ -1122,7 +1122,7 @@ async fn main() {
             std::process::exit(1);
         }
     };
-    community.start_email_worker(state.community_database.as_ref());
+    community.start_email_worker(&state);
     let warm_state = state.clone();
     let warm_development_facets = mode == "development";
     tokio::spawn(async move {

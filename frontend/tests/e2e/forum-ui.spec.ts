@@ -8,7 +8,7 @@ const replies=[{...publication,contribution_id:replyId,kind:'reply',parent_contr
 async function mock(page:Page){let received:Record<string,unknown>|null=null;let queuePublished=false;
   await page.route('**/api/**',async route=>{const url=new URL(route.request().url()),path=url.pathname,json=(body:unknown,status=200)=>route.fulfill({status,json:body});
     if(!path.startsWith('/api/'))return route.fallback();
-    if(path==='/api/community/capabilities')return json({enabled:true,replies_enabled:true,types:['facility','evidence','correction','duplicate','privacy_removal']});
+    if(path==='/api/community/capabilities')return json({enabled:true,email_updates_enabled:true,thread_updates_enabled:true,replies_enabled:true,types:['facility','evidence','correction','duplicate','privacy_removal']});
     if(path==='/api/community/contributions')return json({contributions:[publication,{...publication,contribution_id:'550e8400-e29b-41d4-a716-446655440002',kind:'facility',public_username:'Northwatch',reply_count:0,title:'A processing site missing from the map',body:'A possible new facility to check against the current public register.',facility_id:null,release_id:null,facility_name:'Synthetic Example Processing',country_code:'IT'},{...publication,contribution_id:'550e8400-e29b-41d4-a716-446655440003',public_username:null,reply_count:1,title:'Comparing the county source lists',body:'A few differences between the published source lists that may be useful to investigate.',country_code:'US'}],next_cursor:null});
     if(path===`/api/community/contributions/${rootId}/replies`)return json({contributions:url.searchParams.has('after')?[replies[1]]:[replies[0]],next_cursor:url.searchParams.has('after')?null:'synthetic-next-page'});
     if(path===`/api/community/contributions/${rootId}`)return json(publication);
@@ -73,9 +73,10 @@ test('reply intake keeps optional email visible and approved replies unchanged',
   await expect(email).toBeFocused();
   expect(submitted()).toBeNull();
   await email.fill('private@example.test');
+  await expect(composer.getByRole('checkbox',{name:'Email me approved replies to this post.',exact:true})).toBeChecked();
   await send.click();
   await expect(composer.getByRole('heading',{name:'Reply sent for review',exact:true})).toBeVisible();
-  expect(submitted()).toMatchObject({kind:'reply',parent_contribution_id:rootId,public_username:'NewContributor',description:'Synthetic text waiting for moderation.',publication_consent:true,consent:true,contact_email:'private@example.test'});
+  expect(submitted()).toMatchObject({kind:'reply',parent_contribution_id:rootId,public_username:'NewContributor',description:'Synthetic text waiting for moderation.',publication_consent:true,consent:true,contact_email:'private@example.test',thread_updates:true,email_locale:'en'});
   await expect(page.locator('.forum-post')).toHaveCount(2);
   await expect(page.locator('.post-body').filter({hasText:'Synthetic text waiting for moderation.'})).toHaveCount(0);
   await expect(composer.getByRole('link',{name:'Track reply',exact:true})).toHaveAttribute('href',/receipt_secret=synthetic-private-receipt/);

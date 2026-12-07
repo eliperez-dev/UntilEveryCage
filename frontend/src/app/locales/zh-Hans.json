@@ -1573,5 +1573,17 @@
   "When will my contribution appear?": "我的贡献何时会显示？",
   "A moderator reviews posts and replies before they appear. Updates to facility records go through a separate evidence review.": "版主会在帖子和回复显示前审核。设施记录的更新会另行审核相关证据。",
   "Choose Report a problem and include the record or post link and what needs changing. Please send sensitive details privately by email.": "请选择“报告问题”，提供记录或帖子的链接，并说明需要修改的内容。敏感细节请通过私人邮件发送。",
-  "Shared links keep your selected language. A link’s language takes priority over your saved choice and browser language.": "分享的链接会保留所选语言。链接中的语言优先于你保存的选择和浏览器语言。"
+  "Shared links keep your selected language. A link’s language takes priority over your saved choice and browser language.": "分享的链接会保留所选语言。链接中的语言优先于你保存的选择和浏览器语言。",
+  "Email me approved replies to this post.": "通过电子邮件接收此帖已获批准的回复。",
+  "Confirm by email to follow this post for up to 180 days.": "通过电子邮件确认，即可关注此帖最多180天。",
+  "Confirm post updates": "确认帖子更新",
+  "Post updates are now enabled for up to 180 days.": "已启用帖子更新，有效期最长180天。",
+  "Stop post updates": "停止帖子更新",
+  "Updates to this post have been stopped.": "已停止此帖的更新通知。",
+  "Confirm to receive approved replies to this post.": "确认接收此帖已获批准的回复。",
+  "Stop emails about approved replies to this post.": "停止接收有关此帖已获批准回复的电子邮件。",
+  "This post updates link is invalid or expired.": "此帖子更新链接无效或已过期。",
+  "New approved replies": "新获批准的回复",
+  "Open the post to read the newly approved replies.": "打开帖子，阅读新获批准的回复。",
+  "This confirmation link expires after 24 hours.": "此确认链接将在24小时后过期。"
 }

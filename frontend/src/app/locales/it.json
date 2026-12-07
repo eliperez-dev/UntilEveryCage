@@ -1573,5 +1573,17 @@
   "When will my contribution appear?": "Quando apparirà il mio contributo?",
   "A moderator reviews posts and replies before they appear. Updates to facility records go through a separate evidence review.": "Un moderatore esamina post e risposte prima che appaiano. Gli aggiornamenti dei record delle strutture seguono una revisione separata delle prove.",
   "Choose Report a problem and include the record or post link and what needs changing. Please send sensitive details privately by email.": "Scegli Segnala un problema e includi il link al record o al post e ciò che va cambiato. Invia i dettagli sensibili in privato via email.",
-  "Shared links keep your selected language. A link’s language takes priority over your saved choice and browser language.": "I link condivisi mantengono la lingua selezionata. La lingua del link ha priorità sulla scelta salvata e sulla lingua del browser."
+  "Shared links keep your selected language. A link’s language takes priority over your saved choice and browser language.": "I link condivisi mantengono la lingua selezionata. La lingua del link ha priorità sulla scelta salvata e sulla lingua del browser.",
+  "Email me approved replies to this post.": "Inviami per email le risposte approvate a questo post.",
+  "Confirm by email to follow this post for up to 180 days.": "Conferma via email per seguire questo post per un massimo di 180 giorni.",
+  "Confirm post updates": "Conferma aggiornamenti",
+  "Post updates are now enabled for up to 180 days.": "Gli aggiornamenti sono attivi per un massimo di 180 giorni.",
+  "Stop post updates": "Interrompi aggiornamenti",
+  "Updates to this post have been stopped.": "Gli aggiornamenti di questo post sono stati interrotti.",
+  "Confirm to receive approved replies to this post.": "Conferma per ricevere le risposte approvate a questo post.",
+  "Stop emails about approved replies to this post.": "Interrompi le email sulle risposte approvate a questo post.",
+  "This post updates link is invalid or expired.": "Questo link agli aggiornamenti non è valido o è scaduto.",
+  "New approved replies": "Nuove risposte approvate",
+  "Open the post to read the newly approved replies.": "Apri il post per leggere le nuove risposte approvate.",
+  "This confirmation link expires after 24 hours.": "Questo link di conferma scade dopo 24 ore."
 }

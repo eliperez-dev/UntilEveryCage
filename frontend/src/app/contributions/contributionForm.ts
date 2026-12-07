@@ -9,7 +9,7 @@ export type IntakeDraft = {
   precision: ClaimedPrecision; locationInputMethod: 'manual_pin' | 'text' | undefined;
   sourceUrl: string; observedOn: string; description: string; expectedBehavior: string;
   reproductionSteps: string; pageUrl: string; contactEmail: string; consent: boolean;
-  publicUsername: string;
+  publicUsername: string; threadUpdates: boolean;
   title: string; additionalSources: string; publicationConsent: boolean; privateNote: string;
 };
 export type IntakeErrors = Partial<Record<keyof IntakeDraft | 'form', string>>;
@@ -23,7 +23,7 @@ export function emptyIntakeDraft(): IntakeDraft {
     locationText: '', latitude: undefined, longitude: undefined, precision: 'unknown', locationInputMethod: undefined,
     sourceUrl: '', observedOn: '', description: '', expectedBehavior: '', reproductionSteps: '', pageUrl: '',
     contactEmail: '', consent: false,
-    publicUsername: '', title: '', additionalSources: '', publicationConsent: true, privateNote: '' };
+    publicUsername: '', threadUpdates: true, title: '', additionalSources: '', publicationConsent: true, privateNote: '' };
 }
 export function createIntakeDrafts(): Record<SubmissionKind, IntakeDraft> {
   return Object.fromEntries(intakeKinds.map(kind => [kind, emptyIntakeDraft()])) as Record<SubmissionKind, IntakeDraft>;
@@ -62,7 +62,7 @@ export function validateIntakeDraft(kind: SubmissionKind, draft: IntakeDraft): I
   }
   return errors;
 }
-export function buildIntakePayload(kind: SubmissionKind, draft: IntakeDraft, emailUpdatesEnabled = false): ContributionDraft {
+export function buildIntakePayload(kind: SubmissionKind, draft: IntakeDraft, emailUpdatesEnabled = false, threadUpdatesEnabled = false, locale = "en"): ContributionDraft {
   if (kind !== 'bug' && !draft.consent) throw new CommunityError('invalid', 'Confirm you have permission to share this information.');
   const text = (value: string) => value.trim() || undefined;
   const target = parseRecordReference(draft.targetReference), duplicate = parseRecordReference(draft.duplicateReference);
@@ -88,6 +88,7 @@ export function buildIntakePayload(kind: SubmissionKind, draft: IntakeDraft, ema
     ...(text(draft.sourceUrl) && kind !== 'bug' ? { source_url: draft.sourceUrl.trim() } : {}),
     ...(['facility', 'evidence'].includes(kind) && text(draft.observedOn) ? { observed_on: draft.observedOn } : {}),
     ...(text(draft.description) ? { description: draft.description.trim() } : {}),
+    ...(threadUpdatesEnabled && emailUpdatesEnabled && draft.threadUpdates && draft.publicationConsent && ['general','facility','evidence'].includes(kind) && text(draft.contactEmail) ? {thread_updates:true as const,email_locale:locale} : {}),
     ...(text(draft.contactEmail) ? { contact_email: draft.contactEmail.trim(), ...(emailUpdatesEnabled ? { email_updates: true as const } : {}) } : {}),
     ...(kind === 'bug' ? { reproduction_steps: draft.reproductionSteps.trim(),
       ...(text(draft.expectedBehavior) ? { expected_behavior: draft.expectedBehavior.trim() } : {}),

@@ -1573,5 +1573,17 @@
   "When will my contribution appear?": "Wanneer verschijnt mijn bijdrage?",
   "A moderator reviews posts and replies before they appear. Updates to facility records go through a separate evidence review.": "Een moderator beoordeelt berichten en reacties voordat ze verschijnen. Wijzigingen aan locatievermeldingen doorlopen een aparte bewijsbeoordeling.",
   "Choose Report a problem and include the record or post link and what needs changing. Please send sensitive details privately by email.": "Kies Een probleem melden en voeg de link naar de vermelding of het bericht toe, met wat er moet veranderen. Stuur gevoelige gegevens privé per e-mail.",
-  "Shared links keep your selected language. A link’s language takes priority over your saved choice and browser language.": "Gedeelde links behouden de gekozen taal. De taal in een link heeft voorrang op je opgeslagen keuze en de browsertaal."
+  "Shared links keep your selected language. A link’s language takes priority over your saved choice and browser language.": "Gedeelde links behouden de gekozen taal. De taal in een link heeft voorrang op je opgeslagen keuze en de browsertaal.",
+  "Email me approved replies to this post.": "Mail mij goedgekeurde reacties op dit bericht.",
+  "Confirm by email to follow this post for up to 180 days.": "Bevestig per e-mail om dit bericht maximaal 180 dagen te volgen.",
+  "Confirm post updates": "Updates bevestigen",
+  "Post updates are now enabled for up to 180 days.": "Updates zijn nu maximaal 180 dagen ingeschakeld.",
+  "Stop post updates": "Updates stoppen",
+  "Updates to this post have been stopped.": "Updates over dit bericht zijn gestopt.",
+  "Confirm to receive approved replies to this post.": "Bevestig om goedgekeurde reacties op dit bericht te ontvangen.",
+  "Stop emails about approved replies to this post.": "Stop e-mails over goedgekeurde reacties op dit bericht.",
+  "This post updates link is invalid or expired.": "Deze updatelink is ongeldig of verlopen.",
+  "New approved replies": "Nieuwe goedgekeurde reacties",
+  "Open the post to read the newly approved replies.": "Open het bericht om de nieuwe goedgekeurde reacties te lezen.",
+  "This confirmation link expires after 24 hours.": "Deze bevestigingslink verloopt na 24 uur."
 }

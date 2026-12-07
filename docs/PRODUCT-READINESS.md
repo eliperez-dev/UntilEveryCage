@@ -23,7 +23,15 @@ The current dataset is **October 31, 2026**, `release-2026-10-31`.
 | Historical dataset | October 18 remains accessible, including all 69,526 original graph edges |
 | V0 | Retired from production at the maintainer's request; seven old projection copies removed, reclaiming 521,412,608 bytes. The local development baseline and source evidence remain |
 | Application | [V2 branch](https://github.com/eliperez-dev/UntilEveryCage/tree/eli/v2) and [CI history](https://github.com/eliperez-dev/UntilEveryCage/actions?query=branch%3Aeli%2Fv2) |
-| Contributions | Moderated General, evidence and facility posts with reviewed replies; authenticated moderator authorship and operator-panel posting; 180-day private retention/tracking, email opt-out and bounded status delivery. Verified visitor usernames and thread subscriptions remain deferred. Curated facility data is unchanged. |
+| Contributions | Moderated General, evidence and facility posts with reviewed replies; authenticated moderator authorship and operator-panel posting; 180-day private retention/tracking, email opt-out and bounded status delivery. Verified visitor usernames remain deferred. Thread subscriptions are not enabled live. Curated facility data is unchanged. |
+
+Confirmed post subscriptions are implemented locally behind a default-off server
+flag. New public-post/reply forms offer a checked, separate follow option after
+email entry; explicit mailbox confirmation activates grouped approved-reply
+notices. Local v0 acceptance uses a fake mail provider and restricted runtime
+grants; it does not establish real provider delivery or a production rollout.
+Activation and migration/grant requirements belong in the
+[production runbook](deployment/production-operations.md).
 
 The country first pass is complete. Germany, national Spain, Catalonia, France,
 Mexico, the UK, New Zealand, EEA livestock, Norway aquaculture and Poland GIW

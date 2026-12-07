@@ -1573,5 +1573,17 @@
   "When will my contribution appear?": "Hvornår vises mit bidrag?",
   "A moderator reviews posts and replies before they appear. Updates to facility records go through a separate evidence review.": "En moderator gennemgår opslag og svar, før de vises. Opdateringer af anlægsposter gennemgår en særskilt vurdering af dokumentationen.",
   "Choose Report a problem and include the record or post link and what needs changing. Please send sensitive details privately by email.": "Vælg Rapportér et problem, og vedlæg linket til posten eller opslaget og det, der skal ændres. Send venligst følsomme oplysninger privat via e-mail.",
-  "Shared links keep your selected language. A link’s language takes priority over your saved choice and browser language.": "Delte links bevarer det valgte sprog. Sproget i et link har forrang frem for dit gemte valg og browserens sprog."
+  "Shared links keep your selected language. A link’s language takes priority over your saved choice and browser language.": "Delte links bevarer det valgte sprog. Sproget i et link har forrang frem for dit gemte valg og browserens sprog.",
+  "Email me approved replies to this post.": "Send mig godkendte svar på dette opslag via e-mail.",
+  "Confirm by email to follow this post for up to 180 days.": "Bekræft via e-mail for at følge dette opslag i op til 180 dage.",
+  "Confirm post updates": "Bekræft opdateringer",
+  "Post updates are now enabled for up to 180 days.": "Opdateringer er nu aktiveret i op til 180 dage.",
+  "Stop post updates": "Stop opdateringer",
+  "Updates to this post have been stopped.": "Opdateringer om dette opslag er stoppet.",
+  "Confirm to receive approved replies to this post.": "Bekræft for at modtage godkendte svar på dette opslag.",
+  "Stop emails about approved replies to this post.": "Stop e-mails om godkendte svar på dette opslag.",
+  "This post updates link is invalid or expired.": "Dette opdateringslink er ugyldigt eller udløbet.",
+  "New approved replies": "Nye godkendte svar",
+  "Open the post to read the newly approved replies.": "Åbn opslaget for at læse de nye godkendte svar.",
+  "This confirmation link expires after 24 hours.": "Dette bekræftelseslink udløber efter 24 timer."
 }

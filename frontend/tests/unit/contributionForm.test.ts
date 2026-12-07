@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { buildIntakePayload, createIntakeDrafts, emptyIntakeDraft, readTrackingLink, trackingHref, validateIntakeDraft } from '../../src/app/contributions/contributionForm';
 const id = '18c6ef3a-28cd-4c8e-a9bb-3951f45f210d', second = '27d7ef4b-39de-4d9f-bacc-4062f560321e';
 describe('contribution intake model', () => {
+  it('follows a public post only with email, enabled delivery, and the separate checked choice', () => {
+    const draft={...emptyIntakeDraft(),title:'Synthetic post',description:'Synthetic discussion',consent:true,contactEmail:'synthetic@example.test'};
+    expect(buildIntakePayload('general',draft,true,true,'fr')).toMatchObject({thread_updates:true,email_locale:'fr',email_updates:true});
+    for(const value of [buildIntakePayload('general',{...draft,threadUpdates:false},true,true),buildIntakePayload('general',{...draft,contactEmail:''},true,true),buildIntakePayload('general',draft,true,false),buildIntakePayload('general',draft,false,true)]) expect(value).not.toHaveProperty('thread_updates');
+    expect(buildIntakePayload('evidence',{...draft,targetReference:id,publicationConsent:false},true,true)).not.toHaveProperty('thread_updates');
+  });
   it('keeps task drafts independent and emits a minimal facility without invented location', () => {
     const drafts = createIntakeDrafts();
     drafts.facility.label = 'Synthetic name'; drafts.facility.claimedActivity = 'unclassified'; drafts.facility.consent = true;

@@ -34,6 +34,7 @@
     {#if bug}<strong>{tr('Report saved.', $language)}</strong>{/if}
     {tr('Thank you. Your submission is waiting for review.', $language)}
   </p>
+  {#if receipt.thread_updates_pending}<p class="save-link" role="status">{tr('Confirm by email to follow this post for up to 180 days.', $language)}</p>{/if}
   <div class="tracking paper-surface">
     <p class="reference">{tr('Reference', $language)} <span>{receipt.submission_id}</span></p>
     <div class="actions">

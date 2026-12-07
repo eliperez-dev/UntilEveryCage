@@ -1255,6 +1255,18 @@ export const es = {
   "A moderator reviews posts and replies before they appear. Updates to facility records go through a separate evidence review.": "Un moderador revisa las publicaciones y respuestas antes de que aparezcan. Las actualizaciones de los registros de instalaciones pasan por una revisión independiente de la evidencia.",
   "Choose Report a problem and include the record or post link and what needs changing. Please send sensitive details privately by email.": "Elige Informar de un problema e incluye el enlace al registro o la publicación y lo que deba cambiarse. Envía los detalles sensibles por correo privado.",
   "Shared links keep your selected language. A link’s language takes priority over your saved choice and browser language.": "Los enlaces compartidos conservan el idioma seleccionado. El idioma del enlace tiene prioridad sobre tu elección guardada y el idioma del navegador.",
+  "Email me approved replies to this post.": "Envíame por correo las respuestas aprobadas a esta publicación.",
+  "Confirm by email to follow this post for up to 180 days.": "Confirma por correo para seguir esta publicación durante un máximo de 180 días.",
+  "Confirm post updates": "Confirmar actualizaciones",
+  "Post updates are now enabled for up to 180 days.": "Las actualizaciones están activadas durante un máximo de 180 días.",
+  "Stop post updates": "Dejar de seguir",
+  "Updates to this post have been stopped.": "Se han detenido las actualizaciones de esta publicación.",
+  "Confirm to receive approved replies to this post.": "Confirma para recibir respuestas aprobadas a esta publicación.",
+  "Stop emails about approved replies to this post.": "Dejar de recibir correos sobre las respuestas aprobadas a esta publicación.",
+  "This post updates link is invalid or expired.": "Este enlace de actualizaciones no es válido o ha caducado.",
+  "New approved replies": "Nuevas respuestas aprobadas",
+  "Open the post to read the newly approved replies.": "Abre la publicación para leer las nuevas respuestas aprobadas.",
+  "This confirmation link expires after 24 hours.": "Este enlace de confirmación caduca en 24 horas.",
 } satisfies Record<string, string>;
 export type TranslationKey = keyof typeof es;
 export type LocaleMessages = Record<TranslationKey, string>;

@@ -2,6 +2,7 @@
 //! public endpoints can only expose operator-linked rows in the live release
 //! projection, which rechecks the current privacy and publication gates.
 mod email;
+mod subscriptions;
 mod secure;
 mod publications;
 mod review;
@@ -35,6 +36,7 @@ const ISO_3166_ALPHA2: &str = "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ B
 pub struct CommunityConfig {
     pub enabled: bool,
     pub public_enabled: bool,
+    pub subscriptions_enabled: bool,
     pub retention_days: i64,
     pub contact_retention_days: i64,
     pub receipt_days: i64,
@@ -51,6 +53,7 @@ impl CommunityConfig {
         Self {
             enabled: false,
             public_enabled: false,
+            subscriptions_enabled: false,
             retention_days: 0,
             contact_retention_days: 0,
             receipt_days: 0,
@@ -98,6 +101,7 @@ impl CommunityConfig {
         Ok(Self {
             enabled: true,
             public_enabled,
+            subscriptions_enabled: false,
             retention_days,
             contact_retention_days,
             receipt_days,
@@ -139,6 +143,8 @@ impl CommunityConfig {
         let enabled = bool_env("UEC_COMMUNITY_ENABLED", false)?;
         let public_enabled = bool_env("UEC_COMMUNITY_PUBLIC_ENABLED", false)?;
         let email_enabled = bool_env("UEC_COMMUNITY_EMAIL_ENABLED", false)?;
+        let subscriptions_enabled = bool_env("UEC_COMMUNITY_SUBSCRIPTIONS_ENABLED", false)?;
+        if subscriptions_enabled && !enabled { return Err("thread subscriptions require community intake".into()); }
         if !enabled {
             if email_enabled {
                 return Err("community email requires enabled community intake".into());
@@ -181,6 +187,9 @@ impl CommunityConfig {
         if email_enabled {
             config.email = Some(email::Config::from_env()?);
         }
+        config.subscriptions_enabled = subscriptions_enabled;
+        if config.subscriptions_enabled && (!public_enabled || config.email.is_none()) { return Err("thread subscriptions require public Community and email delivery".into()); }
+        if subscriptions_enabled && !config.email.as_ref().and_then(|c|c.webhook_secret.as_deref()).is_some_and(subscriptions::valid_webhook_secret) { return Err("thread subscriptions require a valid UEC_COMMUNITY_EMAIL_WEBHOOK_SECRET".into()); }
         Ok(config)
     }
 
@@ -192,12 +201,13 @@ impl CommunityConfig {
         let writes: bool = client.query_one("SELECT has_table_privilege('uec.community_email_outbox', 'INSERT') AND has_table_privilege('uec.community_email_outbox', 'UPDATE') AND has_table_privilege('uec.community_email_outbox', 'DELETE') AND has_table_privilege('uec.community_email_send_budget','SELECT') AND has_table_privilege('uec.community_email_send_budget','INSERT') AND has_table_privilege('uec.community_email_send_budget','UPDATE') AND has_table_privilege('uec.community_email_send_budget','DELETE')", &[])
             .await.map_err(|_| "community_email_outbox_permissions")?.get(0);
         if !writes { return Err("community_email_outbox_permissions"); }
+        if self.subscriptions_enabled { subscriptions::validate_schema(&client).await?; }
         Ok(())
     }
 
-    pub fn start_email_worker(&self, pool: Option<&deadpool_postgres::Pool>) {
-        if let (Some(config), Some(pool)) = (&self.email, pool) {
-            tokio::spawn(email::run(pool.clone(), config.clone()));
+    pub fn start_email_worker(&self, api: &ApiState) {
+        if let (Some(config), Some(_)) = (&self.email, &api.community_database) {
+            tokio::spawn(email::run(api.clone(), config.clone(), self.subscriptions_enabled));
         }
     }
 }
@@ -207,6 +217,7 @@ pub fn routes(config: CommunityConfig) -> Router<ApiState> {
         .merge(secure::routes())
         .merge(publications::routes())
         .merge(operations::routes())
+        .merge(subscriptions::routes())
         .route("/api/community/email/unsubscribe", post(email::unsubscribe))
         .route("/api/community/capabilities", get(capabilities))
         .route("/api/community/submissions", post(create_submission))
@@ -279,6 +290,9 @@ pub struct SubmissionInput {
     pub contact_email: Option<String>,
     #[serde(default)]
     pub email_updates: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub thread_updates: bool,
+    pub email_locale: Option<String>,
     pub consent: bool,
 }
 
@@ -372,6 +386,8 @@ fn validate(input: &SubmissionInput) -> Result<(), &'static str> {
     if input.publication_consent && input.kind == "evidence" && (!nonblank(&input.title, 160) || !nonblank(&input.description, 2000)) {
         return Err("public evidence requires a title and explanation");
     }
+    if input.thread_updates && (!input.email_updates || input.contact_email.is_none() || !input.publication_consent || !matches!(input.kind.as_str(), "general"|"facility"|"evidence"|"reply")) { return Err("thread updates require a public post and email follow-up"); }
+    if input.email_locale.as_deref().is_some_and(|locale| !subscriptions::valid_locale(locale)) { return Err("email locale is invalid"); }
     if input.email_updates && input.contact_email.is_none() {
         return Err("email_updates requires contact_email");
     }
@@ -516,7 +532,7 @@ fn validate(input: &SubmissionInput) -> Result<(), &'static str> {
 fn restricted_claim(input: &SubmissionInput) -> Result<Value, serde_json::Error> {
     let mut claim = serde_json::to_value(input)?;
     if let Some(fields) = claim.as_object_mut() {
-        fields.retain(|name, value| !matches!(name.as_str(), "contact_email" | "email_updates") && !value.is_null());
+        fields.retain(|name, value| !matches!(name.as_str(), "contact_email" | "email_updates" | "thread_updates" | "email_locale") && !value.is_null());
         if fields.get("country_code").and_then(Value::as_str) == Some("unknown") {
             fields.remove("country_code");
         }
@@ -740,6 +756,7 @@ async fn capabilities(Extension(cs): Extension<CommunityState>) -> Response {
         "reports_enabled": cs.config.public_enabled,
         "types": ["facility", "general", "evidence", "correction", "duplicate", "privacy_removal"]
     });
+    if cs.config.subscriptions_enabled { capabilities["thread_updates_enabled"] = json!(true); }
     if cs.config.email.is_some() {
         capabilities["email_updates_enabled"] = json!(true);
     }
@@ -776,7 +793,7 @@ async fn create_moderator_submission(
     let claim=match restricted_claim(&request.submission){Ok(value)=>value,Err(_)=>return unavailable()};
     // Do not retain a digest of the private email address. Exact retries compare
     // any supplied address against the separately retained contact below.
-    let fingerprint=digest(json!([request.request_id,actor.id,claim,request.submission.email_updates,request.submission.contact_email.is_some()]).to_string().as_bytes());
+    let fingerprint=digest(json!([request.request_id,actor.id,claim,request.submission.email_updates,request.submission.thread_updates,request.submission.email_locale,request.submission.contact_email.is_some()]).to_string().as_bytes());
     let author=ModeratorSubmission{request_id:request.request_id,actor,fingerprint};
     store_submission(api,cs,request.submission,Some(author)).await
 }
@@ -898,6 +915,12 @@ async fn store_submission(api:ApiState,cs:CommunityState,input:SubmissionInput,a
             return unavailable();
         }
     }
+    if input.thread_updates {
+        if !cs.config.subscriptions_enabled { return bad("thread updates are unavailable"); }
+        match subscriptions::enroll(&tx, submission_id, input.parent_contribution_id, input.contact_email.as_deref().unwrap_or(""), input.email_locale.as_deref().unwrap_or("en")).await {
+            Ok(true) => {}, Ok(false) => return (StatusCode::TOO_MANY_REQUESTS, Json(json!({"error":{"code":"community_intake_limited"}}))).into_response(), Err(_) => return unavailable(),
+        }
+    }
     let recorded=if let Some(author)=&author { record_operator_event(&tx,submission_id,"received","intake_received",None,None,&author.actor).await.map(|_|()) }
         else { tx.execute("INSERT INTO uec.community_submission_events(submission_id,action,reason_code,actor_role) VALUES($1,'received','intake_received','system')", &[&submission_id]).await.map(|_|()) };
     if recorded.is_err(){return unavailable()}
@@ -911,7 +934,7 @@ async fn store_submission(api:ApiState,cs:CommunityState,input:SubmissionInput,a
     }
     (
         StatusCode::CREATED,
-        Json(json!({"submission_id":submission_id,"receipt_secret":receipt,"status":"received"})),
+        Json(if input.thread_updates {json!({"submission_id":submission_id,"receipt_secret":receipt,"status":"received","thread_updates_pending":true})} else {json!({"submission_id":submission_id,"receipt_secret":receipt,"status":"received"})}),
     )
         .into_response()
 }
@@ -1155,6 +1178,7 @@ async fn maintenance(
     let Ok(tx) = client.transaction().await else {
         return unavailable();
     };
+    if subscriptions::maintenance_cleanup(&tx).await.is_err() { return unavailable(); }
     let Ok((contacts_expired, receipts_expired, submissions_expired)) =
         expire_retained_data(&tx, cs.config.retention_days).await
     else {
@@ -1330,6 +1354,8 @@ mod tests {
             page_url: None,
             contact_email: None,
             email_updates: false,
+            thread_updates: false,
+            email_locale: None,
             consent: true,
         }
     }
@@ -1622,6 +1648,7 @@ mod tests {
         let config = CommunityConfig {
             enabled: true,
             public_enabled: false,
+            subscriptions_enabled: false,
             retention_days: 30,
             contact_retention_days: 7,
             receipt_days: 14,

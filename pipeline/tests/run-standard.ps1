@@ -54,6 +54,8 @@ try {
   $env:UEC_STANDARD_COMMUNITY_ACCEPTANCE = '1'
   cargo test --locked community::intake_tests::postgres_intake_and_moderator_authorship -- --ignored --test-threads=1
   if ($LASTEXITCODE -ne 0) { throw "Community SQL/HTTP regression failed (exit $LASTEXITCODE)." }
+  cargo test --locked community::subscriptions::tests::concurrent_approvals_keep_thread_watermarks_ordered -- --ignored --test-threads=1
+  if ($LASTEXITCODE -ne 0) { throw "Subscription concurrency regression failed (exit $LASTEXITCODE)." }
   Remove-Item Env:UEC_STANDARD_COMMUNITY_ACCEPTANCE -ErrorAction SilentlyContinue
 
   $phase = 'synthetic fixture seeding'

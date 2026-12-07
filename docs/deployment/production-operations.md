@@ -157,6 +157,47 @@ backed up in the secret store; rotating it invalidates older preference links.
 The worker clears completed bodies and logs only kind and result. Contact
 expiry or deletion removes associated pending replies and status jobs.
 
+Post subscriptions are **default off**. Local implementation does not enable
+them on Render. Before opting in, apply `138_community_thread_subscriptions` to
+the restricted intake database. Grant the restricted runtime role
+`SELECT,INSERT,UPDATE,DELETE` on `uec.community_thread_subscriptions`,
+`uec.community_thread_events`, `uec.community_thread_mail` and
+`uec.community_thread_webhooks`, plus `USAGE` on
+`uec.community_thread_events_seq_seq`. Grant nothing to the public serving role.
+The narrow erasure trigger runs with its migration owner's rights and a fixed
+search path, so older binaries can still erase affected subscriptions when
+removing intake without gaining subscriber access. Keep its ownership separate
+from the serving role and do not grant callers trigger creation/ownership rights.
+
+Set `UEC_COMMUNITY_SUBSCRIPTIONS_ENABLED=true` only with public Community and
+email delivery enabled and a valid `UEC_COMMUNITY_EMAIL_WEBHOOK_SECRET` from
+the provider (base64 signing secret, optionally prefixed `whsec_`). Register
+`/api/community/email/events` for bounce, complaint and suppression events.
+Signatures are verified against raw bytes before parsing; event IDs are deduplicated.
+Never enable open/click tracking for this feature. Preserve the existing
+unsubscribe key because it also signs purpose-separated confirmation/preference
+links. The same 90/day and 2700/month attempt budgets cover all queues; original
+submission mail has priority. Startup validates the new restricted-role grants.
+
+The same background task groups new approved replies for ten minutes, with at
+most 100 digest jobs materialized per pass and one pending digest per follower.
+Pending confirmation expires after 24 hours; confirmed follows expire 180 days
+after explicit confirmation. Worker and explicit maintenance prune expired
+follows, mail and seven-day event/webhook metadata. Actual sends reserve budget,
+attempt and an immutable payload before networking, use a 30-second lease,
+at most five attempts, and a fixed retry deadline within 24 hours. Completed
+messages are cleared immediately. Health's existing mail counters include both
+queues without exposing recipients or followed threads. Test confirmation,
+grouping, opt-out/removal, quotas, source suppression, webhook replay and expiry
+on a disposable v0 copy with a local fake provider before enabling real delivery.
+Rollback can turn the subscription flag off while preserving the additive schema,
+erasure trigger and restricted grants. This pauses new follows and digest sends;
+opt-out, provider complaint handling and private expiry remain available. The
+existing mail worker and authenticated maintenance still prune expired follows
+when the role retains the required grants. If disabling all mail or Community,
+keep a verified maintenance caller or arrange explicit private-data cleanup;
+do not silently retain abandoned subscriber data indefinitely.
+
 Test on the preview with approved test addresses. Confirm an alert, a
 contributor status update and a reviewer reply, then confirm that replying
 lands in the shared inbox. Check the opt-out path and provider failure.

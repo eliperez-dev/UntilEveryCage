@@ -1573,5 +1573,17 @@
   "When will my contribution appear?": "Quand ma contribution apparaîtra-t-elle ?",
   "A moderator reviews posts and replies before they appear. Updates to facility records go through a separate evidence review.": "Un modérateur examine les publications et les réponses avant leur affichage. Les mises à jour des fiches d’établissements font l’objet d’un examen séparé des éléments de preuve.",
   "Choose Report a problem and include the record or post link and what needs changing. Please send sensitive details privately by email.": "Choisis Signaler un problème et indique le lien de la fiche ou de la publication ainsi que les changements nécessaires. Envoie les détails sensibles par e-mail privé.",
-  "Shared links keep your selected language. A link’s language takes priority over your saved choice and browser language.": "Les liens partagés conservent la langue sélectionnée. La langue du lien passe avant ton choix enregistré et la langue du navigateur."
+  "Shared links keep your selected language. A link’s language takes priority over your saved choice and browser language.": "Les liens partagés conservent la langue sélectionnée. La langue du lien passe avant ton choix enregistré et la langue du navigateur.",
+  "Email me approved replies to this post.": "Recevoir les réponses approuvées à cette publication par e-mail.",
+  "Confirm by email to follow this post for up to 180 days.": "Confirmez par e-mail pour suivre cette publication pendant 180 jours au maximum.",
+  "Confirm post updates": "Confirmer le suivi",
+  "Post updates are now enabled for up to 180 days.": "Le suivi est activé pour une durée maximale de 180 jours.",
+  "Stop post updates": "Arrêter le suivi",
+  "Updates to this post have been stopped.": "Le suivi de cette publication a été arrêté.",
+  "Confirm to receive approved replies to this post.": "Confirmez pour recevoir les réponses approuvées à cette publication.",
+  "Stop emails about approved replies to this post.": "Arrêter les e-mails concernant les réponses approuvées à cette publication.",
+  "This post updates link is invalid or expired.": "Ce lien de suivi est invalide ou a expiré.",
+  "New approved replies": "Nouvelles réponses approuvées",
+  "Open the post to read the newly approved replies.": "Ouvrez la publication pour lire les nouvelles réponses approuvées.",
+  "This confirmation link expires after 24 hours.": "Ce lien de confirmation expire après 24 heures."
 }
