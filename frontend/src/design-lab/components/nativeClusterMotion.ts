@@ -21,7 +21,7 @@ const MASK_PREPARE_LAYER = 'uec-cluster-motion-state';
 type Properties = Record<string, unknown>;
 type Node = { key: string; id?: string | number; coordinates: [number, number]; properties: Properties; layer: string; ancestors?: string[] | undefined };
 type Pair = { parent: Node; child: Node };
-type Motion = { direction: 'split' | 'merge'; pairs: Pair[]; parents: Node[]; appearing: Node[]; startedAt?: number };
+type Motion = { direction: 'split' | 'merge'; pairs: Pair[]; parents: Node[]; appearing: Node[]; participantKeys: ReadonlySet<string>; startedAt?: number };
 type Options = { getMap: () => MapLibreMap | undefined; reducedMotion: () => boolean; enabled: () => boolean; duration: () => number; limit: () => number; idleDelay?: () => number; onState?: (state: ClusterMotionState) => void };
 type DrawMark = [node: Node, from: Node, to: Node, progress: number, opacity: number];
 
@@ -91,7 +91,6 @@ export class NativeClusterMotionController {
   private frame: number | undefined;
   private generation = 0;
   private before: Map<string, Node> | undefined;
-  private present = new Set<string>();
   private presentNodes = new Map<string, Node>();
   private maskScope: { keys: ReadonlySet<string>; retain: boolean } | undefined;
   private hidden = new Map<string, string | number>();
@@ -168,10 +167,10 @@ export class NativeClusterMotionController {
   }
 
   onMoveStart(): void {
-    // A new zoom target can arrive before the prior camera gesture settles.
-    // Keep its held scene; rotation/pitch listeners still cancel separately.
-    if (this.options.getMap()?.isZooming() && (this.armed && this.before || this.motion)) return;
-    this.cancel();
+    // Keep a held zoom scene through a pan, then pair against its new view.
+    // A playing cue can finish on its existing clock.
+    if (!this.armed || this.motion || this.options.getMap()?.isZooming()) return;
+    this.retarget();
   }
 
   private retarget(): void {
@@ -210,9 +209,8 @@ export class NativeClusterMotionController {
     this.report('holding');
     // Existing identities remain in their native renderer. New descendants are
     // hidden before placement, so they cannot flash at their final destinations.
-    this.present = new Set(this.before.keys());
     this.presentNodes = this.before;
-    this.mask(this.present, true);
+    this.mask(new Set(this.before.keys()), true);
     this.canvas?.setAttribute('data-phase', 'holding');
     this.draw();
   }
@@ -255,23 +253,20 @@ export class NativeClusterMotionController {
     if (this.handoff) return;
     const after = this.capture(), before = this.before;
     if (!after || !before) { this.cancel(false, 'density-limit'); return; }
-    this.refreshHeldAncestors();
     // A zoom-out reveals fresh branches while an earlier cue/worker read is
     // still running. Adopt their first native scene immediately, rather than
     // forgetting it until the next checkpoint. Their subsequent parents then
     // use the same hold and lineage path as the original viewport.
-    const participants = new Set([...(this.motion?.pairs.flatMap(({ parent, child }) => [parent.key, child.key]) ?? []), ...(this.motion?.appearing?.map(node => node.key) ?? [])]);
     let adopted = false;
     for (const node of after.values()) {
-      if (!before.has(node.key) && !participants.has(node.key) && !this.relatedToHeld(node)) {
+      if (!before.has(node.key) && !this.motion?.participantKeys.has(node.key) && !this.relatedToHeld(node)) {
         before.set(node.key, node); adopted = true;
         for (const ancestor of node.ancestors ?? []) this.heldAncestors.add(ancestor);
       }
     }
     if (before.size > this.markLimit()) { this.cancel(false, 'density-limit'); return; }
-    this.present = new Set(after.keys());
     this.presentNodes = after;
-    if (this.maskScope?.retain) this.maskScope = { keys: new Set(before.keys()), retain: true };
+    if (adopted && this.maskScope?.retain) this.maskScope = { keys: new Set(before.keys()), retain: true };
     this.applyMask();
     // Only claim newly exposed space after its first scene was allowed to
     // paint natively. Do not blanket-mask unseen regions while pairing waits.
@@ -290,8 +285,9 @@ export class NativeClusterMotionController {
     // Merge each placed scene during zoom-out. Holding a high-detail snapshot
     // until zoomend leaves a dense island inside an already-coarse map.
     const idleDelay = Math.max(0, Math.min(500, this.options.idleDelay?.() ?? DEFAULT_CLUSTER_IDLE_MS));
-    const mergingDuringZoom = map.isZooming() && this.liveMerge && map.getZoom() < this.zoom - .01 && idleDelay === 0;
-    if (map.isZooming() && !mergingDuringZoom) return;
+    const zooming = map.isZooming();
+    const mergingDuringZoom = zooming && this.liveMerge && map.getZoom() < this.zoom - .01 && idleDelay === 0;
+    if (!mergingDuringZoom && (zooming || map.isMoving())) return;
     this.settledAt ??= performance.now();
     const remaining = idleDelay - (performance.now() - this.settledAt);
     if (remaining > 0 && !mergingDuringZoom) {
@@ -356,6 +352,7 @@ export class NativeClusterMotionController {
       this.pending = false;
       const participantKeys = new Set(pairs.flatMap(pair => [pair.parent.key, pair.child.key]));
       const appearing = this.liveMerge ? [...after.values()].filter(node => !before.has(node.key) && !participantKeys.has(node.key) && this.relatedToHeld(node)).reverse() : [];
+      for (const node of appearing) participantKeys.add(node.key);
       if (!pairs.length && !appearing.length && mergingDuringZoom) {
         // A newly exposed tile can arrive before the original region changes
         // hierarchy. Keep its native marks and keep tracking the gesture.
@@ -368,7 +365,7 @@ export class NativeClusterMotionController {
         this.report('holding'); return;
       }
       // A slow worker must never postpone input or make settled pins jump back.
-      const visibleMarks = new Set([...after.keys(), ...pairs.flatMap(pair => [pair.parent.key, pair.child.key])]).size;
+      const visibleMarks = new Set([...after.keys(), ...participantKeys]).size;
       if ((!pairs.length && !appearing.length) || visibleMarks > this.markLimit() || performance.now() - started > pairingBudget || !this.allowed()) { this.cancel(false, !pairs.length ? 'no-lineage' : visibleMarks > this.markLimit() ? 'density-limit' : 'pairing-timeout'); return; }
       this.armed = mergingDuringZoom;
       this.emptyLineageZoom = undefined;
@@ -380,11 +377,11 @@ export class NativeClusterMotionController {
       this.after = mergingDuringZoom ? destination : after;
       this.targetZoom = sceneZoom;
       this.placementStartedAt = undefined; this.placementSignature = undefined; this.settledAt = undefined;
-      this.motion = { direction, ...clusterMotionPaintOrder(pairs, before, after, direction), appearing };
+      this.motion = { direction, ...clusterMotionPaintOrder(pairs, before, after, direction), appearing, participantKeys };
       if (mergingDuringZoom) {
         this.before = destination; this.zoom = sceneZoom;
         this.mask(new Set(destination.keys()), true);
-      } else this.mask(new Set([...participantKeys, ...appearing.map(node => node.key)]), false);
+      } else this.mask(participantKeys, false);
       this.report('playing');
       this.canvas?.setAttribute('data-phase', 'moving');
       this.canvas?.setAttribute('data-direction', direction);
@@ -394,12 +391,12 @@ export class NativeClusterMotionController {
     }).catch(() => { clearTimeout(timeout); if (generation === this.generation) this.cancel(); });
   }
 
-  /** Panning/rotation, new data, style switches and deactivation invalidate all work. */
+  /** Rotation, new data, style switches and deactivation invalidate all work. */
   cancel(clearImages = false, reason: ClusterMotionState = 'interrupted'): void {
     const retainCanvas = !clearImages && reason !== 'data-change' && (this.hidden.size > 0 || this.heldDrawn || Boolean(this.motion));
     this.generation++; this.armed = false; this.pending = false; this.before = undefined; this.queued = false;
     this.emptyLineageZoom = undefined;
-    this.present = new Set(); this.presentNodes = new Map();
+    this.presentNodes = new Map();
     clearTimeout(this.settleTimeout); this.settleTimeout = undefined; this.after = undefined;
     clearTimeout(this.idleTimer); this.idleTimer = undefined; this.settledAt = undefined;
     this.placementStartedAt = undefined; this.placementSignature = undefined;
@@ -468,15 +465,32 @@ export class NativeClusterMotionController {
   }
 
   private async findPairs(parents: Map<string, Node>, targets: Map<string, Node>): Promise<Pair[]> {
+    const pairs: Pair[] = [];
+    const unresolved: string[] = [];
+    for (const child of targets.values()) {
+      if (parents.has(child.key)) continue;
+      if (!child.ancestors) {
+        unresolved.push(child.key);
+        continue;
+      }
+      for (const key of child.ancestors) {
+        const parent = parents.get(key);
+        if (!parent) continue;
+        pairs.push({ parent, child });
+        break;
+      }
+    }
+    if (!unresolved.length) return pairs;
     const source = this.options.getMap()?.getSource('locations') as GeoJSONSource | undefined;
-    if (!source) return [];
+    if (!source) return pairs;
     const generation = this.generation;
-    const keys = await readNativeClusterLineage(source, { parents: [...parents.keys()], targets: [...targets.keys()] });
+    const keys = await readNativeClusterLineage(source, { parents: [...parents.keys()], targets: unresolved });
     if (generation !== this.generation) return [];
-    return keys.flatMap(([parentKey, childKey]) => {
+    for (const [parentKey, childKey] of keys) {
       const parent = parents.get(parentKey), child = targets.get(childKey);
-      return parent && child ? [{ parent, child }] : [];
-    });
+      if (parent && child) pairs.push({ parent, child });
+    }
+    return pairs;
   }
 
   private heldRegionContains(node: Node): boolean {
@@ -608,7 +622,7 @@ export class NativeClusterMotionController {
       const x = start.x + (end.x - start.x) * progress, y = start.y + (end.y - start.y) * progress;
       if (x < -width * 2 || x > this.frameWidth + width * 2 || y < -height * 2 || y > this.frameHeight + height * 2) continue;
       if (cluster && clusterCells) someMarkCell(x - width / 2, y - height / 2, width, height, cell => { clusterCells.add(cell); return false; });
-      context.save(); context.globalAlpha = opacity;
+      context.globalAlpha = opacity;
       if (pin) context.drawImage(pin.canvas, x + pin.left * scale, y + pin.top * scale, pin.width * scale, pin.height * scale);
       else context.drawImage(image.canvas, x - width / 2, y - (cluster ? height / 2 : height), width, height);
       const count = Number(node.properties.representedCount ?? node.properties.point_count ?? node.properties.weight ?? 1);
@@ -616,16 +630,18 @@ export class NativeClusterMotionController {
         context.fillStyle = '#172019'; context.font = `700 ${cluster ? 12 : 11}px "Open Sans", sans-serif`; context.textAlign = 'center'; context.textBaseline = 'middle';
         context.fillText(String(count), x, cluster ? y - 1.5 : y);
       }
-      context.restore();
     }
   }
 
   /** Match the native layer order without moving stable pins off MapLibre's canvas. */
   private drawFrame(context: CanvasRenderingContext2D, marks: readonly DrawMark[]): void {
     const clusterCells = new Set<string>();
+    context.save();
     for (const mark of marks) if (mark[0].key.startsWith('c:')) this.drawNode(context, ...mark, clusterCells);
+    context.globalAlpha = 1;
     this.revealNativePins(context, clusterCells);
     for (const mark of marks) if (!mark[0].key.startsWith('c:')) this.drawNode(context, ...mark);
+    context.restore();
   }
 
   private revealNativePins(context: CanvasRenderingContext2D, clusterCells: ReadonlySet<string>): void {
@@ -653,9 +669,7 @@ export class NativeClusterMotionController {
     context.restore();
   }
 
-  /** Cache only the fixed category artwork, never facility identities or counts.
-   * One image per pin also fades its shadow and icon as one visual unit.
-   */
+  /** One image per pin lets its shadow and icon fade together. */
   private pinSprite(key: string, image: { canvas: HTMLCanvasElement; pixelRatio: number }) {
     const cached = this.pinSprites.get(key); if (cached) return cached;
     const shadow = this.image('v1-pin-shadow'); if (!shadow) return;
@@ -669,21 +683,26 @@ export class NativeClusterMotionController {
     context.drawImage(shadow.canvas, -sw / 2 + 17, -sh, sw, sh);
     context.drawImage(image.canvas, -width / 2, -height, width, height);
     const sprite = { canvas, left, top, width: canvas.width / ratio, height: canvas.height / ratio };
-    // Count artwork belongs to the current filtered overlap index, not the long-lived sprite cache.
-    if (!key.startsWith(SHARED_POINT_PIN_IMAGE_PREFIX)) this.pinSprites.set(key, sprite);
+    this.pinSprites.set(key, sprite);
     return sprite;
   }
 
-  private clear(): void { this.canvas?.getContext('2d')?.clearRect(0, 0, this.canvas.width, this.canvas.height); this.heldDrawn = false; this.canvas?.removeAttribute('data-direction'); this.canvas?.removeAttribute('data-phase'); }
+  private clear(): void {
+    this.canvas?.getContext('2d')?.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    this.heldDrawn = false;
+    this.canvas?.removeAttribute('data-direction');
+    this.canvas?.removeAttribute('data-phase');
+    // Count sprites are tied to the current overlap cue.
+    for (const key of this.pinSprites.keys()) if (key.startsWith(SHARED_POINT_PIN_IMAGE_PREFIX)) this.pinSprites.delete(key);
+  }
 
   private draw(): void {
     if (this.frame !== undefined) cancelAnimationFrame(this.frame);
     this.frame = undefined;
     const motion = this.motion, canvas = this.canvas;
     if (!canvas || !this.allowed()) { this.cancel(); return; }
-    const participants = new Set([...(motion?.pairs.flatMap(({ parent, child }) => [parent.key, child.key]) ?? []), ...(motion?.appearing?.map(node => node.key) ?? [])]);
     const held = this.before && (this.armed || this.pending)
-      ? [...this.before.values()].filter(node => !this.present.has(node.key) && !participants.has(node.key)) : [];
+      ? [...this.before.values()].filter(node => !this.presentNodes.has(node.key) && !motion?.participantKeys.has(node.key)) : [];
     if (!motion && !held.length) {
       if (this.heldDrawn) canvas.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
       this.heldDrawn = false;

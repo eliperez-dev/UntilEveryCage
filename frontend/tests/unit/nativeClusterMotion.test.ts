@@ -30,6 +30,24 @@ describe('wrapped transition geometry', () => {
 });
 
 describe('selective native visibility and stacking', () => {
+  it('pairs known tile ancestry to the closest visible parent and looks up missing links only', async () => {
+    const sendAsync = vi.fn(async () => [['c:1', 'p:unknown']]);
+    const getSource = vi.fn(() => ({ actorPromise: Promise.resolve({ sendAsync }) }));
+    const controller = new NativeClusterMotionController({ getMap: () => ({ getSource }) as any, reducedMotion: () => false, enabled: () => true, duration: () => 210, limit: () => 1200 }) as any;
+    const outer = { key: 'c:1' }, inner = { key: 'c:2' };
+    const child = { key: 'p:child', ancestors: ['c:3', inner.key, outer.key] };
+    const unrelated = { key: 'p:unrelated', ancestors: [] };
+    const pairs = await controller.findPairs(new Map([[outer.key, outer], [inner.key, inner]]),
+      new Map([[outer.key, outer], [child.key, child], [unrelated.key, unrelated]]));
+    expect(pairs).toEqual([{ parent: inner, child }]);
+    expect(getSource).not.toHaveBeenCalled();
+    const unknown = { key: 'p:unknown' };
+    expect(await controller.findPairs(new Map([[outer.key, outer], [inner.key, inner]]),
+      new Map([[child.key, child], [unknown.key, unknown]]))).toEqual([{ parent: inner, child }, { parent: outer, child: unknown }]);
+    expect(sendAsync).toHaveBeenCalledWith({ type: 'GCC', data: {
+      type: 'geojson', source: 'locations', uecMotionLineage: { parents: [outer.key, inner.key], targets: [unknown.key] },
+    } });
+  });
   function paintMap(prepare = vi.fn()) {
     return { style: { tileManagers: { locations: { prepare } } }, painter: { context: {} },
       getSource: () => ({}), isSourceLoaded: () => true, on: vi.fn(), off: vi.fn(),
@@ -201,12 +219,12 @@ describe('selective native visibility and stacking', () => {
     const map = { ...paintMap(vi.fn(() => order.push('prepare attributes'))), getCenter: () => ({ lng: 0 }) };
     const controller = new NativeClusterMotionController({ getMap: () => map as any, reducedMotion: () => false, enabled: () => true, duration: () => 210, limit: () => 1200 }) as any;
     let painted = false;
-    const context = { setTransform: vi.fn(), clearRect: () => { painted = false; } };
+    const context = { setTransform: vi.fn(), save: vi.fn(), restore: vi.fn(), clearRect: () => { painted = false; } };
     controller.canvas = { width: 320, height: 200, getContext: () => context, getBoundingClientRect: () => ({ width: 320, height: 200 }), removeAttribute: vi.fn(), setAttribute: vi.fn() };
     const parent = { key: 'c:parent', id: 1, coordinates: [0, 0], properties: {}, layer: 'clusters' };
     const destination = new Map([[parent.key, parent]]);
-    const motion = { direction: 'merge', parents: [parent], pairs: [], appearing: [], startedAt: performance.now() - 211 };
-    controller.before = destination; controller.present = new Set(destination.keys());
+    const motion = { direction: 'merge', parents: [parent], pairs: [], appearing: [], participantKeys: new Set([parent.key]), startedAt: performance.now() - 211 };
+    controller.before = destination; controller.presentNodes = destination;
     controller.motion = motion; controller.queued = true;
     controller.drawNode = () => { painted = true; };
     controller.mask = vi.fn();
@@ -253,7 +271,7 @@ describe('selective native visibility and stacking', () => {
   it('retains the scene while source tiles settle and bounds that wait independently of pairing', () => {
     vi.useFakeTimers();
     try {
-      const map = { getZoom: () => 8, isZooming: () => false, isSourceLoaded: () => false, getSource: () => ({}) };
+      const map = { getZoom: () => 8, isZooming: () => false, isMoving: () => false, isSourceLoaded: () => false, getSource: () => ({}) };
       const controller = new NativeClusterMotionController({ getMap: () => map as any, reducedMotion: () => false, enabled: () => true, duration: () => 210, limit: () => 1200 }) as any;
       controller.before = new Map([['c:1', { key: 'c:1', id: 1 }]]);
       controller.capture = () => controller.before;
@@ -273,6 +291,8 @@ describe('selective native visibility and stacking', () => {
     const destination = new Map([['p:child', { key: 'p:child' }]]);
     controller.motion = motion; controller.after = destination; controller.targetZoom = 10;
     controller.mask = vi.fn(); controller.capture = vi.fn();
+    controller.onMoveStart();
+    expect(controller.motion).toBe(motion);
     controller.onZoomStart();
     expect(controller.motion).toBe(motion); expect(controller.motion.startedAt).toBe(123);
     expect(controller.before).toBe(destination); expect(controller.zoom).toBe(10); expect(controller.queued).toBe(true);
@@ -326,10 +346,10 @@ describe('newly exposed regions', () => {
     expect([...controller.hidden.keys()]).toEqual(['c:descendant']);
   });
   it('starts the stable-placement deadline after camera movement, not during partial arrivals', async () => {
-    let now = 0, moving = true;
+    let now = 0, moving = true, zooming = true;
     const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
     try {
-      const map = { getZoom: () => 5.5, isZooming: () => moving, isSourceLoaded: () => true, getSource: () => ({}), triggerRepaint: vi.fn() };
+      const map = { getZoom: () => 5.5, isZooming: () => zooming, isMoving: () => moving, isSourceLoaded: () => true, getSource: () => ({}), triggerRepaint: vi.fn() };
       const controller = new NativeClusterMotionController({ getMap: () => map as any, reducedMotion: () => false, enabled: () => true, duration: () => 210, limit: () => 1200 }) as any;
       const original = { key: 'c:old', id: 1, coordinates: [-120, 35], properties: {} };
       const arrival = { key: 'c:new', id: 2, coordinates: [-75, 40], properties: {} };
@@ -341,6 +361,11 @@ describe('newly exposed regions', () => {
       controller.armed = true; controller.zoom = 6; controller.lastCameraZoom = 6;
       const cancel = vi.spyOn(controller, 'cancel');
       controller.onRender('before'); await Promise.resolve();
+      expect(controller.placementStartedAt).toBeUndefined();
+      zooming = false;
+      const held = controller.before;
+      controller.onMoveStart(); controller.onRender('before');
+      expect(controller.before).toBe(held);
       expect(controller.placementStartedAt).toBeUndefined();
       now = 1600; moving = false;
       controller.onRender('before');
@@ -386,7 +411,7 @@ describe('newly exposed regions', () => {
     controller.capture = () => scene; controller.draw = vi.fn();
     controller.armed = true; controller.zoom = 6; controller.lastCameraZoom = 6;
     controller.maskScope = { keys: new Set([original.key]), retain: true };
-    controller.motion = { pairs: [], parents: [], appearing: [], direction: 'merge' }; controller.queued = true;
+    controller.motion = { pairs: [], parents: [], appearing: [], participantKeys: new Set(), direction: 'merge' }; controller.queued = true;
     controller.onRender('before');
     expect(controller.before.get(arrival.key)).toBe(arrival);
     expect(controller.hidden.has(arrival.key)).toBe(false);
@@ -423,12 +448,12 @@ describe('newly exposed regions', () => {
   it('holds an unpaired arrival during another cue without painting fading arrivals twice', () => {
     const map = { getCenter: () => ({ lng: 0 }), triggerRepaint: vi.fn() };
     const controller = new NativeClusterMotionController({ getMap: () => map as any, reducedMotion: () => false, enabled: () => true, duration: () => 210, limit: () => 1200 }) as any;
-    const context = { setTransform: vi.fn(), clearRect: vi.fn() };
+    const context = { setTransform: vi.fn(), save: vi.fn(), restore: vi.fn(), clearRect: vi.fn() };
     controller.canvas = { width: 320, height: 200, getContext: () => context, getBoundingClientRect: () => ({ width: 320, height: 200 }), setAttribute: vi.fn() };
     const held = { key: 'c:held' }, fading = { key: 'c:fading' };
     controller.before = new Map([[held.key, held], [fading.key, fading]]);
     controller.armed = true; controller.queued = true;
-    controller.motion = { direction: 'merge', pairs: [], parents: [], appearing: [fading], startedAt: performance.now() - 211 };
+    controller.motion = { direction: 'merge', pairs: [], parents: [], appearing: [fading], participantKeys: new Set([fading.key]), startedAt: performance.now() - 211 };
     controller.mask = vi.fn(); controller.drawNode = vi.fn();
     controller.draw();
     expect(controller.drawNode.mock.calls.map(call => call[1].key)).toEqual(['c:held', 'c:fading']);

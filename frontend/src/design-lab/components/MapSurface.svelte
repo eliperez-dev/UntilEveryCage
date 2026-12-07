@@ -315,6 +315,7 @@
     for (const id of categoryPinLayers) originalPinFilters.delete(id);
     if (overlapBadgeIndex) hideSharedPointPins(instance, overlapBadgeIndex.sharedGroups());
   }
+  const publicPinCategoryKey = $derived(mapMatchingIds === null ? publicCategoryFilterKeys().join(',') : '');
   let overlapBadgeSignature = '';
   let overlapBadgeIndex: PublicOverlapIndex | undefined;
   let overlapLayoutObserver: ResizeObserver | undefined;
@@ -700,7 +701,7 @@
   maplibregl.setWorkerUrl(mapLibreWorkerUrl);
 
   function style(): any {
-    return createBaseStyle(targetBasemap);
+    return createBaseStyle(targetBasemap, { alternateRaster: true });
   }
   function setTerrain(enabled: boolean, explicitRetry = false): void {
     const instance = map;
@@ -837,11 +838,14 @@
   function basemapLabel(basemap: Basemap): string {
     return basemap === "satellite" ? "Satellite" : basemap === "muted" ? "Muted Street" : "Street";
   }
-  function applyBaseAppearance(instance: MapLibreMap, basemap: Basemap, raster = activeRaster): void {
-    applyWorldBaselineBasemap(instance, basemap);
+  function applyRasterAppearance(instance: MapLibreMap, basemap: Basemap, raster: string): void {
     const paint = baseRasterPaint(basemap);
     for (const property of ["raster-saturation", "raster-contrast", "raster-brightness-min", "raster-brightness-max"] as const)
       instance.setPaintProperty(raster, property, paint[property]);
+  }
+  function applyBaseAppearance(instance: MapLibreMap, basemap: Basemap, raster = activeRaster): void {
+    applyWorldBaselineBasemap(instance, basemap);
+    applyRasterAppearance(instance, basemap, raster);
     instance.setPaintProperty("transport", "raster-opacity", basemap === "satellite" ? 0.72 : 0);
   }
   function removeRaster(instance: MapLibreMap, id: string) {
@@ -883,19 +887,30 @@
     const previous = appliedBasemap ?? "vector";
     const previousRaster = activeRaster;
     const stagedRaster = previousRaster === 'base' ? 'alternate-base' : 'base';
+    const reuseRaster = Boolean(instance.getSource(stagedRaster) && instance.getLayer(stagedRaster));
     try {
       // Keep the outgoing layer behind the staged source until its coverage
       // is ready and its fade has finished.
-      instance.addSource(stagedRaster, baseRasterSource(basemap));
-      useCameraZoomLod(instance.getSource(stagedRaster) as CameraLodSource);
-      updateMapTileMemoryCache(instance, cacheTuning.ramTiles);
-      instance.addLayer(
-        { id: stagedRaster, type: "raster", source: stagedRaster, paint: {
-          ...baseRasterPaint(basemap), 'raster-fade-duration': 0, 'raster-opacity': 0,
-          'raster-opacity-transition': { duration: 0, delay: 0 },
-        } },
-        "transport",
-      );
+      if (reuseRaster) {
+        // Reuse the hidden provider so a zoom does not revalidate the full style.
+        applyRasterAppearance(instance, basemap, stagedRaster);
+        instance.setPaintProperty(stagedRaster, 'raster-fade-duration', 0);
+        instance.setPaintProperty(stagedRaster, 'raster-opacity-transition', { duration: 0, delay: 0 });
+        instance.setPaintProperty(stagedRaster, 'raster-opacity', 0);
+        instance.moveLayer(stagedRaster, 'transport');
+        instance.setLayoutProperty(stagedRaster, 'visibility', 'visible');
+      } else {
+        instance.addSource(stagedRaster, baseRasterSource(basemap));
+        useCameraZoomLod(instance.getSource(stagedRaster) as CameraLodSource);
+        updateMapTileMemoryCache(instance, cacheTuning.ramTiles);
+        instance.addLayer(
+          { id: stagedRaster, type: "raster", source: stagedRaster, paint: {
+            ...baseRasterPaint(basemap), 'raster-fade-duration': 0, 'raster-opacity': 0,
+            'raster-opacity-transition': { duration: 0, delay: 0 },
+          } },
+          "transport",
+        );
+      }
       const ready = await waitForSourceReady(instance, stagedRaster, controller.signal, RASTER_READY_TIMEOUT_MS, () => !instance.isMoving());
       if (request !== basemapRequest || map !== instance) return;
       if (targetBasemap !== basemap) controller.abort();
@@ -910,7 +925,8 @@
       controller.signal.throwIfAborted();
       applyBaseAppearance(instance, basemap, stagedRaster);
       instance.setPaintProperty(stagedRaster, 'raster-fade-duration', cacheTuning.tileFadeMs);
-      removeRaster(instance, previousRaster);
+      if (reuseRaster) instance.setLayoutProperty(previousRaster, 'visibility', 'none');
+      else removeRaster(instance, previousRaster);
       activeRaster = stagedRaster;
       appliedBasemap = basemap;
       if (!automaticBasemap) onbasemap(basemap);
@@ -925,7 +941,10 @@
         }
       }
     } finally {
-      if (map === instance && request === basemapRequest && activeRaster !== stagedRaster) removeRaster(instance, stagedRaster);
+      if (map === instance && request === basemapRequest && activeRaster !== stagedRaster) {
+        if (reuseRaster) instance.setLayoutProperty(stagedRaster, 'visibility', 'none');
+        else removeRaster(instance, stagedRaster);
+      }
       if (request === basemapRequest) {
         if (basemapAbort === controller) basemapAbort = undefined;
         basemapSwitching = false;
@@ -1287,6 +1306,7 @@
       appliedNativeClustering = enabled;
     }
     nativeMotionController?.configureLayers();
+    if (mode === "public-release") updatePublicPinCategoryFilter(instance);
     const source = instance.getSource('locations');
     if (source) useCameraZoomLod(source as GeoJSONSource & CameraLodSource);
     updateVisualSettings();
@@ -1294,7 +1314,7 @@
   }
   function withPersistentIndexIdentity(data: JsonMapCollection): JsonMapCollection {
     if (mode !== 'public-release') return data;
-    const prepared = withSharedPointKeys(data);
+    const prepared = withSharedPointKeys(data, data === visibleNativeCollection ? currentOverlapIndex() : undefined);
     if (!publicReleaseManifestIdentity) return prepared;
     return { ...prepared, [INDEX_CACHE_FIELD]: { ...publicReleaseManifestIdentity, profile: 'official',
       session: indexCacheSession, maxMiB: cacheTuning.indexMaxMiB, enabled: cacheTuning.indexEnabled && !municipalityData?.candidate } } as JsonMapCollection;
@@ -1360,7 +1380,6 @@
         && requestedPublicReleaseId === publicReleaseId
         && requestedPublicReleaseIdentity === publicReleaseIdentity) {
         restoreNativeProjection(map, filteredNativeCollection(nativeFullCollection));
-        updatePublicPinCategoryFilter(map);
         roundedClusterTilesAvailable = setClusterTileRounding(map, clusterMaxZoom);
         updateVisualSettings();
         startupStage = "rendering";
@@ -1454,8 +1473,12 @@
   }
 
   $effect(() => {
+    // The viewport replaces mapState even when the pin filter is unchanged.
+    // Reapplying the filters can revalidate the full native source on each move.
+    publicPinCategoryKey;
     if (active && mode === "public-release" && map) {
-      updatePublicPinCategoryFilter(map);
+      const instance = map;
+      untrack(() => updatePublicPinCategoryFilter(instance));
     }
   });
   function publicCategoryFilterKeys(): string[] {
@@ -2240,11 +2263,11 @@
       onMapControlsReady?.(false);
       nativeMotionController?.cancel(true);
     });
-    for (const event of ['rotatestart', 'pitchstart', 'dragstart'] as const) instance.on(event, () => nativeMotionController?.cancel());
+    for (const event of ['rotatestart', 'pitchstart'] as const) instance.on(event, () => nativeMotionController?.cancel());
     instance.on("style.load", () => {
       nativeMotionController?.cancel(true);
       if (!instance.getSource(activeRaster)) activeRaster = 'base';
-      for (const sourceId of [activeRaster, "transport", "world-streets", "world-satellite"]) {
+      for (const sourceId of ["base", "alternate-base", "transport", "world-streets", "world-satellite"]) {
         const source = instance.getSource(sourceId);
         if (source) useCameraZoomLod(source as CameraLodSource);
       }

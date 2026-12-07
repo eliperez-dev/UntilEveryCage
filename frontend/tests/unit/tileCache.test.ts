@@ -11,10 +11,10 @@ function memoryStorage() {
   const cache = {
     keys: async () => [...values.keys()].map(key => new Request(key)),
     match: async (key: Request | string) => values.get(typeof key === 'string' ? key : key.url)?.clone(),
-    put: async (key: Request | string, value: Response) => { values.set(typeof key === 'string' ? key : key.url, value.clone()); },
+    put: vi.fn(async (key: Request | string, value: Response) => { values.set(typeof key === 'string' ? key : key.url, value.clone()); }),
     delete: async (key: Request | string) => values.delete(typeof key === 'string' ? key : key.url),
   };
-  return { values, storage: { open: vi.fn(async (name: string) => { expect(name).toBe(TILE_CACHE_NAME); return cache; }) } as unknown as CacheStorage };
+  return { values, cache, storage: { open: vi.fn(async (name: string) => { expect(name).toBe(TILE_CACHE_NAME); return cache; }) } as unknown as CacheStorage };
 }
 function response(headers: Record<string, string> = {}) {
   return new Response(bytes.slice(0), { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=3600', expires: new Date(now + 3600_000).toUTCString(), ...headers } });
@@ -54,6 +54,7 @@ describe('viewed map tile cache', () => {
     expect((await fixture.create().load(tileCacheUrl(url), signal())).data).toEqual(bytes);
     expect((await fixture.create().load(tileCacheUrl(url), signal())).data).toEqual(bytes);
     expect(fixture.fetcher).toHaveBeenCalledTimes(1);
+    expect(fixture.memory.cache.put).toHaveBeenCalledTimes(1);
     const keys = [...fixture.memory.values.keys()];
     expect(keys).toHaveLength(1);
     expect(keys[0]).toMatch(/^https:\/\/app\.test\/__uec_tile_cache__\/[a-f0-9]{64}$/);
@@ -61,6 +62,25 @@ describe('viewed map tile cache', () => {
     fixture.setTime(now + 3600_001);
     await fixture.create().load(tileCacheUrl(url), signal());
     expect(fixture.fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it('returns verified warm tiles while an access write is blocked and drains it on clear', async () => {
+    const fixture = setup();
+    const cache = fixture.create();
+    await cache.load(tileCacheUrl(url), signal());
+    fixture.setTime(now + 61_000);
+    let finish!: () => void;
+    const store = fixture.memory.cache.put.getMockImplementation()!;
+    fixture.memory.cache.put.mockImplementationOnce(async (...args) => {
+      await new Promise<void>(resolve => { finish = resolve; });
+      await store(...args);
+    });
+    await expect(cache.load(tileCacheUrl(url), signal())).resolves.toHaveProperty('data', bytes);
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+    const clearing = cache.clear();
+    finish();
+    await clearing;
+    expect(fixture.memory.values.size).toBe(0);
   });
 
   it('evicts least recently viewed entries within both byte and entry limits', async () => {
