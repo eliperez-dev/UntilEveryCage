@@ -114,6 +114,14 @@ The acceptance checks real release identity, counts, map precision, record
 lookup and export bounds. Mutating contribution checks belong on a disposable
 copy; submissions do not change the approved release or its map.
 
+For backend search changes, run baseline and candidate APIs against the same
+verified disposable v0 copy. Set `UEC_BACKEND_BASELINE_ORIGIN` and
+`UEC_API_ORIGIN` to their loopback origins, then run
+`python -m unittest pipeline.tests.e2e.backend_search_acceptance -v`. It compares
+complete responses for country/category unions, pagination, legacy literal
+search, spatial filters and map membership. Real rows remain in memory and
+failures report only bounded case labels.
+
 Production-shaped deploy, rollback, backup, restore, incident, and
 fresh-machine procedures are in
 [`deployment/production-operations.md`](deployment/production-operations.md).

@@ -83,6 +83,13 @@ class BackendSearchAcceptance(unittest.TestCase):
             self.assertTrue(all(row["facility_id"] in ids for row in listing["data"]
                                 if row["latitude"] is not None and row["longitude"] is not None),
                             "mapped list and map membership disagree")
+            inline = self.get(self.origins[1], "/api/v2/locations",
+                              {**self.base, **filters, "limit": 7, "include_map_matches": "true"})
+            if matches["meta"]["mapped_count"] <= 4096:
+                self.assertTrue(inline["meta"].get("map_matches") == matches,
+                                "inline and standalone map membership disagree")
+            else:
+                self.assertNotIn("map_matches", inline["meta"])
 
 
 if __name__ == "__main__":
