@@ -3,16 +3,17 @@ use crate::{ApiState, v2_error};
 use axum::{
     Json,
     extract::{Query, State},
-    http::{HeaderMap, StatusCode},
+    http::{HeaderMap, StatusCode, header},
     response::IntoResponse,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, HashSet},
     io::Read,
     path::PathBuf,
+    time::Instant,
 };
 use uuid::Uuid;
 
@@ -202,6 +203,29 @@ struct PublicMember {
     category_keys: Vec<String>,
 }
 
+#[derive(Serialize)]
+struct PublicMunicipality<'a> {
+    code: &'a str,
+    name: &'a str,
+    uf: &'a str,
+    point: [f64; 2],
+    boundary: &'a Value,
+    members: Vec<PublicMember>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PublicMunicipalityResponse<'a> {
+    schema_version: &'static str,
+    release_id: &'a str,
+    manifest_sha256: &'a str,
+    suppression_generation: i64,
+    artifact_sha256: Option<&'a str>,
+    candidate: bool,
+    attribution: &'a str,
+    municipalities: Vec<PublicMunicipality<'a>>,
+}
+
 fn visible_members(
     municipality: &Municipality,
     eligible: &HashMap<(Uuid, Uuid, String), Vec<String>>,
@@ -236,6 +260,7 @@ pub async fn get(
     headers: HeaderMap,
     Query(params): Query<Params>,
 ) -> axum::response::Response {
+    let started = Instant::now();
     let fail = || {
         v2_error(
             StatusCode::SERVICE_UNAVAILABLE,
@@ -314,9 +339,12 @@ pub async fn get(
     let Some(pool) = state.database.as_ref() else {
         return fail();
     };
+    let phase = Instant::now();
     let Ok(mut client) = pool.get().await else {
         return fail();
     };
+    let pool_ms = phase.elapsed().as_millis();
+    let phase = Instant::now();
     let Ok(tx) = client
         .build_transaction()
         .isolation_level(tokio_postgres::IsolationLevel::RepeatableRead)
@@ -333,6 +361,8 @@ pub async fn get(
     {
         return fail();
     }
+    let setup_ms = phase.elapsed().as_millis();
+    let phase = Instant::now();
     let release=tx.query_opt("SELECT manifest.manifest::text,manifest.manifest_sha256,COALESCE(r.summary->>'candidate_only'='true',false),g.generation FROM uec.releases r JOIN uec.public_discovery_read_models model USING(release_id) JOIN uec.release_manifests manifest ON manifest.release_id=r.release_id AND manifest.manifest_sha256=model.manifest_sha256 LEFT JOIN uec.public_release_history h ON h.release_id=r.release_id AND h.profile=r.profile CROSS JOIN uec.public_suppression_generation g WHERE r.release_id=$1 AND r.profile='official' AND (r.status='promoted' OR (r.status='validated' AND h.release_id IS NOT NULL)) AND r.test_only IS NOT TRUE",&[&params.release_id]).await;
     let release = match release {
         Ok(Some(r)) => r,
@@ -358,6 +388,8 @@ pub async fn get(
     {
         return fail();
     }
+    let identity_ms = phase.elapsed().as_millis();
+    let phase = Instant::now();
     // Older deployments remain readable before migration. Once the view exists,
     // an explicit latest withdrawal takes precedence over a file component.
     let has_components = match tx
@@ -377,6 +409,8 @@ pub async fn get(
     } else {
         None
     };
+    let artifact_db_ms = phase.elapsed().as_millis();
+    let phase = Instant::now();
     let withdrawn = supplement
         .as_ref()
         .is_some_and(|row| row.get::<_, String>(0) == "withdraw");
@@ -407,19 +441,25 @@ pub async fn get(
     } else {
         None
     };
+    let artifact_decode_ms = phase.elapsed().as_millis();
     let mut output = Vec::new();
     let mut artifact_digest = None;
-    let mut attribution = String::new();
-    if let Some((mut artifact, sha)) = loaded {
-        let published = published_component(&component_manifest, &params.release_id, &sha);
+    let mut attribution = "";
+    let mut queue_ms = 0;
+    let mut eligibility_ms = 0;
+    let phase = Instant::now();
+    if let Some((artifact, sha)) = &loaded {
+        let published = published_component(&component_manifest, &params.release_id, sha);
         if published || candidate {
-            artifact_digest = Some(sha);
-            attribution = artifact.attribution.clone();
-            if let Some(id) = params.facility_id {
-                artifact
-                    .municipalities
-                    .retain(|m| m.members.iter().any(|member| member.id == id));
-            }
+            artifact_digest = Some(sha.as_str());
+            attribution = &artifact.attribution;
+            let municipalities = || {
+                artifact.municipalities.iter().filter(|municipality| {
+                    params
+                        .facility_id
+                        .is_none_or(|id| municipality.members.iter().any(|member| member.id == id))
+                })
+            };
             let applies = params
                 .country_code
                 .as_deref()
@@ -433,7 +473,8 @@ pub async fn get(
                         .any(|p| ["city", "coarse", "approximate"].contains(&p))
                 });
             if applies {
-                let _permit = match tokio::time::timeout(
+                let waiting = Instant::now();
+                let permit = match tokio::time::timeout(
                     std::time::Duration::from_secs(2),
                     crate::PUBLIC_DISCOVERY_LIMITER.acquire(),
                 )
@@ -442,9 +483,9 @@ pub async fn get(
                     Ok(Ok(permit)) => permit,
                     _ => return fail(),
                 };
-                let ids: Vec<Uuid> = artifact
-                    .municipalities
-                    .iter()
+                queue_ms = waiting.elapsed().as_millis();
+                let reading = Instant::now();
+                let ids: Vec<Uuid> = municipalities()
                     .flat_map(|m| m.members.iter().map(|r| r.id))
                     .collect();
                 let view = if release.get::<_, bool>(2) {
@@ -484,12 +525,13 @@ pub async fn get(
                         WHERE mapped.facility_id=p.facility_id AND mapped.mapped) {search}
                 ) SELECT e.facility_id,e.source_record_id,e.city,
                     ARRAY(SELECT DISTINCT a.primary_key
-                        FROM uec.observation_taxonomy_assignment_sets s
+                        FROM (
+                          SELECT assignment_set_id
+                          FROM uec.observation_taxonomy_assignment_sets
+                          WHERE observation_id=e.observation_id AND taxonomy_version='uec-taxonomy-v1'
+                          ORDER BY created_at DESC, assignment_set_id DESC LIMIT 1
+                        ) latest
                         JOIN uec.observation_taxonomy_assignments a USING(assignment_set_id)
-                        WHERE s.observation_id=e.observation_id AND s.taxonomy_version='uec-taxonomy-v1'
-                          AND NOT EXISTS(SELECT 1 FROM uec.observation_taxonomy_assignment_sets newer
-                            WHERE newer.observation_id=s.observation_id AND newer.taxonomy_version=s.taxonomy_version
-                              AND (newer.created_at,newer.assignment_set_id)>(s.created_at,s.assignment_set_id))
                         ORDER BY a.primary_key) FROM eligible e"#
                 );
                 let rows = match tx
@@ -499,6 +541,8 @@ pub async fn get(
                     Ok(rows) => rows,
                     Err(_) => return fail(),
                 };
+                eligibility_ms = reading.elapsed().as_millis();
+                drop(permit);
                 let mut eligible: HashMap<(Uuid, Uuid, String), Vec<String>> = HashMap::new();
                 for row in rows {
                     eligible
@@ -510,14 +554,21 @@ pub async fn get(
                     keys.sort();
                     keys.dedup();
                 }
-                for m in artifact.municipalities {
-                    let members = visible_members(&m, &eligible, &category_keys);
+                for m in municipalities() {
+                    let members = visible_members(m, &eligible, &category_keys);
                     if !members.is_empty()
                         && params
                             .facility_id
                             .is_none_or(|id| members.iter().any(|member| member.id == id))
                     {
-                        output.push(json!({"code":m.code,"name":m.name,"uf":m.uf,"point":m.point,"boundary":m.boundary,"members":members}));
+                        output.push(PublicMunicipality {
+                            code: &m.code,
+                            name: &m.name,
+                            uf: &m.uf,
+                            point: m.point,
+                            boundary: &m.boundary,
+                            members,
+                        });
                     }
                 }
             }
@@ -534,18 +585,54 @@ pub async fn get(
     {
         return fail();
     }
+    let projection_ms = phase
+        .elapsed()
+        .as_millis()
+        .saturating_sub(queue_ms + eligibility_ms);
+    let phase = Instant::now();
     if tx.commit().await.is_err() {
         return fail();
     }
-    ([(axum::http::header::CACHE_CONTROL,"no-store")],Json(json!({"api_version":"v2","data":{
-        "schemaVersion":"uec-municipality-references-v1","releaseId":params.release_id,"manifestSha256":digest,
-        "suppressionGeneration":generation,"artifactSha256":artifact_digest,"candidate":candidate,
-        "attribution":attribution,"municipalities":output}}))).into_response()
+    let commit_ms = phase.elapsed().as_millis();
+    let phase = Instant::now();
+    #[derive(Serialize)]
+    struct Envelope<'a> {
+        api_version: &'static str,
+        data: PublicMunicipalityResponse<'a>,
+    }
+    let mut response = Json(Envelope {
+        api_version: "v2",
+        data: PublicMunicipalityResponse {
+            schema_version: "uec-municipality-references-v1",
+            release_id: &params.release_id,
+            manifest_sha256: &digest,
+            suppression_generation: generation,
+            artifact_sha256: artifact_digest,
+            candidate,
+            attribution,
+            municipalities: output,
+        },
+    })
+    .into_response();
+    let serialize_ms = phase.elapsed().as_millis();
+    response.headers_mut().insert(
+        header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("no-store"),
+    );
+    let timing = format!(
+        "pool;dur={pool_ms}, setup;dur={setup_ms}, identity;dur={identity_ms}, artifact-db;dur={artifact_db_ms}, artifact-decode;dur={artifact_decode_ms}, queue;dur={queue_ms}, eligibility;dur={eligibility_ms}, projection;dur={projection_ms}, commit;dur={commit_ms}, serialize;dur={serialize_ms}, total;dur={}",
+        started.elapsed().as_millis()
+    );
+    if let Ok(value) = axum::http::HeaderValue::from_str(&timing) {
+        response.headers_mut().insert("server-timing", value);
+    }
+    response
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
     #[test]
     fn malformed_reference_geometry_and_unapproved_components_are_rejected() {
         assert!(!valid_boundary(
