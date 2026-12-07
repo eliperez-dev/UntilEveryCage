@@ -1,7 +1,7 @@
 import { webcrypto } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { allowedTileUrl, createViewedTileCache, getTileCacheSettings, resetTileCacheSettings, setTileCachePersistenceAllowed, TILE_CACHE_NAME, tileCacheUrl, tileFreshUntil, updateTileCacheSettings } from '../../src/map/tileCache';
-import { updateMapTileMemoryCache } from '../../src/map/mapTileMemoryCache';
+import { getMapTileMemoryCacheDiagnostics, updateMapTileMemoryCache } from '../../src/map/mapTileMemoryCache';
 
 const now = Date.parse('2026-10-25T12:00:00Z');
 const url = 'https://tile.openstreetmap.org/4/8/5.png';
@@ -9,7 +9,7 @@ const bytes = new Uint8Array([137, 80, 78, 71]).buffer;
 function memoryStorage() {
   const values = new Map<string, Response>();
   const cache = {
-    keys: async () => [...values.keys()].map(key => new Request(key)),
+    keys: vi.fn(async () => [...values.keys()].map(key => new Request(key))),
     match: async (key: Request | string) => values.get(typeof key === 'string' ? key : key.url)?.clone(),
     put: vi.fn(async (key: Request | string, value: Response) => { values.set(typeof key === 'string' ? key : key.url, value.clone()); }),
     delete: async (key: Request | string) => values.delete(typeof key === 'string' ? key : key.url),
@@ -81,6 +81,78 @@ describe('viewed map tile cache', () => {
     finish();
     await clearing;
     expect(fixture.memory.values.size).toBe(0);
+  });
+
+  it('serves the requested cached tile before the full storage inventory completes', async () => {
+    const fixture = setup();
+    await fixture.create().load(tileCacheUrl(url), signal());
+    let finish!: () => void;
+    const keys = fixture.memory.cache.keys.getMockImplementation()!;
+    fixture.memory.cache.keys.mockImplementationOnce(async () => {
+      await new Promise<void>(resolve => { finish = resolve; });
+      return keys();
+    });
+    const cache = fixture.create();
+    await expect(cache.load(tileCacheUrl(url), signal())).resolves.toHaveProperty('data', bytes);
+    expect(fixture.fetcher).toHaveBeenCalledTimes(1);
+    finish(); await cache.trim();
+  });
+
+  it('renders a network tile while inventory is blocked and clears its queued write safely', async () => {
+    const fixture = setup();
+    let finish!: () => void;
+    fixture.memory.cache.keys.mockImplementationOnce(async () => {
+      await new Promise<void>(resolve => { finish = resolve; });
+      return [];
+    });
+    const cache = fixture.create(), tile = await cache.load(tileCacheUrl(url), signal());
+    expect(tile.data).toEqual(bytes);
+    expect(fixture.fetcher).toHaveBeenCalledWith(url, expect.objectContaining({ priority: 'high' }));
+    structuredClone(tile.data, { transfer: [tile.data] });
+    const clearing = cache.clear(); finish(); await clearing;
+    expect(fixture.memory.values.size).toBe(0);
+  });
+
+  it('retains a 600-tile exploration within the unchanged byte budget', async () => {
+    expect(getTileCacheSettings()).toMatchObject({ maxEntries: 1024, maxBytes: 32 * 1024 * 1024 });
+    const requests: number[] = [];
+    for (const maxEntries of [512, 1024]) {
+      const fixture = setup({ maxEntries }), cache = fixture.create();
+      for (let x = 0; x < 600; x++) await cache.load(tileCacheUrl(`https://tile.openstreetmap.org/10/${x}/0.png`), signal());
+      for (let x = 0; x < 100; x++) await cache.load(tileCacheUrl(`https://tile.openstreetmap.org/10/${x}/0.png`), signal());
+      requests.push(fixture.fetcher.mock.calls.length);
+      expect(fixture.memory.values.size).toBe(Math.min(maxEntries, 600));
+    }
+    expect(requests).toEqual([700, 600]);
+  });
+
+  it('bounds copied pending writes when storage inventory is stalled', async () => {
+    const fixture = setup({ maxBytes: 4 });
+    let finish!: () => void;
+    fixture.memory.cache.keys.mockImplementationOnce(async () => {
+      await new Promise<void>(resolve => { finish = resolve; }); return [];
+    });
+    const cache = fixture.create();
+    const first = await cache.load(tileCacheUrl(url), signal());
+    structuredClone(first.data, { transfer: [first.data] });
+    await cache.load(tileCacheUrl(url.replace('/8/', '/9/')), signal());
+    expect(fixture.fetcher).toHaveBeenCalledTimes(2);
+    finish(); await cache.trim();
+    expect(fixture.memory.cache.put).toHaveBeenCalledTimes(1);
+    expect(fixture.memory.values.size).toBe(1);
+    expect(await [...fixture.memory.values.values()][0]!.clone().arrayBuffer()).toEqual(bytes);
+  });
+
+  it('distinguishes entry, byte and expiry pressure during cache pruning', async () => {
+    for (const maxEntries of [2, 10]) {
+      const fixture = setup({ maxEntries, maxBytes: maxEntries === 2 ? 16 : 8 });
+      let counts = { entryEvictions: 0, byteEvictions: 0, expiredEvictions: 0 };
+      const cache = createViewedTileCache({ ...fixture.environment, onDiagnostics: value => { counts = value; } });
+      for (const x of [8, 9, 10]) await cache.load(tileCacheUrl(url.replace('/8/', `/${x}/`)), signal());
+      expect(counts).toMatchObject({ entryEvictions: maxEntries === 2 ? 1 : 0, byteEvictions: maxEntries === 2 ? 0 : 1, expiredEvictions: 0 });
+      fixture.setTime(now + 3600_001); await cache.trim();
+      expect(counts.expiredEvictions).toBe(2);
+    }
   });
 
   it('evicts least recently viewed entries within both byte and entry limits', async () => {
@@ -162,7 +234,7 @@ describe('viewed map tile cache', () => {
     expect(fixture.memory.values.size).toBe(0);
     expect(updates.at(-1)).toMatchObject({ entries: 0 });
     updateTileCacheSettings({ maxEntries: 10000, maxBytes: 1, maxTtlMs: 10000 });
-    expect(getTileCacheSettings()).toMatchObject({ maxEntries: 1024, maxBytes: 4 * 1024 * 1024, maxTtlMs: 3600_000 });
+    expect(getTileCacheSettings()).toMatchObject({ maxEntries: 2048, maxBytes: 4 * 1024 * 1024, maxTtlMs: 3600_000 });
   });
 
   it('never persists private/device-derived views, including requests already in flight', async () => {
@@ -205,5 +277,17 @@ describe('viewed map tile cache', () => {
     expect(updateCacheSize).toHaveBeenCalledWith(map._camera.transform);
     expect(updateMapTileMemoryCache({}, 128)).toBe(false);
     expect(updateMapTileMemoryCache(map, NaN)).toBe(false);
+  });
+
+  it('reports actual RAM cache capacity and usage without tile identities', () => {
+    const map = { style: { tileManagers: {
+      base: { _outOfViewCache: { max: 120, order: ['private-tile-sentinel'] } },
+      locations: { _outOfViewCache: { max: 60, order: [] } },
+      'private-source-sentinel': { _outOfViewCache: { max: 256, order: [] } },
+    } } };
+    const counts = getMapTileMemoryCacheDiagnostics(map);
+    expect(counts).toEqual([{ source: 'base', cachedTiles: 1, capacity: 120 }, { source: 'locations', cachedTiles: 0, capacity: 60 }]);
+    expect(JSON.stringify(counts)).not.toContain('sentinel');
+    expect(getMapTileMemoryCacheDiagnostics(null)).toEqual([]);
   });
 });

@@ -5,6 +5,19 @@ const id = '11111111-1111-4111-8111-111111111111';
 const meta = { profile: 'official', release_id: 'v0', manifest_sha256: 'a'.repeat(64), suppression_generation: 7, dataset_version: 'v0', release_label: 'v0', public_record_count: 1, feature_count: 1, unmapped_count: 0 };
 
 describe('public map compact feed', () => {
+  it('distinguishes transport, rate-limit and verification failures for map status', async () => {
+    const identity = { releaseId: 'v0', manifestSha256: 'a'.repeat(64), suppressionGeneration: 7 };
+    const original = globalThis.caches;
+    Object.defineProperty(globalThis, 'caches', { configurable: true, value: undefined });
+    try {
+      const network = createPublicMapFeedRepository(vi.fn().mockRejectedValue(new TypeError('Synthetic network failure')));
+      await expect(network.load('official', 'v0', undefined, identity)).rejects.toMatchObject({ kind: 'network' });
+      const limited = createPublicMapFeedRepository(vi.fn().mockResolvedValue(new Response('', { status: 429 })));
+      await expect(limited.load('official', 'v0', undefined, identity)).rejects.toMatchObject({ kind: 'http', status: 429 });
+      const invalid = createPublicMapFeedRepository(vi.fn().mockResolvedValue(new Response('{}')));
+      await expect(invalid.load('official', 'v0', undefined, identity)).rejects.toMatchObject({ kind: 'invalid-contract' });
+    } finally { Object.defineProperty(globalThis, 'caches', { configurable: true, value: original }); }
+  });
   it('expands repeated-property dictionaries while retaining the direct UUID', () => {
     const feed = parsePublicMapFeed({ api_version: 'v2', data: { format: 'compact-v1', dictionaries: { source_ids: ['source'], category_keys: ['slaughter'], precisions: ['exact'] }, features: [[id, 1, 2, 0, 0, [0], 0]] }, meta }, 'official', 'v0');
     expect(feed.collection.features).toHaveLength(1);

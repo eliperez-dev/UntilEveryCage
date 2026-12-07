@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { onMount, untrack, type Snippet } from 'svelte';
+  import MapStatusPill from '../map/MapStatusPill.svelte';
+  import { createMapStatus, MAP_STATUS_CONTEXT, classifyMapFailure, type MapIssue } from '../map/status';
+  import { onMount, setContext, untrack } from 'svelte';
   import { language, tr } from '../app/language';
   import { writable } from 'svelte/store';
   import { recordActivityLabel } from '../features/locations/classificationExplanation';
@@ -27,11 +29,13 @@
   import { createMapResumeGuard, releaseIdentityKey } from './mapResume';
   import { createPublicPinSummaries } from './publicPinSummaries';
 
-  let { active = true, activationId = 0, initialQuery, onStartupSettled, mapStartup }: {
+  let { active = true, activationId = 0, initialQuery, onStartupSettled }: {
     active?: boolean; activationId?: number; initialQuery?: string | undefined;
     onStartupSettled?: (settled: boolean) => void;
-    mapStartup?: Snippet;
   } = $props();
+  const mapStatus = createMapStatus();
+  const mapNotice = mapStatus.notice;
+  setContext(MAP_STATUS_CONTEXT, mapStatus);
   let mounted = $state(false);
   let verifiedActivation = $state(-1);
   let resumeStatus = $state<'checking' | 'ready' | 'error'>('checking');
@@ -41,6 +45,7 @@
   // A configured candidate server is itself the explicit local preview boundary.
   const privatePreview = (typeof location !== 'undefined' && new URLSearchParams(location.hash.split('?')[1] ?? '').has('f1a')) || serverMode === 'candidate-preview';
   const mode = selectDesignLabDataMode(import.meta.env.DEV, serverMode, privatePreview);
+  $effect(() => { mapStatus.setActive(active && mode === 'public-release'); });
   const decodeMapState = (hash: string) => decodeLabHash(hash, mode === 'public-release' ? readMapStyle() : undefined);
   const initialState = decodeMapState(typeof location === 'undefined' ? '' : location.hash);
   let labState = $state<LabState>({ ...initialState, query: untrack(() => initialQuery) ?? initialState.query });
@@ -169,6 +174,11 @@
   let nextCursor = $state<string | null>(null);
   let pageLoading = $state(false);
   let listRefreshing = $state(false);
+  let listFailure = $state<MapIssue>('results-failed');
+  let detailFailure = $state<MapIssue>('details-failed');
+  let matchesFailure = $state<MapIssue>('map-data-failed');
+  let listBusy = $state(false), matchesBusy = $state(false);
+  let listBusyContext = '', matchesBusyContext = '';
   let counts = $state<RealPreviewCounts | null>(null);
   let coverageOpen = $state(false);
   $effect(() => { if (labState.listOpen && coverageOpen) coverageOpen = false; });
@@ -178,15 +188,46 @@
   let candidateTotalCount = $state<number | null>(null);
   let detailRecord = $state<LabRecord | null>(null);
   let detailStatus = $state<'loading' | 'ready' | 'error' | 'unauthorized'>('ready');
+  let detailAttempt = $state(0);
   let detailError = $state('');
+  const statusSearchContext = $derived(JSON.stringify([$publicReleaseIdentity, labState.query, labState.sourceId, labState.filters, labState.searchScope]));
+  $effect(() => {
+    mapStatus.observe('dataset', { kind: 'dataset', context: String(activationId), state: resumeStatus === 'checking' ? 'loading' : resumeStatus === 'error' ? 'error' : 'ready', issue: resumeStatus === 'error' ? 'dataset-failed' : undefined,
+      retry: () => refreshPinnedPublicRelease?.() });
+  });
+  $effect(() => {
+    const enabled = dataActive && mode === 'public-release';
+    const pending = listRefreshing || pageLoading || $dataStatus === 'loading';
+    mapStatus.observe('results', { kind: 'results', context: statusSearchContext,
+      state: !enabled ? 'idle' : pending ? 'loading' : ['error', 'unauthorized'].includes($dataStatus) ? 'error' : 'ready',
+      issue: enabled && pending && listBusy && listBusyContext === statusSearchContext ? 'busy' : enabled && !pending && ['error', 'unauthorized'].includes($dataStatus) ? listFailure : undefined,
+      retry: () => { listRefreshing = true; void loadPage(labState.query, true); } });
+    mapStatus.observe('matches', { kind: 'locations', context: statusSearchContext,
+      state: !enabled ? 'idle' : mapMatchesStatus === 'loading' ? 'loading' : mapMatchesStatus === 'error' ? 'error' : 'ready',
+      issue: enabled && mapMatchesStatus === 'loading' && matchesBusy && matchesBusyContext === statusSearchContext ? 'busy' : enabled && mapMatchesStatus === 'error' ? matchesFailure : undefined,
+      retry: () => { mapMatchesAttempt += 1; } });
+  });
+  $effect(() => {
+    const enabled = dataActive && mode === 'public-release';
+    mapStatus.observe('details', { kind: 'details', context: `${$publicReleaseIdentity}:${labState.selectedId ?? ''}:${detailAttempt}`,
+      state: !enabled || !labState.selectedId ? 'idle' : detailStatus === 'loading' ? 'loading' : ['error', 'unauthorized'].includes(detailStatus) ? 'error' : 'ready',
+      issue: enabled && labState.selectedId && ['error', 'unauthorized'].includes(detailStatus) ? detailFailure : undefined,
+      retry: () => { observedSelection = undefined; detailAttempt++; } });
+    mapStatus.observe('filters', { kind: 'filters', context: $publicReleaseIdentity ?? '',
+      state: !enabled ? 'idle' : facetsStatus === 'loading' ? 'loading' : facetsStatus === 'error' ? 'error' : 'ready',
+      issue: enabled && facetsStatus === 'error' ? 'filters-failed' : undefined,
+      retry: () => { if ($publicReleaseId && publicFacetRuleset) void loadPublicFacets($publicReleaseId, publicFacetRuleset); } });
+  });
   let listAbort: AbortController | undefined;
   let publicFacetAbort: AbortController | undefined;
   let publicFacetRelease: string | null = null;
+  let publicFacetRuleset = $state<string | null>(null);
   async function loadPublicFacets(releaseId: string, ruleset: string) {
     publicFacetAbort?.abort();
     const controller = new AbortController();
     publicFacetAbort = controller;
     publicFacetRelease = releaseId;
+    publicFacetRuleset = ruleset;
     facetsStatus = 'loading';
     try {
       const response = await publicFacetsRepository.get('official', {}, { releaseId, ruleset }, controller.signal);
@@ -276,6 +317,9 @@
     listAbort?.abort();
     const controller = new AbortController();
     listAbort = controller;
+    listBusy = false;
+    const requestStatusContext = statusSearchContext;
+    listBusyContext = requestStatusContext;
     if (reset) {
       if (!apiRecords.length) $dataStatus = 'loading';
       $dataError = '';
@@ -290,7 +334,8 @@
         const includeMapMatches = reset && manifest !== null && (canSearchRecords(query) || labState.searchScope !== null);
         const filters = publicSearchFilters({ ...labState, query });
         const pageFilters = { ...filters, cursor: reset ? undefined : nextCursor ?? undefined, limit: PUBLIC_SEARCH_PAGE_SIZE };
-        const page = await retrySearchBusy(() => publicLocationRepository.list('official', pageFilters, controller.signal, releaseId, includeMapMatches), controller.signal);
+        const page = await retrySearchBusy(() => publicLocationRepository.list('official', pageFilters, controller.signal, releaseId, includeMapMatches), controller.signal,
+          busy => { if (listAbort === controller) listBusy = busy; });
         if (controller.signal.aborted || requestedIdentity !== $publicReleaseIdentity) return;
         const mapped = page.locations.map(mapPublicLocation);
         apiRecords = reset ? mapped : [...new Map([...apiRecords, ...mapped].map(record => [record.id, record])).values()];
@@ -340,6 +385,7 @@
       $dataStatus = apiRecords.length ? 'ready' : 'empty';
     } catch (error) {
       if (controller.signal.aborted) return;
+      listFailure = classifyMapFailure(error, 'results-failed');
       $dataStatus = errorState(error);
       $dataError = mode === 'public-release' ? 'Search unavailable' : error instanceof Error ? error.message : 'The private real-data preview could not be loaded.';
       if (mode === 'public-release' && error && typeof error === 'object' && 'kind' in error
@@ -448,13 +494,16 @@
     const controller = new AbortController();
     matchesAbort = controller;
     matchesTimer = setTimeout(() => {
-      void retrySearchBusy(() => publicMapMatchesRepository.get(filters, identity, controller.signal), controller.signal).then(matches => {
+      matchesBusy = false; matchesBusyContext = statusSearchContext;
+      void retrySearchBusy(() => publicMapMatchesRepository.get(filters, identity, controller.signal), controller.signal,
+        busy => { if (matchesAbort === controller) matchesBusy = busy; }).then(matches => {
         if (controller.signal.aborted || matchesAbort !== controller || $publicReleaseManifestIdentity?.releaseId !== identity.releaseId || $publicReleaseManifestIdentity.manifestSha256 !== identity.manifestSha256 || $publicReleaseManifestIdentity.suppressionGeneration !== identity.suppressionGeneration) return;
         mapMatchingIds = matches.facilityIds;
         mapMatchesSearchKey = JSON.stringify([identity.releaseId, identity.manifestSha256, identity.suppressionGeneration, filters]);
         mapMatchesStatus = 'ready';
-      }).catch(() => {
+      }).catch(error => {
         if (controller.signal.aborted || matchesAbort !== controller) return;
+        matchesFailure = classifyMapFailure(error, 'map-data-failed');
         mapMatchingIds = []; mapMatchesStatus = 'error';
         mapMatchesError = 'Matching map locations could not be loaded. Try again.';
       });
@@ -463,7 +512,7 @@
 
 
   let observedSelection: string | null | undefined;
-  $effect(() => { if (dataActive && mode !== 'synthetic' && (mode !== 'public-release' || !!$publicReleaseId) && observedSelection !== `${mode === 'public-release' ? $publicReleaseIdentity : mode}:${labState.selectedId ?? ''}`) {
+  $effect(() => { detailAttempt; if (dataActive && mode !== 'synthetic' && (mode !== 'public-release' || !!$publicReleaseId) && observedSelection !== `${mode === 'public-release' ? $publicReleaseIdentity : mode}:${labState.selectedId ?? ''}`) {
     observedSelection = `${mode === 'public-release' ? $publicReleaseIdentity : mode}:${labState.selectedId ?? ''}`;
     detailAbort?.abort();
     selectedPinSummary = null;
@@ -492,6 +541,7 @@
         }
       }).catch(error => {
         if (!controller.signal.aborted) {
+          detailFailure = classifyMapFailure(error, 'details-failed');
           detailStatus = errorState(error);
           detailError = 'This facility could not be loaded. Please try again.';
         }
@@ -594,7 +644,10 @@
       void repository.facets(summaryAbort.signal).then(value => { if (!summaryAbort?.signal.aborted) { facets = value; facetsStatus = 'ready'; } }).catch(error => { if (!summaryAbort?.signal.aborted) facetsStatus = errorState(error); });
     }
     mounted = true;
+    const online = () => mapStatus.setOffline(!navigator.onLine);
+    online(); addEventListener('online', online); addEventListener('offline', online);
     return () => {
+      removeEventListener('online', online); removeEventListener('offline', online); mapStatus.destroy();
       mounted = false;
       resumeGuard.pause();
       removeEventListener('hashchange', sync);
@@ -633,18 +686,14 @@
       <div class="resume-layer">
         <PreviewMasthead current="map" mapHref={resumeMapHref} />
         <main class="resume-map-stage">
-          {#if resumeStatus === 'error'}
-            <div class="resume-status"><p role="alert">{tr('The public release could not be checked.', $language)}</p><button type="button" onclick={() => refreshPinnedPublicRelease?.()}>{tr('Retry', $language)}</button></div>
-          {:else}
-            {@render mapStartup?.()}
-          {/if}
+          <MapStatusPill notice={$mapNotice} />
         </main>
       </div>
     {/if}
     <div class="retained-map-content" hidden={!mapReadyToShow} inert={!mapReadyToShow}>
     {#if mode !== 'public-release' || resumeStatus !== 'error'}
     <Field active={dataActive} state={labState} {coverageOpen} records={mode !== 'synthetic' ? apiRecords : model.listRecords} mapRecords={mode !== 'synthetic' ? [] : model.mapRecords} {mode} publicReleaseId={$publicReleaseId} selectedPublicReleaseId={$publicReleaseId ?? $pinnedPublicReleaseId ?? null} publicReleaseIdentity={$publicReleaseIdentity} publicReleaseManifestIdentity={$publicReleaseManifestIdentity} publicMapMeta={$publicMapMeta} releaseOptions={publicReleaseOptions} onreleasechange={selectPublicRelease} onMapFeedMeta={(meta) => { $publicMapMeta = meta; }}
-      {mapStartup} onStartupSettled={(settled) => { mapStartupSettled = settled; }}
+      onStartupSettled={(settled) => { mapStartupSettled = settled; }}
       dataStatus={$dataStatus} dataError={$dataError} {listRefreshing} {mapMatchingIds} {mapMatchesStatus} {mapMatchesError} {mapMatchesSearchKey} onRetryMapMatches={() => mapMatchesAttempt += 1} onRetrySearch={() => { listRefreshing = true; if (mapMatchesStatus === 'error') mapMatchesAttempt += 1; void loadPage(labState.query, true); }}
       {detailRecord} {detailStatus} {detailError} {nextCursor} {pageLoading} {resolvePinSummary} {selectedPinSummary}
       {restoreOverlapId} onOverlapRestored={() => { restoreOverlapId = null; }}
@@ -676,8 +725,6 @@
   .retained-map-content { height: 100%; }
   .resume-layer { position: absolute; inset: 0; display: flex; flex-direction: column; }
   .resume-map-stage { position: relative; flex: 1; }
-  .resume-status { position: absolute; z-index: 5; inset: 0; display: grid; place-content: center; padding: 2rem; background: var(--page, #141414); color: var(--ink, #f2f0e8); text-align: center; }
-  .resume-status button { min-height: 2.75rem; padding: .6rem 1rem; border: 1px solid currentColor; color: inherit; background: transparent; }
   .lab, .map-preview { height: 100dvh; overflow: hidden; }
   .map-preview { position: relative; }
   .sr-only { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }

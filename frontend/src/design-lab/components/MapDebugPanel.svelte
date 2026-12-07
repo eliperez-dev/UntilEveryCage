@@ -61,7 +61,7 @@
       <label for="debug-tile-budget">{tr('Tile budget', $language)}<output>{cacheTuning.tileMaxMiB} MiB</output></label>
       <input id="debug-tile-budget" type="range" min="4" max="64" step="1" disabled={!cacheTuning.tileEnabled} value={cacheTuning.tileMaxMiB} oninput={e => oncache({ ...cacheTuning, tileMaxMiB: Number(e.currentTarget.value) })} />
       <label for="debug-tile-entries">{tr('Tile entries', $language)}<output>{cacheTuning.tileMaxEntries}</output></label>
-      <input id="debug-tile-entries" type="range" min="32" max="1024" step="16" disabled={!cacheTuning.tileEnabled} value={cacheTuning.tileMaxEntries} oninput={e => oncache({ ...cacheTuning, tileMaxEntries: Number(e.currentTarget.value) })} />
+      <input id="debug-tile-entries" type="range" min="32" max="2048" step="16" disabled={!cacheTuning.tileEnabled} value={cacheTuning.tileMaxEntries} oninput={e => oncache({ ...cacheTuning, tileMaxEntries: Number(e.currentTarget.value) })} />
       <label for="debug-tile-ttl" title={tr('Provider expiry takes precedence.', $language)}>{tr('Tile lifetime', $language)}<output>{cacheTuning.tileTtlHours} h</output></label>
       <input id="debug-tile-ttl" type="range" min="1" max="168" step="1" disabled={!cacheTuning.tileEnabled} value={cacheTuning.tileTtlHours} aria-describedby="debug-tile-expiry-help" oninput={e => oncache({ ...cacheTuning, tileTtlHours: Number(e.currentTarget.value) })} />
       <small class="sr-only" id="debug-tile-expiry-help">{tr('Provider expiry takes precedence.', $language)}</small>

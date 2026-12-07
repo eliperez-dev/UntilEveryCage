@@ -72,6 +72,7 @@ describe('self-hosted low-zoom world baseline', () => {
     await older;
     expect(entries.size).toBe(2);
     expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(fetcher).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ priority: 'low' }));
     expect(baseline.getWorldBaselineDiagnostics().readyChunks).toBe(2);
   });
 });

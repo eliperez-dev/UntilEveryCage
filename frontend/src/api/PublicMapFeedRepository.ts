@@ -22,7 +22,9 @@ export type PublicMapFeed = Readonly<{
 }>;
 
 export class PublicMapFeedError extends Error {
-  constructor(message = 'The public map feed could not be loaded.') { super(message); this.name = 'PublicMapFeedError'; }
+  constructor(message = 'The public map feed could not be loaded.', public readonly kind: 'invalid-contract' | 'network' | 'http' = 'invalid-contract', public readonly status?: number) {
+    super(message); this.name = 'PublicMapFeedError';
+  }
 }
 
 /** Reuse a map projection only when its public release and suppression identity still match. */
@@ -206,8 +208,8 @@ export function createPublicMapFeedRepository(fetcher: typeof fetch = globalThis
       const params = new URLSearchParams({ profile, release_id: releaseId, format: 'compact' });
       let response: Response;
       try { response = await fetcher.call(globalThis, `/api/v2/map/feed?${params}`, { method: 'GET', cache: 'no-store', credentials: 'omit', headers: { Accept: 'application/json' } }); }
-      catch { throw new PublicMapFeedError(); }
-      if (!response.ok) throw new PublicMapFeedError(response.status === 404 || response.status === 410 ? 'The selected public map release is no longer available.' : undefined);
+      catch { throw new PublicMapFeedError(undefined, 'network'); }
+      if (!response.ok) throw new PublicMapFeedError(response.status === 404 || response.status === 410 ? 'The selected public map release is no longer available.' : undefined, 'http', response.status);
       try {
         const payload = await response.json();
         const parsed = parsePublicMapFeed(payload, profile, releaseId);
