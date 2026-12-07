@@ -1106,6 +1106,8 @@
   "Location note": "位置说明（可选）",
   "Email for follow-up": "后续联系邮箱（可选）",
   "(Optional)": "（选填）",
+  "Moderator": "版主",
+  "Posted through authenticated project moderator access. This identifies the author’s role, not factual verification.": "通过项目版主身份验证后发布。此标记表示作者角色，不代表事实已核实。",
   "What did you find?": "您发现了什么？（已添加来源链接时可选）",
   "Additional context": "补充背景（可选）",
   "Your email is not shared publicly. It will be used for follow-ups about your contribution and status updates.": "你的电子邮箱不会公开，仅用于跟进你的贡献及发送状态更新。",

@@ -1,3 +1,4 @@
+export type AuthorRole = 'community' | 'moderator';
 export type ContributionKind = 'facility' | 'evidence' | 'general' | 'correction' | 'duplicate' | 'privacy_removal';
 export type SubmissionKind = ContributionKind | 'bug' | 'reply' | 'report';
 export type ReportReason='privacy'|'abuse'|'incorrect'|'other';
@@ -36,6 +37,7 @@ export type ContributionDraft = Readonly<{
 export type Receipt = Readonly<{ submission_id: string; receipt_secret: string; status: 'received' }>;
 export type StatusResult = Readonly<{ submission_id: string; status: ContributionStatus; public_record_url?: string; public_contribution_url?: string }>;
 export type ReviewRow = Readonly<{
+  author_role?:AuthorRole;
   private_payload_expires_at?:string; expiry_warning?:boolean;
   review_token:string; publication_version:number|null; reported_review_token?:string;
   target_contribution_id?:string;report_reason?:ReportReason;
@@ -52,7 +54,8 @@ export type ReviewRow = Readonly<{
   reported_submission_id?:string;replies_closed?:boolean;
   published_contribution_id?: string;
 }>;
-export type OperatorIdentity = Readonly<{ id:string|null; label:string }>;
+export type OperatorIdentity = Readonly<{ id:string|null; label:string; posting_enabled?:boolean; public_name?:string|null }>;
+export type ModeratorDraft = Readonly<{submission_id:string;status:ContributionStatus;review_token:string}>;
 export type ReviewQueue = Readonly<{ submissions: readonly ReviewRow[]; pending_count:number; matching_count:number|null; next_cursor:string|null; operator:OperatorIdentity }>;
 export type ReviewQueueOptions = Readonly<{kind?:SubmissionKind;q?:string;sort?:'oldest'|'newest'|'privacy_first';after?:string;signal?:AbortSignal}>;
 export type DecisionEvent = Readonly<{event_id:string;action:string;reason_code:string;actor_role:'operator'|'system';operator_id:string|null;operator_label:string|null;occurred_at:string}>;
@@ -162,6 +165,11 @@ function parseReceipt(value: unknown): Receipt {
   if (!UUID.test(submission_id) || row.status !== 'received') throw new CommunityError('invalid', 'The community service returned an invalid response.');
   return { submission_id, receipt_secret, status: 'received' };
 }
+export function parseAuthorRole(value:unknown):AuthorRole {
+  if(value===undefined)return 'community';
+  if(value!=='community'&&value!=='moderator')throw new CommunityError('invalid','The service returned an invalid author role.');
+  return value;
+}
 function parseReviewRow(value: unknown): ReviewRow {
   const row = record(value);
   if(row.publication_version!==null&&(!Number.isSafeInteger(row.publication_version)||Number(row.publication_version)<1))throw new CommunityError('invalid','The service returned an invalid approved version.');
@@ -187,6 +195,7 @@ function parseReviewRow(value: unknown): ReviewRow {
   if (targetRecordId && !UUID.test(targetRecordId) || duplicateRecordId && !UUID.test(duplicateRecordId)) throw new CommunityError('invalid', 'The community service returned an invalid response.');
   return {
     ...(row.private_payload_expires_at?{private_payload_expires_at:string(row,'private_payload_expires_at',50)!}:{}),...(row.expiry_warning===true?{expiry_warning:true}:{}),
+    author_role:parseAuthorRole(row.author_role),
     review_token:reviewToken(row.review_token),publication_version:row.publication_version as number|null,
     ...(row.reported_submission_id?{reported_review_token:reviewToken(row.reported_review_token)}:{}),
     submission_id, kind: row.kind === 'report' ? 'report' : row.kind === 'bug' ? 'bug' : row.kind === 'reply' ? 'reply' : kind(row.kind), status: status(row.status), created_at,
@@ -307,6 +316,15 @@ export function createCommunityRepository(fetcher: FetchLike = fetch) {
       validateContributionDraft(draft);
       return request(fetcher, '/api/community/submissions', { method: 'POST', body: JSON.stringify(draft) }, parseReceipt);
     },
+    createModeratorDraft(token:string,requestId:string,submission:ContributionDraft):Promise<ModeratorDraft> {
+      if(!token||token.length>4096)throw new CommunityError('unauthorized','Enter the operator credential.');
+      parseUuid(requestId);validateContributionDraft(submission);
+      if(!['general','facility','evidence','reply'].includes(submission.kind))throw new CommunityError('invalid','Choose a post or reply.');
+      return request(fetcher,'/api/private/community/posts',{method:'POST',headers:{Authorization:'Bearer '+token},body:JSON.stringify({request_id:requestId,submission})},body=>{
+        const row=record(body);
+        return{submission_id:parseUuid(row.submission_id),status:status(row.status),review_token:reviewToken(row.review_token)};
+      });
+    },
     status(submissionId: string, receiptSecret: string) {
       if (!UUID.test(submissionId) || !receiptSecret.trim() || receiptSecret.length > 80) throw new CommunityError('invalid', 'Enter the receipt details you saved.');
       return request(fetcher, '/api/community/status', { method: 'POST', body: JSON.stringify({ submission_id: submissionId, receipt_secret: receiptSecret }) }, body => {
@@ -331,7 +349,7 @@ export function createCommunityRepository(fetcher: FetchLike = fetch) {
         if(matching!==undefined&&(!Number.isSafeInteger(matching)||Number(matching)<row.submissions.length))throw new CommunityError('invalid','The community service returned an invalid queue.');
         const cursor=parsePrivateCursor(row.next_cursor,true);
         let operator:OperatorIdentity={id:null,label:'Legacy operator'};
-        if(row.operator!==undefined){const identity=record(row.operator),label=string(identity,'label',320)!;if(!label.trim()||[...label].length>80)throw new CommunityError('invalid','The community service returned an invalid operator.');const id=identity.id;if(id!==null&&(typeof id!=='string'||! /^[A-Za-z0-9._-]{1,64}$/.test(id)))throw new CommunityError('invalid','The community service returned an invalid operator.');operator={id:id as string|null,label};}
+        if(row.operator!==undefined){const identity=record(row.operator),label=string(identity,'label',320)!;if(!label.trim()||[...label].length>80)throw new CommunityError('invalid','The community service returned an invalid operator.');const id=identity.id;if(id!==null&&(typeof id!=='string'||! /^[A-Za-z0-9._-]{1,64}$/.test(id)))throw new CommunityError('invalid','The community service returned an invalid operator.');const posting=identity.posting_enabled===undefined?false:parseBoolean(identity.posting_enabled);const publicName=identity.public_name==null?null:string(identity,'public_name',160)!;if(publicName&&([...publicName].length>40||/[\u0000-\u001f\u007f]/.test(publicName))||posting&&(!id||!publicName))throw new CommunityError('invalid','The community service returned an invalid posting identity.');operator={id:id as string|null,label,posting_enabled:posting,public_name:publicName};}
         return{submissions:row.submissions.map(parseReviewRow),pending_count:Number(row.pending_count),matching_count:matching===undefined?null:Number(matching),next_cursor:cursor,operator};
       });
     },

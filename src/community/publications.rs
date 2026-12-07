@@ -98,8 +98,11 @@ async fn publish(
     let operator_key=actor.id.as_ref().map(|id|format!("named:{id}")).unwrap_or_else(||"legacy".into());
     let Ok(mut client)=pool(&api).await else{return unavailable()};
     let Ok(tx)=client.transaction().await else{return unavailable()};
-    let row=tx.query_opt("SELECT kind,status,claim::text FROM uec.community_submissions WHERE submission_id=$1",&[&id]).await;
+    let row=tx.query_opt("SELECT kind,status,claim::text,moderator_operator_id FROM uec.community_submissions WHERE submission_id=$1",&[&id]).await;
     let row=match row{Ok(Some(row))=>row,Ok(None)=>return receipt_not_found(),Err(_)=>return unavailable()};
+    // A non-posting credential must not gain staff authorship indirectly by
+    // replacing or publishing the body of an existing moderator draft.
+    if row.get::<_,Option<String>>(3).is_some() && !actor.posting_enabled {return disabled()}
     let claim:Value=serde_json::from_str(row.get::<_,&str>(2)).unwrap_or(Value::Null);
     let kind:&str=row.get(0);
     if !matches!(kind,"facility"|"evidence"|"general"|"reply") || !matches!(row.get::<_,&str>(1),"received"|"held"|"screened"|"rejected"|"published") || claim["publication_consent"]!=true {
@@ -197,7 +200,7 @@ const PUBLIC_FROM: &str = "FROM uec.community_contributions c
  LEFT JOIN uec.community_contributions parent ON parent.contribution_id=c.parent_contribution_id
  LEFT JOIN uec.community_contribution_versions pv ON pv.contribution_id=parent.contribution_id AND pv.version=parent.current_version
  WHERE uec.community_contribution_retained(c.contribution_id) AND ($2::text IS NULL OR c.target_facility_id IS NOT NULL)";
-const PUBLIC_FIELDS: &str = "c.contribution_id,c.current_version,c.published_at,v.title,v.body,v.source_urls::text,v.observed_on,v.review_outcome,v.review_summary,v.reviewer_role,v.reviewed_at,c.target_facility_id,COALESCE(v.facility_name,pv.facility_name),COALESCE(v.country_code,pv.country_code),COALESCE(v.locality,pv.locality),c.target_release_id,c.post_kind,v.public_username,c.parent_contribution_id,(SELECT count(*) FROM uec.community_contributions reply WHERE reply.parent_contribution_id=c.contribution_id AND uec.community_contribution_retained(reply.contribution_id)),COALESCE(parent.replies_closed,c.replies_closed),c.target_source_record_id";
+const PUBLIC_FIELDS: &str = "c.contribution_id,c.current_version,c.published_at,v.title,v.body,v.source_urls::text,v.observed_on,v.review_outcome,v.review_summary,v.reviewer_role,v.reviewed_at,c.target_facility_id,COALESCE(v.facility_name,pv.facility_name),COALESCE(v.country_code,pv.country_code),COALESCE(v.locality,pv.locality),c.target_release_id,c.post_kind,v.public_username,c.parent_contribution_id,(SELECT count(*) FROM uec.community_contributions reply WHERE reply.parent_contribution_id=c.contribution_id AND uec.community_contribution_retained(reply.contribution_id)),COALESCE(parent.replies_closed,c.replies_closed),c.target_source_record_id,(s.moderator_operator_id IS NOT NULL)";
 
 pub(super) const ELIGIBLE_ROOT: &str = "SELECT post_kind,target_facility_id,target_source_record_id,target_release_id,replies_closed FROM uec.community_contributions WHERE contribution_id=$1 AND state='published' AND parent_contribution_id IS NULL AND uec.community_contribution_retained(contribution_id) FOR SHARE";
 
@@ -216,6 +219,7 @@ fn public_row(row: &tokio_postgres::Row) -> Value {
         "release_id": row.get::<_, Option<String>>(15), "kind": row.get::<_, String>(16), "origin": "community-submitted",
         "public_username": row.get::<_, Option<String>>(17), "parent_contribution_id": row.get::<_, Option<Uuid>>(18), "reply_count": row.get::<_, i64>(19),
         "replies_closed":row.get::<_,bool>(20),
+        "author_role":if row.get::<_,bool>(22) {"moderator"} else {"community"},
         "publication_status": "moderator-approved", "factual_review_status": if row.get::<_,&str>(16)=="general" {"not-applicable"} else {"project-reviewed"},
         "dataset_approval": "separate"
     })

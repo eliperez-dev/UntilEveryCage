@@ -28,7 +28,8 @@
     "origin",
     "publication_status",
     "factual_review_status",
-    "dataset_approval"
+    "dataset_approval",
+    "author_role"
   ],
   "properties": {
     "kind": {
@@ -158,6 +159,13 @@
     },
     "dataset_approval": {
       "const": "separate"
+    },
+    "author_role": {
+      "enum": [
+        "community",
+        "moderator"
+      ],
+      "description": "Server-recorded authorship, independent of approval and display name."
     }
   },
   "allOf": [

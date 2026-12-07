@@ -1106,6 +1106,8 @@
   "Location note": "Standorthinweis",
   "Email for follow-up": "E-Mail für Rückfragen",
   "(Optional)": "(Optional)",
+  "Moderator": "Moderation",
+  "Posted through authenticated project moderator access. This identifies the author’s role, not factual verification.": "Über den authentifizierten Moderationszugang des Projekts veröffentlicht. Dies kennzeichnet die Rolle der verfassenden Person, keine sachliche Verifizierung.",
   "What did you find?": "Was hast du gefunden?",
   "Additional context": "Zusätzlicher Kontext",
   "Your email is not shared publicly. It will be used for follow-ups about your contribution and status updates.": "Deine E-Mail-Adresse wird nicht öffentlich geteilt. Sie wird für Rückfragen zu deinem Beitrag und Statusmeldungen verwendet.",

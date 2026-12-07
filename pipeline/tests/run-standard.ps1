@@ -50,6 +50,12 @@ try {
     throw "Rust tests failed (exit $rustExitCode)."
   }
 
+  $phase = 'community SQL and HTTP regression'
+  $env:UEC_STANDARD_COMMUNITY_ACCEPTANCE = '1'
+  cargo test --locked community::intake_tests::postgres_intake_and_moderator_authorship -- --ignored --test-threads=1
+  if ($LASTEXITCODE -ne 0) { throw "Community SQL/HTTP regression failed (exit $LASTEXITCODE)." }
+  Remove-Item Env:UEC_STANDARD_COMMUNITY_ACCEPTANCE -ErrorAction SilentlyContinue
+
   $phase = 'synthetic fixture seeding'
   Get-Content (Join-Path $root 'pipeline\tests\standard_contract_seed.sql') -Raw |
     & docker compose -p $project -f $compose exec -T postgres psql -v ON_ERROR_STOP=1 -U uec -d uec
@@ -115,6 +121,7 @@ try {
   if ($LASTEXITCODE -ne 0) { throw "Brazil adapter/reference tests failed (exit $LASTEXITCODE)." }
 }
 finally {
+  Remove-Item Env:UEC_STANDARD_COMMUNITY_ACCEPTANCE -ErrorAction SilentlyContinue
   Remove-Item Env:UEC_RUN_RIGHTS_DB -ErrorAction SilentlyContinue
   Remove-Item Env:UEC_REAL_PREVIEW_TEST_DATABASE_URL -ErrorAction SilentlyContinue
   Remove-Item Env:UEC_V0_BRIDGE_TEST_DATABASE -ErrorAction SilentlyContinue

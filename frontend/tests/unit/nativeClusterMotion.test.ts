@@ -114,6 +114,18 @@ describe('selective native visibility and stacking', () => {
     controller.dispose();
     expect(map.removeLayer).toHaveBeenCalledWith('uec-cluster-motion-state');
   });
+  it('holds native masks for temporarily unplaced participants through the last overlay frame', () => {
+    const map = { ...paintMap(), setFeatureState: vi.fn() };
+    const controller = new NativeClusterMotionController({ getMap: () => map as any, reducedMotion: () => false, enabled: () => true, duration: () => 210, limit: () => 1200 }) as any;
+    const parent = { key: 'c:parent', id: 0 }, child = { key: 'p:child', id: 'child' };
+    controller.motion = { parents: [parent], pairs: [{ parent, child }], appearing: [] };
+    controller.mask(new Set([parent.key, child.key]), false);
+    expect(controller.hidden).toEqual(new Map([[parent.key, parent.id], [child.key, child.id]]));
+    controller.checkpointPending = true;
+    controller.mask(new Set([parent.key]), true);
+    expect(controller.hidden.size).toBe(0);
+    expect(map.removeFeatureState).toHaveBeenCalledTimes(2);
+  });
   it('waits for native placement when a worker installs new buckets between frames', async () => {
     let insideInputTask = true;
     let placed = false;
@@ -152,8 +164,10 @@ describe('selective native visibility and stacking', () => {
   it('prepares changes before native paint and never treats a timer as placement', async () => {
     const prepare = vi.fn(), map = paintMap(prepare);
     const controller = new NativeClusterMotionController({ getMap: () => map as any, reducedMotion: () => false, enabled: () => true, duration: () => 210, limit: () => 1200 }) as any;
-    controller.advanceRender = () => controller.repaint();
+    controller.advanceRender = vi.fn(() => controller.repaint());
     controller.onRender('timer');
+    expect(map.triggerRepaint).toHaveBeenCalledOnce();
+    expect(controller.advanceRender).not.toHaveBeenCalled();
     await Promise.resolve();
     expect(prepare).not.toHaveBeenCalled();
     controller.onRender('before');

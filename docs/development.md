@@ -202,6 +202,11 @@ uec-standard-<task>` and unused `-DatabasePort` with `pipeline/tests/run-standar
 Its default project and port remain unchanged. Never use the real-data stack as
 the standard fixture database.
 
+The standard gate includes a guarded SQL/HTTP community-intake and moderator
+publication regression against its empty synthetic database before fixture
+seeding. This supplements the separate acceptance run against a verified
+disposable copy of the approved v0 baseline; it does not replace that run.
+
 Install the pinned root dependencies before running the root JavaScript suite:
 
 ```powershell

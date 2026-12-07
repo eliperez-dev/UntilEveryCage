@@ -2,6 +2,7 @@
   import { tick } from 'svelte';
   import { createReviewedContributionsRepository, type PublishedContribution } from '../../api/ReviewedContributionsRepository';
   import PublishedContributionCard from './PublishedContribution.svelte';
+  import ModeratorBadge from './ModeratorBadge.svelte';
   import ReplyComposer from './ReplyComposer.svelte';
   import { language,tr } from '../language';
   let { contribution,returnMapHref='#/map' }:{contribution:PublishedContribution;returnMapHref?:string}=$props();
@@ -17,7 +18,7 @@
   });
   async function more(){if(!next||busy)return;const request=generation;busy=true;error='';try{const page=await repository.replies(contribution.contribution_id,{after:next});if(request===generation){const known=new Set(replies.map(reply=>reply.contribution_id));replies=[...replies,...page.contributions.filter(reply=>!known.has(reply.contribution_id))];next=page.next_cursor;}}catch{if(request===generation)error='Replies could not be loaded.';}finally{if(request===generation)busy=false;}}
 </script>
-<header class="thread-heading"><div class="thread-category">{tr(contribution.kind==='facility'?'New facility':contribution.kind==='general'?'General post':'Evidence',$language)}{#if contribution.country_code} · {new Intl.DisplayNames([$language],{type:'region'}).of(contribution.country_code) ?? contribution.country_code}{/if}</div><h1>{contribution.title}</h1><p>{tr('Started by',$language)} <strong>{contribution.public_username || tr('Anonymous',$language)}</strong> <span>· {contribution.reply_count} {tr('Replies',$language)}</span></p></header>
+<header class="thread-heading"><div class="thread-category">{tr(contribution.kind==='facility'?'New facility':contribution.kind==='general'?'General post':'Evidence',$language)}{#if contribution.country_code} · {new Intl.DisplayNames([$language],{type:'region'}).of(contribution.country_code) ?? contribution.country_code}{/if}</div><h1>{contribution.title}</h1><p>{tr('Started by',$language)} <strong>{contribution.public_username || tr('Anonymous',$language)}</strong> {#if contribution.author_role==='moderator'}<ModeratorBadge />{/if} <span>· {contribution.reply_count} {tr('Replies',$language)}</span></p></header>
 <PublishedContributionCard {contribution} full />
 <section class="thread-replies" aria-labelledby="thread-replies-title"><header><h2 id="thread-replies-title">{tr('Replies',$language)}</h2><span>{tr('Oldest first',$language)}</span></header>
   {#each replies as reply (reply.contribution_id)}<PublishedContributionCard contribution={reply} full />{/each}

@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import { CommunityError, communityCapabilities, createCommunityRepository, type ReviewQueue, type ReviewQueueFilter, type ReviewRow, type Disposition, type SubmissionKind } from '../../api/CommunityRepository';
+  import { CommunityError, communityCapabilities, createCommunityRepository, type ReviewQueue, type ReviewQueueFilter, type ReviewRow, type Disposition, type SubmissionKind, type ModeratorDraft } from '../../api/CommunityRepository';
+  import OperatorComposer from './OperatorComposer.svelte';
+  import ModeratorBadge from './ModeratorBadge.svelte';
   import PublicationReview from './PublicationReview.svelte';
   import DecisionHistory from './DecisionHistory.svelte';
   import OperationsHealth from './OperationsHealth.svelte';
@@ -22,6 +24,7 @@
   let typeFilter=$state<SubmissionKind|''>(''),searchText=$state(''),sort=$state<'oldest'|'newest'|'privacy_first'>('oldest');
   let applied=$state<QueueScope>({filter:'pending',kind:'',q:'',sort:'oldest'}),cursors=$state<Array<string|undefined>>([undefined]),pageIndex=$state(0),failedRequest=$state<QueueRequest|null>(null);
   let requestGeneration=0,requestController:AbortController|undefined;
+  let composerOpened=$state(false);
   let healthOpened=$state(false),historyOpened=$state(false),historyRevision=$state(0);
   const busy=$derived(loading||working);
   const selected=$derived(queue?.submissions.find(row=>row.submission_id===selectedId));
@@ -54,8 +57,14 @@
   function reloadAfterAction(selectionId?:string){return loadQueue(true,{scope:{...applied,filter},cursor:undefined,index:0,reset:true,...(selectionId?{selectionId}:{})});}
   function reloadLatest(id:string){return loadQueue(false,{scope:{...applied},cursor:cursors[pageIndex],index:pageIndex,reset:false,discardId:id});}
   $effect(()=>()=>{requestController?.abort();++requestGeneration;});
+  async function moderatorCreated(result:ModeratorDraft){
+    composerOpened=false;filter=result.status==='received'||result.status==='held'?'pending':result.status;typeFilter='';searchText='';sort='newest';
+    notice=result.status==='published'?'This moderator contribution is already published.':'Moderator draft ready. Review the submitted version, then preview and approve it for publication.';
+    await loadQueue(true,{scope:{filter,kind:'',q:'',sort:'newest'},cursor:undefined,index:0,reset:true,selectionId:result.submission_id});
+    await tick();detailHost?.focus({preventScroll:true});detailHost?.scrollIntoView({block:'start'});
+  }
   async function choose(row:ReviewRow){if(busy)return;selectedId=row.submission_id;historyOpened=false;moreActions=false;confirmDelete=false;emailOpen=false;emailMessage='';emailRequest='';error='';notice='';await tick();detailHost?.focus({preventScroll:true});detailHost?.scrollIntoView({block:'start'});}
-  function close(){if(busy)return;healthOpened=false;requestController?.abort();++requestGeneration;token='';queue=null;edits={};historyOpened=false;failedRequest=null;cursors=[undefined];pageIndex=0;selectedId='';error='';notice='';emailMessage='';emailRequest='';}
+  function close(){if(busy)return;composerOpened=false;healthOpened=false;requestController?.abort();++requestGeneration;token='';queue=null;edits={};historyOpened=false;failedRequest=null;cursors=[undefined];pageIndex=0;selectedId='';error='';notice='';emailMessage='';emailRequest='';}
   async function decide(row:ReviewRow,action:'hold'|'screen'|'reject'|'remove'){
     if(busy||action!=='remove'&&edits[row.submission_id]?.conflict)return;error='';notice='';working=true;
     try{await repository.disposition(token,row.submission_id,{action,expected_review_token:row.review_token,reason_code:action==='screen'?'eligible':action==='hold'?'other':action==='remove'?deleteReason:'out_of_scope'});
@@ -85,6 +94,8 @@
     <form class="token-form" onsubmit={event=>{event.preventDefault();void applyQueue();}}><h2>{tr('Open your review queue',$language)}</h2><p>{tr('Enter your operator token. It stays in this page and is cleared when you close the queue.',$language)}</p><label>{tr('Operator token',$language)}<input type="password" bind:value={token} autocomplete="off" required disabled={busy} /></label><button class="primary" disabled={busy}>{tr(loading?'Loading…':'Open review queue',$language)}</button></form>
   {:else}
     {#if healthOpened}<OperationsHealth {token} />{/if}
+    {#if queue.operator.posting_enabled&&queue.operator.public_name}<nav class="operator-workspace" aria-label={tr('Operator workspace',$language)}><button type="button" aria-pressed={!composerOpened} disabled={busy} onclick={()=>composerOpened=false}>{tr('Review submissions',$language)}</button><button type="button" aria-pressed={composerOpened} disabled={busy} onclick={()=>composerOpened=true}>{tr('Write a post or reply',$language)}</button></nav><div hidden={!composerOpened}><OperatorComposer {token} publicName={queue.operator.public_name} oncreated={moderatorCreated} onbusychange={value=>working=value} /></div>{/if}
+    <div hidden={composerOpened}>
     <form class="queue-toolbar" onsubmit={event=>{event.preventDefault();void applyQueue();}}>
       <label class="queue-search">{tr('Search submissions',$language)}<input type="search" maxlength="160" placeholder={tr('Title or public username',$language)} bind:value={searchText} disabled={working} /></label>
       <label>{tr('Show submissions',$language)}<select aria-label={tr('Show submissions',$language)} bind:value={filter} disabled={working} onchange={()=>void applyQueue()}>{#each options as option}<option value={option.value}>{tr(option.label,$language)}</option>{/each}</select></label>
@@ -97,11 +108,13 @@
     {#if failedRequest}<div class="queue-load-error" role="alert"><p>{tr(error,$language)}</p><p>{tr('Previous results are still shown. The requested view has not loaded.',$language)}</p><button type="button" disabled={busy} onclick={()=>void loadQueue(false,failedRequest!)}>{tr('Retry queue',$language)}</button></div>{/if}
     <div class="queue-pagination" aria-label={tr('Queue pages',$language)}><button type="button" disabled={busy||pageIndex===0} onclick={()=>movePage(-1)}>{tr('Previous page',$language)}</button><span>{tr('Page',$language)} {pageIndex+1}</span><button type="button" disabled={busy||!queue.next_cursor} onclick={()=>movePage(1)}>{tr('Next page',$language)}</button></div></div>
     <p class="private-warning">{tr('Private review area. Submitted content may contain personal or harmful information.',$language)}</p>
-    {#if notice}<p role="status" class="notice">{tr(notice,$language)}</p>{/if}
+    </div>
+    {#if notice&&!composerOpened}<p role="status" class="notice">{tr(notice,$language)}</p>{/if}
+    <div hidden={composerOpened}>
     {#if queue.submissions.length}<label class="mobile-submission-choice">{tr('Review submission',$language)}<select aria-label={tr('Review submission',$language)} value={selectedId} disabled={busy} onchange={event=>{const row=queue?.submissions.find(item=>item.submission_id===event.currentTarget.value);if(row)void choose(row);}}>{#each queue.submissions as row}<option value={row.submission_id}>{tr(kinds[row.kind]||row.kind,$language)} · {title(row)} · {row.public_username||tr('Anonymous',$language)}</option>{/each}</select></label>{/if}
     <div class="review-layout">
       <nav class="submission-list" aria-label={tr('Submissions to review',$language)}>
-        {#each queue.submissions as row (row.submission_id)}<button class="submission-row" class:active={selectedId===row.submission_id} aria-current={selectedId===row.submission_id?'true':undefined} disabled={busy} onclick={()=>void choose(row)}><span class="row-meta">{tr(kinds[row.kind]||row.kind,$language)} · {date(row.created_at)}</span><strong>{title(row)}</strong>{#if row.description}<span class="row-excerpt">{row.description}</span>{/if}<span>{row.public_username||tr('Anonymous',$language)}{#if row.country_code} · {countryName(row.country_code)}{/if}</span><small>{tr(states[row.status]||row.status,$language)}</small>{#if row.kind==='report'&&row.report_reason==='privacy'&&!['resolved','rejected','removed','restricted'].includes(row.status)}<small class="privacy-priority">{tr('Unresolved privacy report',$language)}</small>{/if}</button>{:else}<div class="empty-queue"><h2>{tr('Nothing to review here',$language)}</h2><p>{tr('Choose another view or refresh the queue.',$language)}</p></div>{/each}
+        {#each queue.submissions as row (row.submission_id)}<button class="submission-row" class:active={selectedId===row.submission_id} aria-current={selectedId===row.submission_id?'true':undefined} disabled={busy} onclick={()=>void choose(row)}><span class="row-meta">{tr(kinds[row.kind]||row.kind,$language)} · {date(row.created_at)}</span><strong>{title(row)}</strong>{#if row.description}<span class="row-excerpt">{row.description}</span>{/if}<span>{row.public_username||tr('Anonymous',$language)} {#if row.author_role==='moderator'}<ModeratorBadge />{/if}{#if row.country_code} · {countryName(row.country_code)}{/if}</span><small>{tr(states[row.status]||row.status,$language)}</small>{#if row.kind==='report'&&row.report_reason==='privacy'&&!['resolved','rejected','removed','restricted'].includes(row.status)}<small class="privacy-priority">{tr('Unresolved privacy report',$language)}</small>{/if}</button>{:else}<div class="empty-queue"><h2>{tr('Nothing to review here',$language)}</h2><p>{tr('Choose another view or refresh the queue.',$language)}</p></div>{/each}
       </nav>
       {#if selected}{#key `${selected.submission_id}:${queueRevision}`}<article class="review-detail" bind:this={detailHost} tabindex="-1" aria-labelledby="submission-title">
         <header class="submission-heading"><p class="eyebrow">{tr(kinds[selected.kind]||selected.kind,$language)} · {tr(states[selected.status]||selected.status,$language)}</p><h2 id="submission-title">{title(selected)}</h2>{#if selected.status==='published'&&selected.published_contribution_id&&selected.kind!=='reply'}<a href={`#/community/contributions/${selected.parent_contribution_id||selected.published_contribution_id}`} target="_blank" rel="noreferrer">{tr('Open published contribution',$language)} ↗</a>{/if}</header>
@@ -110,7 +123,7 @@
           {#if selected.kind!=='report'}<OperatorSubmissionContext row={selected} />{/if}{#if selected.kind==='report'&&selected.report_reason==='privacy'&&!['resolved','rejected','removed','restricted'].includes(selected.status)}<p class="privacy-priority">{tr('Unresolved privacy report',$language)}</p>{/if}{#if selected.expiry_warning}<p class="expiry-warning" role="status">{tr('Review soon: original private content expires on',$language)} {selected.private_payload_expires_at?.slice(0,10)}.</p>{/if}<SubmittedVersion row={selected} />
           {#if selected.status==='published'&&['facility','evidence','general'].includes(selected.kind)&&selected.published_contribution_id}<ThreadControls row={selected} {token} onchanged={(closed,reviewToken)=>{if(queue)queue={...queue,submissions:queue.submissions.map(row=>row.submission_id===selected.submission_id?{...row,replies_closed:closed,review_token:reviewToken}:row)};historyRevision+=1;}} onbusychange={value=>working=value} />{/if}
           {#if selected.kind==='report'}<ReportReview row={selected} {token} onchanged={action=>void reportChanged(action,selected.submission_id)} onbusychange={value=>working=value} />{:else if publicAllowed(selected)}
-            <PublicationReview row={selected} {token} edit={edits[selected.submission_id]!} onpublished={()=>void published(selected.submission_id)} onreload={()=>void reloadLatest(selected.submission_id)} onbusychange={value=>working=value} />
+            {#if selected.author_role==='moderator'&&!queue.operator.posting_enabled}<section class="private-review"><h3>{tr('Moderator contribution',$language)}</h3><p>{tr('This contribution was authored by a project moderator. A credential with moderator posting access is required to edit or publish it. You can still read the original and use the protective actions below.',$language)}</p></section>{:else}<PublicationReview row={selected} {token} edit={edits[selected.submission_id]!} onpublished={()=>void published(selected.submission_id)} onreload={()=>void reloadLatest(selected.submission_id)} onbusychange={value=>working=value} />{/if}
           {:else}<section class="private-review"><h3>{tr('Review privately',$language)}</h3><p>{tr(['facility','evidence','general','reply'].includes(selected.kind)?'The contributor did not agree to a public post. Keep this submission private.':'This is a private report. Reviewing it does not publish a post or change the facility record.',$language)}</p>{#if selected.status!=='screened'&&selected.status!=='published'}<button class="primary" disabled={busy||edits[selected.submission_id]?.conflict} onclick={()=>void decide(selected,'screen')}>{tr('Mark as reviewed',$language)}</button>{:else}<p>{tr('This report has been marked as reviewed.',$language)}</p>{/if}</section>{/if}
           {#if edits[selected.submission_id]?.conflict&&!publicAllowed(selected)}<div class="error" role="alert"><p>{tr('Refresh and reload the latest review before making another decision. Reloading discards this draft and its checks.',$language)}</p><button type="button" disabled={busy} onclick={()=>void reloadLatest(selected.submission_id)}>{tr('Reload latest review',$language)}</button></div>{/if}
           <section class="other-actions" aria-labelledby="other-actions-title"><h3 id="other-actions-title">{tr('Other decisions',$language)}</h3><div class="decision-option"><div><strong>{tr('Keep for later',$language)}</strong><p>{tr(selected.status==='published'?'Hide this post and its replies while you review it again. The content is kept.':'Leave this submission waiting for a later review. It will not be public.',$language)}</p></div><button disabled={busy||edits[selected.submission_id]?.conflict} onclick={()=>void decide(selected,'hold')}>{tr('Keep for later',$language)}</button></div><div class="decision-option"><div><strong>{tr('Decline',$language)}</strong><p>{tr(selected.status==='published'?'Take this post and its replies out of public view. The private submission is kept and can be reconsidered.':'Do not publish this submission. Keep it in the declined list so it can be reconsidered.',$language)}</p></div><button disabled={busy||edits[selected.submission_id]?.conflict} onclick={()=>void decide(selected,'reject')}>{tr('Decline',$language)}</button></div>
@@ -121,10 +134,12 @@
         <DecisionHistory submissionId={selected.submission_id} {token} revision={historyRevision} bind:opened={historyOpened} />
       </article>{/key}{:else}<section class="no-selection"><h2>{tr('Your queue is clear',$language)}</h2><p>{tr('There are no submissions in this view.',$language)}</p></section>{/if}
     </div>
+    </div>
   {/if}
   {#if error&&(!failedRequest||!queue)}<p role="alert" class="error">{tr(error,$language)}</p>{/if}
 </section>
 <style>
+  .operator-workspace {display:flex;gap:.4rem;flex-wrap:wrap;margin:.85rem 0;}.operator-workspace button {font-size:.75rem;}.operator-workspace button[aria-pressed=true]{background:var(--ink);color:var(--page);border-color:var(--ink);}[hidden]{display:none!important;}
   .privacy-priority { color:var(--form-error)!important; font-size:.75rem; font-weight:500; }
   .header-actions { display:flex; gap:.45rem; flex-wrap:wrap; align-items:center; justify-content:flex-end; }.header-actions button,.header-actions a { min-height:2.25rem; font-size:.6875rem; padding:.35rem .55rem; }.header-actions>a { display:inline-flex; align-items:center; }.queue-results-row { display:flex; justify-content:space-between; align-items:center; gap:.5rem 1rem; flex-wrap:wrap; }.mobile-submission-choice { display:none; }.more-actions-entry { margin-top:1rem; }.more-actions-entry>button { font-size:.75rem; }.more-actions-entry span { margin-left:.5rem; }
 

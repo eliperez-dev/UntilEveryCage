@@ -1106,6 +1106,8 @@
   "Location note": "Placeringsnote",
   "Email for follow-up": "E-mail til opfølgning",
   "(Optional)": "(Valgfrit)",
+  "Moderator": "Moderator",
+  "Posted through authenticated project moderator access. This identifies the author’s role, not factual verification.": "Opslået via godkendt adgang for projektets moderatorer. Dette angiver forfatterens rolle, ikke faktuel verificering.",
   "What did you find?": "Hvad fandt du?",
   "Additional context": "Yderligere kontekst",
   "Your email is not shared publicly. It will be used for follow-ups about your contribution and status updates.": "Din e-mail deles ikke offentligt. Den bruges til opfølgning på dit bidrag og statusopdateringer.",

@@ -35,7 +35,7 @@ API schemas own supported fields. They are not additional roadmaps.
 - The interface uses a fixed palette. The header, map controls, menus, filters,
   and landing shell use neutral near-black. The landing record caption and full
   curated records use warm paper. Map imagery, pins and clusters keep their own colors.
-- One centered navigation group: `Map Data | Community About`.
+- One centered navigation group: `Map Community | Data About`.
   Brand and logo are on the left. The Language and Settings icons are on every
   page. All four destinations remain usable on mobile.
   No old hover-subpage navigation, disabled account placeholder or extra header strip.
@@ -468,6 +468,30 @@ publication approval remain in the private review workflow.
 Every reply must pass privacy screening and publication approval; pending replies
 never appear optimistically in the public thread. Publication approval and facility-database approval remain
 separate. Empty, loading and retry states must be explicit.
+
+The Moderator badge identifies server-recorded operator authorship, separately
+from publication approval. Show it beside the author on topic rows, thread
+headers, full posts, replies and staff previews, including on phones. Never infer
+it from a displayed username or reviewer role. Missing legacy authorship fields
+default to a community contributor; unknown roles fail closed. The public badge
+contains no private operator ID, email or credential.
+
+Operators with a configured public posting name have Review submissions and
+Write a post or reply workspace controls. Reuse the ordinary General, New
+facility, Evidence and text-reply forms, with the configured public name read-only
+and an explicit Posting as identity plus Moderator badge. Replies first load the
+root thread's title and author; closed or unavailable threads cannot be selected.
+Review moderator post/reply creates a private draft, then selects its original
+submission in the existing preview and approval workflow. Creation alone does
+not publish or return a visitor tracking receipt. Retain text on failure and reuse
+the request ID for an exact retry; changed text starts a new request. Composer
+drafts and credentials stay in page memory. Non-posting and maintenance operator
+credentials have no authoring controls. Accounts and thread subscriptions remain
+outside this scope.
+For a moderator-authored draft, a non-posting credential sees the submitted
+version read-only and an explanation of the posting permission requirement;
+hide/decline/delete controls remain available, while public editing and approval
+are withheld. Visitor submissions retain their ordinary review controls.
 
 The operator panel at `#/contribution-review` is a read-first workspace.
 Submitted version is always visible with immutable author/text, source links,

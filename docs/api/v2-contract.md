@@ -294,7 +294,8 @@ role separation, retention and deployment settings.
 | --- | --- |
 | `POST /api/community/submissions` | Bounded JSON, five record-contribution kinds plus separate bug-report intake; returns ID, one-time receipt secret and `received`. Contact and optional boolean email_updates opt-in stored separately. No source-URL fetching or automatic publication. |
 | `POST /api/community/status` | ID and secret in JSON body only; returns processing status and, when currently eligible, a community record link. Invalid/expired/revoked credentials use generic 404. |
-| `GET /api/private/community/submissions` | Operator bearer; pending by default, optional `status`, `kind`, title/author `q`, `sort=oldest\|newest`, `after` and limit 1–50. Returns submissions, global pending_count, filtered matching_count, next_cursor and current operator `{id,label}`. Omits contact address and receipt credentials. |
+| `GET /api/private/community/submissions` | Operator bearer; pending by default, optional `status`, `kind`, title/author `q`, `sort=oldest\|newest`, `after` and limit 1–50. Returns submissions with author_role, global pending_count, filtered matching_count, next_cursor and current operator `{id,label,posting_enabled,public_name}`. Omits contact address and receipt credentials. |
+| `POST /api/private/community/posts` | Explicitly posting-enabled named operator bearer; `{request_id:UUID,submission:normal intake}` for general/facility/evidence/reply. Uses configured public_name. Creates a private draft for normal review/approval. Returns 201, or 200 for an exact retained retry, with submission_id, status and review_token; no visitor receipt. Changed payload/operator or erased draft returns 409. Existing intake bounds, caps and thread gates apply. |
 | `GET /api/private/community/submissions/{id}/history` | Operator bearer; newest-first payload-free decision events with limit 1–50 (default 20), `before`, and next_cursor. Unknown submission or unauthorized request returns 404. |
 | `POST /api/private/community/submissions/{id}/disposition` | Operator actions `hold`, `screen`, `reject`, `restrict`, `remove`, `link_community`; fixed reason categories. Screen is privacy screening, never factual endorsement. |
 | `POST /api/private/community/submissions/{id}/reply` | Operator bearer, valid opted-in contact and enabled email delivery. Bounded JSON with request_id UUID and message up to 2,000 UTF-8 bytes. Returns 202 if queued, with deduplication by request ID for the delivery window. |
@@ -311,6 +312,11 @@ description 2,000, source URL 2,048, contact 254 and ISO observation date.
 Omitted country remains unknown; a supplied country must be an ISO alpha-2 code.
 The intake alias `unknown` is accepted and normalized to an omitted stored field.
 The UI presents country names rather than requiring contributors to know codes.
+
+Reviewed public posts/replies include `author_role=community|moderator`, derived
+from immutable server-recorded authorship. Moderator approval and a display name
+never grant moderator authorship. Operator IDs, authoring fingerprints and tokens
+remain private. Existing posts default to community; no retroactive badge is inferred.
 Omitted source remains unknown and is not fabricated or fetched.
 The UI accepts optional `contact_email` for private contribution follow-up;
 it is stored separately and excluded from receipt, status, operator queue and

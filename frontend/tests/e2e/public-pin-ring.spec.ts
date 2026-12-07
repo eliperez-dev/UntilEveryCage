@@ -235,6 +235,14 @@ test('different shared locations form a geographic bubble that expands instead o
   })).toEqual(['']);
   await expect(marker(page)).toHaveCount(0);
   await page.waitForFunction(() => { const map=(window as any).__UEC_LOCAL_PREVIEW_MAP__; return !map.isMoving() && map.isSourceLoaded('locations') && map.areTilesLoaded(); });
+  // Source readiness precedes the final symbol placement after changing
+  // clustering and zoom. Click the settled geographic bubble.
+  await page.evaluate(async () => {
+    const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
+    const settled = map.once('idle');
+    map.triggerRepaint();
+    await settled;
+  });
   const zoomBefore = (await camera(page))[1];
   const position = await page.evaluate(() => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
