@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_LAB_STATE } from '../../src/design-lab/contract';
-import { applySearchSuggestion, canSearchRecords, parseSearch, publicSearchFilters, searchSuggestions } from '../../src/features/search/powerSearch';
+import { applySearchSuggestion, canSearchRecords, parseSearch, publicSearchFilters, publicSearchSuggestions, searchPlaceTerm, searchSuggestions } from '../../src/features/search/powerSearch';
+import { searchPlaces } from '../../src/features/placeSearch/placeSearch';
 import { encodeLabHash, reduceLabState } from '../../src/design-lab/state';
 
 const facets = { countries: [{ value: 'ES', label: 'Spain', count: 4 }, { value: 'FR', label: 'France', count: 2 }], sources: [{ value: 'synthetic-register', label: 'Synthetic food register', count: 4 }], categories: [], activities: [] };
@@ -29,6 +30,24 @@ describe('structured map search', () => {
   it('shares every public list predicate with the map match request', () => {
     const state = { ...DEFAULT_LAB_STATE, query: ' poultry ', sourceId: 'synthetic-one', filters: { ...DEFAULT_LAB_STATE.filters, countries: ['ES', 'FR'], categories: ['slaughter', 'processing_and_preparation'], sources: ['synthetic-two'], precisions: ['city' as const] }, searchScope: { kind: 'state' as const, code: 'US-OH' as const } };
     expect(publicSearchFilters(state)).toEqual({ q: 'poultry', category_keys: ['slaughter', 'processing_and_preparation'], country_code: 'ES,FR', source_id: 'synthetic-one,synthetic-two', display_precision: 'city', us_state: 'US-OH' });
+  });
+
+  it('shows the best place and filter, or uses both slots for the only matching group', () => {
+    const suggestions = (query: string) => publicSearchSuggestions(query, facets, 'en', searchPlaces(searchPlaceTerm(query), 2));
+    expect(suggestions('slaughter houses in oh')).toMatchObject([
+      { kind: 'state', value: 'US-OH' }, { kind: 'category', value: 'slaughter' },
+    ]);
+    expect(suggestions('research in San Diego')).toMatchObject([
+      { kind: 'place', name: 'San Diego' }, { kind: 'category', value: 'research_and_animal_use' },
+    ]);
+    expect(suggestions('Springfield').map(suggestion => suggestion.kind)).toEqual(['place', 'place']);
+    expect(suggestions('food reg')).toMatchObject([{ kind: 'source', value: 'synthetic-register' }]);
+    const volumes = suggestions('processing volume 10');
+    expect(volumes).toMatchObject([{ kind: 'processing_volume', value: '2' }, { kind: 'processing_volume', value: '3' }]);
+    const first = volumes[0];
+    if (!first || first.kind === 'place') throw new Error('Expected a volume suggestion');
+    expect(applySearchSuggestion(first, DEFAULT_LAB_STATE.filters, facets))
+      .toMatchObject({ query: '', filters: { fsis: { processing_volume: '2' } } });
   });
 
   it('combines activities with countries and U.S. states', () => {

@@ -1,5 +1,9 @@
 {
-  "USDA slaughter and processing": "Macellazione e lavorazione (USDA)",
+  "USDA Filters": "Filtri USDA",
+  "Currently Active": "Filtri attivi",
+  "Volume": "Volume",
+  "Slaughter volume": "Volume di macellazione",
+  "Processing volume": "Volume di lavorazione",
   "Applies to USDA FSIS records with a reported value.": "Si applica ai record del FSIS dell’USDA con un valore dichiarato.",
   "Slaughter volume (animals / 360 days)": "Volume di macellazione (animali / 360 giorni)",
   "Processing volume (pounds / month)": "Volume di lavorazione (libbre / mese)",

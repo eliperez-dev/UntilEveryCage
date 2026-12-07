@@ -1,5 +1,9 @@
 {
-  "USDA slaughter and processing": "Slagtning og forarbejdning (USDA)",
+  "USDA Filters": "USDA-filtre",
+  "Currently Active": "Aktive filtre",
+  "Volume": "Mængde",
+  "Slaughter volume": "Slagtemængde",
+  "Processing volume": "Forarbejdningsmængde",
   "Applies to USDA FSIS records with a reported value.": "Gælder USDA FSIS-poster med en indberettet værdi.",
   "Slaughter volume (animals / 360 days)": "Slagtemængde (dyr / 360 dage)",
   "Processing volume (pounds / month)": "Forarbejdningsmængde (pund / måned)",

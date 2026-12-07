@@ -35,14 +35,14 @@
   import type { PlaceSuggestion } from "../../../features/placeSearch/placeSearch";
   import { publicReleaseLabel } from "../../../features/locations/releasePresentation";
   import { sourceDisplayName } from '../../../features/locations/sourcePresentation';
-  import { CATEGORY_PRESENTATIONS } from "../../../features/locations/categoryPresentation";
+  import { CATEGORY_FILTER_LABELS, type CategoryPresentationKey } from "../../../features/locations/categoryPresentation";
   import { classificationLabel } from "../../../features/locations/classificationSummary";
   import { classificationExplanation, recordActivityLabel } from "../../../features/locations/classificationExplanation";
   import type { Location } from '../../../domain/location';
   import { language, tr } from '../../../app/language';
   import { mapHrefFromParams, parseRoute, serializeRoute } from "../../../app/routeState";
   import { neighboringRecordIds, recordResultBrowse, resultRecordHref } from "../../../app/recordResultBrowse";
-  import { canSearchRecords, parseSearch, searchSuggestions, applySearchSuggestion, stateSearchName, type SearchSuggestion } from "../../../features/search/powerSearch";
+  import { canSearchRecords, parseSearch, searchSuggestions, publicSearchSuggestions, searchPlaceTerm, searchPlacePrefix, applySearchSuggestion, stateSearchName, type SearchSuggestion } from "../../../features/search/powerSearch";
   import MobileSearchFilters from '../../../features/search/MobileSearchFilters.svelte';
   import { PUBLIC_SEARCH_PAGE_SIZE } from '../../dataMode';
   import MobileSearchRecords from '../../../features/search/MobileSearchRecords.svelte';
@@ -503,7 +503,7 @@
     placeSearchModule ??= import("../../../features/placeSearch/placeSearch");
     void placeSearchModule.then(({ searchPlaces }) => {
       if (generation === placeSearchGeneration) {
-        placeSuggestions.set(searchPlaces(query, 5));
+        placeSuggestions.set(publicMap ? searchPlaces(searchPlaceTerm(query), 2) : searchPlaces(query, 5));
       }
     }).catch(() => {
       if (generation === placeSearchGeneration) placeSuggestions.set([]);
@@ -1017,10 +1017,9 @@
       beforeFilterSnap = null;
     }
   }
-  const suggestions = $derived([
-    ...searchSuggestions(publicMap ? searchDraft : mapState.query, candidateFacets, $language, 5, publicMap),
-    ...(publicMap ? $placeSuggestions.slice(0, 3) : []),
-  ].slice(0, 8));
+  const suggestions = $derived(publicMap
+    ? publicSearchSuggestions(searchDraft, candidateFacets, $language, $placeSuggestions)
+    : searchSuggestions(mapState.query, candidateFacets, $language, 5, false));
   const showSearchSuggestions = $derived(!$mobileFiltersOpen && $autocompleteOpen && !shortQuery && suggestions.length > 0 &&
     (!publicMap || searchDraft.trim() !== committedQuery || $suggestionIndex >= 0));
   const showPhoneMatches = $derived(!shortQuery && !showSearchSuggestions && (!searchDraft.trim() || searchDraft.trim() === committedQuery));
@@ -1042,8 +1041,7 @@
   const countries = $derived(new Intl.DisplayNames([$language], { type: 'region' }));
   function countryName(value: string) { try { return countries.of(value) ?? value; } catch { return value; } }
   function sourceName(value: string) { return sourceDisplayName(value, candidateFacets?.sources.find(facet => facet.value === value)?.label); }
-  const shortCategoryLabels: Readonly<Record<string,string>> = { animal_keeping_and_production:'Animal keeping', slaughter:'Slaughter', processing_and_preparation:'Processing', research_and_animal_use:'Research', other_regulated_premises:'Other premises', unclassified:'Unclassified' };
-  function categoryName(value: string) { return tr(shortCategoryLabels[value] ?? (value in CATEGORY_PRESENTATIONS ? CATEGORY_PRESENTATIONS[value as keyof typeof CATEGORY_PRESENTATIONS].label : value), $language); }
+  function categoryName(value: string) { return tr(CATEGORY_FILTER_LABELS[value as CategoryPresentationKey] ?? value, $language); }
   function removeFilter(field: Exclude<keyof LabFilters, 'fsis'>, value: string) {
     dispatch({ type: 'filters', value: { ...mapState.filters, [field]: mapState.filters[field].filter(item => item !== value) } });
     dispatch({ type: 'results' });
@@ -1110,7 +1108,8 @@
   }
   function applySuggestion(suggestion: SearchSuggestion | PlaceSuggestion) {
     if (suggestion.kind === 'place') {
-      submitSearch({ query: suggestion.name, filters: mapState.filters, scope: null });
+      const prefix = parseSearch(searchPlacePrefix(searchDraft), mapState.filters, candidateFacets, $language);
+      submitSearch({ query: [prefix.query, suggestion.name].filter(Boolean).join(' '), filters: prefix.filters, scope: null });
       jumpToLocation(suggestion.longitude, suggestion.latitude);
     } else submitSearch(applySearchSuggestion(suggestion, mapState.filters, candidateFacets, $language));
   }
@@ -1144,7 +1143,6 @@
   }
   function clearSearchState() {
     dispatch({ type: 'scope', value: null, preserveWorkspace: true });
-    void tick().then(() => get(searchToggle)?.focus({ preventScroll: true }));
   }
   function togglePublicFilters() {
     if ($mobileFiltersOpen) { closeMobileFilters(); return; }
@@ -1162,8 +1160,8 @@
       fieldElement?.querySelector<HTMLButtonElement>('.public-filter-button')?.focus({ preventScroll: true });
     });
   }
-  function updatePublicFilters(value:{filters:LabFilters;sourceId:string|null}) {
-    const clearState = mapState.searchScope?.kind === 'state' && value.filters.countries.length > 0;
+  function updatePublicFilters(value:{filters:LabFilters;sourceId:string|null}, clearScope = false) {
+    const clearState = clearScope || (mapState.searchScope?.kind === 'state' && value.filters.countries.length > 0);
     dispatch({type:'search',value:{query:mapState.query,...value,...(clearState ? {scope:null} : {})}});
   }
   function showPhoneResults() {
@@ -1181,14 +1179,16 @@
     delete fsis[key];
     updatePublicFilters({ filters: { ...mapState.filters, fsis }, sourceId: mapState.sourceId });
   }
-  const retainedFilterCount=$derived(mapState.filters.categories.length+mapState.filters.countries.length+mapState.filters.sources.length+(mapState.sourceId?1:0)+Object.keys(mapState.filters.fsis ?? {}).length);
+  const retainedFilterCount=$derived(mapState.filters.categories.length+mapState.filters.countries.length+mapState.filters.sources.length+(mapState.sourceId?1:0)+(mapState.searchScope?1:0)+Object.keys(mapState.filters.fsis ?? {}).length);
 
 </script>
 
 <svelte:window onkeydown={onKeydown} />
 {#snippet publicFilterChips()}
-  {#if mapState.searchScope || retainedFilterCount}
-    <div class="public-scope filter-chips" aria-label={tr('Search filters', $language)}>
+  {#if retainedFilterCount}
+    <section class="active-search-filters" aria-label={tr('Currently Active', $language)}>
+      <h3>{tr('Currently Active', $language)}</h3>
+      <div class="filter-chips">
       {#if mapState.searchScope}
         {@const state = stateSearchName(mapState.searchScope.code) ?? mapState.searchScope.code}
         <button class="scope-chip" type="button" aria-label={`${tr('Remove filter', $language)}: ${state}`} onclick={clearSearchState}>{state} <span aria-hidden="true">×</span></button>
@@ -1201,12 +1201,13 @@
         {#if option}<button type="button" aria-label={`${tr('Remove filter', $language)}: ${tr(FSIS_FILTER_NAMES[key], $language)}`} onclick={() => removeFsisFilter(key)}>{tr(option[1], $language)} <span aria-hidden="true">×</span></button>{/if}
       {/each}
       {#if mapState.sourceId}<button type="button" aria-label={`${tr('Remove filter', $language)}: ${sourceName(mapState.sourceId)}`} onclick={() => chooseSource(null)}>{sourceName(mapState.sourceId)} <span aria-hidden="true">×</span></button>{/if}
-    </div>
+      </div>
+    </section>
   {/if}
 {/snippet}
 {#snippet publicFilters()}
   <div class="public-filter-panel" id="public-map-filters">
-    <MobileSearchFilters filters={mapState.filters} sourceId={mapState.sourceId} facets={candidateFacets} {facetsStatus} onchange={updatePublicFilters} />
+    <MobileSearchFilters filters={mapState.filters} sourceId={mapState.sourceId} facets={candidateFacets} {facetsStatus} onchange={updatePublicFilters} activeFilters={publicFilterChips} />
   </div>
 {/snippet}
 {#snippet publicFilterButton()}
@@ -1220,9 +1221,12 @@
   </button>
 {/snippet}
 {#snippet publicResultsHeading(showCount: boolean, canExpand = false)}
-  <div class="public-results-heading">
+  <div class="public-results-heading" class:filter-heading={$mobileFiltersOpen}>
     {#if $mobileFiltersOpen}
-      <button class="public-filter-button" type="button" onclick={() => updatePublicFilters({ filters: DEFAULT_LAB_STATE.filters, sourceId: null })}>{tr('Clear filters', $language)}</button>
+      <button class="public-filter-button" type="button" onclick={() => updatePublicFilters({ filters: DEFAULT_LAB_STATE.filters, sourceId: null }, true)}>
+        {tr('Clear filters', $language)}
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17" /></svg>
+      </button>
     {:else if showCount}
       <p role="status">{publicResultsStatus}</p>
     {/if}
@@ -1262,7 +1266,7 @@
           {#if shortQuery}<p class="search-autocomplete query-hint" id="search-query-hint" role="status">{tr('Enter at least 3 letters or numbers.', $language)}</p>
           {:else if showSearchSuggestions}<div id="search-suggestions" class="search-autocomplete" role="listbox" aria-label={tr('Search suggestions', $language)}>
             {#each suggestions as suggestion, index (`${suggestion.kind}:${suggestion.kind === 'place' ? suggestion.id : suggestion.value}`)}
-              <button id={`field-suggestion-${index}`} role="option" aria-selected={$suggestionIndex === index} tabindex="-1" type="button" onmousedown={(event) => event.preventDefault()} onclick={() => applySuggestion(suggestion)}><strong>{suggestion.label}</strong><small>{tr(suggestion.kind === 'country' ? 'Country' : suggestion.kind === 'state' ? 'State' : suggestion.kind === 'place' ? 'City' : suggestion.kind === 'category' ? 'Category' : 'Source', $language)}</small></button>
+              <button id={`field-suggestion-${index}`} role="option" aria-selected={$suggestionIndex === index} tabindex="-1" type="button" onmousedown={(event) => event.preventDefault()} onclick={() => applySuggestion(suggestion)}><strong>{suggestion.label}</strong><small>{tr(suggestion.kind === 'country' ? 'Country' : suggestion.kind === 'state' ? 'State' : suggestion.kind === 'place' ? 'City' : suggestion.kind === 'category' ? 'Category' : suggestion.kind === 'source' ? 'Source' : 'Volume', $language)}</small></button>
             {/each}
           </div>{/if}
 
@@ -1447,7 +1451,6 @@
           {/if}
           {#if showPhoneMatches}
             <div class="phone-search-results" bind:this={phoneResults} hidden={$mobileFiltersOpen}>
-              {@render publicFilterChips()}
               {#if dataStatus === 'error' || dataStatus === 'unauthorized'}
                 <p class="search-error search-list-recovery" role="alert"><span>{tr(resultCount ? 'Search unavailable · showing previous results' : 'Search unavailable', $language)}</span>{#if onRetrySearch}<button type="button" disabled={listRefreshing} onclick={onRetrySearch}>{tr('Retry', $language)}</button>{/if}</p>
               {/if}
@@ -1473,7 +1476,7 @@
         <header hidden={Boolean(mapState.selectedId) || !workspaceOpen}><strong>{tr('Search records', $language)}</strong><button type="button" aria-label={tr('Close workspace', $language)} onclick={closeWorkspace}>×</button></header>
       {/if}
         <div class="search-tools" id="field-search-content" hidden={resultsHidden || $mobileFiltersOpen}>
-          {#if publicMap}{@render publicFilterChips()}{#if !phoneSearchOpen}{@render searchSuggestionsPanel()}{/if}{/if}
+          {#if publicMap && !phoneSearchOpen}{@render searchSuggestionsPanel()}{/if}
           {#if $mobileLayout && !publicMap}{@render searchInput()}{@render searchSuggestionsPanel()}{/if}
           {#if !publicMap}
           <div class="filter-chips" aria-label={tr('Search filters', $language)}>
@@ -1494,7 +1497,7 @@
                 {:else if candidateFacets}
                   <details class="filter-choice"><summary><span>{tr('Country', $language)}</span><span class="choice-value">{mapState.filters.countries.length ? mapState.filters.countries.map(countryName).join(', ') : tr('All countries', $language)}</span></summary><fieldset aria-label="{tr('Country', $language)}">{#each candidateFacets.countries as facet (facet.value)}<label><input type="checkbox" checked={mapState.filters.countries.includes(facet.value)} onchange={(event) => toggleCandidateFilter('countries', facet.value, event.currentTarget.checked)} />{countryName(facet.value)} ({facet.count})</label>{/each}</fieldset></details>
                   <details class="filter-choice"><summary><span>{tr('Source', $language)}</span><span class="choice-value">{mapState.filters.sources.length ? mapState.filters.sources.map(sourceName).join(', ') : tr('All sources', $language)}</span></summary><fieldset aria-label="{tr('Source', $language)}">{#each candidateFacets.sources as facet (facet.value)}<label><input type="checkbox" checked={mapState.filters.sources.includes(facet.value)} onchange={(event) => toggleCandidateFilter('sources', facet.value, event.currentTarget.checked)} />{facet.label ?? facet.value} ({facet.count})</label>{/each}</fieldset></details>
-                  <fieldset><legend>{tr('Activity category', $language)}</legend>{#each candidateFacets.categories as facet (facet.value)}<label><input type="checkbox" checked={mapState.filters.categories.includes(facet.value)} onchange={(event) => toggleCandidateFilter('categories', facet.value, event.currentTarget.checked)} />{facet.value in CATEGORY_PRESENTATIONS ? categoryName(facet.value) : tr(classificationLabel(facet.label ?? facet.value), $language)} ({facet.count})</label>{/each}</fieldset>
+                  <fieldset><legend>{tr('Activity category', $language)}</legend>{#each candidateFacets.categories as facet (facet.value)}<label><input type="checkbox" checked={mapState.filters.categories.includes(facet.value)} onchange={(event) => toggleCandidateFilter('categories', facet.value, event.currentTarget.checked)} />{facet.value in CATEGORY_FILTER_LABELS ? categoryName(facet.value) : tr(classificationLabel(facet.label ?? facet.value), $language)} ({facet.count})</label>{/each}</fieldset>
                   {#if candidateFacets.activities.length}<details class="filter-choice"><summary>{tr('Activity', $language)}</summary><fieldset aria-label="{tr('Activity', $language)}">{#each candidateFacets.activities as facet (facet.value)}<label><input type="checkbox" checked={mapState.filters.activities.includes(facet.value)} onchange={(event) => toggleCandidateFilter('activities', facet.value, event.currentTarget.checked)} />{tr(classificationLabel(facet.label ?? facet.value), $language)} ({facet.count})</label>{/each}</fieldset></details>{/if}
                 {/if}
               {:else if mode === "real-preview"}
@@ -1710,7 +1713,9 @@
   .public-results-heading p { min-width: 0; margin: 0; font-size: .8125rem; line-height: 1.35; }
   .public-results-heading p { color: var(--ink-secondary); font-variant-numeric: tabular-nums; }
   .search-refinement-error { flex: none; margin: 0; padding: .2rem .8rem; border-bottom: 1px solid var(--line); color: var(--ink-secondary); font-size: .75rem; line-height: 1.4; }
-  .public-results-heading > .public-filter-button { margin-inline-start: -.35rem; font-size: .8125rem; }
+  .public-results-heading.filter-heading { padding-inline-start: 0; }
+  .filter-heading .public-filter-button { background: var(--panel-hover); font-size: .8125rem; }
+  .filter-heading .public-filter-button:hover { background: var(--panel-selected); }
   .results-actions { display: flex; align-items: center; flex: none; margin-inline-start: auto; }
   .results-actions button { font-size: .8125rem; }
   .results-expand { display: inline-flex; align-items: center; gap: .25rem; max-width: 6.5rem; color: var(--muted); }
@@ -1783,8 +1788,10 @@
     .public-results-heading p { font-size: .8125rem; }
     .results-actions button { padding-inline: .35rem; }
   }
-  .public-map .public-scope { padding: .4rem .65rem; border-bottom: 1px solid var(--line); }
-  .public-map .public-scope button { min-height: 44px; margin: 0; font-size: .8125rem; }
+  .active-search-filters { padding-block: .65rem .15rem; }
+  .active-search-filters h3 { margin: 0 0 .35rem; font-size: .9375rem; font-weight: 600; }
+  .active-search-filters .filter-chips { padding: 0; }
+  .active-search-filters button { min-height: 36px; margin: 0; font-size: .8125rem; }
   .search-recovery { position:absolute;z-index:5;left:50%;bottom:calc(var(--mobile-sheet-height, 0px) + 12px);transform:translateX(-50%);display:flex;align-items:center;gap:12px;max-width:calc(100% - 32px);padding:0 10px 0 14px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-size:.8125rem; }
   .search-recovery button,.search-error button { min-height:44px;min-width:44px;padding:8px;border:0;background:transparent;color:inherit;font:inherit;text-decoration:underline;cursor:pointer; }
   .search-recovery button:focus-visible,.search-error button:focus-visible { outline:2px solid var(--focus,var(--ink));outline-offset:-2px; }

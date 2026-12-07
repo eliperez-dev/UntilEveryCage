@@ -1,5 +1,9 @@
 {
-  "USDA slaughter and processing": "Ubój i przetwórstwo (USDA)",
+  "USDA Filters": "Filtry USDA",
+  "Currently Active": "Aktywne filtry",
+  "Volume": "Wielkość",
+  "Slaughter volume": "Skala uboju",
+  "Processing volume": "Wielkość przetwórstwa",
   "Applies to USDA FSIS records with a reported value.": "Dotyczy rekordów USDA FSIS ze zgłoszoną wartością.",
   "Slaughter volume (animals / 360 days)": "Skala uboju (zwierzęta / 360 dni)",
   "Processing volume (pounds / month)": "Wielkość przetwórstwa (funty / miesiąc)",

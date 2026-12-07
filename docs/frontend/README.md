@@ -352,14 +352,19 @@ API schemas own supported fields. They are not additional roadmaps.
   list predicates and returns mapped facility IDs with manifest/restriction
   identity. Pending or failed matching requests never show unfiltered pins;
   failed requests offer Retry. Unmapped matches remain in the results.
+  A filter that crosses the clustering threshold replaces the pins and cluster
+  mode together, so the previous collection never expands into individual pins.
 - Search supports removable filter chips, keyboard facet suggestions, phrases
   such as `slaughterhouses in Spain`, U.S. state suggestions and named city
   searches. A full record ID searches for that exact record in the selected
   release. Suggestions appear from two characters. Facility text search starts
   after a 300 ms typing pause at three characters, or immediately on Enter.
   A city centre is never presented as a facility location.
-  The USDA slaughter and processing filters use FSIS directory volume bands
-  and affirmative species flags. The map and list use the same filters, and
+  Suggestions show up to two rows. When place and filter suggestions both
+  match, show the best of each. If only one group matches, show up to two
+  from that group. Active chips live under Currently Active in Filters.
+  Country choices wrap in two columns. USDA Filters uses FSIS directory
+  volume bands and affirmative species flags. The map and list use the same filters, and
   map links retain the selected bands and species. Ranked results underline
   the winning displayed field or show one line explaining a source-field match.
   Free text and state scope stay in memory. Filters show readable source names

@@ -1,5 +1,9 @@
 {
-  "USDA slaughter and processing": "屠宰与加工（美国农业部）",
+  "USDA Filters": "USDA 筛选条件",
+  "Currently Active": "当前筛选条件",
+  "Volume": "数量",
+  "Slaughter volume": "屠宰量",
+  "Processing volume": "加工量",
   "Applies to USDA FSIS records with a reported value.": "适用于美国农业部食品安全检验局已报告数值的记录。",
   "Slaughter volume (animals / 360 days)": "屠宰量（只／360 天）",
   "Processing volume (pounds / month)": "加工量（磅／月）",

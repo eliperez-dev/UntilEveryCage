@@ -1,5 +1,9 @@
 {
-  "USDA slaughter and processing": "Slacht en verwerking (USDA)",
+  "USDA Filters": "USDA-filters",
+  "Currently Active": "Actieve filters",
+  "Volume": "Volume",
+  "Slaughter volume": "Slachtvolume",
+  "Processing volume": "Verwerkingsvolume",
   "Applies to USDA FSIS records with a reported value.": "Geldt voor USDA-FSIS-records met een gemelde waarde.",
   "Slaughter volume (animals / 360 days)": "Slachtvolume (dieren / 360 dagen)",
   "Processing volume (pounds / month)": "Verwerkingsvolume (pond / maand)",

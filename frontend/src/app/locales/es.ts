@@ -1,6 +1,10 @@
 // English source labels are the stable interface keys.
 export const es = {
-  "USDA slaughter and processing": "Sacrificio y procesamiento (USDA)",
+  "USDA Filters": "Filtros del USDA",
+  "Currently Active": "Filtros activos",
+  "Volume": "Volumen",
+  "Slaughter volume": "Volumen de sacrificio",
+  "Processing volume": "Volumen de procesamiento",
   "Applies to USDA FSIS records with a reported value.": "Se aplica a los registros del FSIS del USDA con un valor declarado.",
   "Slaughter volume (animals / 360 days)": "Volumen de sacrificio (animales / 360 días)",
   "Processing volume (pounds / month)": "Volumen de procesamiento (libras / mes)",

@@ -1,5 +1,9 @@
 {
-  "USDA slaughter and processing": "Abattage et transformation (USDA)",
+  "USDA Filters": "Filtres USDA",
+  "Currently Active": "Filtres actifs",
+  "Volume": "Volume",
+  "Slaughter volume": "Volume d’abattage",
+  "Processing volume": "Volume de transformation",
   "Applies to USDA FSIS records with a reported value.": "S’applique aux fiches du FSIS de l’USDA qui contiennent une valeur déclarée.",
   "Slaughter volume (animals / 360 days)": "Volume d’abattage (animaux / 360 jours)",
   "Processing volume (pounds / month)": "Volume de transformation (livres / mois)",

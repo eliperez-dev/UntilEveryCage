@@ -296,7 +296,7 @@
   let appliedMatchingIds: readonly string[] | null | undefined;
   let appliedMatchesStatus: typeof mapMatchesStatus | undefined;
   let appliedMunicipalityData: MunicipalityReferences | null | undefined;
-  let appliedNativeClustering: boolean | undefined;
+  let appliedNativeClustering = $state<boolean>();
   let visibleNativeCollection: JsonMapCollection | undefined;
   let overlapIndexCollection: JsonMapCollection | undefined;
   let overlapIndex: PublicOverlapIndex | undefined;
@@ -1060,18 +1060,19 @@
         roundedClusterTilesAvailable = setClusterTileRounding(map!, clusterMaxZoom);
         nativeIndexUpdates++;
         const enabled = clusteringEnabled;
+        appliedNativeClustering = enabled;
         await source.setClusterOptions({
           cluster: enabled,
           clusterRadius,
           clusterMaxZoom: nativeClusterMaxZoom(clusterMaxZoom),
         });
-        appliedNativeClustering = enabled;
+        if (map?.getSource('locations') !== source) return;
         nativeRebuildMs = Math.round(performance.now() - startedAt);
         clusterSettingsError = useRoundedClusterTiles(clusterMaxZoom) && !roundedClusterTilesAvailable
           ? `This MapLibre build cannot apply half-zoom tile selection; effective cutoff is zoom ${nativeClusterMaxZoom(clusterMaxZoom) + 1}.`
           : "";
       } catch {
-        clusterSettingsError = "Cluster settings could not be applied.";
+        if (map?.getSource('locations') === source) clusterSettingsError = "Cluster settings could not be applied.";
       }
     }, clusterRebuildDebounce);
   }
@@ -1167,7 +1168,9 @@
     debugDimensions = { width: host.clientWidth, height: host.clientHeight, canvasWidth: canvas.width, canvasHeight: canvas.height };
   }
   const debugClusterMode = $derived(clusterEnabledOverride === null ? 'auto' : clusterEnabledOverride ? 'on' : 'off');
-  const clusteringEnabled = $derived(clusterFilteredPopulation(filteredMappedCount, clusterEnabledOverride, clusterStartCount));
+  const clusteringEnabled = $derived(clusterEnabledOverride ?? (mode === 'public-release' && (mapMatchesStatus === 'loading' || mapMatchesStatus === 'error')
+    ? (appliedNativeClustering ?? false)
+    : clusterFilteredPopulation(filteredMappedCount, null, clusterStartCount)));
   const currentDisplaySettings: MapDisplaySettings = $derived({ clusterMode: debugClusterMode, clusterMaxZoom, clusterStartCount, pinScale });
   let handledDisplaySettingsId = 0;
   $effect(() => { onDisplaySettingsChange?.(currentDisplaySettings); });
@@ -1317,30 +1320,28 @@
   }
   function restoreNativeProjection(instance: MapLibreMap, data: JsonMapCollection): void {
     nativeMotionController?.invalidate();
-    // A verified feed can arrive through resume without passing addLayers.
-    // Symbols must be registered before their source reaches worker placement.
-    loadClusterImages();
     invalidateOverlap(); visibleNativeCollection = data;
     filteredMappedCount = representedMappedCount(data);
     const enabled = clusteringEnabled;
-    if (hasRealPreviewMapLayers(instance)) {
-      updateNativeClustering(instance, enabled);
-      nativeIndexUpdates++;
+    const replaceSource = !hasRealPreviewMapLayers(instance) || appliedNativeClustering !== enabled;
+    nativeIndexUpdates++;
+    if (!replaceSource) {
       setRealPreviewMapData(instance, withPersistentIndexIdentity(data));
     } else {
-      // A style reload may retain a source while losing one of its overlays.
-      // Rebuild only this incomplete projection, never for paint-only updates.
+      // Changing cluster mode in place reindexes the previous pins first.
+      // Install the next pins and their cluster mode in the same source update.
+      loadClusterImages();
       removeLocationLayers(instance);
-      nativeIndexUpdates++;
       addRealPreviewMapLayers(instance, withPersistentIndexIdentity(data), { enabled, radius: clusterRadius, maxZoom: clusterMaxZoom });
       appliedNativeClustering = enabled;
+      roundedClusterTilesAvailable = setClusterTileRounding(instance, clusterMaxZoom);
+      nativeMotionController?.configureLayers();
+      const source = instance.getSource('locations');
+      if (source) useCameraZoomLod(source as GeoJSONSource & CameraLodSource);
     }
-    nativeMotionController?.configureLayers();
     if (mode === "public-release") updatePublicPinCategoryFilter(instance);
-    const source = instance.getSource('locations');
-    if (source) useCameraZoomLod(source as GeoJSONSource & CameraLodSource);
     updateVisualSettings();
-    void updatePinMode();
+    if (replaceSource) void updatePinMode();
   }
   function withPersistentIndexIdentity(data: JsonMapCollection): JsonMapCollection {
     if (mode !== 'public-release') return data;
@@ -1394,16 +1395,6 @@
   async function clearViewedTiles() {
     try { await clearTileCache(); cacheClearStatus = 'Viewed tile cache cleared.'; }
     catch { cacheClearStatus = 'Tile storage unavailable.'; }
-  }
-  function updateNativeClustering(instance: MapLibreMap, enabled: boolean): void {
-    if (appliedNativeClustering === enabled) return;
-    const source = instance.getSource('locations') as GeoJSONSource | undefined;
-    if (!source) return;
-    nativeMotionController?.invalidate();
-    appliedNativeClustering = enabled;
-    nativeIndexUpdates++;
-    void source.setClusterOptions({ cluster: enabled, clusterRadius, clusterMaxZoom: nativeClusterMaxZoom(clusterMaxZoom) })
-      .catch(() => { clusterSettingsError = 'Cluster settings could not be applied.'; });
   }
   async function addLayers() {
     if (!map || !active) return;
@@ -1617,16 +1608,10 @@
     const signature = nativeFilterSignature(sourceId);
     if (appliedNativeFilterSignature === signature && appliedMatchingIds === mapMatchingIds && appliedMatchesStatus === mapMatchesStatus
       && appliedMunicipalityData === municipalityData) return;
-    nativeMotionController?.invalidate();
     statusTracker?.clear('pin-error');
     nativeIndexStartedAt = performance.now();
     const visible = filteredNativeCollection(nativeFullCollection);
-    invalidateOverlap(); visibleNativeCollection = visible;
-    filteredMappedCount = representedMappedCount(visible);
-    updateNativeClustering(map, clusteringEnabled);
-    nativeIndexUpdates++;
-    setRealPreviewMapData(map, withPersistentIndexIdentity(visible));
-    updateVisualSettings();
+    restoreNativeProjection(map, visible);
     appliedNativeSourceId = sourceId;
     appliedNativeFilterSignature = signature;
     appliedMatchingIds = mapMatchingIds;
