@@ -2398,7 +2398,9 @@
       statusTracker.observe('visible-tiles', { kind: 'tiles', context, state: pending ? 'loading' : progress.failed ? 'error' : 'ready',
         issue: progress.failed ? 'imagery-failed' : undefined, suppressSlow: instance.isMoving(),
         ...(progress.total ? { progress: { ready: progress.ready, total: progress.total } } : {}) });
-      statusTracker.observe('terrain', { kind: 'terrain', context, state: terrainPending || terrainEnabled && Boolean(instance.getSource(TERRAIN_SOURCE_ID)) && !instance.isSourceLoaded(TERRAIN_SOURCE_ID) ? 'loading' : 'ready', suppressSlow: instance.isMoving() });
+      const terrainProgress = getVisibleMapTileProgress(instance, [TERRAIN_SOURCE_ID]);
+      statusTracker.observe('terrain', { kind: 'terrain', context, state: terrainPending || terrainEnabled && Boolean(instance.getSource(TERRAIN_SOURCE_ID)) && !instance.isSourceLoaded(TERRAIN_SOURCE_ID) ? 'loading' : 'ready', suppressSlow: instance.isMoving(),
+        ...(terrainProgress.total ? { progress: { ready: terrainProgress.ready, total: terrainProgress.total } } : {}) });
     };
     const frameHealth = new MapFrameHealth();
     let frameRequest: number | undefined;

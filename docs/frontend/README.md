@@ -889,10 +889,14 @@ uses low priority after startup and idle scheduling. Warming pauses during
 camera movement and while the tab is hidden, then resumes through the idle
 queue. The native tile-cover order remains center-first. A compact bottom-center
 pill leaves the basemap visible throughout startup. Independently tracked tasks
-combine dataset verification, locations, search results, selected-record details,
-filters, pin-index build/restore, visible tiles and terrain. Completed tasks drop
-out; visible-tile counts describe the current source, not worldwide coverage or
-download percentages. Cached search opening does not create work or a pill.
+cover dataset verification, locations, search results, selected-record details,
+filters, pin-index build/restore, visible tiles and terrain. One task stays selected
+until it completes; short tasks wait 350 ms before appearing. The smaller pill
+uses one line: a fixed percentage column with room for `100%`, followed by the action
+and bold subject, for example `67% Building **cluster index**`. Whole percentages
+come from the selected task's measured visible-tile readiness; unmeasured stages
+show `0%`, without elapsed-time estimates. There is no spinner, unit count or
+trailing progress text. Cached search opening does not create work or a pill.
 Background world warming and cache fullness do not affect foreground status.
 
 The same component shows one prioritized warning or error in place of loading.
@@ -904,9 +908,10 @@ verification, renderer, imagery, terrain and filter failures have localized
 messages; retryable requests offer Retry for their current context. Errors take
 precedence, with stable selection among equal-priority warnings. Success,
 changed request context and map deactivation clear obsolete status. Short work
-is debounced and announcements exclude changing tile counts. Release verification
-continues to gate access to retained pins. Reduced-motion users get a static
-activity icon and no exit fade. Ordinary searches can show foreground status
+is debounced and announcements exclude changing percentages. Short warning labels
+keep full recovery messages available to assistive technology and on hover.
+Release verification continues to gate access to retained pins. Reduced-motion
+users get no exit fade. Ordinary searches can show foreground status
 without covering the map or reopening a startup overlay.
 Detailed raster tiles, cached world satellite imagery and transport raster
 tiles share a 240 ms native fade on flat maps. Debug tunes this

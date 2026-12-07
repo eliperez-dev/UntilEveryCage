@@ -1,6 +1,6 @@
 import { get } from 'svelte/store';
 import { describe, expect, it, vi } from 'vitest';
-import { createMapStatus, classifyMapFailure, MapFrameHealth } from '../../src/map/status';
+import { createMapStatus, classifyMapFailure, mapProgressPercent, MapFrameHealth } from '../../src/map/status';
 
 function setup() {
   let now = 0;
@@ -9,6 +9,16 @@ function setup() {
 }
 
 describe('shared map status arbitration', () => {
+  it('shows one steady task and its own progress while concurrent tasks change', () => {
+    const { status, advance, read } = setup();
+    status.observe('feed', { kind: 'locations', context: 'a', state: 'loading' });
+    advance(200); expect(read()).toBeNull();
+    status.observe('tiles', { kind: 'tiles', context: 'a', state: 'loading', progress: { ready: 2, total: 3 } });
+    advance(400); expect(read()?.task).toBe('locations'); expect(mapProgressPercent(read()?.progress)).toBe(0);
+    status.observe('details', { kind: 'details', context: 'a', state: 'loading' });
+    advance(400); expect(read()?.task).toBe('locations');
+    status.clear('feed'); expect(read()?.task).toBe('tiles'); expect(mapProgressPercent(read()?.progress)).toBe(67);
+  });
   it('stops its bounded task clock after completion or destruction', () => {
     vi.useFakeTimers();
     const status = createMapStatus();
@@ -24,10 +34,12 @@ describe('shared map status arbitration', () => {
     const { status, advance, read } = setup();
     status.observe('feed', { kind: 'locations', context: 'release', state: 'loading' });
     status.observe('tiles', { kind: 'tiles', context: 'view', state: 'loading', progress: { ready: 18, total: 24 } });
-    expect(read()).toBeNull(); advance(200);
-    expect(read()).toMatchObject({ severity: 'loading', tasks: ['locations', 'tiles'], progress: { ready: 18, total: 24 } });
+    expect(read()).toBeNull(); advance(400);
+    expect(read()).toMatchObject({ severity: 'loading', tasks: ['locations', 'tiles'], task: 'locations' });
+    expect(read()?.progress).toBeUndefined();
     status.observe('feed', { kind: 'locations', context: 'release', state: 'ready' });
     expect(read()?.tasks).toEqual(['tiles']);
+    expect(read()).toMatchObject({ task: 'tiles', progress: { ready: 18, total: 24 } });
     status.clear('tiles'); expect(read()).toBeNull();
   });
   it('lets warnings override loading and restores current work after recovery', () => {
@@ -50,7 +62,7 @@ describe('shared map status arbitration', () => {
     status.observe('records', { kind: 'results', context: 'old-query', state: 'loading' }); advance(4000);
     expect(read()?.severity).toBe('warning');
     status.observe('records', { kind: 'results', context: 'new-query', state: 'loading' });
-    expect(read()).toBeNull(); advance(200); expect(read()?.severity).toBe('loading');
+    expect(read()).toBeNull(); advance(400); expect(read()?.severity).toBe('loading');
     status.observe('records', { kind: 'results', context: 'new-query', state: 'error', issue: 'results-failed' });
     status.clear('records'); expect(read()).toBeNull();
   });
@@ -87,6 +99,17 @@ describe('shared map status arbitration', () => {
     expect(classifyMapFailure({ kind: 'invalid-contract', message: 'private-sentinel' }, 'results-failed')).toBe('verification-failed');
     expect(classifyMapFailure({ kind: 'restricted' }, 'details-failed')).toBe('record-unavailable');
   });
+});
+
+it('uses bounded whole percentages and zero for unmeasured stages', () => {
+  expect(mapProgressPercent()).toBe(0);
+  expect(mapProgressPercent({ ready: 5, total: 0 })).toBe(0);
+  expect(mapProgressPercent({ ready: NaN, total: 10 })).toBe(0);
+  expect(mapProgressPercent({ ready: 1, total: 3 })).toBe(33);
+  expect(mapProgressPercent({ ready: 2, total: 3 })).toBe(67);
+  expect(mapProgressPercent({ ready: 10, total: 10 })).toBe(100);
+  expect(mapProgressPercent({ ready: 12, total: 10 })).toBe(100);
+  expect(mapProgressPercent({ ready: -1, total: 10 })).toBe(0);
 });
 
 describe('active-camera frame health', () => {
