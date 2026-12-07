@@ -191,7 +191,7 @@ class SuppressionLifecycleE2ETests(unittest.TestCase):
         for scope in ("", "&min_lon=9&min_lat=54&max_lon=13&max_lat=58",
                       "&latitude=55&longitude=10&radius_km=500", "&q=Synthetic",
                       "&source_id=e2e.suppression"):
-            query = "release_id=e2e-suppression-old&category_keys=slaughter" + scope
+            query = "release_id=e2e-suppression-old&category_keys=slaughter&country_code=DK" + scope
             _, native_matches = self.get_json("/api/v2/map/matches?" + query)
             self.assertEqual(native_matches["data"]["facility_ids"], [str(self.facility_id)])
             _, page = self.get_json("/api/v2/locations?limit=1&" + query)
@@ -214,7 +214,7 @@ class SuppressionLifecycleE2ETests(unittest.TestCase):
             db.execute("UPDATE uec.release_manifests SET manifest=manifest || '{\"tampered\":true}'::jsonb WHERE release_id='e2e-suppression-old'")
             db.execute("ALTER TABLE uec.release_manifests ENABLE TRIGGER release_manifests_append_only")
         try:
-            for route in ("/api/v2/discovery/facets", "/api/v2/locations?limit=1", "/api/v2/locations?category_keys=slaughter&limit=1"):
+            for route in ("/api/v2/discovery/facets", "/api/v2/locations?limit=1", "/api/v2/locations?category_keys=slaughter&country_code=DK&limit=1"):
                 with self.assertRaises(urllib.error.HTTPError) as invalid:
                     self.get_json(route)
                 self.assertEqual(invalid.exception.code, 503)

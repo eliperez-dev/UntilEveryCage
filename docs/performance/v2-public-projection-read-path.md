@@ -53,6 +53,13 @@ use the same filtered set. `meta.total_count` is independent of cursor/page size
 These queries do not cache result membership; broad categories can still cost
 more than a small area query.
 
+Viewport boxes now select stored geometry candidates before evaluating the live
+public projection, then recheck the same planar bounds and every eligibility
+gate. Migration 135 supplies the geometry-expression GiST index and a partial
+index for rows with empty search text. The latter keeps legacy immutable rows
+searchable without scanning the entire heap merely to discover that a release
+has no legacy search rows. Radius queries retain their geography index.
+
 Unfiltered lists and global native-category lists reuse exact facility totals
 from the existing global facet cache. Alongside its unchanged public response,
 the cache stores a histogram of per-facility category bitmasks. The six native
@@ -65,8 +72,13 @@ and suppression generation before looking up that total. Its indexed cursor
 page still passes the live public view before deduplication, limit and offset;
 only that bounded page receives detail enrichment. The native-category predicate
 also applies before that page's deduplication and limit. Counts, DTOs and cursors
-are unchanged. Requests with country, source, text, precision, lifecycle, spatial
-or legacy-category filters retain the full eligible-set count.
+are unchanged. Country filters can reuse the same validated snapshot: a separate
+histogram records each facility's complete country/category signature across all
+eligible observations. Country unions count a facility once, and category
+matches must occur in an observation from a selected country. Stored cursor
+pages still pass country, category and live eligibility checks before limiting.
+Requests with source, text, precision, lifecycle, spatial or legacy-category
+filters retain the full eligible-set count.
 
 The facet cache holds eight identities with LRU eviction and has no time-based
 expiry. A missing or evicted identity uses the existing exact-count list path;
