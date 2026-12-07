@@ -6,6 +6,7 @@
     type PostKind,
     type PublishedContribution,
   } from '../api/ReviewedContributionsRepository';
+  import { SECURE_INBOX_LOCAL } from '../features/contributions/secureInboxMode';
   import CommunityFilters from './contributions/CommunityFilters.svelte';
   import ContributionFeed from './contributions/ContributionFeed.svelte';
   import ContributionThread from './contributions/ContributionThread.svelte';
@@ -141,8 +142,14 @@
         <p>{tr('Facilities, evidence and conversations from the community.', $language)}</p>
       </div>
       <div class="community-actions">
-        <a class="contribute-action" href={'#/contribute?' + context}>
-          <span aria-hidden="true">+</span> {tr('Contribute', $language)}
+        {#if !SECURE_INBOX_LOCAL}
+          <a class="primary-action" href={'#/contribute?type=general&' + context}>
+            <span aria-hidden="true">+</span> {tr('Start a discussion', $language)}
+          </a>
+        {/if}
+        <a class="contribute-action" class:primary-action={SECURE_INBOX_LOCAL} href={'#/contribute?' + context}>
+          {#if SECURE_INBOX_LOCAL}<span aria-hidden="true">+</span>{/if}
+          {tr('Contribute', $language)}
         </a>
         <a class="track-action" href={'#/contribution-status?' + context}>{tr('Track a submission', $language)}</a>
       </div>
@@ -265,18 +272,34 @@
     text-align: center;
     text-decoration: none;
   }
-  .community-actions .contribute-action { background: var(--ink); color: var(--page); border-color: var(--ink); }
-  .contribute-action:hover { opacity: .9; }
-  .community-actions .track-action { background: var(--page); }
-  .track-action:hover, .control:hover { background: var(--panel-hover); }
-  .topic-board { border: 1px solid var(--line); background: var(--panel); }
+  .contribute-action:hover, .control:hover { background: var(--panel-hover); }
+  .community-actions .primary-action { background: var(--ink); color: var(--page); border-color: var(--ink); }
+  .primary-action:hover { opacity: .9; }
+  .community-actions .track-action {
+    padding-inline: .35rem;
+    border-color: transparent;
+    background: transparent;
+    color: var(--ink-secondary);
+    font-weight: 550;
+    text-decoration: underline;
+    text-underline-offset: .2em;
+  }
+  .community-actions .track-action:hover { color: var(--ink); }
+  .topic-board {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: .625rem;
+  }
+  .toolbar, .topic-board :global(.community-filters) {
+    border: 1px solid var(--line);
+    border-radius: .625rem;
+  }
   .toolbar {
     display: grid;
     grid-template-columns: auto auto minmax(0, 1fr) auto;
     align-items: center;
     gap: .5rem .9rem;
     padding: .64rem .9rem;
-    border-bottom: 1px solid var(--line);
     background: var(--panel-hover);
   }
   .board-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: .2rem .45rem; min-width: 0; }

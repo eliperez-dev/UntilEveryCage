@@ -28,6 +28,7 @@ for(const width of [1440,390])test(`general posts compose inline, retain optiona
  const link=details.locator('input[name=source_url]');
  await expect(email).toBeVisible();
  await expect(email).not.toHaveAttribute('required');
+ await expect(email).toHaveAccessibleDescription('Get status updates about this submission and private messages from moderators. Your email stays private and is kept for up to 180 days. Use the link in any email to unsubscribe.');
  await expect(link).toBeHidden();
  await expect(page.getByRole('combobox',{name:'Country',exact:true})).toBeHidden();
  await summary.click();

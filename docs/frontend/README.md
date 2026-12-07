@@ -487,14 +487,17 @@ API schemas own supported fields. They are not additional roadmaps.
 
 ## Contribution behavior
 
-Community opens `#/community` as a compact topic index. Rows use the same warm
-paper as the thread. Each row shows the title, then the public author, then an excerpt. Contribution type,
+Community opens `#/community` as a compact topic index. Each topic has a
+separate rounded card in the same warm paper as the thread. Each card shows
+the title, then the public author, then an excerpt. Contribution type,
 country when available, and date appear below the excerpt. The reply count
 sits beside this information. Source links belong in eligible posts.
 Topic links use the stable public contribution UUID across published versions.
+Start a discussion opens the General post editor. Contribute opens facility
+intake and gives access to the other submission forms.
 A thread opens in a warm-paper reader with the original post, related record
-context where available, and approved replies in chronological order. Replies
-use text-only intake and private tracking after submission.
+context where available, approved source links on Evidence and General posts,
+and approved replies in chronological order. Replies use text-only intake and private tracking after submission.
 Name icons in the thread reader use the first grapheme of each of the first three whitespace-delimited
 words. The approved display name determines a named author's color. An anonymous
 post uses a question mark and a color derived from its public contribution UUID,
@@ -546,8 +549,8 @@ are withheld. Visitor submissions retain their ordinary review controls.
 The operator panel at `#/contribution-review` opens on a graphite queue with
 search and a separate Filters disclosure. Choosing a submission opens a focused
 review screen. Returning to the queue keeps the applied scope and draft.
-nOther decisions contains hold, decline, private email when available, and
-nhistory. Permanent deletion has its own confirmation.
+Other decisions contains hold, decline, private email when available, and
+history. Permanent deletion has its own confirmation.
 Submitted version is always visible with immutable author/text, source links,
 observation date, facility/context fields and clearly marked moderator-only
 supporting notes. Replies show one parent context card followed by the full
@@ -661,15 +664,19 @@ places the name and primary activity in the main form. Reports lead with the
 record or issue being reported. Secondary fields stay available under
 Additional details (optional). Keep draft values when it closes and reopen it
 to show and focus an invalid secondary field. Public posting and sharing
-permission stay visible beside submission. Optional follow-up email stays visible
-at the bottom of the form. Preview content includes only public fields. Follow-up email and supporting notes stay private. Required
-fields and errors remain explicit, with 16px mobile inputs and usable touch
-targets.
+permission stay visible beside submission. Explain that public posting requires
+moderator approval and clearing its checkbox keeps the submission private.
+Optional follow-up email stays visible at the bottom of the form. When email
+delivery is enabled, explain that it covers the submission’s status and private
+messages from moderators. Preview content includes only public fields. Follow-up
+email and supporting notes stay private. Required fields and errors remain
+explicit, with 16px mobile inputs and usable touch targets.
 The suggested location pin follows the selected primary activity's shared map
 artwork and updates without moving the point. Omit the partial tile-failure banner;
 retain coordinate entry and the map-initialization fallback. Preserve the existing structured fields, category pins,
 precision choices and location picker. Existing-record actions preselect their
 target; allow bounded public facility search or a pasted record link/ID.
+Selecting a search result moves keyboard focus to the selected record.
 An unavailable public record must not prevent a valid privacy request.
 
 Keep unfinished drafts in page memory across task switches, never browser

@@ -112,10 +112,11 @@
       / minmax(0, 1fr) auto 1.06rem;
     gap: .28rem .6rem;
     padding: .87rem 1rem;
+    border: 1px solid var(--line);
+    border-radius: .625rem;
   }
 
   .index-row:focus-within { background: var(--panel-hover); }
-  .index-row:last-child { border-bottom: 0; }
   .index-title { grid-area: title; min-width: 0; margin: 0; font-size: 1.05rem; font-weight: 680; line-height: 1.28; }
   .index-title a { text-decoration: none; }
   .index-title a:hover { text-decoration: underline; }

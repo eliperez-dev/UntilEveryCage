@@ -58,7 +58,7 @@ for (const width of [1440, 375, 320]) test(`community hub and contribution readi
   await expect(page.getByText('Sources and review',{exact:true})).toHaveCount(0);
   await expect(page.getByText(publication.review_summary,{exact:true})).toHaveCount(0);
   if (process.env.UEC_COMMUNITY_CAPTURE_DIR) await page.screenshot({path:`${process.env.UEC_COMMUNITY_CAPTURE_DIR}/contribution-${width}.png`,fullPage:true});
-  await expect(page.getByRole('link',{name:'https://example.test/report',exact:true})).toHaveCount(0);
+  await expect(page.getByRole('link',{name:publication.source_urls[0],exact:true})).toHaveAttribute('href',publication.source_urls[0]);
   await expect(page.getByRole('link',{name:'Synthetic facility',exact:true})).toHaveAttribute('href',/records/);
   await expect(page.getByRole('button',{name:'Submit reply',exact:true})).toHaveCount(0);
   await page.getByRole('button',{name:'Reply',exact:true}).click();
@@ -66,8 +66,12 @@ for (const width of [1440, 375, 320]) test(`community hub and contribution readi
   await expect(page.getByText('SYNTHETIC PRIVATE NOTE')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByRole('link',{name:'Community',exact:true}).last().click();
+  await page.getByRole('link',{name:'Start a discussion',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'General post',exact:true})).toBeVisible();
+  await expect(page).toHaveURL(/#\/contribute\?type=general(?:&|$)/);
+  await page.getByRole('link',{name:'Community',exact:true}).last().click();
   await page.getByRole('link',{name:'Contribute',exact:true}).click();
-  await expect(page.getByRole('heading',{name:'Contribute',level:1})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Add a facility',exact:true})).toBeVisible();
 });
 
 for (const width of [320,1440]) test(`community filters, sorting and tracking work at ${width}px`, async ({page}) => {
@@ -91,7 +95,8 @@ for (const width of [320,1440]) test(`community filters, sorting and tracking wo
   expect(requests.at(-1)!.searchParams.has('countries')).toBe(false);
   const track=page.getByRole('link',{name:'Track a submission',exact:true});
   await expect(track).toHaveAttribute('href',`#/contribution-status?map=${encodeURIComponent(map)}`);
-  expect(await track.evaluate(node=>getComputedStyle(node).backgroundColor)).toBe('rgb(20, 20, 20)');
+  await expect(track).toHaveCSS('text-decoration-line','underline');
+  await expect(page.getByRole('link',{name:'Start a discussion',exact:true})).toHaveAttribute('href',`#/contribute?type=general&map=${encodeURIComponent(map)}`);
   await page.getByRole('button',{name:'Filters',exact:true}).click();
   const filters=page.getByRole('region',{name:'Community filters',exact:true});
   await expect(filters.getByRole('checkbox',{name:'All types',exact:true})).toBeChecked();

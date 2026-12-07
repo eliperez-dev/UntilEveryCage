@@ -23,11 +23,25 @@ async function mock(page:Page){let received:Record<string,unknown>|null=null;let
 for(const width of [1440,390])test(`forum index, thread and form hierarchy at ${width}px`,async({page})=>{await page.setViewportSize({width,height:1000});await mock(page);await page.goto('#/community');
   await expect(page.locator('.topic-row')).toHaveCount(3);await expect(page.locator('.topic-byline').first()).toContainText('Fieldnotes');await expect(page.locator('.topic-byline').last()).toContainText('Anonymous');
   await expect(page.locator('.index-row .avatar')).toHaveCount(0);
-  const paperColor = await page.locator('.index-row').first().evaluate(element => getComputedStyle(element).backgroundColor);
+  const cards = page.locator('.index-row');
+  const paperColor = await cards.first().evaluate(element => getComputedStyle(element).backgroundColor);
+  const cardBounds = await cards.evaluateAll(elements => elements.map(element => ({
+    top: element.getBoundingClientRect().top,
+    bottom: element.getBoundingClientRect().bottom,
+    radius: parseFloat(getComputedStyle(element).borderRadius),
+  })));
+  const toolbarBottom = await page.locator('.topic-board .toolbar').evaluate(element => element.getBoundingClientRect().bottom);
+  expect(cardBounds[0]!.top - toolbarBottom).toBeGreaterThan(0);
+  for (let index = 0; index < cardBounds.length; index++) {
+    expect(cardBounds[index]!.radius).toBeGreaterThan(0);
+    if (index > 0) expect(cardBounds[index]!.top - cardBounds[index - 1]!.bottom).toBeGreaterThan(0);
+  }
+  await expect(page.getByRole('link',{name:publication.source_urls[0],exact:true})).toHaveCount(0);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   if (process.env.UEC_CAPTURE_UI === 'true') await page.screenshot({path:resolve(`../target/community-forum-preview/forum-${width}.png`),fullPage:true});
   await page.getByRole('link',{name:publication.title,exact:true}).click();await expect(page.getByRole('heading',{name:publication.title,level:1})).toBeVisible();await expect(page.locator('.forum-post')).toHaveCount(2);
   await expect(page.locator('.thread-reader')).toHaveCSS('background-color', paperColor);
+  await expect(page.getByRole('link',{name:publication.source_urls[0],exact:true})).toHaveAttribute('href',publication.source_urls[0]);
   await page.getByRole('button',{name:'Load more replies',exact:true}).click();await expect(page.locator('.forum-post')).toHaveCount(3);await expect(page.locator('.community-hub').getByText('Fieldnotes',{exact:true}).first()).toBeVisible();
   await expect(page.getByRole('heading',{name:'Join the conversation',exact:true})).toHaveCount(0);
   await page.getByRole('button',{name:'Reply',exact:true}).click();await expect(page.getByRole('heading',{name:'Join the conversation',exact:true})).toBeVisible();
@@ -64,7 +78,7 @@ test('reply intake keeps optional email visible and approved replies unchanged',
   await summary.click();
   await composer.getByLabel('Public username',{exact:true}).fill('NewContributor');
   await expect(composer.locator('.post-composer-surface')).toContainText('NewContributor');
-  await expect(composer.locator('#reply-email-help')).toHaveText('Your email stays private and is kept for up to 180 days for submission status updates and private moderator follow-ups. No spam or promotions. You can stop these emails at any time using the link in an email.');
+  await expect(email).toHaveAccessibleDescription('Your email stays private and is kept for up to 180 days.');
   await email.fill('invalid-email');
   await summary.click();
   await composer.getByLabel(/I have permission/).check();

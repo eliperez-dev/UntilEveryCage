@@ -238,7 +238,7 @@
       <input name="contact_email" bind:value={draft.contactEmail} type="email" maxlength="254" autocomplete="email"
         aria-invalid={errors.contactEmail ? 'true' : undefined} aria-describedby={errors.contactEmail ? 'contact-help contact-error' : 'contact-help'} />
     </label>
-    <p id="contact-help" class="field-help">{tr('Your email stays private and is kept for up to 180 days for submission status updates and private moderator follow-ups. No spam or promotions. You can stop these emails at any time using the link in an email.', $language)}</p>
+    <p id="contact-help" class="field-help">{tr(emailUpdatesEnabled ? 'Get status updates about this submission and private messages from moderators. Your email stays private and is kept for up to 180 days. Use the link in any email to unsubscribe.' : 'Your email stays private and is kept for up to 180 days.', $language)}</p>
     {#if threadUpdatesEnabled && emailUpdatesEnabled && publicPost && draft.contactEmail.trim()}
       <label class="consent"><input name="thread_updates" type="checkbox" bind:checked={draft.threadUpdates} /><span>{tr('Email me approved replies to this post.', $language)}</span></label>
       <p class="field-help">{tr('Confirm by email to follow this post for up to 180 days.', $language)}</p>
@@ -330,7 +330,13 @@
     {/if}
 
     {#if canPost}
-      <label class="consent"><input type="checkbox" bind:checked={draft.publicationConsent} /><span>{tr('Post my contribution to the community board', $language)}</span></label>
+      <div class="publication-consent">
+        <label class="consent">
+          <input type="checkbox" bind:checked={draft.publicationConsent} aria-describedby="publication-consent-help" />
+          <span>{tr('Post my contribution to the community board', $language)}</span>
+        </label>
+        <p id="publication-consent-help" class="field-help">{tr('A moderator must approve your post before it appears in Community. Leave this unchecked to keep the submission private.', $language)}</p>
+      </div>
     {/if}
     {#if kind !== 'bug'}
       <label class="consent sharing-permission">
@@ -369,6 +375,7 @@
   .follow-up { display:grid; gap:.25rem; }
   .consent { display:flex; align-items:flex-start; gap:.5rem; min-height:2.25rem; padding:.35rem 0; font-weight:400; }
   .consent input { margin:.1rem 0 0; min-height:1rem; width:1rem; height:1rem; accent-color:var(--ink); flex:none; }
+  .publication-consent .field-help { margin-inline-start: 1.5rem; }
   .sharing-permission:has([aria-invalid=true]) { color:var(--form-error); }
   .field-error { font-size:.75rem; margin:0; font-weight:400; color:var(--form-error); }
   [aria-invalid=true] { border-color:var(--form-error)!important; outline:1px solid var(--form-error); outline-offset:0; background:color-mix(in srgb,var(--form-error) 7%,var(--panel))!important; }

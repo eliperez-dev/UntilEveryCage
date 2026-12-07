@@ -154,8 +154,11 @@ test('bounded public search uses the chosen release and a valid paste remains us
   await page.goto(`#/contribute/correction?map=${encodeURIComponent('#/map?release_id='+publicRelease)}`);
   await page.getByPlaceholder('Search a facility or paste its link').fill('Syn');
   await page.getByPlaceholder('Search a facility or paste its link').fill('Synthetic');
-  await page.getByRole('list',{name:'Matching facilities'}).getByRole('button').click();
+  await page.getByRole('list',{name:'Matching facilities'}).getByRole('button').press('Enter');
   await expect(page.locator('#intake-target')).toHaveValue(recordId);
+  await expect(page.locator('.selected-record')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button',{name:'Change',exact:true})).toBeFocused();
   // A busy runner can pause between fills beyond the debounce window, so both
   // partial and final queries are valid. Every request remains release-pinned
   // and bounded; the final input must have produced the selected results.

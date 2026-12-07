@@ -23,7 +23,7 @@
   const postedDate = $derived(new Intl.DateTimeFormat($language, { dateStyle: 'medium', timeZone: 'UTC' })
     .format(new Date(contribution.published_at)));
   const facilityHref = $derived(contributionFacilityHref(contribution));
-  const showSources = $derived(contribution.kind === 'general' && contribution.source_urls.length > 0);
+  const showSources = $derived((contribution.kind === 'general' || contribution.kind === 'evidence') && contribution.source_urls.length > 0);
   const showFacility = $derived(contribution.kind !== 'reply' && !!(facilityHref || contribution.facility_name));
   let replies = $state.raw<PublishedContribution[]>([]);
   let next = $state<string | null>(null);
@@ -120,9 +120,9 @@
       <ReportContribution contributionId={contribution.contribution_id} />
     </div>
     {#if showSources || showFacility}
-      <aside class="thread-materials" aria-label={tr(showFacility ? 'Related facility' : 'Source', $language)}>
+      <aside class="thread-materials" aria-labelledby={[showFacility ? 'thread-facility-title' : '', showSources ? 'thread-source-title' : ''].filter(Boolean).join(' ')}>
         {#if showFacility}
-          <h2>{tr('Related facility', $language)}</h2>
+          <h2 id="thread-facility-title">{tr('Related facility', $language)}</h2>
           {#if facilityHref}
             <a href={facilityHref}>{contribution.facility_name || tr('Name not provided', $language)}</a>
           {:else}
@@ -132,7 +132,7 @@
           {/if}
         {/if}
         {#if showSources}
-          <h2>{tr('Source', $language)}</h2>
+          <h2 id="thread-source-title">{tr('Source', $language)}</h2>
           <PostLinks links={contribution.source_urls} />
         {/if}
       </aside>
@@ -264,6 +264,7 @@
   }
 
   .thread-materials h2, .thread-replies h2 { margin: 0; font-size: 1rem; font-weight: 670; color: var(--ink); }
+  .thread-materials :is(a, p) + h2 { margin-top: .75rem; }
 
   .thread-materials a {
     display: inline-flex;
