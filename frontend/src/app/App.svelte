@@ -16,7 +16,7 @@
   let apiModule: Promise<typeof import('./ApiPage.svelte')> | null = null;
   import PreviewMasthead from './PreviewMasthead.svelte';
   import { publicReleaseLabel } from '../features/locations/releasePresentation';
-  import { language, tr } from './language';
+  import { language, tr, languageFromUrl, syncLanguageFromUrl } from './language';
   import { SECURE_INBOX_LOCAL } from '../features/contributions/secureInboxMode';
   let SecureInbox = $state<typeof import('./contributions/secure/SecureInbox.svelte').default | null>(null);
   let SecureReview = $state<typeof import('./contributions/secure/SecureReview.svelte').default | null>(null);
@@ -33,7 +33,12 @@
   let verifiedReleaseLabel = $state<string | null>(null);
 
   const legacyBookmark = legacyMapBookmark(window.location);
-  if (legacyBookmark) window.history.replaceState(window.history.state, '', legacyBookmark.href);
+  if (legacyBookmark) {
+    const incomingLanguage = languageFromUrl();
+    const url = new URL(legacyBookmark.href, window.location.href);
+    if (incomingLanguage) url.searchParams.set('lang', incomingLanguage);
+    window.history.replaceState(window.history.state, '', url.href);
+  }
   let route = $state<RouteState>(parseRoute(window.location.hash, false, SECURE_INBOX_LOCAL));
   let routeGeneration = 0;
   let navigationCommit: ReturnType<typeof createNavigationCommitGuard> | undefined;
@@ -136,6 +141,10 @@
   };
 
   onMount(() => {
+    const syncLanguage = () => { void syncLanguageFromUrl(); };
+    syncLanguage();
+    window.addEventListener('popstate', syncLanguage);
+    window.addEventListener('hashchange', syncLanguage);
     navigationCommit = createNavigationCommitGuard(window);
     if (import.meta.env.DEV) {
       import('./DatabaseResearch.svelte').then(module => DatabaseResearch = module.default);
@@ -143,7 +152,12 @@
     }
     syncRoute();
     window.addEventListener('hashchange', syncRoute);
-    return () => { navigationCommit?.dispose(); window.removeEventListener('hashchange', syncRoute); };
+    return () => {
+      navigationCommit?.dispose();
+      window.removeEventListener('hashchange', syncRoute);
+      window.removeEventListener('popstate', syncLanguage);
+      window.removeEventListener('hashchange', syncLanguage);
+    };
   });
 </script>
 

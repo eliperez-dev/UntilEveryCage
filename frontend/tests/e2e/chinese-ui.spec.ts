@@ -57,7 +57,8 @@ test('Chinese switching preserves map camera, release, query and selected source
   await page.waitForFunction(()=>{const map=(window as any).__UEC_LOCAL_PREVIEW_MAP__;return map&&!map.isMoving();});
   const route=page.url(),before=await page.evaluate(()=>{const m=(window as any).__UEC_LOCAL_PREVIEW_MAP__;return[m.getCenter().toArray(),m.getZoom(),m.getPitch(),m.getBearing()];});
   await chinese(page);
-  expect(page.url()).toBe(route);
+  const localizedRoute = new URL(route); localizedRoute.searchParams.set('lang', 'zh-Hans');
+  expect(page.url()).toBe(localizedRoute.href);
   expect(await page.evaluate(()=>{const m=(window as any).__UEC_LOCAL_PREVIEW_MAP__;return[m.getCenter().toArray(),m.getZoom(),m.getPitch(),m.getBearing()];})).toEqual(before);
   await page.locator('.map-record-panel').getByRole('tab',{name:zh.Location,exact:true}).click();
   await expect(page.locator('.map-record-panel')).toContainText(zh['Source-provided coordinates']);

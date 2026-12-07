@@ -212,7 +212,7 @@ test('receipt copying reports success/failure and tracking credentials stay in f
   await expect(page.getByText(email, { exact: true })).toHaveCount(0);
   await tracker.click();await expect(page.getByRole('heading',{name:'Privacy screened',exact:true})).toBeVisible();
   await expect(page.getByText('Privacy screening is complete. This does not verify the facts or approve publication.',{exact:true})).toBeVisible();
-  expect(statusBody).toEqual({submission_id:id,receipt_secret:secret});expect(new URL(page.url()).search).toBe('');
+  expect(statusBody).toEqual({submission_id:id,receipt_secret:secret});expect(new URL(page.url()).search).toBe('?lang=en');
   expect(requests.some(r=>r.url.includes(secret)||r.referer?.includes(secret))).toBe(false);
   await expect(page.getByText(email, { exact: true })).toHaveCount(0);
   const storage = await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }));

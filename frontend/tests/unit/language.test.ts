@@ -4,6 +4,7 @@ import { get } from 'svelte/store';
 describe('language selection', () => {
   beforeEach(() => {
     localStorage.clear();
+    history.replaceState(null, '', '/');
     document.documentElement.lang = 'en';
     vi.resetModules();
   });

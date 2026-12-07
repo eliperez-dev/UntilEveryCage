@@ -1298,5 +1298,13 @@
   "The same facility in the record panel": "A mesma instalação no painel do registro",
   "The Ernest Fuchs KG record appears on the right with Previous, Next, Copy link, Open full page, and Close Record controls.": "O registro da Ernest Fuchs KG aparece à direita com os controles Anterior, Próximo, Copiar link, Abrir página completa e Fechar registro.",
   "Reports for Oklahoma State University": "Relatórios da Oklahoma State University",
-  "The Research filter is active. The record panel is scrolled to show Open report and Column E narrative links under Annual reports, followed by Inspection reports.": "O filtro Pesquisa está ativo. O painel do registro está rolado para mostrar os links Abrir relatório e Descrição da coluna E em Relatórios anuais, seguidos por Relatórios de inspeção."
+  "The Research filter is active. The record panel is scrolled to show Open report and Column E narrative links under Annual reports, followed by Inspection reports.": "O filtro Pesquisa está ativo. O painel do registro está rolado para mostrar os links Abrir relatório e Descrição da coluna E em Relatórios anuais, seguidos por Relatórios de inspeção.",
+  "Records": "Registros",
+  "Source-provided coordinate · precision unverified · private rehearsal, not approved": "Coordenada fornecida pela fonte · precisão não verificada · ensaio privado, não aprovado",
+  "Approximate city location · not a facility point": "Localização aproximada da cidade · não é um ponto de uma instalação",
+  "City or postal · no approved map geometry": "Cidade ou código postal · sem geometria de mapa aprovada",
+  "Load more records": "Carregar mais registros",
+  "Load more ({shown} of {total})": "Carregar mais ({shown} de {total})",
+  "Terrain could not be loaded. The map is shown flat.": "Não foi possível carregar o relevo. O mapa é mostrado sem relevo.",
+  "Terrain tiles are unavailable. The map is shown flat.": "Os blocos de relevo estão indisponíveis. O mapa é mostrado sem relevo."
 }

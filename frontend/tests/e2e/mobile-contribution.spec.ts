@@ -96,9 +96,7 @@ test('mobile task and expanded field layouts remain readable in English and Span
   for (const viewport of [{ width: 320, height: 720 }, { width: 390, height: 844 }, { width: 720, height: 960 }, { width: 844, height: 390 }]) {
     for (const language of ['en', 'es']) {
       await page.setViewportSize(viewport);
-      await page.goto('#/contribute');
-      await page.evaluate(language => localStorage.setItem('uec-language', language), language);
-      await page.reload();
+      await page.goto(`./?lang=${language}#/contribute`);
       await expect(page.locator('html')).toHaveAttribute('lang', language);
       await expect(page.locator('input[name=label]')).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

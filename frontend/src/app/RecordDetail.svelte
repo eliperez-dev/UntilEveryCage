@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { language, tr } from './language';
+  import { language, tr, languageShareHref } from './language';
   import AphisReports from './AphisReports.svelte';
   import RecordConnections from './RecordConnections.svelte';
   import LocationPreview from './LocationPreview.svelte';
@@ -331,7 +331,7 @@
     }
     return 'Unmapped · no map location supplied';
   }
-  const facilityLink = $derived(`${window.location.origin}${window.location.pathname}${serializeRoute({ kind: 'record', facilityId: id, profile: 'official', ...(publicReleaseId ? { releaseId: publicReleaseId } : {}) })}`);
+  const facilityLink = $derived(languageShareHref(serializeRoute({ kind: 'record', facilityId: id, profile: 'official', ...(publicReleaseId ? { releaseId: publicReleaseId } : {}) }), $language));
   async function copyFacilityLink() {
     const attempt = ++copyAttempt;
     if (copyResetTimer) clearTimeout(copyResetTimer);

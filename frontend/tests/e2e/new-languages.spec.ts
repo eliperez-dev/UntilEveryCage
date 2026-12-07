@@ -3,9 +3,21 @@ import it from '../../src/app/locales/it.json' with { type: 'json' };
 import pl from '../../src/app/locales/pl.json' with { type: 'json' };
 import pt from '../../src/app/locales/pt.json' with { type: 'json' };
 import ptOverrides from '../../src/app/locales/pt-PT.json' with { type: 'json' };
+import { es } from '../../src/app/locales/es';
+import fr from '../../src/app/locales/fr.json' with { type: 'json' };
+import de from '../../src/app/locales/de.json' with { type: 'json' };
+import nl from '../../src/app/locales/nl.json' with { type: 'json' };
+import da from '../../src/app/locales/da.json' with { type: 'json' };
+import zh from '../../src/app/locales/zh-Hans.json' with { type: 'json' };
 import { installEmptyPublicMap } from '../fixtures/empty-public-map';
 
 const choices = [
+  { code: 'es', name: 'Español', messages: es },
+  { code: 'fr', name: 'Français', messages: fr },
+  { code: 'de', name: 'Deutsch', messages: de },
+  { code: 'nl', name: 'Nederlands', messages: nl },
+  { code: 'da', name: 'Dansk', messages: da },
+  { code: 'zh-Hans', name: '简体中文', messages: zh },
   { code: 'it', name: 'Italiano', messages: it },
   { code: 'pl', name: 'Polski', messages: pl },
   { code: 'pt-BR', name: 'Português (Brasil)', messages: pt },
@@ -57,6 +69,10 @@ for (const choice of choices) test(`${choice.name} preserves map context, locali
   await choose(page, choice.name);
   await expect(page.locator('input[name=public_username]')).toHaveValue('Synthetic Reader');
   await expect(page.locator('.draft-preview')).toContainText('Synthetic untranslated title');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.goto('./#/about');
+  await expect(page.getByRole('heading', { name: choice.messages['How to use the map'], exact: true })).toBeVisible();
+  await expect(page.locator('.guide-figure figcaption').first()).toHaveText(choice.messages['Search for “slaughterhouses in Ohio”']);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 

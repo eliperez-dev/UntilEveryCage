@@ -1,5 +1,6 @@
 <script lang="ts">
   import { language, tr } from '../../app/language';
+  import type { TranslationKey } from '../../app/locales/es';
   import { DEFAULT_SATELLITE_ZOOM } from '../../map/mapStyle';
   import MapDebugPanel from './MapDebugPanel.svelte';
   import { MunicipalityReferenceRepository } from '../../api/MunicipalityReferenceRepository';
@@ -247,7 +248,7 @@
   let cameraPitch = $state(0);
   let handledCameraViewRequestId = 0;
   let terrainEnabled = $state(false);
-  let terrainError = $state("");
+  let terrainError = $state<TranslationKey | ''>('');
   let terrainPending = $state(false);
   let terrainViewGeneration = 0;
   let terrainViewAbort: AbortController | undefined;
@@ -2604,7 +2605,7 @@
     {/key}
   {/if}
   {#if rendererUnavailable}<p class="map-status" role="alert">{tr('Map unavailable in this browser.', $language)}</p>{/if}
-  {#if terrainError}<small class="map-status terrain-status" role="alert">{terrainError}</small>{/if}
+  {#if terrainError}<small class="map-status terrain-status" role="alert">{tr(terrainError, $language)}</small>{/if}
   {#if terrainPending}<small class="map-status terrain-status" role="status">{tr('Loading terrain…', $language)}</small>{/if}
   {#if basemapSwitching && pendingBasemap}<small
       class="map-status"

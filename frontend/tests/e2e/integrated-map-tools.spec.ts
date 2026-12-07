@@ -106,7 +106,7 @@ for (const width of [320, 1440]) test(`Settings controls the basemap at ${width}
     await page.getByRole('button', { name: 'Copy link to this map view', exact: true }).click();
     await expect(page.locator('html')).toHaveAttribute('data-copied-map', /#\/map\?/);
     const copied = new URL((await page.locator('html').getAttribute('data-copied-map'))!);
-    expect(copied.search).toBe('');
+    expect(copied.search).toBe('?lang=en');
     const params = new URLSearchParams(copied.hash.split('?')[1]);
     expect(params.get('country')).toBe('US');
     expect(params.get('list')).toBe('open');

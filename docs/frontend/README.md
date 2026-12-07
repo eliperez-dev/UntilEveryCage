@@ -775,6 +775,28 @@ creating another localization path or rewriting approved English copy.
 The Portuguese variants share the complete Brazilian Portuguese catalog, with
 European Portuguese wording loaded as a checked set of regional overrides.
 Both assets must load successfully before selecting European Portuguese.
+The selected language is also recorded in the page's top-level query string,
+for example `?lang=fr#/map`. A supported language in an incoming link takes
+precedence over the saved browser preference; otherwise the saved choice or
+English is used. Language changes replace the current URL without changing the
+map/route or creating extra history entries. Hash navigation, shared map/record
+links, reloads and browser history retain or restore the URL's language. A failed
+catalog download leaves the active choice and incoming requested language intact
+for retry. Copied map links retain `lang` while dropping unrelated top-level query
+parameters, as before.
+All translated catalogs share the full source-key set, including Community,
+email, About guide captions/alt text and map-list controls. `npm run check:locales`
+also runs as part of `npm run check` and production builds. It checks key parity,
+nonempty translations and interpolation fields, then scans public `tr()` calls,
+static conditional/derived labels and translated snippet arguments for source
+keys missing from the Spanish source-key catalog. Register new public messages
+there and translate them in every full catalog before merging. Regional overrides
+may only replace registered base keys. Operator/debug and local research-preview
+renderers remain outside the public source scan; dynamic source/user content is
+not treated as interface copy. Story catalogs retain their separate typed and
+placeholder checks. These checks do not replace native-speaker proofreading.
+Dynamic interface statuses such as terrain notices use the `TranslationKey` type
+so new status messages must also be registered before the type check passes.
 
 The map search entry opens the results workspace and uses the interface focus color to mark
 keyboard focus. Public geometry

@@ -29,7 +29,7 @@ test('a V1 bookmark restores the map view and opens its search in memory', async
   await page.goto('./?lat=44.5&lng=-95.1&zoom=8&country=US&state=all&layers=slaughter&search=Example+Farm');
   await expect(page.getByRole('combobox', { name: 'Search across public release records' })).toHaveValue('Example Farm');
   await expectRoute(page, '/map');
-  expect(new URL(page.url()).search).toBe('');
+  expect(new URL(page.url()).search).toBe('?lang=en');
   const params = routePath(page).searchParams;
   for (const [key, value] of Object.entries({ lat: '44.5', lon: '-95.1', z: '7', country: 'US', category: 'slaughter' })) {
     expect(params.get(key)).toBe(value);

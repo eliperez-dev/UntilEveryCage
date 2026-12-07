@@ -1298,5 +1298,13 @@
   "The same facility in the record panel": "Ten sam obiekt w panelu rekordu",
   "The Ernest Fuchs KG record appears on the right with Previous, Next, Copy link, Open full page, and Close Record controls.": "Rekord Ernest Fuchs KG jest widoczny po prawej stronie z przyciskami Poprzedni, Następny, Kopiuj link, Otwórz pełną stronę i Zamknij rekord.",
   "Reports for Oklahoma State University": "Raporty dotyczące Oklahoma State University",
-  "The Research filter is active. The record panel is scrolled to show Open report and Column E narrative links under Annual reports, followed by Inspection reports.": "Filtr Badania jest aktywny. Panel rekordu jest przewinięty tak, aby pokazywał linki Otwórz raport i Opis w kolumnie E w sekcji Raporty roczne, a poniżej sekcję Raporty z inspekcji."
+  "The Research filter is active. The record panel is scrolled to show Open report and Column E narrative links under Annual reports, followed by Inspection reports.": "Filtr Badania jest aktywny. Panel rekordu jest przewinięty tak, aby pokazywał linki Otwórz raport i Opis w kolumnie E w sekcji Raporty roczne, a poniżej sekcję Raporty z inspekcji.",
+  "Records": "Rekordy",
+  "Source-provided coordinate · precision unverified · private rehearsal, not approved": "Współrzędna podana przez źródło · dokładność niezweryfikowana · prywatna próba, bez zatwierdzenia",
+  "Approximate city location · not a facility point": "Przybliżona lokalizacja miasta · nie jest punktem obiektu",
+  "City or postal · no approved map geometry": "Miasto lub kod pocztowy · brak zatwierdzonej geometrii mapy",
+  "Load more records": "Wczytaj więcej rekordów",
+  "Load more ({shown} of {total})": "Wczytaj więcej ({shown} z {total})",
+  "Terrain could not be loaded. The map is shown flat.": "Nie udało się wczytać rzeźby terenu. Mapa jest wyświetlana bez rzeźby terenu.",
+  "Terrain tiles are unavailable. The map is shown flat.": "Kafelki rzeźby terenu są niedostępne. Mapa jest wyświetlana bez rzeźby terenu."
 }

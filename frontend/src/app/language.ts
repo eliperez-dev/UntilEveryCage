@@ -16,8 +16,14 @@ function storedLanguage(): Language {
   try { const value = typeof localStorage === 'undefined' ? null : localStorage.getItem(storageKey); return isLanguage(value) ? value : 'en'; }
   catch { return 'en'; }
 }
-const preferred = storedLanguage();
-let active: Language = preferred === 'es' ? 'es' : 'en';
+export function languageFromUrl(): Language | undefined {
+  if (typeof window === 'undefined') return;
+  const value = new URL(window.location.href).searchParams.get('lang');
+  return isLanguage(value) ? value : undefined;
+}
+const saved = storedLanguage();
+const preferred = languageFromUrl() ?? saved;
+let active: Language = preferred === 'es' || (preferred !== 'en' && saved === 'es') ? 'es' : 'en';
 const selected = writable<Language>(active);
 export const languageLoadState = writable<{ state: 'idle' | 'loading' | 'failed'; requested: Language }>({ state: 'idle', requested: preferred });
 const dictionaries: Partial<Record<Language, LocaleMessages>> = { es };
@@ -46,9 +52,9 @@ async function loadDictionary(value: keyof typeof dictionaryUrls): Promise<Local
     if (!messages || typeof messages !== 'object' || Array.isArray(messages)) throw new Error('Locale invalid');
     const entries = Object.entries(messages);
     if (entries.some(([key, text]) => (base && !Object.hasOwn(base, key)) || typeof text !== 'string' || !text.trim())) throw new Error('Locale invalid');
-    // Every full catalog must cover the established source keys. It may also
-    // translate newer public copy that older locales still show in English.
-    if (!base && Object.keys(es).some(key => !Object.hasOwn(messages, key))) throw new Error('Locale invalid');
+    // Full catalogs share one checked source-key set; regional overrides may
+    // replace only keys from their validated base.
+    if (!base && (entries.length !== Object.keys(es).length || Object.keys(es).some(key => !Object.hasOwn(messages, key)))) throw new Error('Locale invalid');
     failedLoads.delete(value);
     return (base ? { ...base, ...messages } : messages) as LocaleMessages;
   } catch (cause) {
@@ -57,8 +63,16 @@ async function loadDictionary(value: keyof typeof dictionaryUrls): Promise<Local
   }
 }
 let generation = 0;
+let requested = preferred;
+function writeLanguageUrl(value: Language) {
+  if (typeof window === 'undefined') return;
+  const url = new URL(window.location.href);
+  url.searchParams.set('lang', value);
+  if (url.href !== window.location.href) window.history.replaceState(window.history.state, '', url.href);
+}
 export async function selectLanguage(value: Language): Promise<boolean> {
   if (!isLanguage(value)) return false;
+  requested = value;
   const request = ++generation;
   if (value !== 'en' && !dictionaries[value]) {
     languageLoadState.set({ state: 'loading', requested: value });
@@ -69,6 +83,7 @@ export async function selectLanguage(value: Language): Promise<boolean> {
   active = value;
   if (typeof document !== 'undefined') document.documentElement.lang = value;
   try { if (typeof localStorage !== 'undefined') localStorage.setItem(storageKey, value); } catch { /* Preferences may be blocked. */ }
+  writeLanguageUrl(value);
   selected.set(value);
   languageLoadState.set({ state: 'idle', requested: value });
   return true;
@@ -77,7 +92,22 @@ export async function selectLanguage(value: Language): Promise<boolean> {
 export const language = { subscribe: selected.subscribe, set: (value: Language) => { void selectLanguage(value); } };
 if (typeof document !== 'undefined') document.documentElement.lang = active;
 // Do not persist the temporary English fallback over a saved lazy locale.
-export const languageReady = preferred !== active ? selectLanguage(preferred) : Promise.resolve(true);
+export const languageReady = selectLanguage(preferred);
+// App owns the browser listeners. Repeated hash events must not restart a
+// pending request or retry a failed incoming preference behind the user's back.
+export function syncLanguageFromUrl(): Promise<boolean> {
+  const value = languageFromUrl() ?? storedLanguage();
+  if (value !== requested) return selectLanguage(value);
+  if (active === value) writeLanguageUrl(value);
+  return Promise.resolve(active === value);
+}
+// Shared map/private-preview links keep their existing search sanitization.
+export function languageShareHref(href: string, value: Language): string {
+  const url = new URL(href, window.location.href);
+  url.search = '';
+  url.searchParams.set('lang', value);
+  return url.href;
+}
 export function tr(source: string, value: Language = active): string {
   return value === 'en' ? source : dictionaries[value]?.[source as keyof LocaleMessages] ?? source;
 }

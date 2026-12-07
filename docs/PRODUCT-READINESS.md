@@ -147,7 +147,11 @@ graph visualization, record timelines, historical imagery and community accounts
 separate from the launch closeout. Category colours require maintainer agreement.
 Further translations use the existing language system. The current
 interface has eleven locale choices, including Italian, Polish and both Brazilian
-and European Portuguese; some secondary operator and generated API text is
+and European Portuguese. Existing locales cover the recent Community/About/email
+copy; public source-key, catalog and interpolation checks run during builds.
+Shared links carry the selected language, with URL choices taking precedence over
+browser preferences and navigation preserving that choice.
+Native-speaker proofreading remains a follow-up; some secondary operator and generated API text is
 still English. Publication of community data is separate from contribution intake.
 
 ### D6.2 — Backend architecture closure and contract freeze
