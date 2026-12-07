@@ -105,7 +105,8 @@ serialization in `Server-Timing`. These timings stop before HTTP compression
 and client transfer. Each request still checks the current component and
 member eligibility in one read-only transaction. The response serializes
 borrowed boundary geometry directly and uses the latest taxonomy set per
-eligible observation.
+eligible observation. It collects facilities with eligible map points once and
+checks municipality member exclusions against that subset.
 
 The facet cache holds eight identities with LRU eviction and has no time-based
 expiry. A missing or evicted identity uses the existing exact-count list path;

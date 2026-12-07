@@ -510,19 +510,23 @@ pub async fn get(
                 } else {
                     "AND $3::text IS NULL"
                 };
+                // Without a separate mapped subset, a nested anti-join can
+                // rescan every live row for each eligible unmapped member.
                 let query = format!(
                     r#"WITH {cte} live AS MATERIALIZED (
                     SELECT facility_id,source_record_id,observation_id,city,country_code,provenance_source_id,
                       (display_location IS NOT NULL AND display_precision<>'unmapped') AS mapped
                     FROM {view} WHERE release_id=$1 AND facility_id=ANY($4::uuid[])
+                ), mapped AS MATERIALIZED (
+                    SELECT DISTINCT facility_id FROM live WHERE mapped
                 ), eligible AS MATERIALIZED (
                     SELECT p.facility_id,p.source_record_id,p.observation_id,p.city
                     FROM live p WHERE
                       p.country_code=ANY(string_to_array($2,','))
                       AND p.provenance_source_id='br.sif.registered'
                       AND p.city IS NOT NULL AND NOT p.mapped
-                      AND NOT EXISTS(SELECT 1 FROM live mapped
-                        WHERE mapped.facility_id=p.facility_id AND mapped.mapped) {search}
+                      AND NOT EXISTS(SELECT 1 FROM mapped
+                        WHERE mapped.facility_id=p.facility_id) {search}
                 ) SELECT e.facility_id,e.source_record_id,e.city,
                     ARRAY(SELECT DISTINCT a.primary_key
                         FROM (
