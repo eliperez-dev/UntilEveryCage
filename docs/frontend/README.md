@@ -260,8 +260,10 @@ API schemas own supported fields. They are not additional roadmaps.
   list on mobile without moving the camera.
   Each row opens the full record. Back to map restores the view and member list.
   Visible rows load names from the verified public detail projection using
-  bounded requests. Escape, background clicks, camera movement and context
-  changes dismiss the list. Membership uses the current filtered public feed.
+  bounded requests. The list follows the selected point during camera movement.
+  It hides while the point is outside the visible map and reappears when it
+  comes back into view. Escape, background clicks and context changes dismiss
+  the list. Membership uses the current filtered public feed.
   Shared locations retain the same teal count pin and standard shadow at every
   zoom, including inside the native hierarchy. Only different geographic
   locations form cluster bubbles, which expand instead of opening the list.

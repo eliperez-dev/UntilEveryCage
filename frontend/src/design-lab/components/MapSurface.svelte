@@ -242,12 +242,7 @@
       ? [popupLocation.longitude, popupLocation.latitude] as [number, number]
       : mapState.selectedId ? currentOverlapIndex()?.byId.get(mapState.selectedId)?.coordinates : undefined;
     if (!coordinates) { onPopupAnchor?.(null); return; }
-    const location = new maplibregl.LngLat(wrappedMapLongitude(coordinates[0]), coordinates[1]);
-    const point = map.project(location);
-    const { clientWidth, clientHeight } = map.getCanvas();
-    const inViewport = point.x >= 0 && point.x < clientWidth && point.y >= 0 && point.y < clientHeight;
-    const visible = inViewport && !map._camera.transform.isLocationOccluded(location);
-    onPopupAnchor?.(visible ? { x: point.x, y: point.y } : null);
+    onPopupAnchor?.(visiblePopupAnchor(coordinates));
   }
   $effect(() => { if (onPopupAnchor) publishPopupAnchor(); });
   let nativeStyleReady = $state(false);
@@ -332,7 +327,7 @@
   let overlapBadgeIndex: PublicOverlapIndex | undefined;
   let overlapLayoutObserver: ResizeObserver | undefined;
   let overlapLayoutFrame: number | undefined;
-  let overlapList = $state.raw<{ members: readonly OverlapMember[]; anchor: ScreenPoint; bounds: OverlapBounds; triggerId: string; restored: boolean } | null>(null);
+  let overlapList = $state.raw<{ members: readonly OverlapMember[]; anchor: ScreenPoint | null; bounds: OverlapBounds; triggerId: string } | null>(null);
   const overlapMunicipality = $derived.by(() => {
     const members = overlapList?.members;
     const group = members?.[0] && municipalitiesByMember.get(members[0].id);
@@ -387,6 +382,24 @@
   function projectOverlap(coordinates: [number, number]): ScreenPoint {
     return map!.project([wrappedMapLongitude(coordinates[0]), coordinates[1]]);
   }
+  function visiblePopupAnchor(coordinates: [number, number]): ScreenPoint | null {
+    if (!map) return null;
+    const location = new maplibregl.LngLat(wrappedMapLongitude(coordinates[0]), coordinates[1]);
+    const point = map.project(location);
+    const { clientWidth, clientHeight } = map.getCanvas();
+    const inViewport = point.x >= 0 && point.x < clientWidth && point.y >= 0 && point.y < clientHeight;
+    return inViewport && !map._camera.transform.isLocationOccluded(location) ? point : null;
+  }
+  function publishSelectionAnchors() {
+    publishPopupAnchor();
+    const list = overlapList;
+    if (!active || !map || !list) return;
+    const coordinates = list.members[0]!.coordinates;
+    const anchor = coarseOverlapOpen() ? projectOverlap(coordinates) : visiblePopupAnchor(coordinates);
+    if (anchor?.x === list.anchor?.x && anchor?.y === list.anchor?.y) return;
+    overlapList = { ...list, anchor };
+    if (Boolean(anchor) !== Boolean(list.anchor)) onOverlapOpenChange?.(Boolean(anchor));
+  }
   function overlapBounds(): OverlapBounds {
     const rect = host.getBoundingClientRect();
     const bounds = { left: 12, top: 12, right: host.clientWidth - 12, bottom: host.clientHeight - 12 };
@@ -416,10 +429,10 @@
     for (const target of [workspace?.querySelector('.map-toolbar'), host.querySelector('.maplibregl-ctrl-attrib')])
       if (target) overlapLayoutObserver.observe(target);
   }
-  function openOverlap(members: readonly OverlapMember[], anchor: ScreenPoint, triggerId = members[0]?.id, restored = false): boolean {
+  function openOverlap(members: readonly OverlapMember[], anchor: ScreenPoint, triggerId = members[0]?.id): boolean {
     if (members.length < 2 || !map) return false;
     closeOverlapList();
-    overlapList = { members, anchor, bounds: overlapBounds(), triggerId: triggerId ?? members[0]!.id, restored };
+    overlapList = { members, anchor, bounds: overlapBounds(), triggerId: triggerId ?? members[0]!.id };
     onOverlapOpenChange?.(true);
     observeOverlapLayout();
     syncSelectedMunicipalityArea(map);
@@ -448,7 +461,7 @@
     if (!group || group.length < 2) return;
     const point = projectOverlap(group[0]!.coordinates);
     if (point.x < 0 || point.x > host.clientWidth || point.y < 0 || point.y > host.clientHeight) return;
-    if (openOverlap(group, point, group[0]!.id, true)) onOverlapRestored?.();
+    if (openOverlap(group, point)) onOverlapRestored?.();
   }
   $effect(() => {
     if (active && restoreOverlapId && !municipalityLoading) void tick().then(restoreOverlapList);
@@ -2271,15 +2284,10 @@
     }
     map = instance;
     setCameraLock(instance, terrainMode === 'disabled');
-    instance.on("move", () => {
-      publishPopupAnchor();
-      if (coarseOverlapOpen() && overlapList) {
-        overlapList = { ...overlapList, anchor: projectOverlap(overlapList.members[0]!.coordinates) };
-      }
-    });
-    instance.on("resize", publishPopupAnchor);
-    instance.on("idle", publishPopupAnchor);
-    publishPopupAnchor();
+    instance.on("move", publishSelectionAnchors);
+    instance.on("resize", publishSelectionAnchors);
+    instance.on("idle", publishSelectionAnchors);
+    publishSelectionAnchors();
     instance.on('click', () => { if (!coarseOverlapOpen()) closeOverlapList(); });
     const dismissOverlap = (event: KeyboardEvent) => {
       if (!active || event.key !== 'Escape') return;
@@ -2384,9 +2392,6 @@
       }
     });
     instance.on("movestart", (event: any) => {
-      // A retained map emits a synthetic move when its canvas is resized on
-      // return. Keep the restored list through that layout work.
-      if (!coarseOverlapOpen() && (!overlapList?.restored || event?.originalEvent)) closeOverlapList();
       overlapKeyboardSignature = ''; overlapKeyboardMarkers = [];
       nativeMotionController?.onMoveStart();
       if (event?.originalEvent) { pendingSelectionFocus = null; selectionFocus = null; }
@@ -2487,11 +2492,7 @@
     });
     instance.on("moveend", () => {
       overlapKeyboardNeedsRefresh = true;
-      if (overlapList && (overlapList.restored || coarseOverlapOpen())) {
-        const anchor = projectOverlap(overlapList.members[0]!.coordinates);
-        if (!coarseOverlapOpen() && (anchor.x < 0 || anchor.x > host.clientWidth || anchor.y < 0 || anchor.y > host.clientHeight)) closeOverlapList();
-        else overlapList = { ...overlapList, anchor, bounds: overlapBounds() };
-      }
+      refreshOverlapLayout();
       if (settlingSelectionFocus) return;
       activeFlight = false;
       updateTerrainForCamera();
@@ -2735,8 +2736,8 @@
     <button class="overlap-keyboard-marker" type="button" data-overlap-key={marker.id}
       style:left={`${marker.point.x}px`} style:top={`${marker.point.y - 22}px`}
       aria-label={`${marker.count.toLocaleString($language)} ${tr('Records at this map point', $language)}`}
-      aria-expanded={overlapList?.triggerId === marker.id} aria-controls={overlapList ? 'public-overlap-panel' : undefined}
-      tabindex={overlapList ? -1 : 0} onclick={() => openOverlapBadge(marker.id)}></button>
+      aria-expanded={!!overlapList?.anchor && overlapList.triggerId === marker.id} aria-controls={overlapList?.anchor ? 'public-overlap-panel' : undefined}
+      tabindex={overlapList?.anchor ? -1 : 0} onclick={() => openOverlapBadge(marker.id)}></button>
   {/each}
   {#if overlapList && overlapRecordHref}
     {#key overlapList.triggerId}

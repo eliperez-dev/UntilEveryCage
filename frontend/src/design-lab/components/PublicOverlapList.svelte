@@ -8,7 +8,7 @@
 
   let { members, anchor, bounds, resolveLabel, hrefFor, onclose, title: titleOverride }: {
     members: readonly OverlapMember[];
-    anchor: ScreenPoint;
+    anchor: ScreenPoint | null;
     bounds: OverlapBounds;
     resolveLabel?: PublicPinSummaryResolver | undefined;
     hrefFor(id: string): string;
@@ -16,7 +16,7 @@
     title?: string;
   } = $props();
 
-  const frame = $derived(overlapPanelFrame(bounds, anchor, members.length));
+  const frame = $derived(anchor ? overlapPanelFrame(bounds, anchor, members.length) : null);
   const title = $derived(titleOverride ?? tr('Records at this map point', $language));
   let list: HTMLUListElement;
   let labels = $state<Record<string, PublicPinSummary | null>>({});
@@ -91,9 +91,9 @@
   });
 </script>
 
-<section class="public-overlap-panel" id="public-overlap-panel" aria-labelledby="public-overlap-title"
-  style:--overlap-left={`${frame.left}px`} style:--overlap-top={`${frame.top}px`}
-  style:--overlap-width={`${frame.width}px`} style:--overlap-height={`${frame.maxHeight}px`} style:--map-toolbar-bottom={`${bounds.top}px`}>
+<section class="public-overlap-panel" id="public-overlap-panel" aria-labelledby="public-overlap-title" hidden={!frame}
+  style:--overlap-left={frame && `${frame.left}px`} style:--overlap-top={frame && `${frame.top}px`}
+  style:--overlap-width={frame && `${frame.width}px`} style:--overlap-height={frame && `${frame.maxHeight}px`} style:--map-toolbar-bottom={`${bounds.top}px`}>
   <header>
     <h2 id="public-overlap-title">{members.length.toLocaleString($language)} {title}</h2>
     <button class="close" type="button" aria-label={tr('Close overlapping records', $language)} onclick={onclose}>×</button>
@@ -125,6 +125,7 @@
 </section>
 
 <style>
+  .public-overlap-panel[hidden] { display: none; }
   .public-overlap-panel {
     position: absolute;
     z-index: 5;

@@ -113,6 +113,20 @@ for (const mobile of [false, true]) test(`overlap marker opens its records with 
   }
   expect(await camera(page)).toEqual(before);
   await page.screenshot({ path: info.outputPath(mobile ? 'overlap-phone.png' : 'overlap-desktop.png') });
+  await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.panBy([72, -36], { duration: 0 }));
+  await expect(overlap(page)).toBeVisible();
+  await expect(members(page).nth(1)).toContainText('Synthetic facility 2');
+  if (!mobile) expect((await overlap(page).boundingBox())!.x).not.toBeCloseTo(frame.x, 0);
+  await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.jumpTo({ zoom: 13 }));
+  await expect(overlap(page)).toBeVisible();
+  await page.evaluate(() => {
+    const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
+    map.panBy([map.getCanvas().clientWidth * 2, 0], { duration: 0 });
+  });
+  await expect(overlap(page)).toBeHidden();
+  await page.evaluate(center => (window as any).__UEC_LOCAL_PREVIEW_MAP__.jumpTo({ center, zoom: 12 }), point);
+  await expect(overlap(page)).toBeVisible();
+  await expect(members(page)).toHaveCount(8);
   await members(page).nth(1).click();
   await expect(overlap(page)).toHaveCount(0);
   await expect.poll(() => new URL(page.url()).hash).toContain(`#/records/${id(2)}`);
@@ -195,6 +209,9 @@ test('shared locations keep the teal pin and shadow below the clustering cutoff'
   await clickPoint(page, 22);
   await expect(members(page)).toHaveCount(18);
   expect(await camera(page)).toEqual(before);
+  await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.panBy([72, -36], { duration: 0 }));
+  await expect(overlap(page)).toBeVisible();
+  await expect(members(page)).toHaveCount(18);
 });
 
 test('new query membership clears the old overlap and count', async ({ page }) => {
