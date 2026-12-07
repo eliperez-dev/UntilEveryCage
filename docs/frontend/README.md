@@ -1174,8 +1174,10 @@ rendering; animation frame and freeze limits remain explicit.
 Freeze checks compare the last painted overlay's camera pose with the current
 camera, and include a deliberately stale overlay as a negative control.
 If a new zoom starts during a short playing cue, finish that cue without resetting
-its progress. Native pins update during the 800 ms pause after it ends. Debug
-controls tune the pause from 0–2,000 ms. Cluster-click zoom and cluster animations
+its progress. A continuing zoom-out holds the result of its early merge, then
+merges once into the final layout after the camera settles and the 800 ms pause
+has elapsed. Newly visible, unrelated marks still paint natively. Debug controls
+tune the pause from 0–2,000 ms. Cluster-click zoom and cluster animations
 both default to 300 ms, with at most 1,200 animated marks in total. Debug
 controls tune animation duration from 0–400 ms (0 disables it), the mark cap from
 50–2,000, and camera idle delay from 0–500 ms (default 0). The bounded worker

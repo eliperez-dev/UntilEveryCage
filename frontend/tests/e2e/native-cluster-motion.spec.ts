@@ -86,11 +86,15 @@ for (const pitch of [0, 60]) test(`zoom-out checkpoints retain actual painted pi
   await fixture(page, undefined, false, 'spread');
   await page.evaluate(pitch => (window as any).__UEC_LOCAL_PREVIEW_MAP__.jumpTo({ zoom: 5, pitch }), pitch);
   await page.waitForFunction(() => { const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__; return !map.isMoving() && map.isSourceLoaded('locations'); });
-  await page.evaluate(async () => {
+  await page.evaluate(async pitch => {
     const url = performance.getEntriesByType('resource').find(entry => entry.name.includes('/nativeClusterMotion.ts'))?.name;
     const { NativeClusterMotionController } = await import(url!);
     const original = NativeClusterMotionController.prototype.draw;
-    const samples: { painted: boolean; moving: boolean }[] = []; (window as any).__checkpointPixels = samples;
+    const checkpoints: boolean[] = [];
+    const cues: { startedAt: number; completedAt?: number; moving: boolean }[] = [];
+    const observed = new Map<any, (typeof cues)[number]>();
+    const sample = { checkpoints, cues, settledAt: 0 }; (window as any).__checkpointPixels = sample;
+    (window as any).__UEC_LOCAL_PREVIEW_MAP__.once('moveend', () => { sample.settledAt = performance.now(); });
     NativeClusterMotionController.prototype.draw = function () {
       const map = this.options.getMap(), motion = this.motion;
       const finishing = motion?.direction === 'merge' && this.queued && motion.startedAt !== undefined && performance.now() - motion.startedAt >= this.options.duration();
@@ -99,19 +103,30 @@ for (const pitch of [0, 60]) test(`zoom-out checkpoints retain actual painted pi
         return point.x > 40 && point.y > 40 && point.x < canvas.clientWidth - 40 && point.y < canvas.clientHeight - 40;
       });
       original.call(this);
+      if (motion?.direction === 'merge' && motion.startedAt !== undefined) {
+        let cue = observed.get(motion);
+        if (!cue) {
+          cue = { startedAt: motion.startedAt, moving: map.isZooming() };
+          observed.set(motion, cue); cues.push(cue);
+        }
+        cue.completedAt = motion.completedAt;
+      }
       if (visibleParent) {
         const canvas = this.canvas, pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
-        samples.push({ painted: pixels.some((value: number, index: number) => index % 4 === 3 && value > 0), moving: map.isZooming() });
+        checkpoints.push(pixels.some((value: number, index: number) => index % 4 === 3 && value > 0));
       }
     };
-    (window as any).__UEC_LOCAL_PREVIEW_MAP__.easeTo({ zoom: 2, duration: 1600 });
-  });
+    (window as any).__UEC_LOCAL_PREVIEW_MAP__.easeTo({ zoom: 2, duration: pitch ? 2000 : 850, easing: (t: number) => t });
+  }, pitch);
   await page.waitForFunction(() => !(window as any).__UEC_LOCAL_PREVIEW_MAP__.isMoving() && !document.querySelector('.native-cluster-motion')?.hasAttribute('data-phase'));
-  const samples = await page.evaluate(() => (window as any).__checkpointPixels as { painted: boolean; moving: boolean }[]);
-  await testInfo.attach('merge-checkpoint-pixels', { body: JSON.stringify(samples), contentType: 'application/json' });
-  expect(samples.length).toBeGreaterThan(0);
-  expect(samples.some(sample => sample.moving)).toBe(true);
-  expect(samples.every(sample => sample.painted)).toBe(true);
+  const { checkpoints, cues, settledAt } = await page.evaluate(() => (window as any).__checkpointPixels);
+  await testInfo.attach('merge-checkpoint-pixels', { body: JSON.stringify({ checkpoints, cues, settledAt }), contentType: 'application/json' });
+  expect(checkpoints).toContain(true);
+  expect(checkpoints).not.toContain(false);
+  expect(cues).toHaveLength(2);
+  expect(cues[0].moving).toBe(true);
+  expect(cues[1].moving).toBe(false);
+  expect(cues[1].startedAt).toBeGreaterThanOrEqual(Math.max(settledAt, cues[0].completedAt + 800));
 });
 
 test('world-scale splits and merges draw every visible copy of masked cluster identities', async ({ page }, testInfo) => {

@@ -105,6 +105,7 @@ export class NativeClusterMotionController {
   private motion: Motion | undefined;
   private lastCompletedAt = -Infinity;
   private resumeAfterCooldown = false;
+  private settleAfterMerge = false;
   private checkpointPending = false;
   private queued = false;
   private targetZoom = 0;
@@ -189,7 +190,7 @@ export class NativeClusterMotionController {
   onZoomStart(): void {
     this.projected.clear(); this.frameScales.clear();
     this.handoff?.finish();
-    if (this.coolingDown()) {
+    if (!this.settleAfterMerge && this.cooldownRemaining() > 0) {
       this.cancel(false, 'cooldown');
       this.resumeAfterCooldown = true;
       return;
@@ -251,7 +252,7 @@ export class NativeClusterMotionController {
       if (this.motion) this.draw();
       else if (this.resumeAfterCooldown) {
         if (!this.options.getMap()?.isZooming()) this.resumeAfterCooldown = false;
-        else if (!this.coolingDown()) this.onZoomStart();
+        else if (this.cooldownRemaining() <= 0) this.onZoomStart();
       }
       return;
     }
@@ -297,14 +298,17 @@ export class NativeClusterMotionController {
       if (!map.isZooming()) this.settledAt ??= performance.now();
       return;
     }
-    // Merge each placed scene during zoom-out. Holding a high-detail snapshot
-    // until zoomend leaves a dense island inside an already-coarse map.
+    // Make one early merge to retire the dense starting scene. After that cue,
+    // keep its painted destination and pair once against the settled camera.
     const idleDelay = Math.max(0, Math.min(500, this.options.idleDelay?.() ?? DEFAULT_CLUSTER_IDLE_MS));
     const zooming = map.isZooming();
-    const mergingDuringZoom = zooming && this.liveMerge && map.getZoom() < this.zoom - .01 && idleDelay === 0;
+    const mergingDuringZoom = !this.settleAfterMerge && zooming && this.liveMerge && map.getZoom() < this.zoom - .01 && idleDelay === 0;
     if (!mergingDuringZoom && (zooming || map.isMoving())) return;
     this.settledAt ??= performance.now();
-    const remaining = idleDelay - (performance.now() - this.settledAt);
+    const remaining = Math.max(
+      idleDelay - (performance.now() - this.settledAt),
+      this.settleAfterMerge ? this.cooldownRemaining() : 0,
+    );
     if (remaining > 0 && !mergingDuringZoom) {
       this.report('settling');
       if (this.idleTimer === undefined) this.idleTimer = setTimeout(() => { this.idleTimer = undefined; this.onRender('timer'); }, remaining);
@@ -383,6 +387,7 @@ export class NativeClusterMotionController {
       const visibleMarks = new Set([...after.keys(), ...participantKeys]).size;
       if ((!pairs.length && !appearing.length) || visibleMarks > this.markLimit() || performance.now() - started > pairingBudget || !this.allowed()) { this.cancel(false, !pairs.length ? 'no-lineage' : visibleMarks > this.markLimit() ? 'density-limit' : 'pairing-timeout'); return; }
       this.armed = mergingDuringZoom;
+      this.settleAfterMerge = false;
       this.emptyLineageZoom = undefined;
       this.queued = mergingDuringZoom;
       const destination = new Map(before);
@@ -411,6 +416,7 @@ export class NativeClusterMotionController {
     const retainCanvas = !clearImages && reason !== 'data-change' && (this.hidden.size > 0 || this.heldDrawn || Boolean(this.motion));
     this.generation++; this.armed = false; this.pending = false; this.before = undefined; this.queued = false;
     this.resumeAfterCooldown = false;
+    this.settleAfterMerge = false;
     this.emptyLineageZoom = undefined;
     this.presentNodes = new Map();
     clearTimeout(this.settleTimeout); this.settleTimeout = undefined; this.after = undefined;
@@ -453,13 +459,14 @@ export class NativeClusterMotionController {
   }
 
   private allowed(): boolean { return this.options.enabled() && !this.options.reducedMotion() && this.options.duration() > 0; }
-  private coolingDown(): boolean {
-    return performance.now() - this.lastCompletedAt < (this.options.cooldown?.() ?? DEFAULT_CLUSTER_COOLDOWN_MS);
+  private cooldownRemaining(): number {
+    return (this.options.cooldown?.() ?? DEFAULT_CLUSTER_COOLDOWN_MS) - (performance.now() - this.lastCompletedAt);
   }
 
   /** No hierarchy changed: hand the matching snapshot back without a blank frame. */
   private revealSnapshot(): void {
     this.report('unchanged');
+    this.settleAfterMerge = false;
     this.armed = false; this.before = undefined;
     if (this.frame !== undefined) cancelAnimationFrame(this.frame);
     this.frame = undefined;
@@ -763,7 +770,9 @@ export class NativeClusterMotionController {
         this.lastCompletedAt = now;
       }
       if (this.checkpointPending) return;
-      if (this.queued && this.before && !this.coolingDown()) {
+      const coolingDown = this.cooldownRemaining() > 0;
+      if (this.queued && this.before && (!coolingDown || motion.direction === 'merge')) {
+        this.settleAfterMerge = coolingDown;
         this.queued = false; this.checkpointPending = true;
         this.mask(new Set(this.before.keys()), true);
         // This can run in an animation RAF, between native map paints. Keep
@@ -777,8 +786,7 @@ export class NativeClusterMotionController {
         });
         return;
       }
-      // Keep the camera and native pins live during the pause. Do not replay
-      // an older clustering step after the user has moved beyond it.
+      // Hand off settled cues and any queued split during the pause.
       if (this.queued) this.resumeAfterCooldown = true;
       this.queued = false; this.armed = false; this.before = undefined;
       if (!this.handoff) this.unmask(true);
