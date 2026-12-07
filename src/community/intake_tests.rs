@@ -78,11 +78,13 @@ async fn postgres_intake_and_moderator_authorship() {
         "kind":"reply","parent_contribution_id":topic["contribution_id"],"description":"Synthetic staff reply.","consent":true,"publication_consent":true
     }})),Some(&token)).await;
     assert_eq!(status,StatusCode::CREATED);
-    let reply_id=reply["submission_id"].as_str().unwrap();publish(&app,reply_id,"reply",&token).await;
+    let reply_id=reply["submission_id"].as_str().unwrap();let reply_post=publish(&app,reply_id,"reply",&token).await;
     let (status,replies)=call(&app,&format!("/api/community/contributions/{}/replies",topic["contribution_id"].as_str().unwrap()),None,None).await;
     assert_eq!(status,StatusCode::OK);assert_eq!(replies["contributions"][0]["author_role"],"moderator");
-    for id in [visitor_id,staff_id,reply_id] {
+    for id in [visitor_id,staff_id] {
         let (status,_)=call(&app,&format!("/api/private/community/submissions/{id}/disposition"),Some(json!({"action":"remove","reason_code":"privacy"})),Some(&token)).await;
         assert_eq!(status,StatusCode::OK);
     }
+    let (status,_)=call(&app,&format!("/api/community/contributions/{}",reply_post["contribution_id"].as_str().unwrap()),None,None).await;
+    assert_eq!(status,StatusCode::NOT_FOUND);
 }
