@@ -78,7 +78,12 @@ if (typeof originalGetSource === 'function') {
       return installNativeClusterMetadata(originalFactory.call(this, data, parameters));
     };
     let publicData: Parameters['data'];
+    let loadGeneration = 0;
+    let saveTimer: ReturnType<typeof setTimeout> | undefined;
     source.loadAndProcessGeoJSON = async function(parameters, controller) {
+      const generation = ++loadGeneration;
+      clearTimeout(saveTimer);
+      saveTimer = undefined;
       const started = performance.now();
       const transport = decodePublicMapTransport(parameters.data);
       if (parameters.data) parameters.data = transport.data as NonNullable<Parameters['data']>;
@@ -132,17 +137,27 @@ if (typeof originalGetSource === 'function') {
       const loading = performance.now();
       const result = await originalLoad.call(this, parameters, controller);
       timings.nativeLoadMs = performance.now() - loading;
-      if (controller.signal.aborted) return result;
+      if (controller.signal.aborted || generation !== loadGeneration) return result;
       if (!key || !writable) { report('unavailable', 'storage-unavailable'); return result; }
-      try {
-        // The freshly built, pinned native engine is trusted. Fully validate
-        // persisted bytes when restoring, rather than walking the tree twice.
-        const snapshot = exportClusterIndex(this._geoJSONIndex, false, false);
-        if (snapshot) {
-          const stored = await writeClusterIndex(key, snapshot, epoch, identity, controller.signal, bytes => { storedBytes = bytes; }, parameters.data?.features);
-          if (!controller.signal.aborted) report(stored ? 'stored' : 'unavailable', stored ? undefined : 'cleared-during-build', stored ? storedBytes : undefined);
-        } else report('unavailable', 'invalid-snapshot');
-      } catch (error) { report('unavailable', indexCacheFailureReason(error)); }
+      const builtIndex = this._geoJSONIndex;
+      const snapshotKey = key;
+      const canStore = () => !controller.signal.aborted && generation === loadGeneration
+        && tuning.get(identity.session)?.enabled !== false;
+      // Let MapLibre request its first tiles before packing a disk snapshot.
+      saveTimer = setTimeout(async () => {
+        saveTimer = undefined;
+        const latestSettings = tuning.get(identity.session);
+        if (!canStore() || this._geoJSONIndex !== builtIndex) return;
+        if (latestSettings) identity.maxMiB = latestSettings.maxMiB;
+        try {
+          // Fully validate persisted bytes on restore. The freshly built index
+          // belongs to the pinned native engine.
+          const snapshot = exportClusterIndex(builtIndex, false, false);
+          if (!snapshot) { report('unavailable', 'invalid-snapshot'); return; }
+          const stored = await writeClusterIndex(snapshotKey, snapshot, epoch, identity, canStore, bytes => { storedBytes = bytes; }, parameters.data?.features);
+          if (canStore()) report(stored ? 'stored' : 'unavailable', stored ? undefined : 'cleared-during-build', stored ? storedBytes : undefined);
+        } catch (error) { if (canStore()) report('unavailable', indexCacheFailureReason(error)); }
+      }, 200);
       return result;
     };
     return source;

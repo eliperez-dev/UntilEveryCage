@@ -128,9 +128,10 @@ export async function readClusterIndex(key: string, maxMiB = 64, currentInput?: 
   } finally { db.close(); }
 }
 
-export async function writeClusterIndex(key: string, snapshot: ClusterIndexSnapshot, epoch: number, identity: IndexCacheIdentity, signal?: AbortSignal, onStoredBytes?: (bytes: number) => void, currentInput?: readonly unknown[]): Promise<boolean> {
+export async function writeClusterIndex(key: string, snapshot: ClusterIndexSnapshot, epoch: number, identity: IndexCacheIdentity, canStore: () => boolean, onStoredBytes?: (bytes: number) => void, currentInput?: readonly unknown[]): Promise<boolean> {
   // Finish the immutable capture synchronously before yielding to another load.
   const packed = await encodeStoredClusterIndex(snapshot, currentInput);
+  if (!canStore()) return false;
   // Bound the persisted payload before opening a transaction. Array buffers are
   // counted separately because JSON represents them as empty objects.
   const bytes = storedClusterIndexBytes(packed);
@@ -146,7 +147,7 @@ export async function writeClusterIndex(key: string, snapshot: ClusterIndexSnaps
       const current = store.get('epoch');
       let stored = false;
       current.onsuccess = () => {
-        if (!signal?.aborted && (current.result ?? 0) === epoch) {
+        if (canStore() && (current.result ?? 0) === epoch) {
           const scope = cacheScope(identity);
           const previous = knownSlots(catalog.result);
           const slots = keepSlots([{ key, bytes, scope }, ...previous.filter(slot => slot.key !== key && slot.scope === scope)], budget);

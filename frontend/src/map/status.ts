@@ -116,7 +116,7 @@ export function createMapStatus(options: { now?: () => number; autoTick?: boolea
     } else {
       selected = null;
     }
-    const visible = pending.filter(([, entry]) => entry.kind === 'dataset' || now() - entry.started >= MAP_STATUS_TIMING.showAfter);
+    const visible = pending.filter(([, entry]) => at - entry.started >= MAP_STATUS_TIMING.showAfter);
     if (active && animate) {
       if (pageVisible && (at - lastFrame >= 1000 / settings.renderHz || !animatedNotice && visible.length > 0)) {
         const current = animation.present(visible.map(([, entry]) => entry.order), at, settings);

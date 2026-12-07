@@ -15,6 +15,28 @@ export function clusterFilteredPopulation(count: number, override: boolean | nul
   return override ?? count >= threshold;
 }
 
+/** Within the same verified feed, filtering reuses native features but can
+ * regenerate the flat municipality reference features. */
+export function sameVisibleMapFeatures(previous: JsonMapCollection | undefined, next: JsonMapCollection): boolean {
+  if (!previous) return false;
+  if (previous.features === next.features) return true;
+  return previous.features.length === next.features.length && next.features.every((feature, index) => {
+    const before = previous.features[index]!;
+    if (before === feature) return true;
+    if (feature.properties.precision !== 'locality_reference_coarse'
+      || before.properties.precision !== 'locality_reference_coarse' || before.id !== feature.id
+      || before.geometry.coordinates[0] !== feature.geometry.coordinates[0]
+      || before.geometry.coordinates[1] !== feature.geometry.coordinates[1]) return false;
+    const keys = Object.keys(feature.properties);
+    return keys.length === Object.keys(before.properties).length && keys.every(key => {
+      const old = before.properties[key];
+      const value = feature.properties[key];
+      return Object.hasOwn(before.properties, key) && (old === value
+        || (Array.isArray(old) && Array.isArray(value) && old.length === value.length && value.every((item, i) => item === old[i])));
+    });
+  });
+}
+
 /** IDs come from the complete, identity-validated public matches endpoint. */
 export function maskPublicMapMatches(
   collection: JsonMapCollection,

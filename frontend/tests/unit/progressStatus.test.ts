@@ -11,12 +11,13 @@ function setup() {
 it('finishes at a fixed rate, holds 100 and never exposes private request contexts', () => {
   const { status, tick, read } = setup();
   status.observe('dataset', { kind:'dataset', context:'private-query-sentinel', state:'loading', progress:{ready:0,total:1} });
+  tick(400);
   expect(read()).toMatchObject({percent:0,iteration:1});
   status.observe('dataset', { kind:'dataset', context:'private-query-sentinel', state:'ready' });
-  tick(250); expect(read()?.percent).toBe(50);
-  tick(500); expect(read()?.percent).toBe(100);
-  tick(540); expect(read()?.percent).toBe(100);
-  tick(600); expect(read()).toBeNull();
+  tick(650); expect(read()?.percent).toBe(50);
+  tick(900); expect(read()?.percent).toBe(100);
+  tick(940); expect(read()?.percent).toBe(100);
+  tick(1000); expect(read()).toBeNull();
   expect(JSON.stringify(status.diagnostics())).not.toContain('sentinel');
 });
 it('keeps index phases on one pass and numbers the next actual build', () => {
@@ -56,13 +57,14 @@ it('does not run a high-frequency timer and stops its display clock while hidden
 it('keeps loading and completion progress running beside an independent warning', () => {
   const { status, tick } = setup();
   status.observe('dataset', {kind:'dataset',context:'a',state:'loading',progress:{ready:0,total:1}});
+  tick(400);
   status.warning('imagery', 'imagery-failed');
   expect(get(status.warningNotice)?.issue).toBe('imagery-failed');
   expect(get(status.loadingNotice)?.percent).toBe(0);
   status.observe('dataset', {kind:'dataset',context:'a',state:'ready'});
-  tick(250); expect(get(status.loadingNotice)?.percent).toBe(50);
-  tick(500); expect(get(status.loadingNotice)?.percent).toBe(100);
-  tick(600); expect(get(status.loadingNotice)).toBeNull();
+  tick(650); expect(get(status.loadingNotice)?.percent).toBe(50);
+  tick(900); expect(get(status.loadingNotice)?.percent).toBe(100);
+  tick(1000); expect(get(status.loadingNotice)).toBeNull();
   expect(get(status.warningNotice)?.issue).toBe('imagery-failed');
   status.clear('imagery'); expect(get(status.warningNotice)).toBeNull();
 });
