@@ -289,14 +289,17 @@
         const manifest = $publicReleaseManifestIdentity;
         const includeMapMatches = reset && manifest !== null && (canSearchRecords(query) || labState.searchScope !== null);
         const filters = publicSearchFilters({ ...labState, query });
+        const deferTotal = manifest !== null && canSearchRecords(filters.q ?? '');
         const pageFilters = { ...filters, cursor: reset ? undefined : nextCursor ?? undefined, limit: PUBLIC_SEARCH_PAGE_SIZE };
-        const page = await retrySearchBusy(() => publicLocationRepository.list('official', pageFilters, controller.signal, releaseId, includeMapMatches), controller.signal);
+        const page = await retrySearchBusy(() => publicLocationRepository.list(
+          'official', pageFilters, controller.signal, releaseId, includeMapMatches, deferTotal,
+        ), controller.signal);
         if (controller.signal.aborted || requestedIdentity !== $publicReleaseIdentity) return;
         const mapped = page.locations.map(mapPublicLocation);
         apiRecords = reset ? mapped : [...new Map([...apiRecords, ...mapped].map(record => [record.id, record])).values()];
         apiRecordsIdentity = requestedIdentity; apiRecordsSearchKey = JSON.stringify(filters);
         nextCursor = page.nextCursor;
-        candidateTotalCount = page.totalCount ?? null;
+        if (reset || page.totalCount !== undefined) candidateTotalCount = page.totalCount ?? null;
         if (manifest && page.mapMatches !== undefined) {
           try {
             const matches = parsePublicMapMatches(page.mapMatches, manifest);
@@ -452,6 +455,9 @@
         if (controller.signal.aborted || matchesAbort !== controller || $publicReleaseManifestIdentity?.releaseId !== identity.releaseId || $publicReleaseManifestIdentity.manifestSha256 !== identity.manifestSha256 || $publicReleaseManifestIdentity.suppressionGeneration !== identity.suppressionGeneration) return;
         mapMatchingIds = matches.facilityIds;
         mapMatchesSearchKey = JSON.stringify([identity.releaseId, identity.manifestSha256, identity.suppressionGeneration, filters]);
+        if (apiRecordsIdentity === $publicReleaseIdentity && apiRecordsSearchKey === JSON.stringify(filters)) {
+          candidateTotalCount = matches.totalCount;
+        }
         mapMatchesStatus = 'ready';
       }).catch(() => {
         if (controller.signal.aborted || matchesAbort !== controller) return;

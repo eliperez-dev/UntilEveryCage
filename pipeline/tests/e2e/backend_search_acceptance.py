@@ -63,6 +63,35 @@ class BackendSearchAcceptance(unittest.TestCase):
             self.compare("legacy literal search", q=query, limit=7)
             self.compare("legacy search map membership", "/api/v2/map/matches", q=query)
 
+    def test_deferred_text_pages_match_exact_search(self):
+        baseline, candidate = self.origins
+        cases = [
+            {"q": "processing"}, {"q": "farm"}, {"q": "farm%"},
+            {"q": "farm_"}, {"q": "farm\\"}, {"q": "backend-no-match-98e28f40"},
+            {"q": "farm", "country_code": self.countries[0]},
+            {"q": "processing", "category_keys": "processing_and_preparation"},
+        ]
+        for index, filters in enumerate(cases):
+            def compare_page(**paging):
+                params = {**self.base, **filters, "limit": 7, **paging}
+                exact = self.get(baseline, "/api/v2/locations", params)
+                deferred = self.get(candidate, "/api/v2/locations", {
+                    **params, "defer_total": "true", "include_map_matches": "true",
+                })
+                self.assertTrue(exact["data"] == deferred["data"], f"case {index}: page rows differ")
+                self.assertTrue(exact["meta"]["next_cursor"] == deferred["meta"]["next_cursor"],
+                                f"case {index}: cursor differs")
+                self.assertNotIn("total_count", deferred["meta"])
+                self.assertNotIn("map_matches", deferred["meta"])
+                return exact
+
+            first = compare_page()
+            if first["meta"]["next_cursor"]:
+                compare_page(cursor=first["meta"]["next_cursor"])
+                compare_page(offset=3)
+            matches = self.get(candidate, "/api/v2/map/matches", {**self.base, **filters})
+            self.assertEqual(matches["meta"]["total_count"], first["meta"]["total_count"])
+
     def test_bbox_radius_and_mapped_membership(self):
         point_page = self.compare("mapped sample", display_precision="exact,source_reported,approximate", limit=1)
         self.assertTrue(bool(point_page["data"]), "v0 has no suitable public point")
