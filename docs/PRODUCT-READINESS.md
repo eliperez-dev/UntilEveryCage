@@ -133,6 +133,8 @@ October 27 snapshots were never published and are not the current release.
   suppression/pagination tests, browser recovery checks and compatibility with
   the previous binary passed. Full counts/map matching still require separate
   work; local timings do not establish a production latency guarantee.
+  A global, common-word typo exceeded the 12-second production query limit;
+  narrower text or country filters remain necessary for such broad refinements.
 
 - Combined-filter lists and filtered facet queries retain the exact-count path.
   The global-category repair does not accelerate arbitrary combinations of

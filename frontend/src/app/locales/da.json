@@ -1349,5 +1349,6 @@
   "{count} shown · searching for similar matches…": "{count} vist · søger efter lignende resultater…",
   "{count} shown · counting matches…": "{count} vist · tæller resultater…",
   "Similar matches are unavailable.": "Lignende resultater er ikke tilgængelige.",
+  "Try a longer name or add a country filter.": "Prøv et længere navn, eller tilføj et landefilter.",
   "Similar match": "Lignende resultat"
 }

@@ -77,6 +77,15 @@ class SeededApiE2ETests(unittest.TestCase):
             score=db.execute("SELECT uec.public_search_rank(uec.public_search_normalize('São Paulo'), 'sao paulo poultry', 'Sao Paulo', false)").fetchone()[0]
             self.assertEqual(score,5000)
             self.assertEqual(db.execute("SELECT uec.public_search_rank('m12345','m12345 poultry','m1234',true)").fetchone()[0],0)
+            for name,document,query,expected in [
+                ('unrelated','northbank_poultry','northbank poultry',3000),
+                ('unrelated','northbank/poultry','poultry northbank',3000),
+                ('unrelated','poultryworks','poultry',2000),
+                ('unrelated','m1234_extra poultry','m1234',3000),
+                ('unrelated','m12345_extra poultry','m1234',0),
+            ]:
+                with self.subTest(query=query,document=document):
+                    self.assertEqual(db.execute('SELECT uec.public_search_rank(%s,%s,%s,true)',(name,document,query)).fetchone()[0],expected)
         self.assertEqual(self.ranked(q='restricted',search_mode='fuzzy')['data'],[])
 
     def test_ranked_filters_and_suppression_remain_live(self):

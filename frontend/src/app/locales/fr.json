@@ -1349,5 +1349,6 @@
   "{count} shown · searching for similar matches…": "{count} affichés · recherche de résultats similaires…",
   "{count} shown · counting matches…": "{count} affichés · comptage des résultats…",
   "Similar matches are unavailable.": "Les résultats similaires sont indisponibles.",
+  "Try a longer name or add a country filter.": "Essayez un nom plus long ou ajoutez un filtre de pays.",
   "Similar match": "Résultat similaire"
 }

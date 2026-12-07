@@ -494,5 +494,6 @@
   "{count} shown · searching for similar matches…": "{count} apresentados · a procurar resultados semelhantes…",
   "{count} shown · counting matches…": "{count} apresentados · a contar resultados…",
   "Similar matches are unavailable.": "Os resultados semelhantes não estão disponíveis.",
+  "Try a longer name or add a country filter.": "Experimente um nome mais longo ou adicione um filtro de país.",
   "Similar match": "Resultado semelhante"
 }

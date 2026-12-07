@@ -1030,6 +1030,7 @@ export const es = {
   "{count} shown · searching for similar matches…": "{count} mostrados · buscando coincidencias similares…",
   "{count} shown · counting matches…": "{count} mostrados · contando coincidencias…",
   "Similar matches are unavailable.": "Las coincidencias similares no están disponibles.",
+  "Try a longer name or add a country filter.": "Prueba con un nombre más largo o añade un filtro de país.",
   "Similar match": "Coincidencia similar",
 } satisfies Record<string, string>;
 export type TranslationKey = keyof typeof es;

@@ -1349,5 +1349,6 @@
   "{count} shown · searching for similar matches…": "已显示 {count} 条 · 正在查找相似结果…",
   "{count} shown · counting matches…": "已显示 {count} 条 · 正在统计结果…",
   "Similar matches are unavailable.": "相似结果暂不可用。",
+  "Try a longer name or add a country filter.": "请尝试输入更长的名称，或添加国家/地区筛选条件。",
   "Similar match": "相似结果"
 }
