@@ -35,7 +35,7 @@ API schemas own supported fields. They are not additional roadmaps.
 - The interface uses a fixed palette. The header, map controls, menus, filters,
   and landing shell use neutral near-black. The landing record caption and full
   curated records use warm paper. Map imagery, pins and clusters keep their own colors.
-- One centered navigation group: `Map Data | Community About`.
+- One centered navigation group: `Map Community | Data About`.
   Brand and logo are on the left. The Language and Settings icons are on every
   page. All four destinations remain usable on mobile.
   No old hover-subpage navigation, disabled account placeholder or extra header strip.

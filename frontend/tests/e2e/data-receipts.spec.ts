@@ -22,7 +22,7 @@ test('direct API and About destinations preserve safe map context and section al
     await expect.poll(() => picture.evaluate(node => node.naturalWidth)).toBeGreaterThan(0);
   }
   const nav = page.getByRole('navigation', { name: 'Primary' });
-  await expect(nav.getByRole('link')).toHaveText(['Map','Data','Community','About']);
+  await expect(nav.getByRole('link')).toHaveText(['Map','Community','Data','About']);
   await nav.getByRole('link',{name:'Data',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Data',exact:true})).toBeVisible();
   expect(new URL(page.url()).hash).toContain('map=%23%2Fmap%3Flat%3D44.5%26lon%3D8.1%26z%3D5%26release_id%3Drelease-2026-10');
