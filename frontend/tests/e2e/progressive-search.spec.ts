@@ -30,7 +30,9 @@ async function install(page: Page, options: { fuzzy?: ReturnType<typeof gate>; m
       if (params.search_mode === 'fuzzy') {
         if (options.fuzzy) await options.fuzzy.promise;
         if (options.failFuzzy) return send({ error: { code: 'synthetic_failure' } }, 500);
-        const candidates = options.emptyStrong ? expanded.map(record => ({ ...record, search_match: 'similar' })) : expanded;
+        const candidates = options.emptyStrong
+          ? expanded.map(record => ({ ...record, search_match: 'similar', search_match_detail: undefined }))
+          : expanded;
         const data = params.cursor ? candidates.slice(20) : candidates.slice(0, 20);
         return send({ api_version: 'v2', data: options.mismatch ? [{ ...row(99, 'Synthetic unrelated result'), search_match: 'similar' }, ...data.slice(1)] : data,
           meta: { ...meta, ...identity, suppression_generation: options.staleIdentity ? 6 : identity.suppression_generation, search_mode: 'fuzzy', count_state: 'deferred', next_cursor: params.cursor ? null : 'opaque-ranked-next', coverage_note: 'Synthetic fixture.' } });
