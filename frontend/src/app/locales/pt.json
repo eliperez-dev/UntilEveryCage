@@ -1338,5 +1338,12 @@
   "Load more records": "Carregar mais registros",
   "Load more ({shown} of {total})": "Carregar mais ({shown} de {total})",
   "Terrain could not be loaded. The map is shown flat.": "Não foi possível carregar o relevo. O mapa é mostrado sem relevo.",
-  "Terrain tiles are unavailable. The map is shown flat.": "Os blocos de relevo estão indisponíveis. O mapa é mostrado sem relevo."
+  "Terrain tiles are unavailable. The map is shown flat.": "Os blocos de relevo estão indisponíveis. O mapa é mostrado sem relevo.",
+  "Downloads": "Downloads",
+  "Use the API to read public records from a script.": "Use a API para ler registros públicos em um script.",
+  "Example request": "Exemplo de solicitação",
+  "Copy request": "Copiar solicitação",
+  "Open example response": "Abrir resposta de exemplo",
+  "Could not copy the request.": "Não foi possível copiar a solicitação.",
+  "Use meta.next_cursor as cursor to fetch the next page.": "Use meta.next_cursor como cursor para buscar a próxima página."
 }

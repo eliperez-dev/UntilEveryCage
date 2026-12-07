@@ -31,7 +31,7 @@ test('GPU failure leaves public search, records and navigation usable', async ({
   await expect(page.locator('.map-status-pill [role="status"]')).toHaveText('The interactive map could not start. You can still use results.');
   await expect(page.locator('.resume-status')).toHaveCount(0);
   await expect(page.locator('.map-host canvas')).toHaveCount(0);
-  await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link')).toHaveText(['Map', 'Community', 'Data', 'About']);
+  await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link')).toHaveText(['Map', 'Community', 'About', 'Data']);
   const search = page.getByRole('combobox', { name: 'Search across public release records' });
   await expect(search).toBeVisible();
   const response = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v2/locations' && new URL(response.url()).searchParams.get('q') === 'synthetic');

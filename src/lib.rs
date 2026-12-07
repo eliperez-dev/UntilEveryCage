@@ -224,6 +224,44 @@ fn if_none_match(headers: &HeaderMap, etag: &str) -> bool {
         })
 }
 
+/// List release metadata only. Historical entries must have crossed promotion
+/// and still have a manifest-bound public projection that can serve downloads.
+pub async fn get_v2_releases_handler(
+    State(state): State<ApiState>,
+    Query(params): Query<ReleaseCatalogParams>,
+) -> impl IntoResponse {
+    let profile = params.profile.as_deref().unwrap_or("official");
+    if !["official", "secondary", "community"].contains(&profile) {
+        return v2_error(StatusCode::BAD_REQUEST, "invalid_profile", "profile is unsupported");
+    }
+    let Some(pool) = state.database else {
+        return v2_error(StatusCode::SERVICE_UNAVAILABLE, "database_not_configured", "V2 database is not configured");
+    };
+    let Ok(client) = pool.get().await else {
+        return v2_error(StatusCode::SERVICE_UNAVAILABLE, "database_pool_unavailable", "database pool unavailable");
+    };
+    let result = client.query(r#"
+        SELECT r.release_id, r.created_at
+        FROM uec.releases r
+        JOIN uec.public_discovery_read_models model ON model.release_id = r.release_id
+        JOIN uec.release_manifests manifest
+          ON manifest.release_id = r.release_id AND manifest.manifest_sha256 = model.manifest_sha256
+        WHERE r.test_only IS NOT TRUE AND r.profile = $1
+          AND (r.status = 'promoted' OR (r.status = 'validated' AND EXISTS (
+            SELECT 1 FROM uec.public_release_history history
+            WHERE history.release_id = r.release_id AND history.profile = r.profile
+          )))
+        ORDER BY (r.status = 'promoted') DESC, r.created_at DESC, r.release_id DESC
+    "#, &[&profile]).await;
+    let Ok(rows) = result else {
+        return v2_error(StatusCode::SERVICE_UNAVAILABLE, "release_catalog_unavailable", "public release list unavailable");
+    };
+    let data = rows.iter().map(|row| {
+        json!({"release_id": row.get::<_, String>(0), "created_at": row.get::<_, chrono::DateTime<chrono::Utc>>(1)})
+    }).collect::<Vec<_>>();
+    ([(axum::http::header::CACHE_CONTROL, "no-store")], Json(json!({"api_version": "v2", "data": data, "meta": {"profile": profile}}))).into_response()
+}
+
 pub async fn get_v2_release_manifest_handler(
     State(state): State<ApiState>,
     headers: HeaderMap,
@@ -855,6 +893,12 @@ pub async fn get_v2_locations_export_handler(
             "profile is unsupported",
         );
     }
+    if params.country_code.as_deref().is_some_and(|code| code.len() != 2 || !code.bytes().all(|byte| byte.is_ascii_uppercase())) {
+        return v2_error(StatusCode::BAD_REQUEST, "invalid_country_code", "country_code must be a two-letter uppercase code");
+    }
+    if params.source_id.as_deref().is_some_and(|id| !valid_public_release_id(id)) {
+        return v2_error(StatusCode::BAD_REQUEST, "invalid_source_id", "source_id is invalid");
+    }
     let Some(pool) = state.database else {
         return v2_error(
             StatusCode::SERVICE_UNAVAILABLE,
@@ -924,24 +968,49 @@ pub async fn get_v2_locations_export_handler(
         Ok(None) => None,
         _ => return v2_error(StatusCode::BAD_REQUEST, "invalid_limit", "limit must be between 1 and 1000"),
     };
-    let total_count: i64 = match transaction.query_one(
-        &format!("SELECT count(DISTINCT facility_id)::bigint FROM {public_read_model} WHERE release_id=$1"),
-        &[&release_id],
-    ).await {
-        Ok(row) => row.get(0),
-        Err(_) => return v2_error(StatusCode::SERVICE_UNAVAILABLE, "export_query_failed", "public export unavailable"),
+    let scope = "h.release_id = $1 AND ($2::text IS NULL OR h.country_code = $2) AND ($3::text IS NULL OR h.provenance_source_id = $3)";
+    let params_for_scope: &[&(dyn tokio_postgres::types::ToSql + Sync)] =
+        &[&release_id, &params.country_code, &params.source_id];
+    let bounded_count = if requested_limit.is_some() {
+        match transaction.query_one(
+            &format!("SELECT count(DISTINCT h.facility_id)::bigint FROM {public_read_model} h WHERE {scope}"),
+            params_for_scope,
+        ).await {
+            Ok(row) => Some(row.get::<_, i64>(0)),
+            Err(_) => return v2_error(StatusCode::SERVICE_UNAVAILABLE, "export_query_failed", "public export unavailable"),
+        }
+    } else {
+        None
     };
-    let rows_result = match requested_limit {
-        Some(limit) => transaction.query(&format!("SELECT h.facility_id, h.canonical_name, h.country_code, h.city, h.classification_category, h.display_precision, h.factual_review_status, h.privacy_screening_status, h.maintainer_approval, h.reviewer_role, h.provenance_origin_type, h.provenance_source_id, h.provenance_source_name, h.provenance_source_url, h.provenance_retrieved_at, h.source_rights_status, h.release_id, h.geometry_provenance::text FROM {public_read_model} h WHERE h.release_id=$1 ORDER BY h.facility_id LIMIT $2"), &[&release_id, &(limit + 1)]).await,
-        None => transaction.query(&format!("SELECT h.facility_id, h.canonical_name, h.country_code, h.city, h.classification_category, h.display_precision, h.factual_review_status, h.privacy_screening_status, h.maintainer_approval, h.reviewer_role, h.provenance_origin_type, h.provenance_source_id, h.provenance_source_name, h.provenance_source_url, h.provenance_retrieved_at, h.source_rights_status, h.release_id, h.geometry_provenance::text FROM {public_read_model} h WHERE h.release_id=$1 ORDER BY h.facility_id"), &[&release_id]).await,
-    };
-    let rows = match rows_result {
+    let rows = match transaction.query(&format!(r#"
+        SELECT h.facility_id, h.canonical_name, h.country_code, h.city, h.classification_category,
+               h.display_precision, h.factual_review_status, h.privacy_screening_status, h.maintainer_approval,
+               h.reviewer_role, h.provenance_origin_type, h.provenance_source_id, h.provenance_source_name,
+               h.provenance_source_url, h.provenance_retrieved_at, h.source_rights_status, h.release_id,
+               h.geometry_provenance::text
+        FROM {public_read_model} h WHERE {scope} ORDER BY h.facility_id LIMIT $4
+    "#), &[&release_id, &params.country_code, &params.source_id, &requested_limit.map(|limit| limit + 1)]).await {
         Ok(rows) => rows, Err(_) => return v2_error(StatusCode::SERVICE_UNAVAILABLE, "export_query_failed", "public export unavailable")
     };
+    let total_count = bounded_count.unwrap_or_else(|| {
+        // Unbounded exports already read the entire set in facility order.
+        rows.chunk_by(|left, right| left.get::<_, uuid::Uuid>(0) == right.get::<_, uuid::Uuid>(0)).count() as i64
+    });
     let fetched_count = rows.len();
     let truncated = requested_limit.is_some_and(|limit| fetched_count as i64 > limit);
     let returned_count = requested_limit.map_or(fetched_count, |limit| fetched_count.min(limit as usize));
     let mut writer = csv::Writer::from_writer(Vec::new());
+    if rows.is_empty() && (params.country_code.is_some() || params.source_id.is_some())
+        && writer.write_record([
+            "facility_id", "canonical_name", "country_code", "city", "category", "display_precision",
+            "geometry_provenance", "factual_review_status", "privacy_screening_status", "project_approval",
+            "reviewer_role", "source_type", "provenance_source_id", "provenance_source_name", "provenance_source_url",
+            "provenance_retrieved_at", "source_rights_status", "release_id", "release_profile", "profile_notice",
+            "publication_warning", "manifest_sha256",
+        ]).is_err()
+    {
+        return v2_error(StatusCode::SERVICE_UNAVAILABLE, "export_encoding_failed", "public export unavailable");
+    }
     for row in rows.into_iter().take(requested_limit.unwrap_or(i64::MAX) as usize) {
         let factual_review_status: String = row.get(6);
         if writer
@@ -6000,10 +6069,17 @@ pub struct ProfileParams {
 }
 
 #[derive(Deserialize)]
+pub struct ReleaseCatalogParams {
+    pub profile: Option<String>,
+}
+
+#[derive(Deserialize)]
 pub struct V2ExportParams {
     pub profile: Option<String>,
     /// Pin a historical download to a release that actually crossed promotion.
     pub release_id: Option<String>,
+    pub country_code: Option<String>,
+    pub source_id: Option<String>,
     /// Supplying a limit opts into a deterministic first page, including when
     /// the selected release has more rows than the legacy export cap.
     pub limit: Option<String>,

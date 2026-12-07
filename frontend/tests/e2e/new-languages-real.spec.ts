@@ -15,14 +15,16 @@ const recordId = process.env.UEC_LANGUAGE_ACCEPTANCE_RECORD_ID;
 test.skip(!process.env.UEC_REAL_PREVIEW_URL || !recordId, 'Requires a verified local v0 copy and an eligible public record selected privately by the runner.');
 // Real record payloads stay local: no traces, screenshots, assertions containing
 // source names, console output, or committed record identities.
-test.use({ trace: 'off', screenshot: 'off', video: 'off' });
+test.use({ trace: 'off', screenshot: 'off', video: 'off', locale: 'fr-CA' });
 test('the approved v0 record remains readable in every translated locale without changing its route', async ({ page }) => {
   test.setTimeout(60_000);
   expect(process.env.UEC_LANGUAGE_ACCEPTANCE_RELEASE).toBe(baseline.release_id);
   expect(/^[0-9a-f-]{36}$/i.test(recordId!)).toBe(true);
   await page.route('https://**/*', route => route.abort());
   await page.goto(`./#/records/${recordId}?release_id=${encodeURIComponent(baseline.release_id)}`);
-  await expect(page.getByRole('tab', { name: 'Source', exact: true })).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
+  expect(new URL(page.url()).searchParams.get('lang') === 'fr').toBe(true);
+  await expect(page.getByRole('tab', { name: fr.Source, exact: true })).toBeVisible();
   const route = new URL(page.url()).hash;
   for (const [code, messages] of [['es', es], ['fr', fr], ['de', de], ['nl', nl], ['da', da], ['zh-Hans', zh], ['it', it], ['pl', pl], ['pt-BR', pt], ['pt-PT', { ...pt, ...overrides }]] as const) {
     await page.locator('.language-action').click();

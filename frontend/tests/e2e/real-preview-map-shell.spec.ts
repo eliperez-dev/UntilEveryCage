@@ -61,7 +61,7 @@ test('the grouped primary links retain the rich preview context across Contribut
   await expect(primary.getByRole('link', { name: 'About', exact: true })).toBeVisible();
 
   await primary.getByRole('link', { name: 'Data', exact: true }).click();
-  await expect(page.getByRole('heading', { name:'Data' })).toBeVisible();
+  await expect(page.getByRole('heading', { name:'Data', exact:true })).toBeVisible();
   for (const label of ['Map', 'Contribute']) await expect(primary.getByRole('link', { name: label })).toBeVisible();
   await expect(primary.getByRole('link', { name: 'About', exact: true })).toBeVisible();
   expect(new URL(page.url()).hash).toContain('f1a=field');

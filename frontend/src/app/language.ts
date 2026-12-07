@@ -12,9 +12,28 @@ export const LANGUAGE_OPTIONS = [
 export type Language = typeof LANGUAGE_OPTIONS[number]['code'];
 export const isLanguage = (value: unknown): value is Language => LANGUAGE_OPTIONS.some(option => option.code === value);
 const storageKey = 'uec-language';
-function storedLanguage(): Language {
-  try { const value = typeof localStorage === 'undefined' ? null : localStorage.getItem(storageKey); return isLanguage(value) ? value : 'en'; }
-  catch { return 'en'; }
+function storedLanguage(): Language | undefined {
+  try { const value = typeof localStorage === 'undefined' ? null : localStorage.getItem(storageKey); return isLanguage(value) ? value : undefined; }
+  catch { return; }
+}
+export function languageFromBrowser(): Language | undefined {
+  if (typeof navigator === 'undefined') return;
+  let preferences: readonly string[] = [];
+  try { preferences = navigator.languages ?? []; } catch { /* Try the single-language fallback. */ }
+  if (!preferences.length) {
+    try { preferences = [navigator.language]; } catch { return; }
+  }
+  for (const preference of preferences) {
+    try {
+      const locale = new Intl.Locale(preference);
+      if (locale.language === 'pt') return locale.region === 'PT' ? 'pt-PT' : 'pt-BR';
+      // Only Simplified Chinese is translated. Traditional preferences can
+      // fall through to the visitor's next supported language instead.
+      if (locale.language === 'zh') {
+        if (locale.maximize().script === 'Hans') return 'zh-Hans';
+      } else if (isLanguage(locale.language)) return locale.language;
+    } catch { /* Ignore malformed or unavailable browser locale tags. */ }
+  }
 }
 export function languageFromUrl(): Language | undefined {
   if (typeof window === 'undefined') return;
@@ -22,7 +41,8 @@ export function languageFromUrl(): Language | undefined {
   return isLanguage(value) ? value : undefined;
 }
 const saved = storedLanguage();
-const preferred = languageFromUrl() ?? saved;
+const preferredLanguage = (): Language => languageFromUrl() ?? storedLanguage() ?? languageFromBrowser() ?? 'en';
+const preferred = preferredLanguage();
 let active: Language = preferred === 'es' || (preferred !== 'en' && saved === 'es') ? 'es' : 'en';
 const selected = writable<Language>(active);
 export const languageLoadState = writable<{ state: 'idle' | 'loading' | 'failed'; requested: Language }>({ state: 'idle', requested: preferred });
@@ -96,7 +116,7 @@ export const languageReady = selectLanguage(preferred);
 // App owns the browser listeners. Repeated hash events must not restart a
 // pending request or retry a failed incoming preference behind the user's back.
 export function syncLanguageFromUrl(): Promise<boolean> {
-  const value = languageFromUrl() ?? storedLanguage();
+  const value = preferredLanguage();
   if (value !== requested) return selectLanguage(value);
   if (active === value) writeLanguageUrl(value);
   return Promise.resolve(active === value);

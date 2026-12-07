@@ -1338,5 +1338,12 @@
   "Load more records": "Weitere Einträge laden",
   "Load more ({shown} of {total})": "Mehr laden ({shown} von {total})",
   "Terrain could not be loaded. The map is shown flat.": "Das Gelände konnte nicht geladen werden. Die Karte wird flach dargestellt.",
-  "Terrain tiles are unavailable. The map is shown flat.": "Geländekacheln sind nicht verfügbar. Die Karte wird flach dargestellt."
+  "Terrain tiles are unavailable. The map is shown flat.": "Geländekacheln sind nicht verfügbar. Die Karte wird flach dargestellt.",
+  "Downloads": "Downloads",
+  "Use the API to read public records from a script.": "Mit der API kannst du öffentliche Einträge aus einem Skript abrufen.",
+  "Example request": "Beispielanfrage",
+  "Copy request": "Anfrage kopieren",
+  "Open example response": "Beispielantwort öffnen",
+  "Could not copy the request.": "Die Anfrage konnte nicht kopiert werden.",
+  "Use meta.next_cursor as cursor to fetch the next page.": "Nutze meta.next_cursor als Cursor, um die nächste Seite abzurufen."
 }

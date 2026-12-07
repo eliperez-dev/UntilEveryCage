@@ -149,8 +149,8 @@ Further translations use the existing language system. The current
 interface has eleven locale choices, including Italian, Polish and both Brazilian
 and European Portuguese. Existing locales cover the recent Community/About/email
 copy; public source-key, catalog and interpolation checks run during builds.
-Shared links carry the selected language, with URL choices taking precedence over
-browser preferences and navigation preserving that choice.
+Shared links carry the selected language. Selection priority is URL, saved choice,
+browser language, then English; navigation preserves that choice.
 Native-speaker proofreading remains a follow-up; some secondary operator and generated API text is
 still English. Publication of community data is separate from contribution intake.
 

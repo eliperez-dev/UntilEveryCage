@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { explorerOptions, guardExplorerRequest } from '../../src/app/publicApiExplorer';
+import publicApi from '../../../docs/api/public-openapi.json';
 const origin = 'https://example.test';
 const base = '/v2-preview/';
 describe('publicApiExplorer', () => {
   it('allows only documented same-origin public GETs and local spec/schema references', () => {
-    for (const path of ['/api/v2/locations', '/api/v2/locations.csv', '/api/v2/map/feed', '/api/v2/releases/manifest', '/api/v2/discovery/filters', '/api/v2/graph/connections', '/v2-preview/reference/public-openapi.json', '/v2-preview/reference/v2-location.schema.json']) {
+    const id = '550e8400-e29b-41d4-a716-000000000001';
+    const paths = Object.keys(publicApi.paths).map(path => path
+      .replaceAll('{facility_id}', id).replaceAll('{entity_id}', id).replaceAll('{release_id}', 'release-2026-10-31')
+      .replace(/\{[zxy]\}/g, '0'));
+    for (const path of [...paths, '/v2-preview/reference/public-openapi.json', '/v2-preview/reference/v2-location.schema.json']) {
       const result = guardExplorerRequest({ url: path, headers: { Authorization: 'synthetic-token', Accept: 'application/json' } }, origin, base);
       expect(result.url).toBe(origin + path); expect(result.method).toBe('GET'); expect(result.credentials).toBe('omit'); expect(result.headers).not.toHaveProperty('Authorization');
     }

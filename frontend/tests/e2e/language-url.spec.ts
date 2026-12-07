@@ -15,6 +15,8 @@ async function choose(page: Page, name: string) {
 }
 
 test.beforeEach(async ({ page }) => {
+  // URL and language checks use local fixtures, without live tile/provider requests.
+  await page.route('https://**/*', route => route.abort());
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
       writeText: async (value: string) => { (window as Window & { __copied?: string }).__copied = value; },
@@ -40,6 +42,36 @@ test('incoming language overrides browser preference, preserves URL state and su
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('lang', 'pt-PT');
   expect(new URL(page.url()).hash).toBe(hash);
+});
+
+test.describe('first-visit browser language', () => {
+  test.use({ locale: 'fr-CA' });
+
+  test('detects regional browser French and preserves a subsequent explicit choice', async ({ page }) => {
+    await page.goto('./#/about');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
+    expect(lang(page)).toBe('fr');
+    await expect(page.locator('.masthead nav a[href^="#/community"]')).toHaveText('Communauté');
+    await choose(page, 'English');
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    expect(await page.evaluate(() => navigator.language)).toBe('fr-CA');
+    expect(await page.evaluate(() => localStorage.getItem('uec-language'))).toBe('en');
+    // A fresh URL without lang must still respect the saved English selection.
+    await page.goto('./#/about');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    expect(lang(page)).toBe('en');
+  });
+
+  test('a shared link overrides both the saved choice and browser French', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('uec-language', 'en'));
+    await page.goto('./?lang=es#/about');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+    await page.locator('.masthead nav a[href^="#/community"]').click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+    expect(lang(page)).toBe('es');
+    expect(await page.evaluate(() => navigator.language)).toBe('fr-CA');
+  });
 });
 
 for (const search of ['', '?lang=invalid']) test(`saved language is the fallback when URL language is ${search ? 'invalid' : 'absent'}`, async ({ page }) => {
@@ -88,11 +120,30 @@ test('failed incoming lazy language retains its URL and current choice until exp
 });
 
 test('copied map view keeps language and map context while stripping arbitrary top-level query', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 600 });
   await installEmptyPublicMap(page, release);
+  // Keep the restored tilted view valid without relying on public DEM/raster
+  // services. Missing terrain deliberately flattens the real application's map.
+  const tile = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 64;
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = 'rgb(128, 0, 0)'; // Zero metres in Terrarium encoding.
+    context.fillRect(0, 0, 64, 64);
+    return canvas.toDataURL('image/png').split(',')[1]!;
+  });
+  await page.route(url => ['tile.openstreetmap.org', 'tiles.mapterhorn.com'].includes(url.hostname) || url.pathname.includes('/World_Imagery/'),
+    route => route.fulfill({ body: Buffer.from(tile, 'base64'), contentType: 'image/png' }));
   await page.goto(`./?lang=es&private=remove${map}`);
   await expect(page.locator('#field-search')).toBeVisible({ timeout: 15_000 });
-  await page.locator('.header-action[aria-controls="shared-tools-menu"]').click();
-  await page.locator('.copy-map').click();
+  await page.waitForFunction(() => {
+    const instance = (window as Window & { __UEC_LOCAL_PREVIEW_MAP__?: import('maplibre-gl').Map }).__UEC_LOCAL_PREVIEW_MAP__;
+    return instance?.getTerrain() && instance.isSourceLoaded('mapterhorn-terrain') && !instance.isMoving() && Math.abs(instance.getPitch() - 40) < 0.01;
+  });
+  // Keyboard activation exercises the actual controls without pointer layout
+  // sampling competing with CI's software-rendered terrain frames.
+  await page.locator('.header-action[aria-controls="shared-tools-menu"]').press('Enter');
+  await page.locator('.copy-map').press('Enter');
   await expect.poll(() => copied(page)).toBeTruthy();
   const url = new URL((await copied(page))!);
   expect(url.search).toBe('?lang=es');

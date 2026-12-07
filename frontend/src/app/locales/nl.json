@@ -1338,5 +1338,12 @@
   "Load more records": "Meer dossiers laden",
   "Load more ({shown} of {total})": "Meer laden ({shown} van {total})",
   "Terrain could not be loaded. The map is shown flat.": "Het terrein kon niet worden geladen. De kaart wordt vlak weergegeven.",
-  "Terrain tiles are unavailable. The map is shown flat.": "Terreintegels zijn niet beschikbaar. De kaart wordt vlak weergegeven."
+  "Terrain tiles are unavailable. The map is shown flat.": "Terreintegels zijn niet beschikbaar. De kaart wordt vlak weergegeven.",
+  "Downloads": "Downloads",
+  "Use the API to read public records from a script.": "Gebruik de API om openbare records op te vragen vanuit een script.",
+  "Example request": "Voorbeeldverzoek",
+  "Copy request": "Verzoek kopiëren",
+  "Open example response": "Voorbeeldantwoord openen",
+  "Could not copy the request.": "Het verzoek kon niet worden gekopieerd.",
+  "Use meta.next_cursor as cursor to fetch the next page.": "Gebruik meta.next_cursor als cursor om de volgende pagina op te halen."
 }

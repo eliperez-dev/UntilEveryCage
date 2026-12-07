@@ -13,8 +13,7 @@
   import CommunityHub from './CommunityHub.svelte';
   import EmailPreferences from './contributions/EmailPreferences.svelte';
   import { neighboringRecordIds, recordResultBrowse, resultRecordHref } from './recordResultBrowse';
-  let ApiPage = $state<typeof import('./ApiPage.svelte').default | null>(null);
-  let apiModule: Promise<typeof import('./ApiPage.svelte')> | null = null;
+  import DataPage from './ApiPage.svelte';
   import PreviewMasthead from './PreviewMasthead.svelte';
   import { publicReleaseLabel } from '../features/locations/releasePresentation';
   import { language, tr, languageFromUrl, syncLanguageFromUrl } from './language';
@@ -102,10 +101,6 @@
           if (import.meta.env.PROD && await recoverMapBuild(stillOnMap)) return;
           if (stillOnMap()) loadError = 'The public map could not be opened.';
         });
-      }
-      if ((route.kind === 'api' || route.kind === 'downloads') && !ApiPage) {
-        apiModule ??= import('./ApiPage.svelte');
-        void apiModule.then(module => { if (generation === routeGeneration) ApiPage = module.default; }).catch(() => { apiModule = null; if (generation === routeGeneration) loadError = 'The API page could not be opened.'; });
       }
       const needsCommunityModule = route.kind === 'community' && ['claims','claim-detail','review'].includes(route.page);
       if (needsCommunityModule && !CommunityContributions) {
@@ -212,7 +207,7 @@
     {:else if route.kind === 'about'}
       <AboutPage {returnMapHref} section={route.section} />
     {:else if route.kind === 'api' || route.kind === 'downloads'}
-      {#if ApiPage}<ApiPage selectedReleaseId={new URLSearchParams(route.returnMapHref?.split('?')[1] ?? '').get('release_id')} />{:else}<p class="state" role="status">{tr('Loading API reference…', $language)}</p>{/if}
+      <DataPage section={route.kind} {returnMapHref} selectedReleaseId={new URLSearchParams(route.returnMapHref?.split('?')[1] ?? '').get('release_id')} />
     {:else if route.kind === 'contribute' || route.kind === 'bug-report' || (route.kind === 'community' && route.page === 'form')}
       <ContributePage formKind={route.kind === 'bug-report' ? 'bug' : route.formKind ?? 'facility'} targetRecordId={route.kind === 'bug-report' ? '' : route.targetRecordId ?? ''} returnMapHref={route.returnMapHref ?? '#/map'} />
     {:else if SECURE_INBOX_LOCAL && route.kind === 'secure-inbox'}

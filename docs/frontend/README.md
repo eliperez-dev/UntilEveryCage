@@ -149,8 +149,11 @@ API schemas own supported fields. They are not additional roadmaps.
   The map stays lazy until opened. Cold loading preserves header link gestures;
   late module completion cannot replace a different destination. Map search replaces the separate Database page;
   old public Database links open map results. FAQ content lives within About;
-  old FAQ links retain their section and map context. API and downloads remain
-  available from Data; map search has no CSV shortcut.
+  old FAQ links retain their section and map context. The main navigation is
+  Map, Community, About, and Data. Data opens Downloads with a release-pinned
+  CSV action, a picker for published releases, and optional Country and Source
+  selectors that both default to All. The API tab shows a short example and
+  loads the full explorer when opened. Map search has no CSV shortcut.
   Existing informational/download routes remain compatible aliases.
 - The public map has a floating search field and a separate rounded results
   panel below it. The search panels have a fixed width that fits narrow screens.
@@ -782,8 +785,12 @@ European Portuguese wording loaded as a checked set of regional overrides.
 Both assets must load successfully before selecting European Portuguese.
 The selected language is also recorded in the page's top-level query string,
 for example `?lang=fr#/map`. A supported language in an incoming link takes
-precedence over the saved browser preference; otherwise the saved choice or
-English is used. Language changes replace the current URL without changing the
+precedence over the saved choice, then the browser's ordered preferred languages,
+then English. Browser regional tags use their supported base language; Portuguese
+selects Portugal for `pt-PT` and Brazil otherwise. Chinese selects only a Simplified
+script preference, skipping Traditional Chinese for the next supported preference.
+Detection runs locally and needs no location lookup or extra service.
+Language changes replace the current URL without changing the
 map/route or creating extra history entries. Hash navigation, shared map/record
 links, reloads and browser history retain or restore the URL's language. A failed
 catalog download leaves the active choice and incoming requested language intact
