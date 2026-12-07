@@ -86,6 +86,7 @@ for (const width of [390, 1440]) test(`search preloads before opening and reuses
   await expect(results).toBeHidden();
   await expect(results.locator('[data-record-id]')).toHaveCount(20);
   await expect.poll(() => calls.filter(call => call.path === '/api/v2/discovery/facets').length).toBe(1);
+  await expect.poll(() => calls.filter(call => call.path === '/api/v2/map/feed').length).toBe(1);
   const lists = () => calls.filter(call => call.path === '/api/v2/locations');
   expect(lists()).toHaveLength(1);
   expect(lists()[0]?.params.limit).toBe('20');
