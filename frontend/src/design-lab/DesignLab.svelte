@@ -10,7 +10,7 @@
   import { createRealPreviewRepository, mapRealPreviewCandidate, RealPreviewError, type RealPreviewCounts, type RealPreviewFacet } from '../api/RealPreviewRepository';
   import { LocalLocationRepository } from '../api/LocalLocationRepository';
   import { FacetsRepository } from '../api/FacetsRepository';
-  import { PublicMapMatchesRepository } from '../api/PublicMapMatchesRepository';
+  import { parsePublicMapMatches, PublicMapMatchesRepository } from '../api/PublicMapMatchesRepository';
   import { canSearchRecords, publicSearchFilters } from '../features/search/powerSearch';
   import { retrySearchBusy } from '../features/search/retrySearchBusy';
   import { PublicReleaseRepository, type PublicReleaseIdentity } from '../api/PublicReleaseRepository';
@@ -285,15 +285,30 @@
         const releaseId = $publicReleaseId;
         if (!releaseId) return;
         const requestedIdentity = $publicReleaseIdentity;
+        const manifest = $publicReleaseManifestIdentity;
+        const includeMapMatches = reset && manifest !== null && (canSearchRecords(query) || labState.searchScope !== null);
         const filters = publicSearchFilters({ ...labState, query });
         const pageFilters = { ...filters, cursor: reset ? undefined : nextCursor ?? undefined, limit: PUBLIC_SEARCH_PAGE_SIZE };
-        const page = await retrySearchBusy(() => publicLocationRepository.list('official', pageFilters, controller.signal, releaseId), controller.signal);
+        const page = await retrySearchBusy(() => publicLocationRepository.list('official', pageFilters, controller.signal, releaseId, includeMapMatches), controller.signal);
         if (controller.signal.aborted || requestedIdentity !== $publicReleaseIdentity) return;
         const mapped = page.locations.map(mapPublicLocation);
         apiRecords = reset ? mapped : [...new Map([...apiRecords, ...mapped].map(record => [record.id, record])).values()];
         apiRecordsIdentity = requestedIdentity; apiRecordsSearchKey = JSON.stringify(filters);
         nextCursor = page.nextCursor;
         candidateTotalCount = page.totalCount ?? null;
+        if (manifest && page.mapMatches !== undefined) {
+          try {
+            const matches = parsePublicMapMatches(page.mapMatches, manifest);
+            if (matches.totalCount === page.totalCount && JSON.stringify(filters) === JSON.stringify(publicSearchFilters(labState))) {
+              const key = [manifest.releaseId, manifest.manifestSha256, manifest.suppressionGeneration, filters];
+              observedMatchKey = JSON.stringify([...key, mapMatchesAttempt]);
+              mapMatchesSearchKey = JSON.stringify(key);
+              mapMatchingIds = matches.facilityIds;
+              mapMatchesStatus = 'ready';
+              mapMatchesError = '';
+            }
+          } catch { /* A missing or invalid inline mask falls back to the separate, validated read. */ }
+        }
         if (page.ruleset && publicFacetRelease !== page.releaseId) void loadPublicFacets(page.releaseId, page.ruleset);
         $dataStatus = apiRecords.length ? 'ready' : 'empty';
         return;

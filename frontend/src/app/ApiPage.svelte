@@ -28,7 +28,8 @@
   const query = $derived(new URLSearchParams({ profile, ...(releaseId ? { release_id: releaseId } : {}) }).toString());
   const releaseLabel = (id: string, date?: string) => {
     const readableDate = date ? new Intl.DateTimeFormat($language, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(date)) : null;
-    return readableDate ? `${readableDate} · ${publicReleaseLabel(id) ?? 'Public release'}` : publicReleaseLabel(id) ?? id;
+    const label = tr(publicReleaseLabel(id) ?? 'Public release', $language);
+    return readableDate ? `${readableDate} · ${label}` : label;
   };
 
   $effect(() => { selectedReleaseId = selectedFromRoute ?? null; });
@@ -108,7 +109,7 @@
     {#if releaseOptions.length}<label>{tr('Release', $language)}<select aria-label={tr('Public release', $language)} value={releaseId ?? selectedReleaseId ?? ''} onchange={event => selectedReleaseId = event.currentTarget.value}>{#each releaseOptions as release}<option value={release.id}>{releaseLabel(release.id, release.generatedAt)}</option>{/each}</select></label>{/if}
     {#if profile === 'community'}<p class="community-warning"><strong>{tr("Unreviewed community claims are not verified by Until Every Cage.", $language)}</strong> {tr("This opt-in profile is separate from project totals. Privacy screening does not mean factual review or project approval.", $language)}</p>{/if}
     {#if releaseLoading}<p role="status">{tr("Checking the current release…", $language)}</p>{:else if releaseError}<p role="alert">{tr(releaseError, $language)} <button type="button" onclick={() => retry += 1}>{tr("Retry", $language)}</button></p>{:else if !releaseId}<p role="status">{tr("No public release is available for this dataset yet.", $language)}</p>{:else}
-      <p class="release-label">{tr(profile === 'official' ? 'Project dataset' : 'Community submissions', $language)}{#if releaseDate} {tr("· map snapshot generated", $language)} {new Intl.DateTimeFormat($language, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(releaseDate))}{:else} · {publicReleaseLabel(releaseId)}{/if}</p>
+      <p class="release-label">{tr(profile === 'official' ? 'Project dataset' : 'Community submissions', $language)}{#if releaseDate} {tr("· map snapshot generated", $language)} {new Intl.DateTimeFormat($language, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(releaseDate))}{:else} · {tr(publicReleaseLabel(releaseId) ?? '', $language)}{/if}</p>
       <p class="release-id">{tr('API release ID:', $language)} <code>{releaseId}</code></p>
       <p class="download-links"><a href={`/api/v2/locations.csv?${query}`}>{tr('Download complete CSV', $language)}</a> · <a href={`/api/v2/locations?${query}&limit=100`}>{tr('Paginated JSON (100 per page)', $language)}</a> · <a href={`${reference}public-openapi.json`} download>{tr('OpenAPI specification', $language)}</a></p>
     {/if}

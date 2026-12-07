@@ -80,6 +80,20 @@ pages still pass country, category and live eligibility checks before limiting.
 Requests with source, text, precision, lifecycle, spatial or legacy-category
 filters retain the full eligible-set count.
 
+The public map asks for `include_map_matches=true` on the first official
+text or spatial search page. For up to 4,096 matching facilities, the list
+query returns the complete mapped-ID mask from the same eligible result set.
+The client verifies its release, manifest and suppression generation before
+using it. Larger results keep the list response bounded and use the
+separate map match request. Search text and masks are not persisted. Legacy
+rows without release-built search text check taxonomy only for observations
+within that legacy release cohort.
+
+Filtered list and map-match responses report queue time, connection pool
+checkout, database setup, and the main query in `Server-Timing`. The query
+duration includes the database round trip and transfer of its results. It does
+not include the browser's network time or expose filter values.
+
 The facet cache holds eight identities with LRU eviction and has no time-based
 expiry. A missing or evicted identity uses the existing exact-count list path;
 the list does not populate the facet cache. A later facet request rebuilds it.

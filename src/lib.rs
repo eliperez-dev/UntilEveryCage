@@ -4864,6 +4864,7 @@ pub struct V2LocationParams {
     pub limit: Option<String>,
     pub offset: Option<String>,
     pub cursor: Option<String>,
+    pub include_map_matches: Option<bool>,
 }
 
 impl V2LocationParams {
@@ -4936,16 +4937,19 @@ pub struct V2Location {
 
 fn v2_public_search_matches_cte(search_parameter: &str) -> String {
     format!(r#"
+        legacy_rows AS MATERIALIZED (
+          SELECT legacy.facility_id, legacy.observation_id, legacy.canonical_name, legacy.city, legacy.country_code,
+                 legacy.classification_category, legacy.provenance_source_name
+          FROM uec.public_discovery_read_model_rows legacy
+          WHERE legacy.release_id = $1 AND legacy.public_search_text = ''
+            AND ($2::text IS NULL OR legacy.country_code = ANY(string_to_array($2, ',')))
+        ),
         legacy_assignments AS MATERIALIZED (
           SELECT DISTINCT sets.observation_id
-          FROM uec.observation_taxonomy_assignments assignment
-          JOIN uec.observation_taxonomy_assignment_sets sets USING (assignment_set_id)
+          FROM (SELECT DISTINCT observation_id FROM legacy_rows) legacy
+          JOIN uec.observation_taxonomy_assignment_sets sets USING (observation_id)
+          JOIN uec.observation_taxonomy_assignments assignment USING (assignment_set_id)
           WHERE sets.taxonomy_version = 'uec-taxonomy-v1'
-            AND EXISTS (
-              SELECT 1 FROM uec.public_discovery_read_model_rows legacy
-              WHERE legacy.release_id = $1 AND legacy.public_search_text = ''
-                AND ($2::text IS NULL OR legacy.country_code = ANY(string_to_array($2, ',')))
-            )
             AND lower(concat_ws(' ', assignment.leaf_label, assignment.source_code,
                                 assignment.source_label, assignment.source_code_reference,
                                 assignment.source_label_reference))
@@ -4966,11 +4970,8 @@ fn v2_public_search_matches_cte(search_parameter: &str) -> String {
             AND stored.public_search_text ILIKE '%' || {search_parameter} || '%' ESCAPE '\'
           UNION ALL
           SELECT legacy.facility_id, legacy.observation_id
-          FROM uec.public_discovery_read_model_rows legacy
-          WHERE legacy.release_id = $1
-            AND ($2::text IS NULL OR legacy.country_code = ANY(string_to_array($2, ',')))
-            AND legacy.public_search_text = ''
-            AND (
+          FROM legacy_rows legacy
+          WHERE (
               lower(concat_ws(' ', legacy.canonical_name, legacy.city, legacy.country_code,
                               legacy.classification_category, legacy.provenance_source_name))
                 LIKE '%' || lower({search_parameter}) || '%' ESCAPE '\'
@@ -5051,6 +5052,16 @@ pub async fn get_v2_map_matches_handler(
 
 static PUBLIC_DISCOVERY_LIMITER: Lazy<tokio::sync::Semaphore> =
     Lazy::new(|| tokio::sync::Semaphore::new(2));
+const INLINE_MAP_MATCH_LIMIT: i64 = 4_096;
+
+fn public_map_matches_body(profile: &str, release_id: &str, manifest_sha256: &str, generation: i64, total_count: i64, facility_ids: Vec<uuid::Uuid>) -> Value {
+    json!({
+        "api_version": "v2", "data": {"facility_ids": facility_ids},
+        "meta": {"profile": profile, "release_id": release_id,
+            "manifest_sha256": manifest_sha256, "suppression_generation": generation,
+            "total_count": total_count, "mapped_count": facility_ids.len()}
+    })
+}
 
 // Generalized 1:110m Natural Earth boundaries, v5.1.2. Accept a known code
 // only. Never build spatial SQL from client-provided geometry.
@@ -5332,6 +5343,7 @@ async fn get_v2_locations_response(
     };
     let effective_offset = if cursor.is_some() { 0 } else { offset };
     let filtered_discovery = !params.facets_are_unfiltered() || map_matches;
+    let queue_start = Instant::now();
     let _discovery_permit = if filtered_discovery {
         // Superseded requests and the map projection can briefly occupy both
         // slots. Limit both the number of queries and the wait for a slot.
@@ -5342,6 +5354,7 @@ async fn get_v2_locations_response(
     } else {
         None
     };
+    let pool_start = Instant::now();
     let mut client = match state.database.as_ref() {
         Some(pool) => match pool.get().await {
             Ok(client) => client,
@@ -5360,6 +5373,14 @@ async fn get_v2_locations_response(
                 "V2 database is not configured",
             );
         }
+    };
+    let setup_start = Instant::now();
+    let search_timing = |query_start: Instant| {
+        format!("queue;dur={}, pool;dur={}, db_setup;dur={}, db_query;dur={}",
+            (pool_start - queue_start).as_millis(),
+            (setup_start - pool_start).as_millis(),
+            (query_start - setup_start).as_millis(),
+            query_start.elapsed().as_millis())
     };
     let transaction = match client
         .build_transaction()
@@ -5390,7 +5411,27 @@ async fn get_v2_locations_response(
         );
     }
     let requested_profile = params.profile.as_deref().unwrap_or("official");
-    let release = transaction.query_opt("SELECT r.release_id, r.ruleset_version, r.created_at, r.profile, (model.release_id IS NOT NULL AND manifest.release_id IS NOT NULL), COALESCE(r.summary->>'candidate_only'='true',false) FROM uec.releases r LEFT JOIN uec.public_discovery_read_models model ON model.release_id=r.release_id LEFT JOIN uec.release_manifests manifest ON manifest.release_id=r.release_id AND manifest.manifest_sha256=model.manifest_sha256 LEFT JOIN uec.public_release_history history ON history.release_id=r.release_id AND history.profile=r.profile WHERE r.test_only IS NOT TRUE AND r.profile = $1 AND ($2::text IS NULL OR r.release_id = $2) AND (r.status='promoted' OR ($2::text IS NOT NULL AND history.release_id IS NOT NULL AND r.status='validated')) ORDER BY r.created_at DESC, r.release_id DESC LIMIT 1", &[&requested_profile, &params.release_id]).await;
+    let inline_matches = !map_matches && params.include_map_matches == Some(true)
+        && requested_profile == "official" && cursor.is_none() && effective_offset == 0
+        && (search_text.is_some() || state_geometry.is_some() || radius_km.is_some() || min_lon.is_some());
+    let read_map_identity = map_matches || inline_matches;
+    let release = transaction.query_opt(r#"
+        SELECT r.release_id, r.ruleset_version, r.created_at, r.profile,
+               (model.release_id IS NOT NULL AND manifest.release_id IS NOT NULL),
+               COALESCE(r.summary->>'candidate_only'='true',false),
+               CASE WHEN $3 THEN manifest.manifest::text END,
+               CASE WHEN $3 THEN manifest.manifest_sha256 END,
+               CASE WHEN $3 THEN (SELECT generation FROM uec.public_suppression_generation) END
+        FROM uec.releases r
+        LEFT JOIN uec.public_discovery_read_models model ON model.release_id=r.release_id
+        LEFT JOIN uec.release_manifests manifest
+          ON manifest.release_id=r.release_id AND manifest.manifest_sha256=model.manifest_sha256
+        LEFT JOIN uec.public_release_history history ON history.release_id=r.release_id AND history.profile=r.profile
+        WHERE r.test_only IS NOT TRUE AND r.profile = $1
+          AND ($2::text IS NULL OR r.release_id = $2)
+          AND (r.status='promoted' OR ($2::text IS NOT NULL AND history.release_id IS NOT NULL AND r.status='validated'))
+        ORDER BY r.created_at DESC, r.release_id DESC LIMIT 1
+    "#, &[&requested_profile, &params.release_id, &read_map_identity]).await;
     let release = match release {
         Ok(release) => release,
         Err(_) => {
@@ -5423,6 +5464,21 @@ async fn get_v2_locations_response(
         "uec.public_discovery_api_candidate_read_model"
     } else {
         "uec.public_discovery_api_read_model"
+    };
+    let map_identity = if read_map_identity {
+        let manifest = release.get::<_, Option<String>>(6)
+            .and_then(|value| serde_json::from_str::<Value>(&value).ok());
+        let sha = release.get::<_, Option<String>>(7);
+        let generation = release.get::<_, Option<i64>>(8);
+        match (manifest, sha, generation) {
+            (Some(manifest), Some(sha), Some(generation))
+                if format!("{:x}", Sha256::digest(canonical_json(&manifest).as_bytes())) == sha => Some((sha, generation)),
+            (_, None, _) | (_, _, None) if map_matches => return v2_error(StatusCode::SERVICE_UNAVAILABLE, "release_manifest_unavailable", "public map identity unavailable"),
+            _ if map_matches => return v2_error(StatusCode::SERVICE_UNAVAILABLE, "release_manifest_invalid", "release manifest integrity check failed"),
+            _ => None,
+        }
+    } else {
+        None
     };
     // Keep the total scoped to exactly the same eligible release and filters
     // as the page. It is deliberately not the size of a client-loaded page.
@@ -5524,24 +5580,13 @@ async fn get_v2_locations_response(
         )"#)
     };
     if map_matches {
-        let identity = match transaction.query_opt(
-            "SELECT manifest.manifest::text, manifest.manifest_sha256, generation.generation FROM uec.release_manifests manifest CROSS JOIN uec.public_suppression_generation generation WHERE manifest.release_id=$1",
-            &[&promoted_release_id],
-        ).await {
-            Ok(Some(row)) => row,
-            _ => return v2_error(StatusCode::SERVICE_UNAVAILABLE, "release_manifest_unavailable", "public map identity unavailable"),
+        let Some((manifest_sha256, generation)) = map_identity else {
+            return v2_error(StatusCode::SERVICE_UNAVAILABLE, "release_manifest_unavailable", "public map identity unavailable");
         };
-        let manifest: Value = match serde_json::from_str(identity.get::<_, String>(0).as_str()) {
-            Ok(value) => value,
-            Err(_) => return v2_error(StatusCode::SERVICE_UNAVAILABLE, "release_manifest_invalid", "release manifest integrity check failed"),
-        };
-        let manifest_sha256: String = identity.get(1);
-        if format!("{:x}", Sha256::digest(canonical_json(&manifest).as_bytes())) != manifest_sha256 {
-            return v2_error(StatusCode::SERVICE_UNAVAILABLE, "release_manifest_invalid", "release manifest integrity check failed");
-        }
         // The list reserves parameters 16..18 for pagination. The ID projection
         // has none; compact those slots without duplicating filter SQL.
         let matches_ctes = filtered_ctes.replace("$19", "$16").replace("$20", "$17").replace("$21", "$18");
+        let query_start = Instant::now();
         let row = match transaction.query_one(&format!(r#"
             WITH {matches_ctes}
             SELECT (SELECT count(*)::bigint FROM filtered),
@@ -5553,21 +5598,18 @@ async fn get_v2_locations_response(
             Ok(row) => row,
             Err(error) => return discovery_query_error(error),
         };
+        let timing = search_timing(query_start);
         let total_count: i64 = row.get(0);
         let facility_ids: Vec<uuid::Uuid> = row.get(1);
         if facility_ids.len() as i64 > PUBLIC_MAP_FEED_MAX_FEATURES {
             return v2_error(StatusCode::PAYLOAD_TOO_LARGE, "map_feed_too_large", "public map matches exceed the feature limit");
         }
-        let generation: i64 = identity.get(2);
         if transaction.commit().await.is_err() {
             return v2_error(StatusCode::SERVICE_UNAVAILABLE, "database_transaction_failed", "V2 database transaction failed");
         }
-        return ([(axum::http::header::CACHE_CONTROL, "no-store")], Json(json!({
-            "api_version": "v2", "data": {"facility_ids": facility_ids},
-            "meta": {"profile": promoted_profile, "release_id": promoted_release_id,
-                "manifest_sha256": manifest_sha256, "suppression_generation": generation,
-                "total_count": total_count, "mapped_count": facility_ids.len()}
-        }))).into_response();
+        return ([("cache-control", "no-store"), ("server-timing", timing.as_str())], Json(public_map_matches_body(
+            &promoted_profile, &promoted_release_id, &manifest_sha256, generation, total_count, facility_ids,
+        ))).into_response();
     }
     // Global counts and category unions come from the same live-eligible snapshot.
     // Additional filters and identity misses retain the exact-count path below.
@@ -5615,6 +5657,15 @@ async fn get_v2_locations_response(
           ORDER BY facility_id LIMIT $17 OFFSET $18
         )"#)
     };
+    // Send the bounded mask once, on the first row (including an empty page).
+    let inline_projection = if inline_matches && map_identity.is_some() {
+        format!(r#", CASE WHEN page.total_count <= {INLINE_MAP_MATCH_LIMIT}
+            AND page.facility_id IS NOT DISTINCT FROM (SELECT facility_id FROM page ORDER BY facility_id LIMIT 1)
+          THEN ARRAY(SELECT facility_id FROM filtered WHERE mapped ORDER BY facility_id)
+          ELSE NULL::uuid[] END"#)
+    } else {
+        String::new()
+    };
     // Both paths enrich only the live-eligible, stable page.
     let list_query = format!(r#"
         WITH {page_ctes}, page_with_total AS (
@@ -5634,7 +5685,7 @@ async fn get_v2_locations_response(
                COALESCE(taxonomy.leaf_activities, '[]'::jsonb)::text,
                COALESCE(taxonomy.assignments, '[]'::jsonb)::text,
                history.geometry_provenance::text,
-               page.total_count
+               page.total_count{inline_projection}
         FROM page_with_total AS page
         LEFT JOIN LATERAL (
           SELECT eligible.*
@@ -5656,6 +5707,7 @@ async fn get_v2_locations_response(
         ) taxonomy ON TRUE
         ORDER BY history.facility_id, history.observation_id
     "#);
+    let query_start = Instant::now();
     let result = if cached_total.is_some() {
         transaction.query(&list_query, &[&promoted_release_id, &cursor, &query_limit, &effective_offset, &category_keys, &params.country_code]).await
     } else {
@@ -5665,7 +5717,13 @@ async fn get_v2_locations_response(
         Ok(rows) => rows,
         Err(error) => return discovery_query_error(error),
     };
+    let timing = filtered_discovery.then(|| search_timing(query_start));
     let total_count = rows.first().map(|row| row.get::<_, i64>(29)).unwrap_or(0);
+    let inline_mask = if inline_projection.is_empty() {
+        None
+    } else {
+        rows.first().and_then(|row| row.get::<_, Option<Vec<uuid::Uuid>>>(30))
+    };
     let has_next = rows.len() as i64 > limit;
     let data = rows
         .into_iter()
@@ -5717,7 +5775,7 @@ async fn get_v2_locations_response(
     } else {
         None
     };
-    let metadata = serde_json::json!({
+    let mut metadata = serde_json::json!({
         "release_id": promoted_release_id,
         "ruleset_version": promoted_ruleset,
         "data_product_version": "uec-public-data-product-v1",
@@ -5731,6 +5789,11 @@ async fn get_v2_locations_response(
         "count_semantics": "Each row represents a public facility projection, not an animal count.",
         "query": {"q": params.q, "filters": {"country_code": params.country_code, "region": params.region, "us_state": params.us_state, "category": params.category, "source_type": params.source_type, "display_precision": params.display_precision, "lifecycle_status": params.lifecycle_status}}
     });
+    if let (Some(facility_ids), Some((manifest_sha256, generation))) = (inline_mask, map_identity) {
+        metadata["map_matches"] = public_map_matches_body(
+            &promoted_profile, &promoted_release_id, &manifest_sha256, generation, total_count, facility_ids,
+        );
+    }
     if transaction.commit().await.is_err() {
         return (
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -5738,7 +5801,15 @@ async fn get_v2_locations_response(
         )
             .into_response();
     }
-    Json(serde_json::json!({"data": data, "api_version": "v2", "meta": metadata})).into_response()
+    let body = Json(serde_json::json!({"data": data, "api_version": "v2", "meta": metadata}));
+    let mut response = body.into_response();
+    if inline_matches {
+        response.headers_mut().insert(axum::http::header::CACHE_CONTROL, axum::http::HeaderValue::from_static("no-store"));
+    }
+    if let Some(timing) = timing.and_then(|value| axum::http::HeaderValue::from_str(&value).ok()) {
+        response.headers_mut().insert("server-timing", timing);
+    }
+    response
 }
 
 pub async fn get_v2_location_detail_handler(

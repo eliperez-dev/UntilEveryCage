@@ -59,7 +59,7 @@ source inventory. Source rows are not a globally deduplicated premises census.
   versus 15.9 seconds before, using one facet request and no precision partitions.
   Current and historical aggregate comparisons, suppression tests and the public
   API contract checks passed; existing counts are unchanged.
-  Sources and method notes are now shorter in all seven locales, with rates,
+  Sources and method notes are now shorter across the supported locales, with rates,
   dates and source links retained; focused browser checks and live inspection passed.
 - Landing totals now use one authoritative facet response; offscreen story
   canvases defer setup until visible. Local contract/suppression tests, current
@@ -145,8 +145,9 @@ geocoding pass or begin another broad backend redesign.
 Keep future country/source additions, accessible pin artwork, coverage layers,
 graph visualization, record timelines, historical imagery and community accounts
 separate from the launch closeout. Category colours require maintainer agreement.
-Further translations use the existing language system. The current reviewed
-interface has seven locales; some secondary operator and generated API text is
+Further translations use the existing language system. The current
+interface has eleven locale choices, including Italian, Polish and both Brazilian
+and European Portuguese; some secondary operator and generated API text is
 still English. Publication of community data is separate from contribution intake.
 
 ### D6.2 — Backend architecture closure and contract freeze

@@ -272,6 +272,7 @@ const listMeta = z.object({
   coverage_note: z.string().min(1),
   coverage_scope: z.string().optional(),
   count_semantics: z.string().optional(),
+  map_matches: z.unknown().optional(),
   query: z.object({
     q: z.string().nullable().optional(),
     filters: z.record(z.string(), z.string().nullable()),

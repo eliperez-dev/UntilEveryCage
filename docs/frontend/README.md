@@ -101,7 +101,7 @@ API schemas own supported fields. They are not additional roadmaps.
   short explanation of the since-open counters. Put each source beside its note;
   omit the redundant reference list, proposal commentary and stale local-preview
   notice. The time/pool comparisons follow with concise assumptions and links.
-  Apply the same treatment in all seven locales. Each comparison is a complete direct statement with its key
+  Apply the same treatment in every supported locale. Each comparison is a complete direct statement with its key
   duration or count in bold, with natural capitalization, within the sentence. Localized templates
   place the emphasized phrase naturally; avoid quiz questions and detached
   answer figures. The five-week human-population benchmark sits beside land;
@@ -752,7 +752,8 @@ and usable narrow/zoomed layouts. Test the actual public built route and real
 approved data where available; synthetic unit/negative tests supplement, not
 replace, real-data acceptance.
 
-English, Spanish, French, German, Dutch, Danish and Simplified Chinese (简体中文)
+English, Spanish, French, German, Dutch, Danish, Italian, Polish, Brazilian
+Portuguese, European Portuguese and Simplified Chinese (简体中文)
 are available from the
 language button in the shared header. The popover shows native
 language names, closes with Escape or an outside click, and returns keyboard
@@ -771,6 +772,9 @@ placeholder from an identical source-provided name; cached map summaries retain
 that metadata and translate only when rendered. Generated Swagger references and operator/debug
 strings may remain English. Extend the existing dictionary rather than
 creating another localization path or rewriting approved English copy.
+The Portuguese variants share the complete Brazilian Portuguese catalog, with
+European Portuguese wording loaded as a checked set of regional overrides.
+Both assets must load successfully before selecting European Portuguese.
 
 The map search entry opens the results workspace and uses the interface focus color to mark
 keyboard focus. Public geometry

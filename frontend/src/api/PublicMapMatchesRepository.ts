@@ -12,6 +12,14 @@ export class PublicMapMatchesError extends Error {
 }
 export type PublicMapMatches = Readonly<{ facilityIds: readonly string[]; totalCount: number; mappedCount: number }>;
 
+export function parsePublicMapMatches(raw: unknown, expected: PublicReleaseIdentity): PublicMapMatches {
+  const parsed = responseSchema.safeParse(raw);
+  if (!parsed.success) throw new PublicMapMatchesError('Matching map locations returned an invalid response. Try again.');
+  const { data, meta } = parsed.data;
+  if (meta.release_id !== expected.releaseId || meta.manifest_sha256 !== expected.manifestSha256 || meta.suppression_generation !== expected.suppressionGeneration || meta.mapped_count !== data.facility_ids.length || new Set(data.facility_ids).size !== data.facility_ids.length || meta.mapped_count > meta.total_count) throw new PublicMapMatchesError('Matching map locations belong to a different release. Try again.');
+  return { facilityIds: data.facility_ids, totalCount: meta.total_count, mappedCount: meta.mapped_count };
+}
+
 /** A transient, no-store result, never keyed or persisted by a visitor's search. */
 export class PublicMapMatchesRepository {
   constructor(private readonly fetcher: FetchLike = globalThis.fetch) {}
@@ -38,10 +46,6 @@ export class PublicMapMatchesRepository {
     }
     let raw: unknown;
     try { raw = await response.json(); } catch { throw new PublicMapMatchesError(); }
-    const parsed = responseSchema.safeParse(raw);
-    if (!parsed.success) throw new PublicMapMatchesError('Matching map locations returned an invalid response. Try again.');
-    const { data, meta } = parsed.data;
-    if (meta.release_id !== expected.releaseId || meta.manifest_sha256 !== expected.manifestSha256 || meta.suppression_generation !== expected.suppressionGeneration || meta.mapped_count !== data.facility_ids.length || new Set(data.facility_ids).size !== data.facility_ids.length || meta.mapped_count > meta.total_count) throw new PublicMapMatchesError('Matching map locations belong to a different release. Try again.');
-    return { facilityIds: data.facility_ids, totalCount: meta.total_count, mappedCount: meta.mapped_count };
+    return parsePublicMapMatches(raw, expected);
   }
 }
