@@ -1082,6 +1082,8 @@ test('animation on and off keep the same 3D camera path and mobile wheel zoom re
     await page.locator('#cluster-motion-duration').press('Home');
     for (let step = 0; step < duration / 10; step++) await page.locator('#cluster-motion-duration').press('ArrowRight');
     await page.getByRole('button', { name: 'Close debug menu', exact: true }).click();
+    await page.getByRole('button', { name: 'Close settings', exact: true }).click();
+    await expect(page.getByRole('complementary', { name: 'Settings', exact: true })).toBeHidden();
   };
   const resetCamera = async () => {
     await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.jumpTo({ zoom: 6 }));
