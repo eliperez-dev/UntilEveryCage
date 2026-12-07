@@ -94,6 +94,21 @@ describe('version-locked built cluster index codec', () => {
     expect(restored.getTile(6, 32, 32)).toEqual(cold.getTile(6, 32, 32));
   });
 
+  it('restores the decoded property size of the current public map while still bounding large snapshots', () => {
+    const description = 'x'.repeat(48_000);
+    function largeSnapshot(count: number) {
+      const features = Array.from({ length: count }, (_, index): GeoJSON.Feature<GeoJSON.Point> => ({
+        type: 'Feature', id: index,
+        geometry: { type: 'Point', coordinates: [10 + index * .001, 40] },
+        properties: { description, weight: 1 },
+      }));
+      return exportClusterIndex(new GeoJSONVT({ type: 'FeatureCollection', features }, options), false, false);
+    }
+    const shell = () => new GeoJSONVT(empty, options);
+    expect(restoreClusterIndex(largeSnapshot(1200), shell)).not.toBeNull();
+    expect(restoreClusterIndex(largeSnapshot(1500), shell)).toBeNull();
+  });
+
   it('checks KD partition ordering rather than only buffer shape', () => {
     const grid: GeoJSON.FeatureCollection<GeoJSON.Point> = { type: 'FeatureCollection', features:
       Array.from({ length: 600 }, (_, index) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [(index % 30) * 4 - 60, Math.floor(index / 30) * 4 - 40] }, properties: { weight: 1 } })) };

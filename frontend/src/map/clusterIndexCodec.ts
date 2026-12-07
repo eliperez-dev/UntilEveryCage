@@ -3,7 +3,9 @@ import KDBush from 'kdbush';
 /** A deliberate compatibility boundary for GeoJSONVT 6.1.1 / KDBush 4.1.0. */
 export const CLUSTER_INDEX_CODEC_VERSION = 'geojson-vt-6.1.1-kdbush-4.1.0-v1';
 const MAX_POINTS = 250_000;
-const MAX_BYTES = 96 * 1024 * 1024;
+// Includes the decoded feature properties, which are separate from the
+// bounded on-disk snapshot and may already be shared with the current input.
+const MAX_BYTES = 128 * 1024 * 1024;
 const MAX_PROPERTY_VALUES = 4_000_000;
 
 type Point = {
@@ -151,7 +153,16 @@ function validate(value: unknown, shell: IndexFields): value is ClusterIndexSnap
     || value.clusterProps.length > MAX_POINTS * 2 || !Array.isArray(value.trees)) return false;
   const budget = { bytes: value.points.length * 64 };
   const validProperties = propertyValidator(budget);
-  if (!value.points.every(point => validPoint(point, validProperties))
+  // Wrapped world copies refer to the same already-validated point tags.
+  const validatedTags = new WeakSet<object>();
+  const validTags = (tags: unknown) => {
+    if (!object(tags)) return validProperties(tags);
+    if (validatedTags.has(tags)) return true;
+    if (!validProperties(tags)) return false;
+    validatedTags.add(tags);
+    return true;
+  };
+  if (!value.points.every(point => validPoint(point, validTags))
     || !value.clusterProps.every(props => object(props) && validProperties(props))) return false;
   const minZoom = Number(shell.tileIndex.options.minZoom);
   const maxZoom = Number(shell.tileIndex.options.maxZoom);
