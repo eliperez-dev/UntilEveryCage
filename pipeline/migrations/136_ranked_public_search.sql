@@ -39,11 +39,16 @@ ALTER TABLE uec.public_discovery_read_model_rows
           || ' ' || classification_category || ' ' || provenance_source_name END)
     ) STORED;
 
-CREATE INDEX public_discovery_normalized_search_idx
-    ON uec.public_discovery_read_model_rows USING GIN (search_document gin_trgm_ops);
-CREATE INDEX public_assignment_normalized_search_idx
-    ON uec.observation_taxonomy_assignments USING GIN (
-      uec.public_search_assignment_text(leaf_label, source_code, source_label, source_code_reference, source_label_reference) gin_trgm_ops);
+DO $$
+DECLARE extension_schema text;
+BEGIN
+  SELECT namespace.nspname INTO STRICT extension_schema
+    FROM pg_extension extension JOIN pg_namespace namespace ON namespace.oid=extension.extnamespace
+    WHERE extension.extname='pg_trgm';
+  EXECUTE format('CREATE INDEX public_discovery_normalized_search_idx ON uec.public_discovery_read_model_rows USING GIN (search_document %I.gin_trgm_ops)', extension_schema);
+  EXECUTE format('CREATE INDEX public_assignment_normalized_search_idx ON uec.observation_taxonomy_assignments USING GIN (uec.public_search_assignment_text(leaf_label,source_code,source_label,source_code_reference,source_label_reference) %I.gin_trgm_ops)', extension_schema);
+END;
+$$;
 
 -- Integer tiers are stable across pages. A numeric token must match a complete
 -- token: establishment identifiers must not acquire prefix/typo matches.
