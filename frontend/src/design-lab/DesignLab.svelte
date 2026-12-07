@@ -481,7 +481,7 @@
       $dataError = '';
       if (!apiRecords.length) $dataStatus = 'loading';
       const query = labState.query;
-      searchTimer = setTimeout(() => void loadPage(query, true), mode === 'public-release' ? 0 : initial ? 0 : 180);
+      searchTimer = setTimeout(() => void loadPage(query, true), mode === 'public-release' ? 0 : 180);
     }
   });
 
