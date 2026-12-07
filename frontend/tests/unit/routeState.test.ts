@@ -67,6 +67,16 @@ describe('routeState', () => {
     }
   });
 
+  it('shares About tabs without repurposing legacy sections or retaining unsafe context', () => {
+    for (const tab of ['how-to-use', 'records', 'faq'] as const) {
+      const route = { kind: 'about' as const, section: 'overview' as const, tab, returnMapHref: '#/map?country=FR&release_id=synthetic' };
+      expect(parseRoute(serializeRoute(route))).toEqual(route);
+    }
+    expect(parseRoute('#/about?tab=unknown')).toEqual({ kind: 'about', section: 'overview' });
+    expect(parseRoute('#/about?tab=records&section=help&map=' + encodeURIComponent('#/map?country=FR&q=private'))).toEqual({ kind: 'about', section: 'help', tab: 'records', returnMapHref: '#/map?country=FR' });
+    expect(parseRoute('#/about?section=records')).toEqual({ kind: 'about', section: 'records' });
+  });
+
   it('preserves only validated map context when returning from Database or other routes', () => {
     const context = new URLSearchParams('lat=44.5&lon=8.1&z=5&pitch=32&bearing=-12&basemap=satellite&list=open&release_id=release-2026-10&q=private%20search&scenario=default&f1a=field&extra=unsafe');
     context.set('selected', 'stale-record');

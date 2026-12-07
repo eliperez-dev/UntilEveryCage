@@ -150,8 +150,9 @@ API schemas own supported fields. They are not additional roadmaps.
   count unmapped-only countries or fetch the full map or records for these stats.
   The map stays lazy until opened. Cold loading preserves header link gestures;
   late module completion cannot replace a different destination. Map search replaces the separate Database page;
-  old public Database links open map results. FAQ content lives within About;
-  old FAQ links retain their section and map context. The main navigation is
+  old public Database links open map results. About keeps its introduction and
+  coverage above Data-style How to use, Records and FAQ navigation. Old FAQ
+  links retain their section and map context. The main navigation is
   Map, Community, About, and Data. Data opens Downloads with a release-pinned
   CSV action, a picker for published releases, and optional Country and Source
   selectors that both default to All. The API tab shows a short example and
@@ -738,11 +739,9 @@ candidate/projection jargon, repeated category summaries, unsolicited warning
 blocks or polite filler. Preserve source-native evidence, provider attribution
 and required public unreviewed-community context.
 
-- About uses the supplied V1 manifesto. Counter is on the right on desktop,
-  stacked on mobile. Exact title: `Animals Killed Since You Opened This Page`.
-  No subtitle; all 18 animal groups form one vertical list at every width.
-  Update from elapsed time around 30 times per second, isolated from map rendering;
-  respect reduced motion and hidden tabs.
+- About opens with the current project introduction, traceability statement and
+  shared coverage statistics. The scale/counter narrative belongs on the landing
+  page; do not duplicate it in the About guides.
 - Rates/source notes remain in the model. Do not restore counter Source and
   method or About Sources and methods sections, or relocate them as replacement copy.
 - The closing `Until Every Cage is Empty` heading is followed by the existing logo.
@@ -750,12 +749,17 @@ and required public unreviewed-community context.
   Credit `Counter Adapted from ADAPTT.`, linking ADAPTT to
   `https://www.adaptt.org/`. Retain project/support/code links and distinct
   software/data licences; do not restore obsolete country/version claims.
-- About has one FAQ with Contributions, Technology, What are releases?, and
-  Help, support and connect, in that order. Contributions explains the Community
-  form, moderation, and private tracking. Technology explains how source data
-  becomes searchable map records. The release section explains dataset editions
-  and shows the newest release. About and the landing page share coverage
-  totals. The landing page also links to activities. Only the figures show
+- About uses the Data page's linked-tab styling directly beneath its coverage
+  statistics. How to use holds map search, sharing and the pin legend. Records
+  holds opening/sharing records and the APHIS annual, inspection and Column E
+  report guidance. FAQ groups expandable practical questions about discovery,
+  records/data, contributions and help. Keep the release explanation and runtime
+  newest release date, project links and existing report examples.
+  Only the selected panel is mounted. An explicit `tab` URL parameter selects
+  How to use, Records or FAQ; existing `section` links retain their earlier FAQ
+  meanings, including the legacy `records` alias for Technology. Tab links retain
+  language and safe return-map context and support native Back/Forward.
+  About and the landing page share coverage totals. Only the figures show
   Loading while totals are fetched.
 
 ## Boundaries and acceptance

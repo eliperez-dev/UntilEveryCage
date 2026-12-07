@@ -10,9 +10,11 @@
   import MapPinLegend from '../features/locations/MapPinLegend.svelte';
   import RecordActionIcon from '../features/search/RecordActionIcon.svelte';
   import { language, tr } from './language';
-  import type { AboutSection } from './routeState';
+  import { serializeRoute, type AboutSection, type AboutTab } from './routeState';
 
-  let { section = 'overview', returnMapHref = '#/map' }: { section?: AboutSection; returnMapHref?: string } = $props();
+  let { section = 'overview', tab, returnMapHref = '#/map' }: { section?: AboutSection; tab?: AboutTab | undefined; returnMapHref?: string } = $props();
+  const activeTab = $derived(tab ?? (section === 'overview' || section === 'sources' ? 'how-to-use' : 'faq'));
+  const tabHref = (nextTab: AboutTab) => serializeRoute({ kind: 'about', section: 'overview', tab: nextTab, ...(returnMapHref !== '#/map' ? { returnMapHref } : {}) });
   const faqSection = $derived(section === 'overview' || section === 'sources' ? undefined : section);
   let latestReleaseId = $state<string | null>();
   const columnERecord = '#/records/a03d8f95-3743-5de3-9a91-09947a3bfdb2?profile=official&release_id=release-2026-10-31';
@@ -47,7 +49,14 @@
     <MapCoverage mapHref={returnMapHref} compact onrelease={releaseId => latestReleaseId = releaseId} />
   </section>
 
-  <div class="about-guide">
+  <nav class="about-tabs" aria-label={tr('About sections', $language)}>
+    <a href={tabHref('how-to-use')} aria-current={activeTab === 'how-to-use' ? 'page' : undefined}>{tr('How to use', $language)}</a>
+    <a href={tabHref('records')} aria-current={activeTab === 'records' ? 'page' : undefined}>{tr('Records', $language)}</a>
+    <a href={tabHref('faq')} aria-current={activeTab === 'faq' ? 'page' : undefined}>{tr('FAQ', $language)}</a>
+  </nav>
+
+  {#if activeTab === 'how-to-use'}
+  <div class="about-guide" aria-label={tr('How to use', $language)}>
     <section aria-labelledby="about-start">
       <h2 id="about-start">{tr('How to use the map', $language)}</h2>
       <p>{tr('Search for a facility, place, activity, or record ID. Open Filters to narrow the list by activity, country, or source. Filters apply as soon as you select them.', $language)}</p>
@@ -66,6 +75,9 @@
       <h2 id="about-pins">{tr('What the pins mean', $language)}</h2>
       <MapPinLegend />
     </section>
+  </div>
+  {:else if activeTab === 'records'}
+  <div class="about-guide" aria-label={tr('Records', $language)}>
 
     <section aria-labelledby="about-evidence">
       <h2 id="about-evidence">{tr('Open and share a record', $language)}</h2>
@@ -113,7 +125,9 @@
     </section>
   </div>
 
-  <FaqPage {returnMapHref} section={faqSection} {latestReleaseId} />
+  {:else}
+    <FaqPage {returnMapHref} section={faqSection} {latestReleaseId} />
+  {/if}
 
 </article>
 
@@ -135,7 +149,11 @@
   .about-intro .about-principles { margin-top: .45rem; }
   .about-principles strong { color: var(--ink); font-weight: 650; }
   a { color: var(--link); text-underline-offset: .2em; overflow-wrap: anywhere; }
-  .about-guide { display: grid; gap: 1.35rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+  .about-tabs { display: flex; flex-wrap: wrap; gap: 0 1.4rem; border-bottom: 1px solid var(--line); }
+  .about-tabs a { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--ink-secondary); text-decoration: none; border-bottom: 2px solid transparent; }
+  .about-tabs a[aria-current="page"] { color: var(--ink); border-color: currentColor; }
+  .about-tabs a:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+  .about-guide { display: grid; gap: 1.35rem; padding-top: 1.35rem; }
   .about-guide > section { display: grid; gap: .6rem; align-items: start; }
   .about-guide h2 { margin: 0; }
   .guide-pair, .column-e-example { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }

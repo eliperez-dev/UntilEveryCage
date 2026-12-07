@@ -205,7 +205,7 @@
         <a href="#/map">{tr('Return to the map', $language)}</a>
       </section>
     {:else if route.kind === 'about'}
-      <AboutPage {returnMapHref} section={route.section} />
+      <AboutPage {returnMapHref} section={route.section} tab={route.tab} />
     {:else if route.kind === 'api' || route.kind === 'downloads'}
       <DataPage section={route.kind} {returnMapHref} selectedReleaseId={new URLSearchParams(route.returnMapHref?.split('?')[1] ?? '').get('release_id')} />
     {:else if route.kind === 'contribute' || route.kind === 'bug-report' || (route.kind === 'community' && route.page === 'form')}

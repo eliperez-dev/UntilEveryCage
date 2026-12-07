@@ -9,7 +9,7 @@ const chromiumSpecs = [
   'facility-detail-presentation', 'public-pin-ring',
   'landing', 'landing-scale-story', 'public-api-help',
   'map-tile-cache', 'public-map-keepalive',
-  'language-switch', 'new-languages', 'language-url', 'theme',
+  'language-switch', 'new-languages', 'language-url', 'theme', 'about-tabs',
   'mobile-search-discovery', 'progressive-search',
   'community-pilot', 'reviewed-contributions', 'forum-ui', 'general-posts',
   'moderator-authorship', 'operator-review-ui', 'operator-read-first',

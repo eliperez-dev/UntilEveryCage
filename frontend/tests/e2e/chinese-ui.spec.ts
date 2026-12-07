@@ -37,6 +37,7 @@ test('Chinese persists across pages and reload, with readable phone forms',async
   await expect(page.locator('.hero h1')).toContainText(zh['Find facilities.']);
   await page.reload();await expect(page.locator('html')).toHaveAttribute('lang','zh-Hans');
   await page.locator('.masthead nav').getByRole('link',{name:zh.About,exact:true}).click();
+  await page.locator('.about-tabs').getByRole('link',{name:zh.FAQ,exact:true}).click();
   await expect(page.getByRole('heading',{name:zh['Technology'],exact:true})).toBeVisible();
   await page.locator('.masthead nav').getByRole('link',{name:zh.Community,exact:true}).click();
   await page.locator('.community-actions').getByRole('link',{name:zh.Contribute,exact:false}).click();
