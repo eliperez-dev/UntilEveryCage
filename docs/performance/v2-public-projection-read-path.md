@@ -89,6 +89,11 @@ separate map match request. Search text and masks are not persisted. Legacy
 rows without release-built search text check taxonomy only for observations
 within that legacy release cohort.
 
+The public map requests text-search pages with `defer_total=true`. The
+ordered page still checks live public eligibility and stops after finding
+enough distinct facilities. The separate map-match response supplies the
+exact total for the same release, suppression generation, and filters.
+
 Filtered list and map-match responses report queue time, connection pool
 checkout, database setup, and the main query in `Server-Timing`. The query
 duration includes the database round trip and transfer of its results. It does

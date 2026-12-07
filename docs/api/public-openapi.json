@@ -81,6 +81,12 @@
             "schema": { "type": "boolean" }
           },
           {
+            "name": "defer_total",
+            "in": "query",
+            "description": "Return a text-search page before counting all matches. For text searches other than UUID lookup, omits meta.total_count and any inline map mask. Use /api/v2/map/matches for the exact total with the same release and filters.",
+            "schema": { "type": "boolean", "default": false }
+          },
+          {
             "$ref": "#/components/parameters/us_state"
           },
           {
@@ -1404,7 +1410,7 @@
               "query"
             ],
             "properties": {
-              "total_count": {"type": "integer", "minimum": 0, "description": "All eligible facilities matching the filters, before cursor and page size."},
+              "total_count": {"type": "integer", "minimum": 0, "description": "All eligible facilities matching the filters, before cursor and page size. Omitted when the text search defers the total."},
               "map_matches": {
                 "$ref": "#/components/schemas/PublicMapMatches"
               },

@@ -261,9 +261,12 @@ Metadata and eligible point membership match the default GeoJSON format.
 See [the read-path decision](../performance/v2-public-projection-read-path.md)
 for startup warming, identity checks and cache limits.
 
-Location-list `meta.total_count` reports all eligible facilities matching the
+By default, location-list `meta.total_count` reports all eligible facilities matching the
 request filters before pagination. The frontend offers 25/50/100-row pages;
 those UI choices do not narrow the API's existing page-size contract.
+For text searches other than UUID lookup, `defer_total=true` requests the
+page without the total or an inline map mask. Use the same release and filters
+with `/api/v2/map/matches` to retrieve the exact total separately.
 
 Pagination is deterministic and bounded (`limit` defaults to 100 and is capped at
 1,000). `cursor` is the preferred continuation mechanism and contains the last

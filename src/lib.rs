@@ -4934,6 +4934,8 @@ pub struct V2LocationParams {
     pub offset: Option<String>,
     pub cursor: Option<String>,
     pub include_map_matches: Option<bool>,
+    /// Text search pages may leave the exact total to the matching map request.
+    pub defer_total: Option<bool>,
 }
 
 impl V2LocationParams {
@@ -5004,7 +5006,14 @@ pub struct V2Location {
     pub provenance_retrieved_at: chrono::DateTime<chrono::Utc>,
 }
 
-fn v2_public_search_matches_cte(search_parameter: &str) -> String {
+fn v2_public_legacy_search_predicate(row: &str, search_parameter: &str) -> String {
+    format!(r#"(lower(concat_ws(' ', {row}.canonical_name, {row}.city, {row}.country_code,
+                                {row}.classification_category, {row}.provenance_source_name))
+                  LIKE '%' || lower({search_parameter}) || '%' ESCAPE '\'
+                OR {row}.observation_id IN (SELECT observation_id FROM legacy_assignments))"#)
+}
+
+fn v2_public_legacy_search_ctes(search_parameter: &str) -> String {
     format!(r#"
         legacy_rows AS MATERIALIZED (
           SELECT legacy.facility_id, legacy.observation_id, legacy.canonical_name, legacy.city, legacy.country_code,
@@ -5029,7 +5038,13 @@ fn v2_public_search_matches_cte(search_parameter: &str) -> String {
                 AND newer.taxonomy_version = sets.taxonomy_version
                 AND (newer.created_at, newer.assignment_set_id) > (sets.created_at, sets.assignment_set_id)
             )
-        ),
+        )"#)
+}
+
+fn v2_public_search_matches_cte(search_parameter: &str) -> String {
+    let legacy_ctes = v2_public_legacy_search_ctes(search_parameter);
+    let legacy_predicate = v2_public_legacy_search_predicate("legacy", search_parameter);
+    format!(r#"{legacy_ctes},
         search_matches AS MATERIALIZED (
           SELECT stored.facility_id, stored.observation_id
           FROM uec.public_discovery_read_model_rows stored
@@ -5040,12 +5055,7 @@ fn v2_public_search_matches_cte(search_parameter: &str) -> String {
           UNION ALL
           SELECT legacy.facility_id, legacy.observation_id
           FROM legacy_rows legacy
-          WHERE (
-              lower(concat_ws(' ', legacy.canonical_name, legacy.city, legacy.country_code,
-                              legacy.classification_category, legacy.provenance_source_name))
-                LIKE '%' || lower({search_parameter}) || '%' ESCAPE '\'
-              OR legacy.observation_id IN (SELECT observation_id FROM legacy_assignments)
-            )
+          WHERE {legacy_predicate}
         )"#)
 }
 
@@ -5115,6 +5125,9 @@ pub async fn get_v2_map_matches_handler(
     }
     if params.limit.is_some() || params.offset.is_some() || params.cursor.is_some() {
         return v2_error(StatusCode::BAD_REQUEST, "invalid_pagination", "map matches are not paginated");
+    }
+    if params.defer_total.is_some() {
+        return v2_error(StatusCode::BAD_REQUEST, "invalid_defer_total", "map matches always include the exact total");
     }
     get_v2_locations_response(state, params, true).await
 }
@@ -5480,7 +5493,9 @@ async fn get_v2_locations_response(
         );
     }
     let requested_profile = params.profile.as_deref().unwrap_or("official");
-    let inline_matches = !map_matches && params.include_map_matches == Some(true)
+    let defer_total = !map_matches && params.defer_total == Some(true)
+        && search_text.is_some() && record_id_search.is_none();
+    let inline_matches = !defer_total && !map_matches && params.include_map_matches == Some(true)
         && requested_profile == "official" && cursor.is_none() && effective_offset == 0
         && (search_text.is_some() || state_geometry.is_some() || radius_km.is_some() || min_lon.is_some());
     let read_map_identity = map_matches || inline_matches;
@@ -5695,7 +5710,35 @@ async fn get_v2_locations_response(
             None => public_facility_total(snapshot, category_keys.as_deref()),
         })
     } else { None };
-    let page_ctes = if let Some(total) = cached_total {
+    let page_ctes = if defer_total {
+        let legacy_ctes = v2_public_legacy_search_ctes("$8");
+        let legacy_predicate = v2_public_legacy_search_predicate("stored", "$8");
+        // Let the ordered release index drive broad pages so LIMIT can stop
+        // the live eligibility checks once enough distinct facilities pass.
+        format!(r#"{legacy_ctes},
+        eligible_total AS (SELECT NULL::bigint AS total_count),
+        page AS (
+          SELECT DISTINCT ON (stored.facility_id) stored.facility_id, stored.observation_id
+          FROM uec.public_discovery_read_model_rows stored
+          JOIN LATERAL (
+            SELECT candidate.provenance_source_id, candidate.country_code, candidate.city,
+                   candidate.classification_category, candidate.display_precision, candidate.lifecycle_status,
+                   candidate.provenance_origin_type, candidate.display_location, candidate.observation_id
+            FROM {public_read_model} candidate
+            WHERE candidate.release_id = $1
+              AND candidate.facility_id = stored.facility_id
+              AND candidate.observation_id = stored.observation_id
+            LIMIT 1
+          ) history ON TRUE
+          {discovery_predicates}
+            AND stored.release_id = $1
+            AND ($16::uuid IS NULL OR stored.facility_id > $16)
+            AND ($2::text IS NULL OR stored.country_code = ANY(string_to_array($2, ',')))
+            AND ((stored.public_search_text <> '' AND stored.public_search_text ILIKE '%' || $8 || '%' ESCAPE '\')
+                 OR (stored.public_search_text = '' AND {legacy_predicate}))
+          ORDER BY stored.facility_id, stored.observation_id LIMIT $17 OFFSET $18
+        )"#)
+    } else if let Some(total) = cached_total {
         let cached_taxonomy_filter = taxonomy_filter.replace("history.observation_id", "stored.observation_id").replace("$20", "$5");
         format!(r#"
         eligible_total AS MATERIALIZED (
@@ -5787,7 +5830,7 @@ async fn get_v2_locations_response(
         Err(error) => return discovery_query_error(error),
     };
     let timing = filtered_discovery.then(|| search_timing(query_start));
-    let total_count = rows.first().map(|row| row.get::<_, i64>(29)).unwrap_or(0);
+    let total_count = rows.first().and_then(|row| row.get::<_, Option<i64>>(29));
     let inline_mask = if inline_projection.is_empty() {
         None
     } else {
@@ -5851,14 +5894,16 @@ async fn get_v2_locations_response(
         "schema_version": "uec-location-projection-v1",
         "release_created_at": promoted_created_at,
         "profile": promoted_profile,
-        "total_count": total_count,
         "next_cursor": next_cursor,
         "coverage_note": "Results are eligible public facility projection rows from the selected promoted release after current suppression; they are not story-wide or animal counts.",
         "coverage_scope": "selected_promoted_release_public_facilities",
         "count_semantics": "Each row represents a public facility projection, not an animal count.",
         "query": {"q": params.q, "filters": {"country_code": params.country_code, "region": params.region, "us_state": params.us_state, "category": params.category, "source_type": params.source_type, "display_precision": params.display_precision, "lifecycle_status": params.lifecycle_status}}
     });
-    if let (Some(facility_ids), Some((manifest_sha256, generation))) = (inline_mask, map_identity) {
+    if !defer_total {
+        metadata["total_count"] = json!(total_count.unwrap_or(0));
+    }
+    if let (Some(total_count), Some(facility_ids), Some((manifest_sha256, generation))) = (total_count, inline_mask, map_identity) {
         metadata["map_matches"] = public_map_matches_body(
             &promoted_profile, &promoted_release_id, &manifest_sha256, generation, total_count, facility_ids,
         );
@@ -5872,7 +5917,7 @@ async fn get_v2_locations_response(
     }
     let body = Json(serde_json::json!({"data": data, "api_version": "v2", "meta": metadata}));
     let mut response = body.into_response();
-    if inline_matches {
+    if defer_total || inline_matches {
         response.headers_mut().insert(axum::http::header::CACHE_CONTROL, axum::http::HeaderValue::from_static("no-store"));
     }
     if let Some(timing) = timing.and_then(|value| axum::http::HeaderValue::from_str(&value).ok()) {
@@ -7348,7 +7393,7 @@ mod v2_api_tests {
             .and_then(|rest| rest.split("pub async fn get_v2_location_detail_handler").next())
             .expect("public locations handler");
         let search_match_builder = source
-            .split("fn v2_public_search_matches_cte")
+            .split("fn v2_public_legacy_search_predicate")
             .nth(1)
             .and_then(|rest| rest.split("pub async fn get_v2_locations_handler").next())
             .expect("public search candidate CTE builder");
@@ -7364,7 +7409,7 @@ mod v2_api_tests {
         assert!(search_match_builder.contains("stored.public_search_text <> ''"));
         assert!(search_match_builder.contains("stored.public_search_text ILIKE '%' || {search_parameter} || '%'"));
         assert!(search_match_builder.contains("legacy.public_search_text = ''"));
-        assert!(search_match_builder.contains("lower(concat_ws(' ', legacy.canonical_name"));
+        assert!(search_match_builder.contains("lower(concat_ws(' ', {row}.canonical_name"));
         assert!(search_match_builder.contains("assignment.leaf_label, assignment.source_code"));
         assert!(handler.contains("AND candidate.observation_id = matches.observation_id"));
         assert!(handler.contains("LIMIT 1"));

@@ -35,7 +35,7 @@
       "format"
     ]
   },
-  "location_list_total_count": "meta.total_count counts all eligible filtered facilities before pagination",
+  "location_list_total_count": "meta.total_count counts all eligible filtered facilities before pagination; defer_total=true omits it for text search other than UUID lookup",
   "endpoints": {
     "GET /health/live": {
       "success": {
@@ -93,6 +93,7 @@
         "cursor",
         "offset",
         "limit",
+        "defer_total",
         "min_lon",
         "min_lat",
         "max_lon",
