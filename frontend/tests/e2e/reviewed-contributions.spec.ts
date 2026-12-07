@@ -74,7 +74,8 @@ for (const width of [1440, 375, 320]) test(`community hub and contribution readi
   await expect(page.getByRole('heading',{name:'Add a facility',exact:true})).toBeVisible();
 });
 
-for (const width of [320,1440]) test(`community filters, sorting and tracking work at ${width}px`, async ({page}) => {
+for (const width of [320,390,1440]) test(`community filters, sorting and tracking work at ${width}px`, async ({page}) => {
+  const mobile = width < 600;
   await page.setViewportSize({width,height:900}); await mock(page);
   const requests: URL[]=[];
   page.on('request',request => {const url=new URL(request.url());if(url.pathname==='/api/community/contributions')requests.push(url);});
@@ -97,8 +98,22 @@ for (const width of [320,1440]) test(`community filters, sorting and tracking wo
   await expect(track).toHaveAttribute('href',`#/contribution-status?map=${encodeURIComponent(map)}`);
   await expect(track).toHaveCSS('text-decoration-line','underline');
   await expect(page.getByRole('link',{name:'Start a discussion',exact:true})).toHaveAttribute('href',`#/contribute?type=general&map=${encodeURIComponent(map)}`);
-  await page.getByRole('button',{name:'Filters',exact:true}).click();
+  const toggle = page.getByRole('button', { name: mobile ? /^Filter & sort/ : /^Filters/ });
+  const sort = page.getByRole('combobox', { name: 'Sort by', exact: true });
+  if (mobile) {
+    await expect(sort).toHaveCount(0);
+    await expect(track).toHaveText('Track', { useInnerText: true });
+    const toolbar = await page.locator('.topic-board .toolbar').boundingBox();
+    expect(toolbar!.height).toBeLessThan(62);
+    const actions = await page.locator('.community-actions a').evaluateAll(links => links.map(link => link.getBoundingClientRect().height));
+    expect(actions).toHaveLength(3);
+    expect(Math.min(...actions)).toBeGreaterThanOrEqual(44);
+  } else {
+    await expect(sort).toBeVisible();
+  }
+  await toggle.click();
   const filters=page.getByRole('region',{name:'Community filters',exact:true});
+  if (mobile) await expect(filters.getByRole('combobox', { name: 'Sort by' })).toBeVisible();
   await expect(filters.getByRole('checkbox',{name:'All types',exact:true})).toBeChecked();
   await expect(filters.getByRole('checkbox',{name:'All countries',exact:true})).toBeChecked();
   await expect(filters.getByText('Sources',{exact:true})).toHaveCount(0);
@@ -107,14 +122,16 @@ for (const width of [320,1440]) test(`community filters, sorting and tracking wo
   await filters.getByRole('checkbox',{name:'United States',exact:true}).check();
   await expect.poll(()=>requests.at(-1)?.searchParams.get('countries')).toBe('DK,US');
   expect(requests.at(-1)!.searchParams.get('types')).toBe('facility');
-  await filters.getByRole('button',{name:'Show results',exact:true}).click();
-  await page.getByRole('combobox',{name:'Sort by',exact:true}).selectOption('oldest');
+  if (!mobile) await filters.getByRole('button',{name:'Show results',exact:true}).click();
+  await sort.selectOption('oldest');
   await expect.poll(()=>requests.at(-1)?.searchParams.get('sort')).toBe('oldest');
   expect(requests.at(-1)!.searchParams.has('before')).toBe(false);
-  await page.getByRole('button',{name:/^Filters/}).click();
+  if (!mobile) await toggle.click();
   await filters.getByRole('button',{name:'Clear filters',exact:true}).click();
   await expect(page.locator('.filter-summary')).toHaveText('All types · All countries');
   await filters.getByRole('button',{name:'Close filters',exact:true}).click();
+  await expect(toggle).toBeFocused();
+  if (mobile) await expect(sort).toHaveCount(0);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 
   const topic = page.getByRole('link', { name: publication.title, exact: true });
@@ -126,7 +143,7 @@ for (const width of [320,1440]) test(`community filters, sorting and tracking wo
   await expect(page.locator('html')).toHaveAttribute('data-copied-topic-link', canonicalUrl);
   await expect(page.getByText('Link copied', { exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Community', exact: true }).last().click();
-  const sort = page.getByRole('combobox', { name: 'Sort by', exact: true });
+  if (mobile) await toggle.click();
   await expect(sort).toHaveValue('oldest');
   expect(await sort.evaluate(element => {
     const select = element as HTMLSelectElement;

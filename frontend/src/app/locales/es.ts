@@ -1018,6 +1018,8 @@ export const es = {
   "A moderator must approve your post before it appears in Community. Leave this unchecked to keep the submission private.": "Un moderador debe aprobar tu publicación antes de que aparezca en la comunidad. Deja esta casilla sin marcar para que tu envío siga siendo privado.",
   "Get status updates about this submission and private messages from moderators. Your email stays private and is kept for up to 180 days. Use the link in any email to unsubscribe.": "Recibe actualizaciones sobre el estado de este envío y mensajes privados de los moderadores. Tu correo se mantiene privado y se conserva hasta 180 días. Usa el enlace de cualquier correo para dejar de recibirlos.",
   "Your email stays private and is kept for up to 180 days.": "Tu correo se mantiene privado y se conserva hasta 180 días.",
+  "Filter & sort": "Filtrar y ordenar",
+  "Track": "Consultar",
   "Start a discussion": "Iniciar una conversación",
   "This thread is closed to new replies. Existing replies remain visible.": "Este hilo está cerrado a nuevas respuestas. Las respuestas existentes siguen siendo visibles.",
   "Reply": "Responder",

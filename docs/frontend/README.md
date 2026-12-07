@@ -509,8 +509,10 @@ only facility/evidence/general topics, with
 all types and countries shown by default and newest-first publication order.
 An explicit Filters control opens type/country checkboxes, with Clear filters
 and Show results; there is no source filter. Sorting offers newest to oldest
-and oldest to newest across paginated results. Put a black Track a submission
-button immediately to the right of Contribute, preserving the return-map context.
+and oldest to newest across paginated results. On phones, Filter & sort opens
+sorting and the type and country filters in one panel. Keep Start a discussion,
+Contribute and the shorter Track link together above Topics. The tracking link
+retains the full accessible name and the return-map context.
 Approved evidence contributions also appear in the full
 facility page's Contributions tab, scoped to that record and dataset. The first
 page loads before the record opens so the tab can show the count and an empty
