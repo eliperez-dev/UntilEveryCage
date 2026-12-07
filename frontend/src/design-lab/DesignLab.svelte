@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
+  import { onMount, untrack, type Snippet } from 'svelte';
   import { language, tr } from '../app/language';
   import { writable } from 'svelte/store';
   import { recordActivityLabel } from '../features/locations/classificationExplanation';
@@ -27,9 +27,10 @@
   import { createMapResumeGuard, releaseIdentityKey } from './mapResume';
   import { createPublicPinSummaries } from './publicPinSummaries';
 
-  let { active = true, activationId = 0, initialQuery, onStartupSettled }: {
+  let { active = true, activationId = 0, initialQuery, onStartupSettled, mapStartup }: {
     active?: boolean; activationId?: number; initialQuery?: string | undefined;
     onStartupSettled?: (settled: boolean) => void;
+    mapStartup?: Snippet;
   } = $props();
   let mounted = $state(false);
   let verifiedActivation = $state(-1);
@@ -628,12 +629,22 @@
 <svelte:head>{#if active}<title>Until Every Cage: Map</title>{/if}</svelte:head>
 <div class="lab" data-review-sentinel={mode === 'synthetic' ? labSentinel : undefined} data-direction="field" data-scenario={labState.scenario} data-data-mode={mode}>
   <div class="map-preview"><h1 class="sr-only">Investigative map</h1>
-    {#if active && !mapReadyToShow}<div class="resume-error-header"><PreviewMasthead current="map" mapHref={resumeMapHref} /></div>{/if}
-    {#if active && !mapReadyToShow && resumeStatus === 'error'}<main class="resume-status"><p role="alert">{tr('The public release could not be checked.', $language)}</p><button type="button" onclick={() => refreshPinnedPublicRelease?.()}>{tr('Retry', $language)}</button></main>{/if}
+    {#if active && !mapReadyToShow}
+      <div class="resume-layer">
+        <PreviewMasthead current="map" mapHref={resumeMapHref} />
+        <main class="resume-map-stage">
+          {#if resumeStatus === 'error'}
+            <div class="resume-status"><p role="alert">{tr('The public release could not be checked.', $language)}</p><button type="button" onclick={() => refreshPinnedPublicRelease?.()}>{tr('Retry', $language)}</button></div>
+          {:else}
+            {@render mapStartup?.()}
+          {/if}
+        </main>
+      </div>
+    {/if}
     <div class="retained-map-content" hidden={!mapReadyToShow} inert={!mapReadyToShow}>
     {#if mode !== 'public-release' || resumeStatus !== 'error'}
     <Field active={dataActive} state={labState} {coverageOpen} records={mode !== 'synthetic' ? apiRecords : model.listRecords} mapRecords={mode !== 'synthetic' ? [] : model.mapRecords} {mode} publicReleaseId={$publicReleaseId} selectedPublicReleaseId={$publicReleaseId ?? $pinnedPublicReleaseId ?? null} publicReleaseIdentity={$publicReleaseIdentity} publicReleaseManifestIdentity={$publicReleaseManifestIdentity} publicMapMeta={$publicMapMeta} releaseOptions={publicReleaseOptions} onreleasechange={selectPublicRelease} onMapFeedMeta={(meta) => { $publicMapMeta = meta; }}
-      onStartupSettled={(settled) => { mapStartupSettled = settled; }}
+      {mapStartup} onStartupSettled={(settled) => { mapStartupSettled = settled; }}
       dataStatus={$dataStatus} dataError={$dataError} {listRefreshing} {mapMatchingIds} {mapMatchesStatus} {mapMatchesError} {mapMatchesSearchKey} onRetryMapMatches={() => mapMatchesAttempt += 1} onRetrySearch={() => { listRefreshing = true; if (mapMatchesStatus === 'error') mapMatchesAttempt += 1; void loadPage(labState.query, true); }}
       {detailRecord} {detailStatus} {detailError} {nextCursor} {pageLoading} {resolvePinSummary} {selectedPinSummary}
       {restoreOverlapId} onOverlapRestored={() => { restoreOverlapId = null; }}
@@ -663,10 +674,12 @@
 <style>
   .retained-map-content[hidden] { display: block; visibility: hidden; }
   .retained-map-content { height: 100%; }
+  .resume-layer { position: absolute; inset: 0; display: flex; flex-direction: column; }
+  .resume-map-stage { position: relative; flex: 1; }
   .resume-status { position: absolute; z-index: 5; inset: 0; display: grid; place-content: center; padding: 2rem; background: var(--page, #141414); color: var(--ink, #f2f0e8); text-align: center; }
   .resume-status button { min-height: 2.75rem; padding: .6rem 1rem; border: 1px solid currentColor; color: inherit; background: transparent; }
-  .resume-error-header { position: relative; z-index: 6; }
   .lab, .map-preview { height: 100dvh; overflow: hidden; }
+  .map-preview { position: relative; }
   .sr-only { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
   .private-counts {
     position: fixed;
