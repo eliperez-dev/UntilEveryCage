@@ -4,6 +4,10 @@ on:
   push:
   pull_request:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   standard:
     runs-on: ubuntu-latest
@@ -18,8 +22,14 @@ jobs:
         shell: pwsh
         run: ./pipeline/tests/run-standard.ps1
 
-  e2e:
+  e2e-shards:
+    name: API E2E (${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
       - uses: actions-rust-lang/setup-rust-toolchain@v1
@@ -28,11 +38,20 @@ jobs:
           python-version: '3.11'
       - run: pip install -r pipeline/requirements.txt
       - name: Verify private Docker build context
+        if: matrix.shard == 1
         shell: pwsh
         run: ./pipeline/tests/verify-docker-context.ps1
       - name: Run Docker-backed API E2E tests (core and extended)
         shell: pwsh
-        run: ./pipeline/tests/e2e/run-suite.ps1 -Suite full
+        run: ./pipeline/tests/e2e/run-suite.ps1 -Suite full -ShardIndex ${{ matrix.shard }} -ShardCount 3
+
+  e2e:
+    # Keep the existing required-check name and fail if any shard fails/skips.
+    needs: e2e-shards
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs['e2e-shards'].result }}" = success
 
   backup-restore:
     # The PostGIS image is Linux-only; Ubuntu includes PowerShell Core for the drill.
@@ -69,8 +88,33 @@ jobs:
         shell: pwsh
         run: ./pipeline/tests/test-v2-gate.ps1
 
-  frontend:
+  frontend-checks:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      # build already runs the complete check script; do not run it twice.
+      - run: npm run build
+      - run: npm test
+      - run: npm run lint
+      - run: npm run boundary
+
+  frontend-browser:
+    name: Browser (${{ matrix.shard }}/3)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        shard: [1, 2, 3]
     # Keep this image aligned with the Playwright version in frontend/package-lock.json.
     # Browsers and OS dependencies are preinstalled; avoid a fresh apt mirror download.
     container:
@@ -86,45 +130,25 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
-      - run: npm run check
-      - run: npm test
-      - run: npm run lint
-      - run: npm run boundary
-      - run: npm run build
-        id: public-build
-      # Finish independent browser groups even if one fails, so one run gives
-      # the full diagnosis. Every failure still fails this required job.
-      - name: Public routes, fallbacks and privacy boundaries
-        if: ${{ !cancelled() && steps.public-build.outcome == 'success' }}
-        run: npx playwright test tests/e2e/shell-routes.spec.ts tests/e2e/local-safety.spec.ts tests/e2e/private-preview.spec.ts tests/e2e/map-unavailable.spec.ts tests/e2e/navigation-consolidation.spec.ts --project=chromium --workers=2 --output=test-results/entry
-      - name: Facility details and map pins
-        if: ${{ !cancelled() && steps.public-build.outcome == 'success' }}
-        run: npx playwright test tests/e2e/facility-detail-presentation.spec.ts tests/e2e/public-pin-ring.spec.ts --project=chromium --workers=1 --output=test-results/facility
-      - name: Landing and public API
-        if: ${{ !cancelled() && steps.public-build.outcome == 'success' }}
-        run: npx playwright test tests/e2e/landing.spec.ts tests/e2e/landing-scale-story.spec.ts tests/e2e/public-api-help.spec.ts --project=chromium --workers=2 --output=test-results/browsing
-      - name: Map cache and release changes
-        if: ${{ !cancelled() && steps.public-build.outcome == 'success' }}
-        run: npx playwright test tests/e2e/map-tile-cache.spec.ts tests/e2e/public-map-keepalive.spec.ts --project=chromium --workers=1 --output=test-results/persistence
-      - name: Language and theme
-        if: ${{ !cancelled() && steps.public-build.outcome == 'success' }}
-        run: npx playwright test tests/e2e/language-switch.spec.ts tests/e2e/new-languages.spec.ts tests/e2e/language-url.spec.ts tests/e2e/theme.spec.ts --project=chromium --workers=2 --reporter=line,github --output=test-results/language
-      - name: Mobile search regressions (synthetic projections)
-        if: ${{ !cancelled() && steps.public-build.outcome == 'success' }}
-        run: npx playwright test tests/e2e/mobile-search-discovery.spec.ts --project=chromium --project=webkit --workers=1 --output=test-results/mobile-search
-      - name: Ranked and progressive search (synthetic projections)
-        if: ${{ !cancelled() && steps.public-build.outcome == 'success' }}
-        run: npx playwright test tests/e2e/progressive-search.spec.ts --project=chromium --workers=1 --output=test-results/progressive-search
-      - name: Community pilot browser proof (synthetic only)
-        if: ${{ !cancelled() && steps.public-build.outcome == 'success' }}
-        run: npx playwright test tests/e2e/community-pilot.spec.ts tests/e2e/reviewed-contributions.spec.ts tests/e2e/forum-ui.spec.ts tests/e2e/general-posts.spec.ts tests/e2e/moderator-authorship.spec.ts tests/e2e/operator-review-ui.spec.ts tests/e2e/operator-read-first.spec.ts tests/e2e/operator-audit-ui.spec.ts tests/e2e/community-tools.spec.ts tests/e2e/approval-safety.spec.ts tests/e2e/mobile-contribution.spec.ts --project=chromium --workers=1 --output=test-results/community
+      - name: Run browser shard (same public and synthetic coverage)
+        run: npx playwright test --config=playwright.ci.config.ts --shard=${{ matrix.shard }}/3 --output=test-results/shard-${{ matrix.shard }}
       - name: Retain failed synthetic browser diagnostics briefly
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: synthetic-browser-failures
+          name: synthetic-browser-failures-${{ matrix.shard }}
           path: frontend/test-results/
           retention-days: 1
+
+  frontend:
+    # Preserve the required status: build, units and every browser shard count.
+    needs: [frontend-checks, frontend-browser]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          test "${{ needs['frontend-checks'].result }}" = success &&
+          test "${{ needs['frontend-browser'].result }}" = success
 
   container-package:
     runs-on: ubuntu-latest

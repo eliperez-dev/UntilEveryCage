@@ -70,7 +70,7 @@ for (const width of [390, 1280]) test(`strong results appear before expansion an
   expect(calls.filter(call => call.path === '/api/v2/map/matches' && call.params.q)).toHaveLength(0);
   expect(calls.find(call => call.params.search_mode === 'words')?.params.include_total).toBe('false');
   expect(calls.filter(call => call.params.q).every(call => call.params.country_code === 'US')).toBe(true);
-  await page.screenshot({ path: info.outputPath(`strong-${width}.png`) });
+  if (process.env.UEC_CAPTURE_UI === 'true') await page.screenshot({ path: info.outputPath(`strong-${width}.png`) });
   fuzzy.release();
   await expect(list.locator('[data-record-id]')).toHaveCount(20);
   expect(await list.locator('[data-record-id]').first().getAttribute('data-record-id')).toBe(strong.facility_id);
@@ -80,7 +80,7 @@ for (const width of [390, 1280]) test(`strong results appear before expansion an
   expect(calls.find(call => call.path === '/api/v2/map/matches' && call.params.q)?.params.search_mode).toBe('fuzzy');
   matching.release();
   await expect(page.getByText('Results: 27 matching records', { exact: true }).first()).toBeVisible();
-  await page.screenshot({ path: info.outputPath(`expanded-${width}.png`) });
+  if (process.env.UEC_CAPTURE_UI === 'true') await page.screenshot({ path: info.outputPath(`expanded-${width}.png`) });
   await list.getByRole('button', { name: 'Load more (20 of 27)', exact: true }).press('Enter');
   await expect(list.locator('[data-record-id]')).toHaveCount(27);
   expect(await list.locator('[data-record-id]').first().getAttribute('data-record-id')).toBe(strong.facility_id);
