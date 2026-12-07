@@ -120,6 +120,9 @@ test('failed incoming lazy language retains its URL and current choice until exp
 });
 
 test('copied map view keeps language and map context while stripping arbitrary top-level query', async ({ page }) => {
+  // CI renders terrain in software; leave time for the copy assertions after
+  // the restored tilted view has finished loading and settling.
+  test.setTimeout(60_000);
   await page.setViewportSize({ width: 800, height: 600 });
   await installEmptyPublicMap(page, release);
   // Keep the restored tilted view valid without relying on public DEM/raster
