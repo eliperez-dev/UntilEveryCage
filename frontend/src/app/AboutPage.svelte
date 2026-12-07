@@ -126,7 +126,7 @@
   <div class="about-guide" aria-label={tr('Connections', $language)}>
     <section aria-labelledby="about-connections">
       <h2 id="about-connections">{tr('Connections in a record', $language)}</h2>
-      <p>{tr('Open a record’s Connections tab when it is available. Facility links open another record; organizations appear as names. If no connections are found, the tab is hidden. That does not mean no real-world relationship exists.', $language)}</p>
+      <p>{tr('Open a record’s Connections tab to see related facilities and organizations. Select a facility to open its record. The tab appears when connections are available.', $language)}</p>
       <figure class="guide-figure">
         <div class="guide-placeholder" role="img" aria-label={tr('Placeholder for a connection list illustration. No real records or relationships are shown.', $language)}><span>{tr('Placeholder: connection list', $language)}</span></div>
         <figcaption>{tr('Connection list illustration to be added', $language)}</figcaption>
@@ -135,7 +135,7 @@
     <section aria-labelledby="about-read-connection">
       <h2 id="about-read-connection">{tr('Read a connection', $language)}</h2>
       <p>{tr('Each row names the relationship and labels it Exact source or Inferred. Exact source means the source states the relationship or supplies an explicit identifier. Inferred means records were matched using fixed rules.', $language)}</p>
-      <p>{tr('An inference score describes that match. It is not a measured probability or proof of ownership, identity or supply-chain control.', $language)}</p>
+      <p>{tr('The inference score reflects the matching rules and signals used to link records. Check Method and evidence for the basis of each match.', $language)}</p>
     </section>
     <section aria-labelledby="about-connection-evidence">
       <h2 id="about-connection-evidence">{tr('Check the evidence', $language)}</h2>
@@ -148,25 +148,21 @@
   </div>
   {:else if activeTab === 'contribute'}
   <div class="about-guide" aria-label={tr('Contribute', $language)}>
+    <section aria-labelledby="about-contribute-public">
+      <h2 id="about-contribute-public">{tr('Choose what’s public', $language)}</h2>
+      <p>{tr('You can submit evidence anonymously or use a public username. If you add an email for follow-up, it stays private and is used only by the project team.', $language)}</p>
+      <p>{tr('To keep your contribution off the community board, uncheck Post my contribution to the community board. Moderators review posts and replies before publication.', $language)}</p>
+      <p>{tr('You can add a private supporting note to evidence and general posts. The project team can read your original submission and this note.', $language)}</p>
+      <p><a href="mailto:untileverycageproject@protonmail.com">{tr('contact the project', $language)}</a></p>
+    </section>
     <section aria-labelledby="about-contribute">
       <h2 id="about-contribute">{tr('What you can share', $language)}</h2>
       <p>{tr('Suggest a facility, add evidence to a record, or share a question, idea or note. Choose Report a problem for corrections, duplicates or privacy concerns.', $language)}</p>
       <p><a href={guideHref('contribute')}>{tr('Contribute', $language)}</a> · <a href={guideHref('community')}>{tr('Community', $language)}</a> · <a href={guideHref('contribute?type=privacy_removal')}>{tr('Report a privacy concern', $language)}</a></p>
     </section>
-    <section aria-labelledby="about-contribute-public">
-      <h2 id="about-contribute-public">{tr('Choose what’s public', $language)}</h2>
-      <p>{tr('Post my contribution to the community board is checked by default. Uncheck it to keep your contribution off the public board. Moderators review public posts and replies before they appear.', $language)}</p>
-      <p>{tr('Moderators can read your original submission. Evidence and general posts also offer a private supporting note, which stays out of the public version. Send sensitive details privately to the project.', $language)}</p>
-      <p><a href="mailto:untileverycageproject@protonmail.com">{tr('contact the project', $language)}</a></p>
-    </section>
-    <section aria-labelledby="about-contribute-name">
-      <h2 id="about-contribute-name">{tr('Your name and email', $language)}</h2>
-      <p>{tr('Leave Public username blank to appear as Anonymous. Email is optional and kept out of your public post; it lets us follow up. Neither field verifies your identity.', $language)}</p>
-      <p>{tr('Anonymous posting hides your name from other readers; it does not make your connection anonymous.', $language)}</p>
-    </section>
     <section aria-labelledby="about-contribute-next">
       <h2 id="about-contribute-next">{tr('After you submit', $language)}</h2>
-      <p>{tr('Keep your tracking link private so you can check the review status. Publishing a post does not automatically change the map. Public posts can remain after private submission details and tracking expire.', $language)}</p>
+      <p>{tr('Save your private tracking link to check the review status. Updates to the map go through a separate review.', $language)}</p>
       <p><a href={guideHref('contribution-status')}>{tr('Track a submission', $language)}</a></p>
     </section>
   </div>

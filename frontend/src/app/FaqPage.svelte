@@ -16,20 +16,20 @@
   type Group = { id: string; title: string; alias?: string; answers: Answer[] };
   const groups: Group[] = $derived([
     { id: 'using-the-map', title: tr('Using the map', $language), answers: [
-      { question: tr('Does the map include every facility?', $language), paragraphs: [tr('Not yet. We map what the available sources cover, so a blank area doesn’t mean there are no facilities.', $language)] },
+      { question: tr('Does the map include every facility?', $language), paragraphs: [tr('We’re still adding sources. Coverage varies by country and activity, and some areas have few records.', $language)] },
       { question: tr('Why can’t I find a facility I know about?', $language), paragraphs: [tr('Try fewer words or check your filters. Still missing? It may be listed differently or absent from our sources. You can suggest it in Community.', $language)] },
-      { question: tr('Does a record mean a facility is operating now?', $language), paragraphs: [tr('Not necessarily. Check the record’s source, dates and status to see what was reported. A listed address may be an office rather than an operating site.', $language)] },
+      { question: tr('Does a record mean a facility is operating now?', $language), paragraphs: [tr('Each record reflects what its source reported at the time. You’ll find its dates and status in the record. Some listed addresses are registered offices.', $language)] },
       { question: tr('How precise are the pins?', $language), paragraphs: [tr('You’ll find the precision in each record’s location details. Pins may use source coordinates, address matches or approximate locations. Records without a publishable location are still searchable.', $language)] },
     ] },
     { id: 'record-questions', title: tr('Records and data', $language), answers: [
-      { question: tr('Where do the records come from?', $language), paragraphs: [tr('You can check a record’s Source tab for its source, links and dates. Government records can be outdated or wrong. Source origin, project review and publication are separate; publishing a record doesn’t verify every claim.', $language)] },
+      { question: tr('Where do the records come from?', $language), paragraphs: [tr('Open a record’s Source tab for its source, links and dates. Government records can be outdated or contain errors, so it’s worth checking the original.', $language)] },
       { question: tr('Can I download records or use them from a script?', $language), paragraphs: [tr('Yes, you can. Head to Data for CSV downloads and the public API. Both use a selected dataset release.', $language)], links: [{ href: route('database/downloads'), label: tr('Downloads', $language) }, { href: route('database/api'), label: tr('API', $language) }] },
     ] },
     { id: 'contributions', title: tr('Contributions', $language), answers: [
       { question: tr('What can I contribute?', $language), paragraphs: [tr('You can suggest a facility, add evidence, or share a question, idea or note in Community.', $language)], links: [{ href: route('community'), label: tr('Community', $language) }] },
-      { question: tr('Will my post or reply appear immediately?', $language), paragraphs: [tr('A moderator will review your post or reply before it appears. Approval to post still doesn’t mean every claim has been verified.', $language)] },
-      { question: tr('Does an approved Community post change the map?', $language), paragraphs: [tr('Not automatically. We review updates to facility records separately from publishing Community posts.', $language)] },
-      { question: tr('How do I track a submission, and is email required?', $language), paragraphs: [tr('Keep your private tracking link so you can check back. Email is optional and stays off your public post; it lets us follow up.', $language)], links: [{ href: route('contribution-status'), label: tr('Track a submission', $language) }] },
+      { question: tr('Will my post or reply appear immediately?', $language), paragraphs: [tr('A moderator checks posts and replies before publication. We review the evidence behind claims separately.', $language)] },
+      { question: tr('Does an approved Community post change the map?', $language), paragraphs: [tr('Updates to facility records go through a separate review.', $language)] },
+      { question: tr('How do I track a submission, and is email required?', $language), paragraphs: [tr('Keep your private tracking link so you can check back. An optional email lets the project team follow up with you privately.', $language)], links: [{ href: route('contribution-status'), label: tr('Track a submission', $language) }] },
     ] },
     { id: 'technology', alias: 'records', title: tr('Technology', $language), answers: [
       { question: tr('How does the website work?', $language), paragraphs: [

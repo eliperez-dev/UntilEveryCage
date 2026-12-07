@@ -99,6 +99,14 @@ checkout, database setup, and the main query in `Server-Timing`. The query
 duration includes the database round trip and transfer of its results. It does
 not include the browser's network time or expose filter values.
 
+Municipality references also report pool checkout, release verification,
+artifact transfer and validation, queue time, live eligibility, and response
+serialization in `Server-Timing`. These timings stop before HTTP compression
+and client transfer. Each request still checks the current component and
+member eligibility in one read-only transaction. The response serializes
+borrowed boundary geometry directly and uses the latest taxonomy set per
+eligible observation.
+
 The facet cache holds eight identities with LRU eviction and has no time-based
 expiry. A missing or evicted identity uses the existing exact-count list path;
 the list does not populate the facet cache. A later facet request rebuilds it.

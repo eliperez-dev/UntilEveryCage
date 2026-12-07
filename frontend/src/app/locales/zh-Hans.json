@@ -1546,5 +1546,17 @@
   "You can choose Report a problem and include the record or post link. For sensitive details, please contact us privately.": "您可以选择“报告问题”，并附上记录或帖子的链接。涉及敏感信息时，请私下联系我们。",
   "You can help with evidence or code, or just get in touch.": "您可以贡献证据、协助编写代码，或直接联系我们。",
   "Narrow the search": "缩小搜索范围",
-  "Search timed out. Try more specific words or add filters.": "搜索超时。请使用更具体的词语或添加筛选条件。"
+  "Search timed out. Try more specific words or add filters.": "搜索超时。请使用更具体的词语或添加筛选条件。",
+  "Open a record’s Connections tab to see related facilities and organizations. Select a facility to open its record. The tab appears when connections are available.": "打开记录的“关联”标签页，查看相关设施和组织。选择设施即可打开其记录。有可用关联时，该标签页会显示。",
+  "The inference score reflects the matching rules and signals used to link records. Check Method and evidence for the basis of each match.": "推断分数反映了关联记录所用的匹配规则和信号。你可以在“方法与证据”中查看每次匹配的依据。",
+  "You can submit evidence anonymously or use a public username. If you add an email for follow-up, it stays private and is used only by the project team.": "你可以匿名提交证据，也可以使用公开用户名。如果提供用于后续联系的邮箱，该邮箱会保密，仅供项目团队使用。",
+  "To keep your contribution off the community board, uncheck Post my contribution to the community board. Moderators review posts and replies before publication.": "如果希望贡献内容不出现在社区公告板上，请取消勾选“将我的贡献发布到社区公告板”。版主会在发布前审核帖子和回复。",
+  "You can add a private supporting note to evidence and general posts. The project team can read your original submission and this note.": "你可以为证据和普通帖子添加私人补充说明。项目团队可以查看原始提交内容和这份说明。",
+  "Save your private tracking link to check the review status. Updates to the map go through a separate review.": "请保存私人跟踪链接，以便查看审核状态。地图更新会另行审核。",
+  "We’re still adding sources. Coverage varies by country and activity, and some areas have few records.": "我们仍在添加来源。数据覆盖范围因国家和活动类型而异，有些地区的记录较少。",
+  "Each record reflects what its source reported at the time. You’ll find its dates and status in the record. Some listed addresses are registered offices.": "每条记录反映了来源当时报告的信息。你可以在记录中查看日期和状态。有些所列地址是企业注册办公地址。",
+  "Open a record’s Source tab for its source, links and dates. Government records can be outdated or contain errors, so it’s worth checking the original.": "打开记录的“来源”标签页，即可查看来源、链接和日期。政府记录可能过时或存在错误，建议查看原始资料。",
+  "A moderator checks posts and replies before publication. We review the evidence behind claims separately.": "版主会在发布前审核帖子和回复。我们会另行审查相关说法的证据。",
+  "Updates to facility records go through a separate review.": "设施记录的更新会另行审核。",
+  "Keep your private tracking link so you can check back. An optional email lets the project team follow up with you privately.": "请保存私人跟踪链接，以便回来查看进展。你可以选填邮箱，方便项目团队私下联系你。"
 }
