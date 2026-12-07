@@ -205,7 +205,7 @@ test('the floating record stays open across search and filters and supports move
 });
 
 test('the masthead stays centered where it fits and leaves focused search on top in portrait', async ({ page }) => {
-  await page.setViewportSize({ width: 860, height: 840 });
+  await page.setViewportSize({ width: 1280, height: 840 });
   await install(page);
   await open(page);
   const banner = page.getByRole('banner');
@@ -213,7 +213,7 @@ test('the masthead stays centered where it fits and leaves focused search on top
   const brand = banner.getByRole('link', { name: 'Until Every Cage is Empty home' });
   const nav = (await navigation.boundingBox())!;
   const wordmark = (await brand.boundingBox())!;
-  expect(nav.x + nav.width / 2).toBeCloseTo(430, 0);
+  expect(nav.x + nav.width / 2).toBeCloseTo(640, 0);
   expect(nav.y + nav.height / 2).toBeCloseTo(wordmark.y + wordmark.height / 2, 0);
 
   await page.setViewportSize({ width: 574, height: 690 });

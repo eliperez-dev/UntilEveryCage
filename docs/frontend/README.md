@@ -38,6 +38,8 @@ API schemas own supported fields. They are not additional roadmaps.
 - One centered navigation group: `Map Community | Data About`.
   Brand and logo are on the left. The Language and Settings icons are on every
   page. All four destinations remain usable on mobile.
+  Primary links use 16px text and at least 44px touch targets on desktop and
+  mobile; narrow layouts wrap navigation instead of shrinking the text.
   No old hover-subpage navigation, disabled account placeholder or extra header strip.
 - Release selection/history and diagnostics belong in Settings, not a separate
   header Release button. Display dataset dates; retain immutable IDs internally.
