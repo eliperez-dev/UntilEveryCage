@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
 
 const release = 'synthetic-mobile-discovery';
 const stamp = '2026-10-18T00:00:00Z';
@@ -79,13 +80,49 @@ async function open(page: Page) {
   await expect(page.locator('.maplibregl-canvas')).toBeVisible({ timeout: 15_000 });
 }
 
+test('a below-threshold filter never expands the previous map pins', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 812 });
+  await page.addInitScript(() => localStorage.setItem('uec-map-display-settings', JSON.stringify({ clusterStartCount: 100 })));
+  await install(page);
+  await open(page);
+  await expect.poll(() => page.evaluate(async () => {
+    const map = (window as unknown as { __UEC_LOCAL_PREVIEW_MAP__: MapLibreMap }).__UEC_LOCAL_PREVIEW_MAP__;
+    const source = map?.getSource<GeoJSONSource>('locations');
+    const data = await source?.getData();
+    return data?.type === 'FeatureCollection' && source?.getClusterOptions().cluster ? data.features.length : null;
+  })).toBe(130);
+  const calls = await page.evaluateHandle(() => {
+    const map = (window as unknown as { __UEC_LOCAL_PREVIEW_MAP__: MapLibreMap }).__UEC_LOCAL_PREVIEW_MAP__;
+    const source = map.getSource<GeoJSONSource>('locations')!;
+    const oldSourceSettings = source.setClusterOptions.bind(source);
+    const changes: boolean[] = [];
+    source.setClusterOptions = options => {
+      changes.push(options.cluster);
+      return oldSourceSettings(options);
+    };
+    return changes;
+  });
+  await page.getByRole('combobox', { name: 'Search across public release records' }).focus();
+  await page.getByRole('button', { name: 'Filters', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Research', exact: true }).check();
+  await expect.poll(() => page.evaluate(async () => {
+    const map = (window as unknown as { __UEC_LOCAL_PREVIEW_MAP__: MapLibreMap }).__UEC_LOCAL_PREVIEW_MAP__;
+    const source = map.getSource<GeoJSONSource>('locations');
+    const data = await source?.getData();
+    return data?.type === 'FeatureCollection' && source && !source.getClusterOptions().cluster
+      ? data.features.map(feature => feature.properties?.category_key) : [];
+  })).toEqual(Array.from({ length: 22 }, () => 'research_and_animal_use'));
+  expect(await calls.jsonValue()).toEqual([]);
+  await calls.dispose();
+});
+
 test('USDA research filters stay in sync with the map and shared URL', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 812 });
   const { calls } = await install(page);
   await open(page);
   await page.getByRole('combobox', { name: 'Search across public release records' }).focus();
   await page.getByRole('button', { name: 'Filters', exact: true }).click();
-  await page.getByText('USDA slaughter and processing', { exact: true }).click();
+  await page.getByText('USDA Filters', { exact: true }).click();
   await page.getByRole('combobox', { name: 'Slaughter volume (animals / 360 days)', exact: true }).selectOption('2');
   await page.getByRole('combobox', { name: 'Animals slaughtered', exact: true }).selectOption('cattle');
   await expect.poll(() => calls.some(call => call.path === '/api/v2/map/matches'
@@ -95,6 +132,9 @@ test('USDA research filters stay in sync with the map and shared URL', async ({ 
   await expect.poll(() => new URL(page.url()).hash).toContain('slaughter_species=cattle');
   await page.getByRole('button', { name: 'Back to results', exact: true }).click();
   const chip = page.getByRole('button', { name: 'Remove filter: Animals slaughtered', exact: true });
+  await expect(chip).toHaveCount(0);
+  await page.getByRole('button', { name: /^Filters\b/ }).click();
+  await expect(page.getByRole('region', { name: 'Currently Active' })).toBeVisible();
   await expect(chip).toBeVisible();
   await chip.click();
   await expect(chip).toHaveCount(0);
@@ -219,12 +259,20 @@ for (const width of [320, 390, 1440]) {
     }
     await query.fill('slaughter houses in oh');
     await expect(page.getByRole('option', { name: 'Ohio State' })).toBeVisible();
+    const options = page.getByRole('listbox', { name: 'Search suggestions' }).getByRole('option');
+    await expect(options).toHaveCount(2);
+    await expect(options.nth(0)).toHaveAccessibleName('Ohio State');
+    await expect(options.nth(1)).toHaveAccessibleName('Slaughter Category');
     // Phone layout checks can outlast the debounce and submit California.
     // Explicit submission must still issue exactly one request per Ohio endpoint.
     await query.press('ArrowDown');
     await query.press('Enter');
     await expect(results).toBeVisible();
-    await expect(results.getByRole('button', { name: /Remove filter: Ohio/ })).toBeVisible();
+    await page.getByRole('button', { name: /^Filters\b/ }).click();
+    const active = page.getByRole('region', { name: 'Currently Active' });
+    await expect(active.getByRole('button', { name: /Remove filter: Ohio/ })).toBeVisible();
+    const back = page.getByRole('button', { name: 'Back to results' });
+    await back.click();
     const boundaryCount = () => page.evaluate(async () => {
       const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
       return (await map?.getSource('place-search-boundary')?.getData())?.features.length ?? 0;
@@ -238,10 +286,12 @@ for (const width of [320, 390, 1440]) {
     await query.fill('France');
     await query.press('Enter');
     await expect.poll(() => calls.some(call => call.params.country_code === 'FR')).toBe(true);
-    await expect(results.getByRole('button', { name: /Remove filter: Ohio/ })).toBeHidden();
     await expect.poll(boundaryCount).toBe(0);
-    await results.getByRole('button', { name: 'Remove filter: France' }).click();
-    await results.getByRole('button', { name: 'Remove filter: Slaughter' }).click();
+    await page.getByRole('button', { name: /^Filters\b/ }).click();
+    await expect(active.getByRole('button', { name: /Remove filter: Ohio/ })).toHaveCount(0);
+    await active.getByRole('button', { name: 'Remove filter: France' }).click();
+    await active.getByRole('button', { name: 'Remove filter: Slaughter' }).click();
+    await back.click();
 
     await query.fill('Synthetic facility 00');
     expect(calls.filter(call => call.params.q)).toHaveLength(0);
@@ -337,7 +387,7 @@ test.describe('touch search', () => {
     await input.tap();
     const overlay = page.locator('.phone-search');
     const results = overlay.locator('.phone-search-results');
-    await expect(results.getByRole('button', { name: 'Remove filter: Research' })).toBeVisible();
+    await expect(results.getByRole('button', { name: 'Remove filter: Research' })).toHaveCount(0);
 
     await page.evaluate(() => {
       const viewport = window.visualViewport!;
@@ -419,10 +469,19 @@ test('filters apply immediately and use readable activity and source labels', as
   await closeFilters.click();
   await page.getByRole('combobox', { name: 'Search across public release records' }).click();
   const focusedSearch = page.getByRole('region', { name: 'Search records', exact: true });
-  await expect(focusedSearch.getByRole('button', { name: 'Remove filter: Slaughter' })).toBeVisible();
+  await expect(focusedSearch.getByRole('button', { name: 'Remove filter: Slaughter' })).toHaveCount(0);
   await expect(focusedSearch.locator('[data-record-id]')).toHaveCount(20);
   await filters.click();
-  await page.locator('.public-results-heading:visible').getByRole('button', { name: 'Clear filters' }).click();
+  await expect(panel.getByRole('button', { name: 'Remove filter: Slaughter' })).toBeVisible();
+  const clear = page.locator('.public-results-heading:visible').getByRole('button', { name: 'Clear filters' });
+  await expect(clear.locator('svg')).toBeVisible();
+  const [clearBox, openHeadingBox] = await Promise.all([clear.boundingBox(), page.locator('.public-results-heading:visible').boundingBox()]);
+  expect(clearBox!.x).toBeCloseTo(openHeadingBox!.x);
+  const countries = panel.getByRole('group', { name: 'Country', exact: true }).locator('label');
+  const [leftCountry, rightCountry] = await Promise.all([countries.nth(0).boundingBox(), countries.nth(1).boundingBox()]);
+  expect(rightCountry!.x).toBeGreaterThan(leftCountry!.x);
+  expect(rightCountry!.y).toBeCloseTo(leftCountry!.y);
+  await clear.click();
   await expect(slaughter).not.toBeChecked();
   const french = panel.getByRole('checkbox', { name: /^Géorisques ICPE — Animal facilities/ });
   await expect(french).toBeVisible();

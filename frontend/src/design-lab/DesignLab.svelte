@@ -1,7 +1,7 @@
 <script lang="ts">
   import MapStatusPill from '../map/MapStatusPill.svelte';
-  import { createMapStatus, MAP_STATUS_CONTEXT, classifyMapFailure, type MapIssue } from '../map/status';
-  import { onMount, setContext, untrack } from 'svelte';
+  import { createMapStatus, MAP_STATUS_CONTEXT, MAP_STATUS_HOSTED, classifyMapFailure, type MapIssue, type MapStatus } from '../map/status';
+  import { onMount, getContext, setContext, untrack } from 'svelte';
   import { language, tr } from '../app/language';
   import { writable } from 'svelte/store';
   import { recordActivityLabel } from '../features/locations/classificationExplanation';
@@ -34,7 +34,9 @@
     active?: boolean; activationId?: number; initialQuery?: string | undefined;
     onStartupSettled?: (settled: boolean) => void;
   } = $props();
-  const mapStatus = createMapStatus();
+  const inheritedStatus = getContext<MapStatus | undefined>(MAP_STATUS_CONTEXT);
+  const hostedStatus = getContext<boolean | undefined>(MAP_STATUS_HOSTED) ?? false;
+  const mapStatus = inheritedStatus ?? createMapStatus();
   const mapNotice = mapStatus.notice;
   setContext(MAP_STATUS_CONTEXT, mapStatus);
   let mounted = $state(false);
@@ -692,7 +694,7 @@
     const online = () => mapStatus.setOffline(!navigator.onLine);
     online(); addEventListener('online', online); addEventListener('offline', online);
     return () => {
-      removeEventListener('online', online); removeEventListener('offline', online); mapStatus.destroy();
+      removeEventListener('online', online); removeEventListener('offline', online); if (!inheritedStatus) mapStatus.destroy();
       mounted = false;
       resumeGuard.pause();
       removeEventListener('hashchange', sync);
@@ -731,7 +733,7 @@
       <div class="resume-layer">
         <PreviewMasthead current="map" mapHref={resumeMapHref} />
         <main class="resume-map-stage">
-          <MapStatusPill notice={$mapNotice} />
+          {#if !hostedStatus}<MapStatusPill notice={$mapNotice} />{/if}
         </main>
       </div>
     {/if}

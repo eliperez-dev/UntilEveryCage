@@ -22,6 +22,7 @@ export interface PlaceSuggestion {
   longitude: number;
   latitude: number;
   rank: number;
+  matchTier: number;
   precision: 'city-centre';
   source: 'Natural Earth';
 }
@@ -36,7 +37,7 @@ function normalize(value: string): string {
 }
 
 interface IndexedPlace {
-  place: PlaceSuggestion;
+  place: Omit<PlaceSuggestion, 'matchTier'>;
   normalizedName: string;
   normalizedLabel: string;
 }
@@ -84,7 +85,7 @@ export function searchPlaces(query: string, limit = 5): PlaceSuggestion[] {
   const normalizedQuery = normalize(query);
   if (normalizedQuery.length < 2 || limit <= 0) return [];
 
-  const matches: Array<{ tier: number; place: PlaceSuggestion }> = [];
+  const matches: Array<{ tier: number; place: IndexedPlace['place'] }> = [];
   for (const { place, normalizedName, normalizedLabel } of places) {
     const tier = matchTier(normalizedName, normalizedLabel, normalizedQuery);
     if (!Number.isFinite(tier)) continue;
@@ -92,5 +93,5 @@ export function searchPlaces(query: string, limit = 5): PlaceSuggestion[] {
   }
 
   matches.sort((a, b) => a.tier - b.tier || b.place.rank - a.place.rank || a.place.label.localeCompare(b.place.label));
-  return matches.slice(0, Math.min(20, Math.floor(limit))).map(({ place }) => place);
+  return matches.slice(0, Math.min(20, Math.floor(limit))).map(({ place, tier }) => ({ ...place, matchTier: tier }));
 }

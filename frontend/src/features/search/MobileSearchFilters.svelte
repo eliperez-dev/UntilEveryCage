@@ -1,16 +1,17 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import type { LabFilters } from '../../design-lab/contract';
   import type { CandidateFacets } from '../../api/TestReleaseRepository';
-  import { CATEGORY_PRESENTATIONS } from '../locations/categoryPresentation';
+  import { CATEGORY_FILTER_LABELS, CATEGORY_PRESENTATIONS, type CategoryPresentationKey } from '../locations/categoryPresentation';
   import { sourceDisplayName } from '../locations/sourcePresentation';
   import { language, tr } from '../../app/language';
   import { FSIS_FILTER_KEYS, FSIS_FILTER_NAMES, FSIS_FILTER_OPTIONS, type FsisFilterKey } from './fsisFilters';
-  let { filters, sourceId, facets, facetsStatus, onchange }: {
+  let { filters, sourceId, facets, facetsStatus, onchange, activeFilters }: {
     filters:LabFilters; sourceId:string|null; facets:CandidateFacets|null;
     facetsStatus:'loading'|'ready'|'error'|'unauthorized';
     onchange(value:{filters:LabFilters;sourceId:string|null}):void;
+    activeFilters: Snippet;
   } = $props();
-  const names:Record<string,string>={slaughter:'Slaughter',animal_keeping_and_production:'Animal keeping',processing_and_preparation:'Processing',research_and_animal_use:'Research',other_regulated_premises:'Other premises',unclassified:'Unclassified'};
   function toggle(field:'categories'|'countries'|'sources', value:string, checked:boolean) {
     const selected = checked ? [...new Set([...filters[field], value])] : filters[field].filter(item => item !== value);
     onchange({filters: {...filters, [field]: selected}, sourceId: field === 'sources' && value === sourceId ? null : sourceId});
@@ -35,6 +36,7 @@
 </script>
 <section class="mobile-filter-view" aria-label={tr('Filters',$language)}>
   <div class="mobile-filter-scroll">
+    {@render activeFilters()}
     {#if facetsStatus==='loading'}<p role="status">{tr('Loading filters…',$language)}</p>{:else if facetsStatus==='error'||facetsStatus==='unauthorized'}<p role="status">{tr('Filters are unavailable. Search remains available.',$language)}</p>{/if}
     <details open>
       <summary>{tr('Activity category', $language)}</summary>
@@ -43,14 +45,14 @@
         <label>
           <input type="checkbox" checked={filters.categories.includes(key)} onchange={event => toggle('categories', key, event.currentTarget.checked)} />
           <span class="swatch" style:background={presentation.color}></span>
-          <span>{tr(names[key] ?? presentation.label, $language)}</span>
+          <span>{tr(CATEGORY_FILTER_LABELS[key as CategoryPresentationKey], $language)}</span>
         </label>
       {/each}
       </fieldset>
     </details>
     <details open>
       <summary>{tr('Country', $language)}<span>{filters.countries.length ? filters.countries.map(country).join(', ') : tr('All countries', $language)}</span></summary>
-      <fieldset class="one-column">
+      <fieldset aria-label={tr('Country', $language)}>
         {#each countryChoices as facet (facet.value)}
           <label>
             <input type="checkbox" checked={filters.countries.includes(facet.value)} onchange={event => toggle('countries', facet.value, event.currentTarget.checked)} />
@@ -71,7 +73,7 @@
       </fieldset>
     </details>
     <details open={Object.keys(filters.fsis ?? {}).length > 0}>
-      <summary>{tr('USDA slaughter and processing', $language)}</summary>
+      <summary>{tr('USDA Filters', $language)}</summary>
       <div class="fsis-fields">
         {#each FSIS_FILTER_KEYS as key (key)}
           <label>
@@ -99,7 +101,7 @@
   input { width: 16px; height: 16px; flex: none; margin: 0; accent-color: var(--ink); }
   .swatch { width: 12px; height: 12px; border-radius: 50%; flex: none; }
   .one-column { grid-template-columns: minmax(0, 1fr); margin: 0 0 .25rem; }
-  .one-column small { flex: none; margin-left: auto; color: var(--muted); white-space: nowrap; font-size: inherit; font-variant-numeric: tabular-nums; }
+  label small { flex: none; margin-left: auto; color: var(--muted); white-space: nowrap; font-size: inherit; font-variant-numeric: tabular-nums; }
   details { border-top: 1px solid var(--line); }
   details:first-of-type { border-top: 0; }
   summary { display: flex; align-items: center; gap: .65rem; min-height: 2.5rem; cursor: pointer; list-style: none; }

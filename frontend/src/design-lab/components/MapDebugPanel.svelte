@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { getContext, onMount } from 'svelte';
+  import ProgressDebugControls from '../../map/ProgressDebugControls.svelte';
+  import { MAP_STATUS_CONTEXT, type MapStatus } from '../../map/status';
   import { language, tr } from '../../app/language';
   import type { CacheTuning, DebugMetric, LayoutTuning, WorldCacheTuning } from './mapDebug';
   let { session, renderer, errors = [], clusterMode, clusterRadius, clusterMaxZoom, clusterDuration, clusterMotionDuration, clusterMotionLimit, clusterMotionIdleDelay, rebuildDelay,
@@ -27,6 +29,7 @@
     onclearworld(): void;
   } = $props();
   let copyStatus = $state('');
+  const statusTracker = getContext<MapStatus | undefined>(MAP_STATUS_CONTEXT);
   let mobileLayout = $state(false);
   onMount(() => {
     const media = matchMedia('(max-width:40rem)');
@@ -35,7 +38,7 @@
     return () => media.removeEventListener('change', update);
   });
   async function copy() {
-    try { await navigator.clipboard.writeText(JSON.stringify(snapshot, null, 2)); copyStatus = tr('Copied', $language); }
+    try { await navigator.clipboard.writeText(JSON.stringify({ ...(snapshot && typeof snapshot === 'object' ? snapshot : {}), loading: statusTracker?.diagnostics() }, null, 2)); copyStatus = tr('Copied', $language); }
     catch { copyStatus = tr('Copy failed', $language); }
   }
 </script>
@@ -44,6 +47,7 @@
   <div class="debug-actions"><button type="button" onclick={copy}>{tr('Copy diagnostics', $language)}</button><button type="button" onclick={onreset}>{tr('Reset temporary settings', $language)}</button><button type="button" aria-label={tr('Close debug menu', $language)} onclick={onclose}>×</button></div>
   {#if copyStatus}<small role="status">{copyStatus}</small>{/if}
   {#if errors.length}<ul class="errors" aria-label="Map errors">{#each errors as error}<li>{error}</li>{/each}</ul>{/if}
+  <ProgressDebugControls />
   <details open><summary>{tr('Session & search', $language)}</summary><dl>{#each session as metric}<div><dt>{metric.label}</dt><dd>{metric.value}</dd></div>{/each}</dl></details>
   <details><summary>{tr('Renderer & timing', $language)}</summary><dl>{#each renderer as metric}<div><dt>{metric.label}</dt><dd>{metric.value}</dd></div>{/each}</dl><button class="cache" type="button" onclick={onclearcache}>Clear projection cache</button></details>
   <details class="cache-controls">

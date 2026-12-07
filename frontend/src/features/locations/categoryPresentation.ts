@@ -10,6 +10,12 @@ export const CATEGORY_PRESENTATIONS = Object.freeze({
 
 export type CategoryPresentationKey = keyof typeof CATEGORY_PRESENTATIONS;
 
+export const CATEGORY_FILTER_LABELS: Readonly<Record<CategoryPresentationKey, string>> = Object.freeze({
+  slaughter: 'Slaughter', animal_keeping_and_production: 'Animal keeping',
+  processing_and_preparation: 'Processing', research_and_animal_use: 'Research',
+  other_regulated_premises: 'Other premises', unclassified: 'Unclassified',
+});
+
 /** Existing V1 artwork families, shared by previews, feeds and native layers.
  * Graphite is the grey artwork tinted once, preserving alpha and its white
  * centre. No per-frame image recoloring is needed. */

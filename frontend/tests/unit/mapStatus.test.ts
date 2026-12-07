@@ -5,6 +5,7 @@ import { createMapStatus, classifyMapFailure, mapProgressPercent, MapFrameHealth
 function setup() {
   let now = 0;
   const status = createMapStatus({ now: () => now, autoTick: false });
+  status.setReducedMotion(true);
   return { status, advance: (ms: number) => { now += ms; status.tick(); }, read: () => get(status.notice) };
 }
 

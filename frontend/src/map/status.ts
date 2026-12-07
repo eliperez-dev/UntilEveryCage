@@ -1,7 +1,9 @@
 import { writable } from 'svelte/store';
+import { ProgressAnimation, DEFAULT_PROGRESS_SETTINGS, configureProgress, type ProgressPatch } from './progressAnimation';
 
 export const MAP_STATUS_CONTEXT = Symbol('map-status');
-export type MapTask = 'dataset' | 'locations' | 'results' | 'details' | 'filters' | 'pins' | 'restore' | 'tiles' | 'terrain';
+export const MAP_STATUS_HOSTED = Symbol('map-status-hosted');
+export type MapTask = 'map' | 'dataset' | 'locations' | 'results' | 'details' | 'filters' | 'pins' | 'restore' | 'tiles' | 'terrain';
 export const TASK_LABELS: Record<MapTask | 'map', string> = {
   dataset: 'Checking **dataset**', locations: 'Loading **locations**', results: 'Loading **results**',
   details: 'Loading **record**', filters: 'Loading **filters**', pins: 'Building **cluster index**',
@@ -44,10 +46,11 @@ export const ISSUES = {
 export type MapIssue = keyof typeof ISSUES;
 export type TileProgress = Readonly<{ ready: number; total: number }>;
 export type MapNotice = Readonly<{ id: string; severity: 'loading' | 'warning' | 'error'; message?: string;
-  tasks?: readonly MapTask[]; task?: MapTask; issue?: MapIssue; progress?: TileProgress; retry?: (() => void) | undefined }>;
-type Observation = { state: 'loading' | 'ready' | 'error' | 'idle'; kind: MapTask; context: string;
+  tasks?: readonly MapTask[]; task?: MapTask; label?: string | undefined; iteration?: number; issue?: MapIssue; progress?: TileProgress;
+  percent?: number; estimated?: boolean; retry?: (() => void) | undefined }>;
+type Observation = { state: 'loading' | 'ready' | 'error' | 'idle'; kind: MapTask; context: string; label?: string | undefined;
   issue?: MapIssue | undefined; progress?: TileProgress | undefined; suppressSlow?: boolean; retry?: (() => void) | undefined };
-type Entry = Observation & { started: number; progressed: number; order: number };
+type Entry = Observation & { started: number; progressed: number; order: number; iteration: number };
 export const MAP_STATUS_TIMING = { showAfter: 350, data: 3000, tiles: 5000, pins: 10000, frameWindow: 2000, slowFrame: 50 } as const;
 
 /** Unknown stage progress is explicitly zero; never derive it from elapsed time. */
@@ -60,12 +63,25 @@ export function mapProgressPercent(progress?: TileProgress): number {
 export function createMapStatus(options: { now?: () => number; autoTick?: boolean } = {}) {
   const now = options.now ?? (() => performance.now());
   const notice = writable<MapNotice | null>(null);
+  let settings = configureProgress(DEFAULT_PROGRESS_SETTINGS, {});
+  const animationSettings = writable(settings);
+  const animation = new ProgressAnimation();
+  const timings = new Map<MapTask, { samples: number; totalMs: number; lastMs: number }>();
+  const iterations = new Map<string, number>();
+  let reducedMotion = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let pageVisible = true, hiddenAt = 0, lastFrame = -Infinity, animatedNotice: MapNotice | null = null;
   const entries = new Map<string, Entry>();
   let active = true, offline = false, sequence = 0, selected: string | null = null, loadingSelection: string | null = null, published = '';
-  let timer: ReturnType<typeof setInterval> | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   function publish() {
+    if (timer !== undefined) { clearTimeout(timer); timer = undefined; }
+    const at = now(), animate = settings.enabled && !reducedMotion;
     const warnings: { id: string; issue: MapIssue; entry: Entry }[] = [];
     const pending = [...entries].filter(([, entry]) => entry.state === 'loading');
+    if (animate) for (const [, entry] of pending) animation.loading(entry.order, entry.kind, entry.started,
+      entry.progress && entry.progress.total > 0 ? Math.min(99, mapProgressPercent(entry.progress)) : undefined, at, settings,
+      { label: entry.label, iteration: entry.iteration });
+    else { animation.clear(); animatedNotice = null; }
     for (const [id, entry] of entries) {
       let issue = entry.issue;
       if (!issue && entry.state === 'loading' && !entry.suppressSlow) {
@@ -88,6 +104,7 @@ export function createMapStatus(options: { now?: () => number; autoTick?: boolea
     });
     let value: MapNotice | null = null, revision = 0;
     if (active && warnings[0]) {
+      animation.interrupt(); animatedNotice = null; lastFrame = -Infinity;
       const winner = warnings[0], [severity, , message] = ISSUES[winner.issue];
       selected = winner.id;
       revision = winner.entry.order;
@@ -95,12 +112,20 @@ export function createMapStatus(options: { now?: () => number; autoTick?: boolea
     } else {
       selected = null;
       const visible = pending.filter(([, entry]) => entry.kind === 'dataset' || now() - entry.started >= MAP_STATUS_TIMING.showAfter);
-      if (active && visible.length) {
+      if (active && animate) {
+        if (pageVisible && (at - lastFrame >= 1000 / settings.renderHz || !animatedNotice && visible.length > 0)) {
+          const current = animation.present(visible.map(([, entry]) => entry.order), at, settings);
+          animatedNotice = current ? { id: 'loading', severity: 'loading', task: current.task,
+            label: current.label, iteration: current.iteration, percent: current.percent, estimated: current.estimated } : null;
+          lastFrame = at;
+        }
+        value = animatedNotice;
+      } else if (active && visible.length) {
         const tasks = [...new Set(visible.map(([, entry]) => entry.kind))];
         const current = visible.find(([id]) => id === loadingSelection) ?? visible[0]!;
         loadingSelection = current[0];
         const { kind: task, progress } = current[1];
-        value = { id: 'loading', severity: 'loading', tasks, task, ...(progress ? { progress } : {}) };
+        value = { id: 'loading', severity: 'loading', tasks, task, label: current[1].label, iteration: current[1].iteration, ...(progress ? { progress } : {}) };
       } else {
         loadingSelection = null;
       }
@@ -108,18 +133,46 @@ export function createMapStatus(options: { now?: () => number; autoTick?: boolea
     const signature = JSON.stringify(value && { ...value, retry: Boolean(value.retry), revision });
     // Timers do not create render work or live announcements when nothing changes.
     if (signature !== published) { published = signature; notice.set(value); }
-    if (active && pending.length && options.autoTick !== false) timer ??= setInterval(publish, 250);
-    else if (timer !== undefined) { clearInterval(timer); timer = undefined; }
+    if (active && pageVisible && (pending.length || animation.finishing) && options.autoTick !== false) {
+      const delay = animate && !warnings.length ? Math.max(1, 1000 / settings.renderHz - (now() - lastFrame)) : 250;
+      timer = setTimeout(publish, delay);
+    }
   }
   return {
     notice,
+    animationSettings,
+    configureAnimation(patch: ProgressPatch) { settings = configureProgress(settings, patch); animationSettings.set(settings); lastFrame = -Infinity; publish(); },
+    resetAnimation() { settings = configureProgress(DEFAULT_PROGRESS_SETTINGS, {}); animationSettings.set(settings); lastFrame = -Infinity; publish(); },
+    setReducedMotion(value: boolean) { reducedMotion = value; animation.clear(); animatedNotice = null; lastFrame = -Infinity; publish(); },
+    setVisible(value: boolean) {
+      if (pageVisible === value) return;
+      if (!value) hiddenAt = now(); else animation.resume(now(), now() - hiddenAt);
+      pageVisible = value; lastFrame = -Infinity; publish();
+    },
+    diagnostics() { return { ...settings, reducedMotion, measurements: Object.fromEntries([...timings].map(([task, value]) =>
+      [task, { samples: value.samples, meanMs: Math.round(value.totalMs / value.samples), lastMs: value.lastMs }])) }; },
     observe(id: string, observation: Observation) {
       if (!active) return;
-      if (observation.state === 'ready' || observation.state === 'idle') { entries.delete(id); publish(); return; }
-      const previous = entries.get(id), same = previous?.context === observation.context && previous.state === observation.state && previous.kind === observation.kind;
+      const previous = entries.get(id);
+      if (observation.state === 'ready' || observation.state === 'idle') {
+        if (previous && observation.state === 'ready' && previous.state === 'loading' && previous.context === observation.context) {
+          const elapsed = Math.max(0, now() - previous.started), stats = timings.get(previous.kind) ?? { samples: 0, totalMs: 0, lastMs: 0 };
+          timings.set(previous.kind, { samples: stats.samples + 1, totalMs: stats.totalMs + elapsed, lastMs: Math.round(elapsed) });
+          animation.complete(previous.order, now(), settings);
+        } else if (previous) { animation.cancel(previous.order); animatedNotice = null; lastFrame = -Infinity; }
+        entries.delete(id); publish(); return;
+      }
+      const same = previous?.context === observation.context && previous.state === observation.state && previous.kind === observation.kind && previous.label === observation.label;
+      if (previous && !same) {
+        const nextPhase = previous.context === observation.context && previous.state === 'loading' && observation.state === 'loading';
+        if (nextPhase) animation.complete(previous.order, now(), settings);
+        else { animation.cancel(previous.order); animatedNotice = null; lastFrame = -Infinity; }
+      }
       const progressChanged = previous?.progress?.ready !== observation.progress?.ready || previous?.progress?.total !== observation.progress?.total;
+      const iteration = previous?.context === observation.context && !(previous.state === 'error' && observation.state === 'loading') ? previous.iteration : (iterations.get(id) ?? 0) + 1;
+      iterations.set(id, iteration);
       entries.set(id, { ...observation, started: same ? previous.started : now(),
-        progressed: same && !progressChanged ? previous.progressed : now(), order: same ? previous.order : ++sequence });
+        progressed: same && !progressChanged ? previous.progressed : now(), order: same ? previous.order : ++sequence, iteration });
       publish();
     },
     warning(id: string, issue: MapIssue | null, context = '') {
@@ -127,14 +180,14 @@ export function createMapStatus(options: { now?: () => number; autoTick?: boolea
       if (!active) return;
       const previous = entries.get(id);
       entries.set(id, { state: 'error', kind: 'tiles', context, issue,
-        started: previous?.started ?? now(), progressed: now(), order: previous?.order ?? ++sequence });
+        started: previous?.started ?? now(), progressed: now(), order: previous?.order ?? ++sequence, iteration: 1 });
       publish();
     },
-    clear(id: string) { entries.delete(id); publish(); },
-    setActive(value: boolean) { active = value; if (!value) { entries.clear(); loadingSelection = null; } publish(); },
+    clear(id: string) { const previous = entries.get(id); if (previous) animation.cancel(previous.order); entries.delete(id); animatedNotice = null; lastFrame = -Infinity; publish(); },
+    setActive(value: boolean) { active = value; if (!value) { entries.clear(); animation.clear(); animatedNotice = null; loadingSelection = null; } publish(); },
     setOffline(value: boolean) { offline = value; publish(); },
     tick: publish,
-    destroy() { active = false; entries.clear(); publish(); },
+    destroy() { active = false; entries.clear(); animation.clear(); animatedNotice = null; publish(); },
   };
 }
 export type MapStatus = ReturnType<typeof createMapStatus>;
