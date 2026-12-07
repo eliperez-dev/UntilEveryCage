@@ -106,7 +106,7 @@
           </label>
           <p class="help" id="reply-email-help">{tr('Your email stays private and is kept for up to 180 days for submission status updates and private moderator follow-ups. No spam or promotions. You can stop these emails at any time using the link in an email.', $language)}</p>
           {#if threadUpdatesEnabled && emailUpdates && email.trim()}
-            <label class="permission"><input name="thread_updates" type="checkbox" bind:checked={threadUpdates} /><span>{tr('Email me approved replies to this post.', $language)}</span></label>
+            <label class="permission"><input name="thread_updates" type="checkbox" bind:checked={threadUpdates} /><span>{tr('Subscribe to public replies to this post', $language)}</span></label>
             <p class="help">{tr('Confirm by email to follow this post for up to 180 days.', $language)}</p>
           {/if}
           {#if errors.email}<p class="error" id="reply-email-error" role="alert">{tr(errors.email, $language)}</p>{/if}

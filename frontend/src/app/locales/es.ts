@@ -1240,7 +1240,7 @@ export const es = {
   "A moderator checks posts and replies before publication. We review the evidence behind claims separately.": "Un moderador revisa las publicaciones y respuestas antes de publicarlas. La evidencia que respalda las afirmaciones se revisa por separado.",
   "Updates to facility records go through a separate review.": "Las actualizaciones de los registros de instalaciones pasan por una revisión independiente.",
   "Keep your private tracking link so you can check back. An optional email lets the project team follow up with you privately.": "Guarda tu enlace privado de seguimiento para volver a consultar el estado. Puedes añadir un correo para que el equipo del proyecto se ponga en contacto contigo en privado.",
-  "Email me approved replies to this post.": "Envíame por correo las respuestas aprobadas a esta publicación.",
+  "Subscribe to public replies to this post": "Suscribirme a las respuestas públicas de esta publicación",
   "Confirm by email to follow this post for up to 180 days.": "Confirma por correo para seguir esta publicación durante un máximo de 180 días.",
   "Confirm post updates": "Confirmar actualizaciones",
   "Post updates are now enabled for up to 180 days.": "Las actualizaciones están activadas durante un máximo de 180 días.",

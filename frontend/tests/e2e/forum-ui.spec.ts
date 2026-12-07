@@ -73,7 +73,7 @@ test('reply intake keeps optional email visible and approved replies unchanged',
   await expect(email).toBeFocused();
   expect(submitted()).toBeNull();
   await email.fill('private@example.test');
-  await expect(composer.getByRole('checkbox',{name:'Email me approved replies to this post.',exact:true})).toBeChecked();
+  await expect(composer.getByRole('checkbox',{name:'Subscribe to public replies to this post',exact:true})).toBeChecked();
   await send.click();
   await expect(composer.getByRole('heading',{name:'Reply sent for review',exact:true})).toBeVisible();
   expect(submitted()).toMatchObject({kind:'reply',parent_contribution_id:rootId,public_username:'NewContributor',description:'Synthetic text waiting for moderation.',publication_consent:true,consent:true,contact_email:'private@example.test',thread_updates:true,email_locale:'en'});

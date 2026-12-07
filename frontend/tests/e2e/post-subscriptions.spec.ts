@@ -10,7 +10,7 @@ for(const width of [390,1280]) for(const optOut of [false,true]) test(`post foll
     return route.fulfill({status:404,json:{}});
   });
   await page.goto('./?lang=en#/contribute?type=general');
-  const follow=page.getByRole('checkbox',{name:'Email me approved replies to this post.',exact:true});
+  const follow=page.getByRole('checkbox',{name:'Subscribe to public replies to this post',exact:true});
   await expect(follow).toHaveCount(0);
   await page.locator('input[name=contact_email]').fill('synthetic@example.test');
   await expect(follow).toBeChecked();

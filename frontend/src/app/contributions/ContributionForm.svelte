@@ -240,7 +240,7 @@
     </label>
     <p id="contact-help" class="field-help">{tr('Your email stays private and is kept for up to 180 days for submission status updates and private moderator follow-ups. No spam or promotions. You can stop these emails at any time using the link in an email.', $language)}</p>
     {#if threadUpdatesEnabled && emailUpdatesEnabled && publicPost && draft.contactEmail.trim()}
-      <label class="consent"><input name="thread_updates" type="checkbox" bind:checked={draft.threadUpdates} /><span>{tr('Email me approved replies to this post.', $language)}</span></label>
+      <label class="consent"><input name="thread_updates" type="checkbox" bind:checked={draft.threadUpdates} /><span>{tr('Subscribe to public replies to this post', $language)}</span></label>
       <p class="field-help">{tr('Confirm by email to follow this post for up to 180 days.', $language)}</p>
     {/if}
     {#if errors.contactEmail}<span id="contact-error" class="field-error" role="alert">{tr(errors.contactEmail, $language)}</span>{/if}

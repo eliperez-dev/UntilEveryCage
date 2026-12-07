@@ -698,7 +698,7 @@ and [production runbook](../deployment/production-operations.md) own operational
 Email preference links use `#/email-preferences` with a private fragment capability.
 
 When capabilities enable post subscriptions, public-post and reply forms reveal
-“Email me approved replies to this post.” below a nonempty follow-up email. It is
+“Subscribe to public replies to this post” below a nonempty follow-up email. It is
 checked for a new draft; hiding/revealing it while editing preserves an explicit
 opt-out. Clearing the email or public-posting consent excludes subscription fields
 from submission. Private reports never offer it. Explain mailbox confirmation
