@@ -17,6 +17,7 @@ PUBLIC_PATHS = {
     "/api/v2/map/matches",
     "/api/v2/map/municipality-references",
     "/api/v2/releases/manifest",
+    "/api/v2/releases",
     "/api/v2/discovery/filters",
     "/api/v2/discovery/facets",
     "/api/v2/graph/connections",
@@ -143,10 +144,15 @@ class PublicOpenApiContractTests(unittest.TestCase):
         for path, name in [
             ("/api/v2/releases/manifest", "get_v2_release_manifest_handler"),
             ("/api/v2/locations.csv", "get_v2_locations_export_handler"),
+            ("/api/v2/releases", "get_v2_releases_handler"),
         ]:
             used = set(re.findall(r"params\s*\.\s*(\w+)", self.handler(self.rust, name)))
             self.assertEqual(self.query_names(path), used)
-            self.assertEqual(used, {"profile", "release_id"} if path.endswith("manifest") else {"profile", "release_id", "limit"})
+            self.assertEqual(used, {
+                "/api/v2/releases": {"profile"},
+                "/api/v2/releases/manifest": {"profile", "release_id"},
+                "/api/v2/locations.csv": {"profile", "release_id", "limit", "country_code", "source_id"},
+            }[path])
         map_feed = self.handler(self.rust, "get_v2_public_map_feed_handler")
         self.assertEqual(self.query_names("/api/v2/map/feed"), self.fields(self.rust, "PublicMapFeedParams"))
         self.assertEqual(self.query_names("/api/v2/map/feed"), set(re.findall(r"params\s*\.\s*(\w+)", map_feed)))
@@ -259,7 +265,7 @@ class PublicOpenApiContractTests(unittest.TestCase):
         internal = self.spec["components"]["responses"]["Internal"]
         self.assertIn("text/plain", internal["content"])
         self.assertIn("No eligible unpinned release", self.spec["paths"]["/api/v2/locations"]["get"]["description"])
-        for path in PUBLIC_PATHS - {"/api/v2/locations", "/api/v2/discovery/filters", "/api/v2/map/feed", "/api/v2/map/matches"}:
+        for path in PUBLIC_PATHS - {"/api/v2/locations", "/api/v2/discovery/filters", "/api/v2/map/feed", "/api/v2/map/matches", "/api/v2/releases"}:
             self.assertIn("404", self.spec["paths"][path]["get"]["responses"])
         self.assertIn("410", self.spec["paths"]["/api/v2/map/feed"]["get"]["responses"])
         self.assertIn("does not announce a public release", self.spec["info"]["description"])

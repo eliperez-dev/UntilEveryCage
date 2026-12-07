@@ -1306,5 +1306,12 @@
   "Load more records": "加载更多记录",
   "Load more ({shown} of {total})": "加载更多（{shown} / {total}）",
   "Terrain could not be loaded. The map is shown flat.": "无法加载地形。地图以平面模式显示。",
-  "Terrain tiles are unavailable. The map is shown flat.": "地形图块不可用。地图以平面模式显示。"
+  "Terrain tiles are unavailable. The map is shown flat.": "地形图块不可用。地图以平面模式显示。",
+  "Downloads": "下载",
+  "Use the API to read public records from a script.": "使用 API 可从脚本读取公开记录。",
+  "Example request": "请求示例",
+  "Copy request": "复制请求",
+  "Open example response": "打开示例响应",
+  "Could not copy the request.": "无法复制请求。",
+  "Use meta.next_cursor as cursor to fetch the next page.": "使用 meta.next_cursor 作为游标获取下一页。"
 }

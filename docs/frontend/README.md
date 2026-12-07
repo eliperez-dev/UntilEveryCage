@@ -149,8 +149,11 @@ API schemas own supported fields. They are not additional roadmaps.
   The map stays lazy until opened. Cold loading preserves header link gestures;
   late module completion cannot replace a different destination. Map search replaces the separate Database page;
   old public Database links open map results. FAQ content lives within About;
-  old FAQ links retain their section and map context. API and downloads remain
-  available from Data; map search has no CSV shortcut.
+  old FAQ links retain their section and map context. The main navigation is
+  Map, Community, About, and Data. Data opens Downloads with a release-pinned
+  CSV action, a picker for published releases, and optional Country and Source
+  selectors that both default to All. The API tab shows a short example and
+  loads the full explorer when opened. Map search has no CSV shortcut.
   Existing informational/download routes remain compatible aliases.
 - The public map has a floating search field and a separate rounded results
   panel below it. The search panels have a fixed width that fits narrow screens.

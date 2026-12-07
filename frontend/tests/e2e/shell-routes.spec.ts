@@ -19,7 +19,7 @@ const expectRoute = async (page: import('@playwright/test').Page, pathname: stri
 test('the shared shell exposes map search through its four primary destinations', async ({ page }) => {
   await page.goto('./#/map');
   await expect(page.getByRole('banner')).toBeVisible();
-  await expect(page.getByRole('navigation', { name:'Primary' }).getByRole('link')).toHaveText(['Map','Community','Data','About']);
+  await expect(page.getByRole('navigation', { name:'Primary' }).getByRole('link')).toHaveText(['Map','Community','About','Data']);
   await page.getByRole('button', { name:'Search map' }).click();
   await expect(page.getByRole('complementary', { name:'Search, filters, and results' })).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Search across public release records' })).toBeVisible();

@@ -28,9 +28,10 @@ test('the legacy Help route opens its section within About', async ({ page }) =>
 
 test('Swagger is local and lazy, renders real GET operations and executes only on request', async ({ page, baseURL }) => {
   await isolatedPage(page);
-  let writes = 0; let locationReads = 0; let swaggerAssets = 0;
-  const requestedReleaseIds = new Set<string>();
+  let writes = 0; let locationReads = 0; let swaggerAssets = 0; let currentReleaseReads = 0;
   const historicalRelease = 'synthetic-historical-release';
+  let releaseDefaultManifest!: () => void;
+  const defaultManifestReady = new Promise<void>(resolve => { releaseDefaultManifest = resolve; });
   const external: string[] = [];
   const allowedOrigin = new URL(baseURL ?? 'http://127.0.0.1:4173/v2-preview/').origin;
   page.on('request', request => {
@@ -38,18 +39,28 @@ test('Swagger is local and lazy, renders real GET operations and executes only o
     if (url.pathname.includes('swagger-ui')) swaggerAssets += 1;
     if (url.protocol.startsWith('http') && url.origin !== allowedOrigin) external.push(url.origin);
   });
-  await page.route('**/api/v2/releases/manifest?**', async route => {
-    const url = new URL(route.request().url());
-    const requested = url.searchParams.get('release_id');
-    if (requested) requestedReleaseIds.add(requested);
-    if (url.searchParams.get('profile') === 'community' || (requested && requested !== historicalRelease && requested !== 'synthetic-release')) {
-      await route.fulfill({ status: 404, contentType: 'application/json', body: '{}' }); return;
+  await page.route('**/api/v2/releases?**', async route => {
+    const profile = new URL(route.request().url()).searchParams.get('profile');
+    if (profile === 'official') {
+      currentReleaseReads += 1;
+      await defaultManifestReady;
     }
-    await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ api_version: 'v2', data: { profile: 'official', release_id: requested ?? 'synthetic-release', manifest: {}, manifest_sha256: 'a'.repeat(64), suppression_generation: 0 } }) });
+    await route.fulfill({ json: { api_version: 'v2', data: profile === 'official' ? [
+      { release_id: 'synthetic-release', created_at: '2026-10-31T00:00:00Z' },
+      { release_id: historicalRelease, created_at: '2026-10-18T00:00:00Z' },
+    ] : [], meta: { profile } } });
   });
   await page.route('**/api/**', async route => {
     if (!new URL(route.request().url()).pathname.startsWith('/api/')) { await route.fallback(); return; }
-    if (new URL(route.request().url()).pathname === '/api/v2/releases/manifest') { await route.fallback(); return; }
+    if (new URL(route.request().url()).pathname === '/api/v2/releases') { await route.fallback(); return; }
+    if (new URL(route.request().url()).pathname === '/api/v2/discovery/facets') {
+      const releaseId = new URL(route.request().url()).searchParams.get('release_id');
+      await route.fulfill({ json: { api_version: 'v2', dimensions: {}, meta: {
+        profile: 'official', release_id: releaseId, ruleset_version: 'synthetic', release_created_at: '2026-10-31T00:00:00Z',
+        coverage_scope: 'synthetic', count_semantics: 'synthetic', filters: {},
+      } } });
+      return;
+    }
     if (route.request().method() !== 'GET') writes += 1;
     else if (new URL(route.request().url()).pathname.startsWith('/api/v2/locations')) locationReads += 1;
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ api_version: 'v2', data: [], meta: { profile: 'official', next_cursor: null } }) });
@@ -58,7 +69,20 @@ test('Swagger is local and lazy, renders real GET operations and executes only o
   await expect(page.getByRole('heading', { name: 'About Until Every Cage is Empty' })).toBeVisible();
   expect(swaggerAssets).toBe(0);
   await page.getByRole('link', { name: 'Data', exact: true }).click();
+  const pending = page.getByRole('button', { name: 'Download CSV', exact: true });
+  await expect(pending).toBeDisabled();
+  const placeholder = await pending.boundingBox();
+  releaseDefaultManifest();
+  const download = page.getByRole('link', { name: 'Download CSV', exact: true });
+  await expect(download).toHaveAttribute('href', '/api/v2/locations.csv?profile=official&release_id=synthetic-release');
+  const ready = await download.boundingBox();
+  expect(ready!.y).toBeCloseTo(placeholder!.y, 0);
+  expect(ready!.height).toBeCloseTo(placeholder!.height, 0);
+  await expect(page.getByRole('combobox', { name: 'Public release', exact: true })).toHaveValue('synthetic-release');
+  expect(swaggerAssets).toBe(0);
+  await page.getByRole('link', { name: 'API', exact: true }).click();
   await expect(page.locator('.opblock')).toHaveCount(publicGetCount);
+  expect(swaggerAssets).toBeGreaterThan(0);
   await expect(page.locator('.opblock-summary-method')).toHaveText(Array(publicGetCount).fill('GET'));
   expect(locationReads).toBe(0); expect(writes).toBe(0);
   await expect(page.locator('.topbar')).toHaveCount(0);
@@ -69,16 +93,16 @@ test('Swagger is local and lazy, renders real GET operations and executes only o
   await list.getByRole('button', { name: 'Execute', exact: true }).click();
   await expect(list.locator('.responses-inner')).toContainText('200');
   expect(locationReads).toBe(1); expect(writes).toBe(0); expect(external).toEqual([]);
-  expect(new URL(page.url()).hash).toMatch(/^#\/(?:about|database)\/api$/);
-  const download = page.getByRole('link', { name: 'Download complete CSV' });
-  await expect(download).toHaveAttribute('href', '/api/v2/locations.csv?profile=official&release_id=synthetic-release');
-  await expect(page.getByLabel('Dataset').getByRole('option', { name: 'Community submissions' })).toHaveCount(0);
-  expect([...requestedReleaseIds].filter(id => id !== 'synthetic-release')).toEqual([]);
+  expect(new URL(page.url()).hash.split('?')[0]).toBe('#/database/api');
+  expect(currentReleaseReads).toBe(1);
 
-  await page.goto('./#/database/api?map=' + encodeURIComponent('#/map?release_id=' + historicalRelease));
+  await page.goto('./#/database/downloads?map=' + encodeURIComponent('#/map?release_id=' + historicalRelease));
   await expect(download).toHaveAttribute('href', '/api/v2/locations.csv?profile=official&release_id=' + historicalRelease);
   await expect(page.getByText('API release ID:', { exact: false })).toContainText(historicalRelease);
-  expect(requestedReleaseIds.has(historicalRelease)).toBe(true);
+  const release = page.getByRole('combobox', { name: 'Public release', exact: true });
+  await expect(release.getByRole('option')).toHaveCount(2);
+  await release.selectOption('synthetic-release');
+  await expect(download).toHaveAttribute('href', '/api/v2/locations.csv?profile=official&release_id=synthetic-release');
 });
 
 test('a community warning precedes execution and remains with a displayed community response', async ({ page }) => {

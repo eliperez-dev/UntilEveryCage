@@ -1306,5 +1306,12 @@
   "Load more records": "Indlæs flere registreringer",
   "Load more ({shown} of {total})": "Indlæs flere ({shown} af {total})",
   "Terrain could not be loaded. The map is shown flat.": "Terrænet kunne ikke indlæses. Kortet vises fladt.",
-  "Terrain tiles are unavailable. The map is shown flat.": "Terrænfliser er ikke tilgængelige. Kortet vises fladt."
+  "Terrain tiles are unavailable. The map is shown flat.": "Terrænfliser er ikke tilgængelige. Kortet vises fladt.",
+  "Downloads": "Downloads",
+  "Use the API to read public records from a script.": "Brug API’et til at hente offentlige poster fra et script.",
+  "Example request": "Eksempel på forespørgsel",
+  "Copy request": "Kopiér forespørgsel",
+  "Open example response": "Åbn eksempelsvar",
+  "Could not copy the request.": "Forespørgslen kunne ikke kopieres.",
+  "Use meta.next_cursor as cursor to fetch the next page.": "Brug meta.next_cursor som markør for at hente næste side."
 }

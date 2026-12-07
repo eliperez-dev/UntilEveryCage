@@ -236,7 +236,7 @@
       "get": {
         "operationId": "downloadLocationsCsv",
         "summary": "Download public CSV",
-        "description": "Exports every eligible row from the selected promoted profile and release in facility UUID order, with release/profile/digest/rights and publication context on each row. Supplying limit=1..1000 explicitly opts into the first bounded page; response headers disclose total, returned and truncated status. Search, cursor, and spatial filters are not applied. Use paginated JSON for filtered reads. Empty eligible exports may have an empty body.",
+        "description": "Exports every eligible row from the selected public profile and release in facility UUID order. Optional country and source filters combine with AND. Supplying limit=1..1000 explicitly opts into a bounded page; response headers describe the filtered set. Search, cursor, and spatial filters are not applied.",
         "tags": [
           "Downloads"
         ],
@@ -249,6 +249,14 @@
           },
           {
             "$ref": "#/components/parameters/exportLimit"
+          },
+          {
+            "name": "country_code", "in": "query", "description": "One country code. Omit for all countries.",
+            "schema": {"type": "string", "pattern": "^[A-Z]{2}$"}
+          },
+          {
+            "name": "source_id", "in": "query", "description": "One public source identifier. Omit for all sources.",
+            "schema": {"type": "string", "pattern": "^[A-Za-z0-9._-]{1,160}$"}
           }
         ],
         "responses": {
@@ -286,7 +294,7 @@
                 }
               },
               "x-uec-export-total-count": {
-                "description": "Total currently eligible rows in the selected public release/profile.",
+                "description": "Total eligible facilities in the selected public release/profile and filter scope.",
                 "schema": {"type": "integer", "minimum": 0}
               },
               "x-uec-export-returned-count": {
@@ -361,11 +369,37 @@
         }
       }
     },
+    "/api/v2/releases": {
+      "get": {
+        "operationId": "listPublicReleases",
+        "summary": "List published releases",
+        "description": "Lists the current release and eligible retained releases for the selected profile, with the current release first. Test releases, unpublished candidates and releases without a matching public projection are excluded.",
+        "tags": ["Releases"],
+        "parameters": [{"$ref": "#/components/parameters/profile"}],
+        "responses": {
+          "200": {
+            "description": "Public release identifiers and creation dates.",
+            "content": {"application/json": {"schema": {
+              "type": "object",
+              "required": ["api_version", "data", "meta"],
+              "properties": {
+                "api_version": {"const": "v2"},
+                "data": {"type": "array", "items": {"type": "object", "required": ["release_id", "created_at"], "properties": {"release_id": {"type": "string"}, "created_at": {"type": "string", "format": "date-time"}}}},
+                "meta": {"type": "object", "required": ["profile"], "properties": {"profile": {"type": "string"}}}
+              }
+            }}}
+          },
+          "400": {"$ref": "#/components/responses/Invalid"},
+          "429": {"$ref": "#/components/responses/Limited"},
+          "503": {"$ref": "#/components/responses/Unavailable"}
+        }
+      }
+    },
     "/api/v2/releases/manifest": {
       "get": {
         "operationId": "getReleaseManifest",
         "summary": "Read the current release manifest",
-        "description": "Latest promoted non-test release for the selected profile. Canonical SHA-256 integrity checked. Only profile is effective; release_id is not applied. ETag includes current suppression generation and stored data must be revalidated.",
+        "description": "Latest promoted non-test release for the selected profile, or an eligible retained release with an explicit release_id. Canonical SHA-256 integrity checked. ETag includes current suppression generation and stored data must be revalidated.",
         "tags": [
           "Releases"
         ],

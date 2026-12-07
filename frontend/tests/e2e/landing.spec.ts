@@ -74,7 +74,7 @@ test('landing shows a source-backed satellite example without loading the intera
   page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) apiRequests.push(request.url()); });
   await page.goto('./');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Find facilities.Check the evidence.');
-  await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link')).toHaveText(['Map', 'Community', 'Data', 'About']);
+  await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link')).toHaveText(['Map', 'Community', 'About', 'Data']);
   await expect(page.locator('.masthead nav [aria-current]')).toHaveCount(0);
   await expect(page.locator('.hero-photo')).toHaveCount(0);
   const heroExample = page.locator('.hero-example');
@@ -158,7 +158,7 @@ test('saved Spanish choice applies to the landing and shared header', async ({ p
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Encuentra instalaciones.Consulta la evidencia.');
   await expect(page.getByRole('link', { name: 'Abrir el mapa', exact: true }).first()).toBeVisible();
   const nav = page.getByRole('navigation', { name: 'Navegación principal' });
-  await expect(nav.getByRole('link')).toHaveText(['Mapa', 'Comunidad', 'Datos', 'Acerca de']);
+  await expect(nav.getByRole('link')).toHaveText(['Mapa', 'Comunidad', 'Acerca de', 'Datos']);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   for (const link of await nav.getByRole('link').all()) {
     await expect(link).toBeVisible();
@@ -181,7 +181,7 @@ test('landing shared navigation preserves map context without loading map data',
   const mapHref = '#/map?lat=52&lon=5&z=6&release_id=synthetic-landing-context';
   const nav = page.getByRole('navigation', { name: 'Primary' });
   await expect(nav.getByRole('link', { name: 'Map', exact: true })).toHaveAttribute('href', mapHref);
-  await expect(nav.getByRole('link', { name: 'Data', exact: true })).toHaveAttribute('href', `#/database/api?map=${encodeURIComponent(mapHref)}`);
+  await expect(nav.getByRole('link', { name: 'Data', exact: true })).toHaveAttribute('href', `#/database/downloads?map=${encodeURIComponent(mapHref)}`);
   await expect(nav.getByRole('link', { name: 'Community', exact: true })).toHaveAttribute('href', `#/community?map=${encodeURIComponent(mapHref)}`);
   await expect(page.getByRole('link', { name: 'Open the map', exact: true }).first()).toHaveAttribute('href', mapHref);
   await expect(page.locator('.maplibregl-map:not(.hero-example .maplibregl-map)')).toHaveCount(0);

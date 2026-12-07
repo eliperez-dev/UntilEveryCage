@@ -173,8 +173,11 @@
       "query": [
         "profile",
         "release_id",
-        "limit"
+        "limit",
+        "country_code",
+        "source_id"
       ],
+      "filter_semantics": "single country and source selectors combine with AND; omitting both exports the whole release",
       "headers": {
         "x-uec-export-total-count": "eligible rows",
         "x-uec-export-returned-count": "rows in this CSV",
@@ -197,6 +200,12 @@
         "data-dictionary.json"
       ],
       "gate": "explicitly promoted non-test release/profile and release-scoped public projection"
+    },
+    "GET /api/v2/releases": {
+      "query": ["profile"],
+      "success": {"api_version": "v2", "data": [{"release_id": "string", "created_at": "date-time"}], "meta": {"profile": "string"}},
+      "eligibility": "promoted releases and validated public history with a manifest-bound public projection, excluding test releases",
+      "cache_control": "no-store"
     },
     "GET /api/v2/releases/manifest": {
       "success": {
