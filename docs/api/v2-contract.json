@@ -214,6 +214,17 @@
       "row_contract": "docs/data-dictionary.json",
       "rights_field": "source_rights_status"
     },
+    "HEAD /api/v2/locations.csv": {
+      "query": ["profile", "release_id", "country_code", "source_id", "availability"],
+      "availability_opt_in": true,
+      "success_status": 200,
+      "success_body": "empty",
+      "headers": {
+        "x-uec-export-has-rows": "true when the export has at least one eligible matching row",
+        "x-uec-release-id": "selected public release",
+        "x-uec-export-profile": "selected public profile"
+      }
+    },
     "bulk_snapshot_cli": {
       "command": "pipeline/scripts/stages/export-release.py RELEASE_ID --profile PROFILE --output-dir DIR",
       "formats": [

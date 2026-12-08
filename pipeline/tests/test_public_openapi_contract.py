@@ -149,6 +149,10 @@ class PublicOpenApiContractTests(unittest.TestCase):
             ("/api/v2/releases", "get_v2_releases_handler"),
         ]:
             used = set(re.findall(r"params\s*\.\s*(\w+)", self.handler(self.rust, name)))
+            if path == "/api/v2/locations.csv":
+                availability = set(self.contract["endpoints"]["HEAD /api/v2/locations.csv"]["query"])
+                self.assertEqual(used, self.query_names(path) | availability)
+                used -= {"availability"}
             self.assertEqual(self.query_names(path), used)
             self.assertEqual(used, {
                 "/api/v2/releases": {"profile"},
@@ -171,6 +175,12 @@ class PublicOpenApiContractTests(unittest.TestCase):
         self.assertEqual(contract["limit_bounds"], "1..1000")
         self.assertNotIn("without_limit_over_bound", contract)
         self.assertNotIn("export_too_large", operation["description"].lower())
+        availability = self.contract["endpoints"]["HEAD " + path]
+        self.assertEqual(set(availability["query"]), self.query_names(path) - {"limit"} | {"availability"})
+        self.assertEqual(availability["success_body"], "empty")
+        handler = self.handler(self.rust, "get_v2_locations_export_handler")
+        self.assertIn("method == Method::HEAD && params.availability == Some(true)", handler)
+        self.assertIn('"x-uec-export-has-rows"', handler)
 
     def test_aphis_report_link_resolver_is_release_bound_and_matches_handler(self):
         path = "/api/v2/locations/{facility_id}/aphis-report-links"

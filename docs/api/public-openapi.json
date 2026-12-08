@@ -256,33 +256,6 @@
       }
     },
     "/api/v2/locations.csv": {
-      "head": {
-        "operationId": "checkLocationsCsvAvailability",
-        "summary": "Check whether a filtered CSV has records",
-        "description": "With availability=true, checks the same public eligibility as the export and stops on the first match. This bodyless response reports presence rather than a row count.",
-        "tags": ["Downloads"],
-        "parameters": [
-          { "$ref": "#/components/parameters/profile" },
-          { "$ref": "#/components/parameters/release_id" },
-          { "name": "availability", "in": "query", "required": true, "schema": { "type": "boolean", "enum": [true] } },
-          { "name": "country_code", "in": "query", "schema": { "type": "string", "pattern": "^[A-Z]{2}$" } },
-          { "name": "source_id", "in": "query", "schema": { "type": "string", "maxLength": 160 } }
-        ],
-        "responses": {
-          "200": {
-            "description": "Availability of the filtered export.",
-            "headers": {
-              "x-uec-export-has-rows": { "schema": { "type": "string", "enum": ["true", "false"] } },
-              "x-uec-release-id": { "schema": { "type": "string" } },
-              "x-uec-export-profile": { "schema": { "type": "string" } }
-            }
-          },
-          "400": { "description": "Invalid export filter or profile." },
-          "404": { "description": "Release unavailable." },
-          "429": { "$ref": "#/components/responses/Limited" },
-          "503": { "$ref": "#/components/responses/Unavailable" }
-        }
-      },
       "get": {
         "operationId": "downloadLocationsCsv",
         "summary": "Download public CSV",
