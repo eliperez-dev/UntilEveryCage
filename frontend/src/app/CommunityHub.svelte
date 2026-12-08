@@ -294,15 +294,10 @@
   .community-actions .primary-action { background: var(--ink); color: var(--page); border-color: var(--ink); }
   .primary-action:hover { opacity: .9; }
   .community-actions .track-action {
-    padding-inline: .35rem;
-    border-color: transparent;
-    background: transparent;
-    color: var(--ink-secondary);
-    font-weight: 550;
-    text-decoration: underline;
-    text-underline-offset: .2em;
+    background: var(--page);
+    font-weight: 620;
   }
-  .community-actions .track-action:hover { color: var(--ink); }
+  .community-actions .track-action:hover { background: var(--panel-hover); }
   .topic-board {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -316,18 +311,21 @@
     display: grid;
     grid-template-columns: auto auto minmax(0, 1fr) auto;
     align-items: center;
-    gap: .5rem .9rem;
-    padding: .64rem .9rem;
+    gap: .5rem .75rem;
+    padding: .5rem .75rem;
     background: var(--panel-hover);
+    font-size: .875rem;
+    line-height: 1.4;
   }
-  .board-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: .2rem .45rem; min-width: 0; }
-  h2 { margin: 0; font-size: 1rem; font-weight: 660; overflow-wrap: anywhere; }
-  .topic-count, .filter-summary, .sort { color: var(--ink-muted); font-size: .81rem; }
-  .topic-count { margin: 0; font-variant-numeric: tabular-nums; }
+  .board-title { display: flex; align-items: center; flex-wrap: wrap; gap: .2rem .45rem; min-width: 0; }
+  h2 { margin: 0; font-size: inherit; font-weight: 660; overflow-wrap: anywhere; }
+  .topic-count, .filter-summary, .sort { color: var(--ink-secondary); font-size: inherit; }
+  .topic-count { margin: 0; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
   .filter-trigger { justify-self: start; cursor: pointer; }
   .filter-trigger svg { flex: none; }
   .filter-trigger[aria-expanded="true"] svg { transform: rotate(180deg); }
   .filter-summary { min-width: 0; overflow-wrap: anywhere; }
+  .desktop-summary { padding-inline-start: .75rem; border-inline-start: 1px solid var(--line-strong); }
   .sort { display: flex; align-items: center; gap: .48rem; min-width: 0; }
   .sort select { min-width: 0; padding: .45rem .55rem; }
   .mobile-sort, .mobile-summary, .track-short, .filter-short { display: none; }

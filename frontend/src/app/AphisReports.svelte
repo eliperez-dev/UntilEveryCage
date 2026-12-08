@@ -6,8 +6,9 @@
   import type { LocationSourceFacts } from '../domain/location';
   import type { PublicAphisReportLink } from '../api/publicGraphSchema';
 
-  let { facilityId, releaseId, profile, sourceId, sourceFacts, children }: {
+  let { facilityId, releaseId, profile, sourceId, sourceFacts, children, onreferences }: {
     facilityId: string; releaseId: string; profile: LocalProfile; sourceId?: string | undefined; sourceFacts?: LocationSourceFacts | undefined; children?: Snippet;
+    onreferences?: (result: { facilityId: string; releaseId: string; profile: LocalProfile; rows: readonly PublicAphisReportLink[] }) => void;
   } = $props();
 
   type ReportList = {
@@ -55,7 +56,10 @@
     } catch {
       if (!active.signal.aborted) list.error = true;
     } finally {
-      if (!active.signal.aborted) list.loading = false;
+      if (!active.signal.aborted) {
+        list.loading = false;
+        onreferences?.({ facilityId, releaseId, profile, rows: [...lists.annual_reports.rows, ...lists.inspections.rows] });
+      }
     }
   }
 
@@ -78,6 +82,7 @@
     // Give inspections the shared upstream slot before fetching annual history.
     const includeAnnual = annualApplicable;
     untrack(() => {
+      onreferences?.({ facilityId, releaseId, profile, rows: [] });
       void fetchBatch('inspections', active).then(() => {
         if (includeAnnual) return fetchBatch('annual_reports', active);
       });

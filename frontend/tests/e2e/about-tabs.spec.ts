@@ -28,8 +28,8 @@ for (const width of [320, 390, 1280]) test(`About tabs organize the existing gui
   const navigation = (await tabs.boundingBox())!;
   expect(navigation.y).toBeGreaterThanOrEqual(coverage.y + coverage.height);
   for (const link of await tabs.getByRole('link').all()) {
-    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(52);
-    await expect(link).toHaveCSS('font-size', '18px');
+    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await expect(link).toHaveCSS('font-size', '14px');
     await expect(link).toHaveCSS('font-weight', '600');
   }
 

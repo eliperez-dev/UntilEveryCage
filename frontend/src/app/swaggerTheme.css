@@ -37,3 +37,40 @@
 .swagger-ui select option{background:var(--api-input,#202523)}
 .swagger-ui a{color:var(--api-link,#c8dcc6)}
 .swagger-ui .btn{color:var(--api-ink,#eee9df)}
+
+/* The explorer shares the public pages' neutral controls; GET is a quiet label. */
+.swagger-ui .opblock.opblock-get,
+.swagger-ui .opblock.opblock-get .opblock-summary {
+ border-color:var(--line-strong,#666);
+ background:var(--api-background,#1c1c1c);
+}
+.swagger-ui .opblock { border-radius:var(--public-control-radius,.375rem); }
+.swagger-ui .opblock-tag { border-color:var(--line,#383838); font-weight:600; }
+.swagger-ui .opblock.opblock-get .opblock-summary-method {
+ min-width:3rem;
+ padding:.3rem .5rem;
+ border:1px solid var(--line-strong,#666);
+ border-radius:.25rem;
+ background:var(--api-background,#1c1c1c);
+ color:var(--public-accent,#7fb8c2);
+ font-size:12px;
+ font-weight:650;
+ box-shadow:none;
+}
+.swagger-ui .opblock-summary-control { min-height:2.75rem; align-items:center; }
+.swagger-ui .opblock-summary-description,
+.swagger-ui .parameter__name { font-size:14px; }
+.swagger-ui .btn,
+.swagger-ui :is(input[type=text],textarea,select) {
+ min-height:2.75rem;
+ border-radius:var(--public-control-radius,.375rem);
+ border-color:var(--line-strong,#666);
+ font-size:14px;
+}
+.swagger-ui .btn.execute { background:var(--panel-hover,#262626); border-color:var(--line-strong,#666); }
+.swagger-ui a { color:var(--public-accent,#7fb8c2); }
+.swagger-ui :focus-visible { outline:2px solid var(--focus,#d49a62); outline-offset:3px; }
+@media(max-width:48rem) {
+ .swagger-ui :is(input[type=text],textarea,select) { font-size:16px; }
+ .swagger-ui table.parameters tbody tr { border-bottom-color:var(--line,#383838); }
+}

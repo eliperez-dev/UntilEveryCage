@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { createServer } from 'node:http';
 import publicApi from '../../../docs/api/public-openapi.json' with { type: 'json' };
 
 const publicGetCount = Object.values(publicApi.paths).filter(path => 'get' in path).length;
@@ -171,23 +172,42 @@ test('evidence explains existing records and validates an edited prefill before 
 
 test('conditional manifest GET preserves If-None-Match and handles 304 without changing routes', async ({ page }) => {
   await isolatedPage(page);
-  let conditionalHeader: string | undefined;
-  await page.route('**/api/v2/releases/manifest?**', async route => {
-    conditionalHeader = route.request().headers()['if-none-match'];
-    expect(route.request().method()).toBe('GET');
-    expect(route.request().headers()).not.toHaveProperty('authorization');
-    await route.fulfill({ status: 304, headers: { ETag: '"synthetic-etag"' } });
+  // WebKit cannot fulfill a mocked 304 through its interception protocol.
+  // Use an isolated loopback server so every browser receives a real HTTP 304.
+  const server = createServer((request, response) => {
+    response.writeHead(request.method === 'OPTIONS' ? 204 : 304, {
+      ETag: '"synthetic-etag"',
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Headers': 'If-None-Match',
+      'Access-Control-Allow-Methods': 'GET, OPTIONS',
+    });
+    response.end();
   });
-  await page.goto('./#/about/api');
-  const manifest = operation(page, '/api/v2/releases/manifest');
-  await manifest.locator('.opblock-summary-control').click();
-  await manifest.getByRole('button', { name: 'Try it out', exact: true }).click();
-  const header = manifest.locator('tr').filter({ has: page.locator('.parameter__name').filter({ hasText: 'If-None-Match' }) }).locator('input');
-  await header.fill('"synthetic-etag"');
-  await manifest.getByRole('button', { name: 'Execute', exact: true }).click();
-  await expect(manifest.locator('.responses-inner')).toContainText('304');
-  expect(conditionalHeader).toBe('"synthetic-etag"');
-  expect(new URL(page.url()).hash).toMatch(/^#\/(?:about|database)\/api$/);
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Synthetic manifest server did not bind.');
+  try {
+    let conditionalHeader: string | undefined;
+    await page.route('**/api/v2/releases/manifest?**', async route => {
+      conditionalHeader = route.request().headers()['if-none-match'];
+      expect(route.request().method()).toBe('GET');
+      expect(route.request().headers()).not.toHaveProperty('authorization');
+      await route.continue({ url: `http://127.0.0.1:${address.port}/manifest` });
+    });
+    await page.goto('./#/about/api');
+    const manifest = operation(page, '/api/v2/releases/manifest');
+    await manifest.locator('.opblock-summary-control').click();
+    await manifest.getByRole('button', { name: 'Try it out', exact: true }).click();
+    const header = manifest.locator('tr').filter({ has: page.locator('.parameter__name').filter({ hasText: 'If-None-Match' }) }).locator('input');
+    await header.fill('"synthetic-etag"');
+    await manifest.getByRole('button', { name: 'Execute', exact: true }).click();
+    await expect(manifest.locator('.responses-inner')).toContainText('304');
+    expect(conditionalHeader).toBe('"synthetic-etag"');
+    expect(new URL(page.url()).hash).toMatch(/^#\/(?:about|database)\/api$/);
+    } finally {
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+  }
 });
 
 test('explorer text remains readable and narrow parameters use the available page width', async ({ page }) => {

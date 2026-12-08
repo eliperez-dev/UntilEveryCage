@@ -401,7 +401,7 @@
         <div class="actions">
           <button type="button" class="action" onclick={copyRequest}>{tr('Copy request', $language)}</button>
           <a href={examplePath} target="_blank" rel="noopener">{tr('Open example response', $language)}</a>
-          <span class="copy-status" role="status">
+          <span class="copy-status" class:copied={copyStatus === 'copied'} role="status">
             {#if copyStatus === 'copied'}{tr('Copied', $language)}
             {:else if copyStatus === 'error'}{tr('Could not copy the request.', $language)}{/if}
           </span>
