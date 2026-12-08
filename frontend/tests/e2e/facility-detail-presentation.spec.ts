@@ -379,8 +379,14 @@ for(const state of ['empty','populated','error'] as const) test(`facility Connec
   await expect(panel.getByRole('combobox')).toHaveCount(0);
   const tabs = page.getByRole('tab');
   await expect(tabs).toHaveCount(state === 'populated' ? 6 : 5);
-  const widths = await tabs.evaluateAll(elements => elements.map(element => element.getBoundingClientRect().width));
-  expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(1);
+  const heights = await tabs.evaluateAll(elements => elements.map(element => element.getBoundingClientRect().height));
+  expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
+  expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(1);
+  await tab.press('Home');
+  await expect(tabs.first()).toBeFocused();
+  await tab.press('End');
+  await expect(tabs.last()).toBeFocused();
+  await tab.click();
   if (state === 'populated') {
     const named = panel.getByRole('listitem').filter({ hasText: 'Synthetic research organization' });
     const unnamed = panel.getByRole('listitem').filter({ hasText: 'Inferred' });

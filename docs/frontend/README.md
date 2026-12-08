@@ -35,6 +35,18 @@ API schemas own supported fields. They are not additional roadmaps.
 - The interface uses a fixed palette. The header, map controls, menus, filters,
   and landing shell use neutral near-black. The landing record caption and full
   curated records use warm paper. Map imagery, pins and clusters keep their own colors.
+- Ordinary public pages share map-inspired typography and controls through the
+  opt-in `public-pages-ui` host and `styles/publicPages.css`: titles are at most
+  32px (about 27px on phones), section headings 20px, reading text 15px,
+  controls and form help 14px, and secondary metadata 13px. Mobile native form
+  inputs remain at least 16px and interactive controls retain 44px targets.
+  About and full-record tabs use compact, horizontally accessible strips;
+  record keyboard navigation and labels/counts remain available.
+  Muted teal is reserved for selected content tabs, dataset context, evidence
+  links and successful copy/confirmation feedback. Swagger uses neutral
+  surfaces with quiet method badges. Warning/error and focus meanings remain
+  distinct. This page styling excludes the landing page, its embedded/example
+  records, the map, private tools and shared header/footer.
 - One centered navigation group: `Map Community | Data About`.
   Brand and logo are on the left. The Language and Settings icons are on every
   page. All four destinations remain usable on mobile.
