@@ -4,7 +4,7 @@ import { CATEGORY_PRIMARY_BY_SOURCE_KEY, CATEGORY_PIN_IMAGES } from '../../featu
 import { readNativeClusterLineage } from '../../map/nativeClusterLineage';
 import { prepareMotionFeatureState } from '../../map/prepareMotionFeatureState';
 import { nativeClusterParents } from '../../map/nativeClusterMetadata';
-import { SHARED_POINT_PIN_IMAGE_PREFIX, SHARED_POINT_PIN_SCALE } from './publicPinOverlap';
+import { OVERLAP_BADGE_LAYER, OVERLAP_BADGE_SOURCE, OVERLAP_SHADOW_LAYER, SHARED_POINT_PIN_IMAGE_PREFIX, SHARED_POINT_PIN_SCALE } from './publicPinOverlap';
 import { resizeMotionCanvas } from './mapSurfaceMotion';
 
 export const DEFAULT_CLUSTER_MOTION_MS = 300;
@@ -16,11 +16,11 @@ const NATIVE_PAINT_DEADLINE_MS = 500;
 const SOURCE_READY_DEADLINE_MS = 2000;
 export const CLUSTER_MOTION_HIDDEN_STATE = '__uecClusterMotionHidden';
 export type ClusterMotionState = 'idle' | 'holding' | 'settling' | 'pairing' | 'playing' | 'complete' | 'unchanged' | 'density-limit' | 'missing-artwork' | 'source-timeout' | 'pairing-timeout' | 'no-lineage' | 'interrupted' | 'data-change' | 'disabled' | 'cooldown';
-const LAYERS = ['clusters', 'v1-source-pins', 'approx-reference-pins', 'approx-reference-points'] as const;
-const MASK_LAYERS = [...LAYERS, 'v1-source-shadows', 'approx-reference-shadows', 'shared-cluster-shadows', 'aggregate-count'];
+const LAYERS = ['clusters', 'v1-source-pins', 'approx-reference-pins', 'approx-reference-points', OVERLAP_BADGE_LAYER] as const;
+const MASK_LAYERS = [...LAYERS, 'v1-source-shadows', 'approx-reference-shadows', 'shared-cluster-shadows', 'aggregate-count', OVERLAP_SHADOW_LAYER];
 const MASK_PREPARE_LAYER = 'uec-cluster-motion-state';
 type Properties = Record<string, unknown>;
-type Node = { key: string; id?: string | number; coordinates: [number, number]; properties: Properties; layer: string; ancestors?: string[] | undefined };
+type Node = { key: string; id?: string | number; source?: string; coordinates: [number, number]; properties: Properties; layer: string; ancestors?: string[] | undefined };
 type Pair = { parent: Node; child: Node };
 type Motion = { direction: 'split' | 'merge'; pairs: Pair[]; parents: Node[]; appearing: Node[]; participantKeys: ReadonlySet<string>; startedAt?: number; completedAt?: number };
 type Options = { getMap: () => MapLibreMap | undefined; reducedMotion: () => boolean; enabled: () => boolean; duration: () => number; limit: () => number; idleDelay?: () => number; cooldown?: () => number; onState?: (state: ClusterMotionState) => void };
@@ -43,8 +43,8 @@ export function clusterMotionKey(properties: Properties): string | null {
 }
 
 export function clusterMotionImage(properties: Properties): string {
+  if (properties.sharedPointKey) return SHARED_POINT_PIN_IMAGE_PREFIX + Number(properties.representedCount ?? properties.count ?? properties.point_count);
   if (typeof properties.cluster_id === 'number') {
-    if (properties.sharedPointKey) return SHARED_POINT_PIN_IMAGE_PREFIX + Number(properties.representedCount ?? properties.point_count);
     const count = Number(properties.representedCount ?? properties.point_count);
     return `cluster-${count >= 1001 ? 'very-high' : count >= 100 ? 'high' : count >= 10 ? 'mid' : 'low'}`;
   }
@@ -95,12 +95,14 @@ export class NativeClusterMotionController {
   private presentNodes = new Map<string, Node>();
   private maskScope: { keys: ReadonlySet<string>; retain: boolean } | undefined;
   private hidden = new Map<string, string | number>();
+  private hiddenSources = new Map<string, string>();
   private repaintQueued = false;
   private repaintPrepared = false;
   private afterPaint: (() => void)[] = [];
   private heldDrawn = false;
   private footprint: [number, number, number, number] | undefined;
   private heldAncestors = new Set<string>();
+  private unknownHeldAncestry = false;
   private liveMerge = false;
   private motion: Motion | undefined;
   private lastCompletedAt = -Infinity;
@@ -230,7 +232,7 @@ export class NativeClusterMotionController {
     this.advanceRender();
     if (this.repaintQueued) {
       const map = this.options.getMap();
-      if (map) prepareMotionFeatureState(map);
+      if (map) prepareMotionFeatureState(map, ['locations', OVERLAP_BADGE_SOURCE]);
       this.repaintQueued = false; this.repaintPrepared = true;
     }
   }
@@ -299,14 +301,14 @@ export class NativeClusterMotionController {
       if (this.idleTimer === undefined) this.idleTimer = setTimeout(() => { this.idleTimer = undefined; this.onRender('timer'); }, remaining);
       return;
     }
-    if (!map.isSourceLoaded('locations')) {
+    if (!this.sourcesReady()) {
       if (this.settleTimeout === undefined) {
         const generation = this.generation;
         this.settleTimeout = setTimeout(() => {
           if (generation !== this.generation) return;
           // Source completion can precede the next native render (notably in
           // Firefox). Use its ready hierarchy rather than aborting a valid cue.
-          if (this.options.getMap()?.isSourceLoaded('locations')) this.onRender('timer');
+          if (this.sourcesReady()) this.onRender('timer');
           else this.cancel(false, 'source-timeout');
         }, SOURCE_READY_DEADLINE_MS);
       }
@@ -398,12 +400,16 @@ export class NativeClusterMotionController {
   invalidate(): void { this.cancel(false, 'data-change'); }
 
   onSourceReady(): void {
-    if (!this.armed || !this.options.getMap()?.isSourceLoaded('locations')) return;
+    if (!this.armed || !this.sourcesReady()) return;
     clearTimeout(this.settleTimeout); this.settleTimeout = undefined;
     this.options.getMap()?.triggerRepaint();
   }
 
   private report(state: ClusterMotionState): void { this.canvas?.setAttribute('data-state', state); this.options.onState?.(state); }
+  private sourcesReady(): boolean {
+    const map = this.options.getMap();
+    return !!map?.isSourceLoaded('locations') && (!map.getSource(OVERLAP_BADGE_SOURCE) || map.isSourceLoaded(OVERLAP_BADGE_SOURCE));
+  }
   private markLimit(): number { return Math.max(50, Math.min(MAX_CLUSTER_MOTION_LIMIT, this.options.limit())); }
 
   dispose(): void {
@@ -439,8 +445,27 @@ export class NativeClusterMotionController {
       if (!key || feature.geometry.type !== 'Point' || nodes.has(key)) continue;
       const id = feature.id ?? feature.properties.cluster_id ?? feature.properties.key ?? feature.properties.id ?? feature.properties.facility_id;
       if (typeof id !== 'string' && typeof id !== 'number') continue;
-      nodes.set(key, { key, id, coordinates: feature.geometry.coordinates as [number, number], properties: feature.properties, layer: feature.layer.id, ancestors: nativeClusterParents(feature.properties) });
+      nodes.set(key, { key, id, source: feature.source, coordinates: feature.geometry.coordinates as [number, number], properties: feature.properties, layer: feature.layer.id, ancestors: nativeClusterParents(feature.properties) });
       if (nodes.size > MAX_CLUSTER_MOTION_LIMIT) return;
+    }
+    // The count badge represents one native leaf from an exact shared point.
+    // Read that leaf's existing tile ancestry even though its individual icon
+    // is filtered out. This keeps merges and splits on the same native tree.
+    const badges = [...nodes.values()].filter(node => node.layer === OVERLAP_BADGE_LAYER);
+    if (badges.length && map.querySourceFeatures) {
+      const keys = badges.map(node => node.properties.key as string);
+      const features = map.querySourceFeatures('locations', { filter: ['any',
+        ['in', ['get', 'key'], ['literal', keys]], ['in', ['get', 'sharedPointKey'], ['literal', keys]],
+      ] });
+      for (const feature of features) {
+        const parents = nativeClusterParents(feature.properties);
+        if (!parents) continue;
+        const cluster = typeof feature.properties.cluster_id === 'number';
+        const key = cluster ? feature.properties.sharedPointKey : feature.properties.key;
+        const badge = nodes.get(`p:${key}`);
+        if (badge?.layer === OVERLAP_BADGE_LAYER && badge.ancestors === undefined)
+          badge.ancestors = cluster ? [`c:${feature.properties.cluster_id}`, ...parents] : parents;
+      }
     }
     return nodes;
   }
@@ -483,13 +508,17 @@ export class NativeClusterMotionController {
 
   private refreshHeldAncestors(): void {
     this.heldAncestors.clear();
-    for (const node of this.before?.values() ?? []) for (const ancestor of node.ancestors ?? []) this.heldAncestors.add(ancestor);
+    this.unknownHeldAncestry = false;
+    for (const node of this.before?.values() ?? []) {
+      if (node.ancestors === undefined) this.unknownHeldAncestry = true;
+      for (const ancestor of node.ancestors ?? []) this.heldAncestors.add(ancestor);
+    }
   }
 
   private relatedToHeld(node: Node): boolean {
     // An empty chain is a known native root, not missing metadata. Only the
     // compatibility fallback uses the older geographic footprint heuristic.
-    return node.ancestors === undefined ? this.heldRegionContains(node)
+    return node.ancestors === undefined || this.unknownHeldAncestry ? this.heldRegionContains(node)
       : this.heldAncestors.has(node.key) || node.ancestors.some(key => this.before?.has(key));
   }
 
@@ -510,23 +539,37 @@ export class NativeClusterMotionController {
     const map = this.options.getMap(), scope = this.maskScope;
     if (!map?.getSource('locations') || !scope) return;
     const next = new Map<string, string | number>();
+    const nextSources = new Map<string, string>();
     // Tiles can temporarily drop a participant and place it again mid-cue.
     // Keep its native ID hidden until the overlay hands off to native paint.
     if (this.motion && !this.checkpointPending) {
       for (const node of [...this.motion.parents, ...this.motion.pairs.map(({ child }) => child), ...this.motion.appearing]) {
         const id = this.presentNodes.get(node.key)?.id ?? node.id;
-        if (id !== undefined) next.set(node.key, id);
+        if (id !== undefined) {
+          next.set(node.key, id);
+          nextSources.set(node.key, this.presentNodes.get(node.key)?.source ?? node.source ?? 'locations');
+        }
       }
     }
     for (const node of this.presentNodes.values()) {
       if (node.id !== undefined && (scope.retain
         ? !scope.keys.has(node.key) && this.relatedToHeld(node)
-        : scope.keys.has(node.key))) next.set(node.key, node.id);
+        : scope.keys.has(node.key))) {
+        next.set(node.key, node.id); nextSources.set(node.key, node.source ?? 'locations');
+      }
     }
     let changed = false;
-    for (const [key, id] of this.hidden) if (next.get(key) !== id) { map.removeFeatureState({ source: 'locations', id }, CLUSTER_MOTION_HIDDEN_STATE); changed = true; }
-    for (const [key, id] of next) if (this.hidden.get(key) !== id) { map.setFeatureState({ source: 'locations', id }, { [CLUSTER_MOTION_HIDDEN_STATE]: true }); changed = true; }
-    this.hidden = next;
+    for (const [key, id] of this.hidden) if (next.get(key) !== id || nextSources.get(key) !== (this.hiddenSources.get(key) ?? 'locations')) {
+      const source = this.hiddenSources.get(key) ?? 'locations';
+      if (map.getSource(source)) map.removeFeatureState({ source, id }, CLUSTER_MOTION_HIDDEN_STATE);
+      changed = true;
+    }
+    for (const [key, id] of next) if (this.hidden.get(key) !== id || nextSources.get(key) !== (this.hiddenSources.get(key) ?? 'locations')) {
+      const source = nextSources.get(key)!;
+      if (map.getSource(source)) map.setFeatureState({ source, id }, { [CLUSTER_MOTION_HIDDEN_STATE]: true });
+      changed = true;
+    }
+    this.hidden = next; this.hiddenSources = nextSources;
     // The first native paint reveals which identities changed. State updates
     // plus a coalesced post-task repaint hide them before browser composition, without
     // reloading tiles or letting children flash at their destination first.
@@ -544,8 +587,11 @@ export class NativeClusterMotionController {
     const finish = () => {
       if (this.handoff?.listener !== listener) return;
       map.off('render', listener); this.handoff = undefined;
-      if (map.getSource('locations')) for (const id of this.hidden.values()) map.removeFeatureState({ source: 'locations', id }, CLUSTER_MOTION_HIDDEN_STATE);
-      this.hidden.clear();
+      for (const [key, id] of this.hidden) {
+        const source = this.hiddenSources.get(key) ?? 'locations';
+        if (map.getSource(source)) map.removeFeatureState({ source, id }, CLUSTER_MOTION_HIDDEN_STATE);
+      }
+      this.hidden.clear(); this.hiddenSources.clear();
       // Restore native pixels and remove the overlay in one composite. Keeping
       // both visible while a source settles darkens edges and swaps stacking.
       this.repaint(() => {
@@ -558,11 +604,11 @@ export class NativeClusterMotionController {
       });
     };
     const listener = () => {
-      if (!handoffMotion || !map.getSource('locations') || map.isSourceLoaded('locations') || performance.now() - handoffStarted > NATIVE_PAINT_DEADLINE_MS) finish();
+      if (!handoffMotion || !map.getSource('locations') || this.sourcesReady() || performance.now() - handoffStarted > NATIVE_PAINT_DEADLINE_MS) finish();
     };
     this.handoff = { map, listener, finish };
     map.on('render', listener);
-    if (!handoffMotion || !map.getSource('locations') || map.isSourceLoaded('locations')) finish();
+    if (!handoffMotion || !map.getSource('locations') || this.sourcesReady()) finish();
     else map.triggerRepaint();
   }
 

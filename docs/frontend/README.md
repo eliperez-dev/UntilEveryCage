@@ -1249,6 +1249,10 @@ each native render, zoom start and cancellation so movement and terrain updates
 still reproject correctly.
 Cache each fixed pin-and-shadow sprite once, then fade and draw it as one
 image. A shared pin count sprite is reused during the cue and cleared at handoff.
+The separate shared-location badge and shadow participate in the same hold,
+settled animation and native-paint handoff as ordinary pins. Its stable source
+ID and representative leaf ancestry connect it to the existing cluster tree
+across the cluster cutoff; neither the badge nor its parent may appear early.
 Use CPU-backed canvases for the short overlay and its small artwork so drawing
 them does not synchronize additional graphics contexts with the WebGL map.
 Initialize the overlay and its label font during map startup.

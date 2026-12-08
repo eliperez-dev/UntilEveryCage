@@ -14,6 +14,13 @@ describe('prepaint feature-state preparation', () => {
     expect(base).not.toHaveBeenCalled(); expect(map.painter.render).not.toHaveBeenCalled();
     expect(map.redraw).not.toHaveBeenCalled(); expect(map._render).not.toHaveBeenCalled(); expect(map._renderTaskQueue.run).not.toHaveBeenCalled();
   });
+  it('flushes the shared-location source alongside native locations without touching imagery', () => {
+    const locations = vi.fn(), stacks = vi.fn(), base = vi.fn(), context = {};
+    const map = { style: { tileManagers: { locations: { prepare: locations }, 'public-pin-stacks': { prepare: stacks }, base: { prepare: base } } }, painter: { context } };
+    prepareMotionFeatureState(map as any, ['locations', 'public-pin-stacks']);
+    expect(locations).toHaveBeenCalledWith(context); expect(stacks).toHaveBeenCalledWith(context);
+    expect(base).not.toHaveBeenCalled();
+  });
   it('does not start a renderer before the native source exists', () => {
     const map = { redraw: vi.fn() };
     prepareMotionFeatureState(map as any); expect(map.redraw).not.toHaveBeenCalled();

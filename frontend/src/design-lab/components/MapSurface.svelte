@@ -483,7 +483,8 @@
       ? Math.ceil(clusterMaxZoom) - (useRoundedClusterTiles(clusterMaxZoom) && roundedClusterTilesAvailable ? .5 : 0) : 0;
     const signature = String(minzoom);
     if (!instance.getSource(OVERLAP_BADGE_SOURCE)) {
-      instance.addSource(OVERLAP_BADGE_SOURCE, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+      instance.addSource(OVERLAP_BADGE_SOURCE, { type: 'geojson', promoteId: 'key', data: { type: 'FeatureCollection', features: [] } });
+      useCameraZoomLod(instance.getSource(OVERLAP_BADGE_SOURCE) as CameraLodSource);
       overlapBadgeIndex = undefined;
     }
     if (!instance.getLayer(OVERLAP_BADGE_LAYER)) {
@@ -506,6 +507,7 @@
           'icon-allow-overlap': true, 'icon-ignore-placement': true,
         },
       }, firstFacilityLayer?.id);
+      nativeMotionController?.configureLayers();
     }
     if (signature !== overlapBadgeSignature) {
       overlapBadgeSignature = signature;
@@ -529,7 +531,7 @@
       type: 'FeatureCollection',
       features: groups.map(group => ({
         type: 'Feature', geometry: { type: 'Point', coordinates: group[0]!.coordinates },
-        properties: { key: group[0]!.id, count: group.length },
+        properties: { key: group[0]!.id, count: group.length, sharedPointKey: group[0]!.id },
       })),
     });
   }
@@ -2436,7 +2438,7 @@
       }
     });
     instance.on("sourcedata", (event: any) => {
-      if (event?.sourceId === 'locations') nativeMotionController?.onSourceReady();
+      if (event?.sourceId === 'locations' || event?.sourceId === OVERLAP_BADGE_SOURCE) nativeMotionController?.onSourceReady();
       if (event?.sourceId === OVERLAP_BADGE_SOURCE || event?.sourceId === 'locations') overlapKeyboardNeedsRefresh = true;
       if (event?.sourceId === TERRAIN_SOURCE_ID) settlePendingSelectionFocus();
       if (isNativeMap() && event?.sourceId === "locations" &&

@@ -277,3 +277,68 @@ test('different shared locations form a geographic bubble that expands instead o
   });
   await expect(overlap(page)).toHaveCount(0);
 });
+
+for (const width of [1280, 390]) test('shared-location pins join the settled cluster batch at ' + width + 'px', async ({ page }) => {
+  test.setTimeout(60000);
+  await page.setViewportSize({ width, height: 844 });
+  await page.addInitScript(() => performance.setResourceTimingBufferSize(2000));
+  const state = await install(page, 3200, 0, i => i < 8 ? point
+    : i < 20 ? [5.02 + (i - 8) * .002, 45.008] : [100 + i % 80 * .01, 25 + Math.floor(i / 80) * .01]);
+  await page.waitForFunction(() => {
+    const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
+    return map.isSourceLoaded('public-pin-stacks') && map.queryRenderedFeatures({ layers: ['public-pin-stack-count'] }).some((f: any) => f.properties.count === 8);
+  });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.jumpTo({ zoom: 8 }));
+  await page.waitForFunction(() => {
+    const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
+    return !map.isMoving() && map.isSourceLoaded('locations') && map.queryRenderedFeatures({ layers: ['clusters'] }).length;
+  });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.evaluate(async () => {
+    const url = performance.getEntriesByType('resource').find(entry => entry.name.includes('/nativeClusterMotion.ts'))!.name;
+    const { NativeClusterMotionController } = await import(url);
+    const original = NativeClusterMotionController.prototype.drawNode;
+    NativeClusterMotionController.prototype.drawNode = function (...args: any[]) {
+      if (args[1].layer === 'public-pin-stack-count' && args[5] > .01) (window as any).__stackBatch.blueFrames++;
+      return original.apply(this, args);
+    };
+    const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
+    map.on('render', () => {
+      const sample = (window as any).__stackBatch;
+      if (!sample) return;
+      const canvas = document.querySelector('.native-cluster-motion')!;
+      if (canvas.hasAttribute('data-direction') && !sample.started) sample.started = performance.now();
+      if (!map.isMoving() && sample.ended && performance.now() - sample.ended >= 140 && !canvas.hasAttribute('data-direction')) return;
+      for (const feature of map.queryRenderedFeatures({ layers: [sample.target] })) {
+        sample.checks++;
+        const opacity = map.style.getLayer(feature.layer.id).paint.get('icon-opacity').evaluate(feature,
+          map.getFeatureState({ source: feature.source, id: feature.id }));
+        if (opacity > .01) sample.early++;
+      }
+    });
+  });
+  for (const zoom of [12, 8]) {
+    await page.evaluate(zoom => {
+      const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
+      const sample = { target: zoom === 12 ? 'public-pin-stack-count' : 'clusters', checks: 0, early: 0, blueFrames: 0, ended: 0, started: 0 };
+      (window as any).__stackBatch = sample;
+      map.once('moveend', () => { sample.ended = performance.now(); });
+      map.easeTo({ zoom, duration: 650 });
+    }, zoom);
+    await page.waitForFunction(() => {
+      const sample = (window as any).__stackBatch;
+      return sample.started && !(window as any).__UEC_LOCAL_PREVIEW_MAP__.isMoving()
+        && !document.querySelector('.native-cluster-motion')?.hasAttribute('data-phase');
+    });
+    const sample = await page.evaluate(() => (window as any).__stackBatch);
+    expect(sample.checks).toBeGreaterThan(0); expect(sample.early).toBe(0);
+    expect(sample.blueFrames).toBeGreaterThan(0);
+    expect(sample.started - sample.ended).toBeGreaterThanOrEqual(140);
+  }
+  expect(state.feeds).toBe(1);
+  expect(await page.evaluate(() => {
+    const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
+    return map.getSource('public-pin-stacks').serialize().promoteId;
+  })).toBe('key');
+});
