@@ -1238,21 +1238,23 @@ test('a reload and repeated warm gestures keep native parent-origin movement wit
 });
 
 for (const direction of [1, -1]) test('three-level checkpoints advance during a continuous ' + (direction > 0 ? 'zoom-in' : 'zoom-out'), async ({ page }) => {
-  await fixture(page, 500);
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  await fixture(page, 500);
   const start = direction > 0 ? 6 : 14, finish = direction > 0 ? 14 : 6;
   await page.evaluate(zoom => (window as any).__UEC_LOCAL_PREVIEW_MAP__.jumpTo({ zoom }), start);
-  await page.waitForFunction(() => { const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__; return !map.isMoving() && map.isSourceLoaded('locations'); });
+  await page.waitForFunction(() => { const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__; return !map.isMoving() && map.isSourceLoaded('locations') && map.queryRenderedFeatures({ layers: ['clusters', 'v1-source-pins'] }).length > 0; });
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.evaluate(async ({ start, finish }) => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
     const url = performance.getEntriesByType('resource').find(entry => entry.name.includes('/nativeClusterMotion.ts'))!.name;
     const { NativeClusterMotionController } = await import(url);
-    const sample = { reads: [] as number[], cues: [] as { zoom: number; moving: boolean }[], ended: 0 };
+    const sample = { reads: [] as number[], cues: [] as { zoom: number; moving: boolean }[], states: [] as string[], ended: 0 };
     (window as any).__checkpointJourney = sample;
     const read = NativeClusterMotionController.prototype.readScene, report = NativeClusterMotionController.prototype.report;
     NativeClusterMotionController.prototype.readScene = function (zoom: number) { sample.reads.push(zoom); return read.call(this, zoom); };
     NativeClusterMotionController.prototype.report = function (state: string) {
+      sample.states.push(state);
       if (state === 'playing') sample.cues.push({ zoom: this.targetZoom, moving: map.isZooming() });
       return report.call(this, state);
     };
@@ -1262,7 +1264,7 @@ for (const direction of [1, -1]) test('three-level checkpoints advance during a 
   await page.waitForFunction(() => (window as any).__checkpointJourney.ended
     && !document.querySelector('.native-cluster-motion')?.hasAttribute('data-phase'));
   const sample = await page.evaluate(() => (window as any).__checkpointJourney);
-  expect(sample.reads).toContain(start + direction * 3);
+  expect(sample.reads, JSON.stringify(sample.states)).toContain(start + direction * 3);
   expect(sample.reads).toContain(start + direction * 6);
   // Zoom-out's first step remains individual pins above the cluster cutoff.
   const changedHierarchy = direction > 0 ? start + 3 : start - 6;
