@@ -1027,6 +1027,7 @@
   "privacy": "Public responses contain eligible released projection fields; screened unreviewed community claims carry persistent warnings. Restricted records and raw intake are never returned.",
   "post_freeze_endpoints": [
     "GET /api/v2/map/municipality-references",
-    "GET /api/v2/releases"
+    "GET /api/v2/releases",
+    "HEAD /api/v2/locations.csv"
   ]
 }
