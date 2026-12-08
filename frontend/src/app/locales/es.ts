@@ -1267,6 +1267,16 @@ export const es = {
   "New approved replies": "Nuevas respuestas aprobadas",
   "Open the post to read the newly approved replies.": "Abre la publicación para leer las nuevas respuestas aprobadas.",
   "This confirmation link expires after 24 hours.": "Este enlace de confirmación caduca en 24 horas.",
+  "How do you source the data?": "¿Cómo obtenéis los datos?",
+  "We collect records from public registers, licensing lists and inspection reports. We save where each file came from and when we downloaded it.": "Recopilamos datos de registros públicos, listas de licencias e informes de inspección. Guardamos de dónde procede cada archivo y cuándo lo descargamos.",
+  "Each file gets a checksum: a digital fingerprint that helps us identify the exact version we used and detect changes.": "Cada archivo recibe una suma de verificación: una huella digital que nos ayuda a identificar la versión exacta que usamos y detectar cambios.",
+  "Different sources organize their records differently. We convert names, addresses and activities into a common format, check for missing information and formatting problems, and prepare eligible locations for the map.": "Cada fuente organiza sus registros de forma distinta. Convertimos nombres, direcciones y actividades a un formato común, comprobamos si falta información o hay problemas de formato y preparamos las ubicaciones aptas para el mapa.",
+  "We then publish a dated version of the dataset for searching, mapping and downloading. Each record keeps its source references so you can follow the evidence.": "Después publicamos una versión fechada del conjunto de datos para buscar, consultar el mapa y descargar. Cada registro conserva sus referencias de origen para que puedas seguir la evidencia.",
+  "Our code and processing methods are open source. You can explore the steps on GitHub and check the available original sources yourself.": "Nuestro código y nuestros métodos de procesamiento son de código abierto. Puedes explorar los pasos en GitHub y consultar por tu cuenta las fuentes originales disponibles.",
+  "Technologies used": "Tecnologías utilizadas",
+  "We use Python to collect and process data. PostgreSQL, with PostGIS, stores the records and supports searches by location.": "Usamos Python para recopilar y procesar datos. PostgreSQL, con PostGIS, almacena los registros y permite búsquedas por ubicación.",
+  "Rust and Axum run the API that supplies data to the website. The interface is built with Svelte, and MapLibre displays the map, pins and clusters.": "Rust y Axum ejecutan la API que proporciona datos al sitio web. La interfaz está creada con Svelte, y MapLibre muestra el mapa, los puntos y las agrupaciones.",
+  "You can explore the code on GitHub.": "Puedes explorar el código en GitHub.",
 } satisfies Record<string, string>;
 export type TranslationKey = keyof typeof es;
 export type LocaleMessages = Record<TranslationKey, string>;

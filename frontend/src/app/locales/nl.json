@@ -1585,5 +1585,15 @@
   "This post updates link is invalid or expired.": "Deze updatelink is ongeldig of verlopen.",
   "New approved replies": "Nieuwe goedgekeurde reacties",
   "Open the post to read the newly approved replies.": "Open het bericht om de nieuwe goedgekeurde reacties te lezen.",
-  "This confirmation link expires after 24 hours.": "Deze bevestigingslink verloopt na 24 uur."
+  "This confirmation link expires after 24 hours.": "Deze bevestigingslink verloopt na 24 uur.",
+  "How do you source the data?": "Hoe verzamelen jullie de gegevens?",
+  "We collect records from public registers, licensing lists and inspection reports. We save where each file came from and when we downloaded it.": "We verzamelen vermeldingen uit openbare registers, vergunningenlijsten en inspectieverslagen. We bewaren waar elk bestand vandaan komt en wanneer we het hebben gedownload.",
+  "Each file gets a checksum: a digital fingerprint that helps us identify the exact version we used and detect changes.": "Elk bestand krijgt een controlesom: een digitale vingerafdruk waarmee we de gebruikte versie kunnen herkennen en wijzigingen kunnen vaststellen.",
+  "Different sources organize their records differently. We convert names, addresses and activities into a common format, check for missing information and formatting problems, and prepare eligible locations for the map.": "Elke bron organiseert vermeldingen anders. We zetten namen, adressen en activiteiten om naar een gemeenschappelijk formaat, controleren op ontbrekende informatie en opmaakproblemen en bereiden geschikte locaties voor op de kaart.",
+  "We then publish a dated version of the dataset for searching, mapping and downloading. Each record keeps its source references so you can follow the evidence.": "Daarna publiceren we een gedateerde versie van de dataset voor zoeken, weergave op de kaart en downloaden. Elke vermelding behoudt de bronverwijzingen, zodat je het bewijs kunt volgen.",
+  "Our code and processing methods are open source. You can explore the steps on GitHub and check the available original sources yourself.": "Onze code en verwerkingsmethoden zijn open source. Je kunt de stappen op GitHub bekijken en zelf de beschikbare oorspronkelijke bronnen controleren.",
+  "Technologies used": "Gebruikte technologieën",
+  "We use Python to collect and process data. PostgreSQL, with PostGIS, stores the records and supports searches by location.": "We gebruiken Python om gegevens te verzamelen en te verwerken. PostgreSQL met PostGIS slaat de vermeldingen op en ondersteunt zoeken op locatie.",
+  "Rust and Axum run the API that supplies data to the website. The interface is built with Svelte, and MapLibre displays the map, pins and clusters.": "Rust en Axum verzorgen de API die gegevens aan de website levert. De interface is gebouwd met Svelte, en MapLibre toont de kaart, punten en clusters.",
+  "You can explore the code on GitHub.": "Je kunt de code op GitHub bekijken."
 }

@@ -95,8 +95,14 @@ test('legacy FAQ sections keep their meaning while the old Records tab becomes R
   await expect.poll(() => new URL(page.url()).hash).toBe('#/about?section=records&map=' + encodeURIComponent(map));
   await expect(page.getByRole('navigation', { name: 'About sections' }).getByRole('link', { name: 'FAQ', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(page.locator('#technology details').first()).toHaveAttribute('open', '');
-  await expect(page.getByText('We collect public datasets, save source links, retrieval dates and file checksums that identify the inputs, then standardize the fields and check them before import.', { exact: true })).toBeVisible();
-  await expect(page.getByText('Our code and processing methods are open source. You can inspect them on GitHub and use the available source links to check the originals yourself.', { exact: true })).toBeVisible();
+  const sourcing = page.locator('#technology details').first();
+  await expect(sourcing.locator('summary')).toHaveText('How do you source the data?');
+  await expect(sourcing).toContainText('Each file gets a checksum: a digital fingerprint');
+  await expect(sourcing).toContainText('check for missing information and formatting problems');
+  await expect(sourcing).toContainText('check the available original sources yourself');
+  const technologies = page.locator('#technology details').nth(1);
+  await expect(technologies.locator('summary')).toHaveText('Technologies used');
+  for (const tool of ['Python', 'PostgreSQL', 'PostGIS', 'Rust', 'Axum', 'Svelte', 'MapLibre']) await expect(technologies).toContainText(tool);
   await expect(page.getByRole('link', { name: 'Explore the code and methods', exact: true })).toHaveAttribute('href', 'https://github.com/eliperez-dev/UntilEveryCage/tree/eli/v2');
   await page.goto('./?lang=en#/about?tab=records&map=' + encodeURIComponent(map));
   await expect.poll(() => new URL(page.url()).hash).toBe('#/about?tab=reports&map=' + encodeURIComponent(map));

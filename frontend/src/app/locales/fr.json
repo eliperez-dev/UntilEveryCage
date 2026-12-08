@@ -1585,5 +1585,15 @@
   "This post updates link is invalid or expired.": "Ce lien de suivi est invalide ou a expiré.",
   "New approved replies": "Nouvelles réponses approuvées",
   "Open the post to read the newly approved replies.": "Ouvrez la publication pour lire les nouvelles réponses approuvées.",
-  "This confirmation link expires after 24 hours.": "Ce lien de confirmation expire après 24 heures."
+  "This confirmation link expires after 24 hours.": "Ce lien de confirmation expire après 24 heures.",
+  "How do you source the data?": "Comment obtenez-vous les données ?",
+  "We collect records from public registers, licensing lists and inspection reports. We save where each file came from and when we downloaded it.": "Nous collectons des fiches issues de registres publics, de listes d’agréments et de rapports d’inspection. Nous conservons l’origine de chaque fichier et sa date de téléchargement.",
+  "Each file gets a checksum: a digital fingerprint that helps us identify the exact version we used and detect changes.": "Chaque fichier reçoit une somme de contrôle : une empreinte numérique qui nous aide à identifier la version exacte utilisée et à détecter les changements.",
+  "Different sources organize their records differently. We convert names, addresses and activities into a common format, check for missing information and formatting problems, and prepare eligible locations for the map.": "Chaque source organise ses fiches différemment. Nous convertissons les noms, adresses et activités dans un format commun, vérifions les informations manquantes et les problèmes de format, puis préparons les localisations admissibles pour la carte.",
+  "We then publish a dated version of the dataset for searching, mapping and downloading. Each record keeps its source references so you can follow the evidence.": "Nous publions ensuite une version datée du jeu de données pour la recherche, la carte et les téléchargements. Chaque fiche conserve ses références afin que tu puisses suivre les éléments de preuve.",
+  "Our code and processing methods are open source. You can explore the steps on GitHub and check the available original sources yourself.": "Notre code et nos méthodes de traitement sont open source. Tu peux explorer les étapes sur GitHub et consulter toi-même les sources originales disponibles.",
+  "Technologies used": "Technologies utilisées",
+  "We use Python to collect and process data. PostgreSQL, with PostGIS, stores the records and supports searches by location.": "Nous utilisons Python pour collecter et traiter les données. PostgreSQL, avec PostGIS, stocke les fiches et permet les recherches par localisation.",
+  "Rust and Axum run the API that supplies data to the website. The interface is built with Svelte, and MapLibre displays the map, pins and clusters.": "Rust et Axum font fonctionner l’API qui fournit les données au site. L’interface est construite avec Svelte, et MapLibre affiche la carte, les points et les regroupements.",
+  "You can explore the code on GitHub.": "Tu peux explorer le code sur GitHub."
 }

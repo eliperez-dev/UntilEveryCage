@@ -1585,5 +1585,15 @@
   "This post updates link is invalid or expired.": "此帖子更新链接无效或已过期。",
   "New approved replies": "新获批准的回复",
   "Open the post to read the newly approved replies.": "打开帖子，阅读新获批准的回复。",
-  "This confirmation link expires after 24 hours.": "此确认链接将在24小时后过期。"
+  "This confirmation link expires after 24 hours.": "此确认链接将在24小时后过期。",
+  "How do you source the data?": "你们如何获取数据？",
+  "We collect records from public registers, licensing lists and inspection reports. We save where each file came from and when we downloaded it.": "我们从公共名录、许可名单和检查报告中收集记录，并保存每个文件的来源和下载日期。",
+  "Each file gets a checksum: a digital fingerprint that helps us identify the exact version we used and detect changes.": "每个文件都会生成一个校验和，它就像数字指纹，帮助我们识别所用的确切版本并发现文件变动。",
+  "Different sources organize their records differently. We convert names, addresses and activities into a common format, check for missing information and formatting problems, and prepare eligible locations for the map.": "不同来源整理记录的方式各不相同。我们把名称、地址和活动类型转换为统一格式，检查缺失信息和格式问题，并准备符合条件的位置用于地图展示。",
+  "We then publish a dated version of the dataset for searching, mapping and downloading. Each record keeps its source references so you can follow the evidence.": "随后，我们发布带日期的数据集版本，供搜索、地图展示和下载使用。每条记录都保留来源引用，方便你追溯证据。",
+  "Our code and processing methods are open source. You can explore the steps on GitHub and check the available original sources yourself.": "我们的代码和处理方法是开源的。你可以在 GitHub 查看各个步骤，并自行核查可用的原始来源。",
+  "Technologies used": "使用的技术",
+  "We use Python to collect and process data. PostgreSQL, with PostGIS, stores the records and supports searches by location.": "我们使用 Python 收集和处理数据。PostgreSQL 配合 PostGIS 存储记录，并支持按位置搜索。",
+  "Rust and Axum run the API that supplies data to the website. The interface is built with Svelte, and MapLibre displays the map, pins and clusters.": "Rust 和 Axum 运行向网站提供数据的 API。界面由 Svelte 构建，MapLibre 则负责显示地图、点位和聚类。",
+  "You can explore the code on GitHub.": "你可以在 GitHub 查看代码。"
 }

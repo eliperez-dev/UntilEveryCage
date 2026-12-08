@@ -26,7 +26,8 @@ async function setup(page:Page){
 
 test('all six languages render localized About, FAQ and landing pages',async({page})=>{
   test.setTimeout(90_000);await setup(page);await page.goto('./#/about');
-  const technology='We collect public datasets, save source links, retrieval dates and file checksums that identify the inputs, then standardize the fields and check them before import.';
+  const technology='We collect records from public registers, licensing lists and inspection reports. We save where each file came from and when we downloaded it.';
+  const tools='We use Python to collect and process data. PostgreSQL, with PostGIS, stores the records and supports searches by location.';
   const contributions='A moderator reviews posts and replies before they appear. Updates to facility records go through a separate evidence review.';
   for(const locale of locales){
     await page.goto('./#/about');await select(page,locale.name);await expect(page.locator('html')).toHaveAttribute('lang',locale.code);
@@ -34,6 +35,8 @@ test('all six languages render localized About, FAQ and landing pages',async({pa
     await page.locator('.about-tabs').getByRole('link',{name:text(locale,'FAQ'),exact:true}).click();
     await page.locator('#technology summary').first().click();
     await expect(page.locator('#technology details').first().getByText(text(locale,technology),{exact:true})).toBeVisible();
+    await page.locator('#technology details').nth(1).locator('summary').click();
+    await expect(page.locator('#technology details').nth(1).getByText(text(locale,tools),{exact:true})).toBeVisible();
     await page.locator('#contributions summary').first().click();
     await expect(page.locator('#contributions details').first().getByText(text(locale,contributions),{exact:true})).toBeVisible();
     await page.goto('./#/');

@@ -27,10 +27,17 @@
       { question: tr('Can I download and reuse the data?', $language), paragraphs: [tr('You’ll find CSV downloads and a public API in Data. Its Reuse and citation section covers credit, licensing and source-specific terms.', $language)], links: [{ href: route('database/downloads'), label: tr('Downloads', $language) }, { href: route('database/api'), label: tr('API', $language) }] },
     ] },
     { id: 'technology', alias: 'records', title: tr('Technology', $language), answers: [
-      { question: tr('How does the website work?', $language), paragraphs: [
-        tr('We collect public datasets, save source links, retrieval dates and file checksums that identify the inputs, then standardize the fields and check them before import.', $language),
-        tr('Our code and processing methods are open source. You can inspect them on GitHub and use the available source links to check the originals yourself.', $language),
+      { question: tr('How do you source the data?', $language), paragraphs: [
+        tr('We collect records from public registers, licensing lists and inspection reports. We save where each file came from and when we downloaded it.', $language),
+        tr('Each file gets a checksum: a digital fingerprint that helps us identify the exact version we used and detect changes.', $language),
+        tr('Different sources organize their records differently. We convert names, addresses and activities into a common format, check for missing information and formatting problems, and prepare eligible locations for the map.', $language),
+        tr('We then publish a dated version of the dataset for searching, mapping and downloading. Each record keeps its source references so you can follow the evidence.', $language),
+        tr('Our code and processing methods are open source. You can explore the steps on GitHub and check the available original sources yourself.', $language),
       ], links: [{ href: 'https://github.com/eliperez-dev/UntilEveryCage/tree/eli/v2', label: tr('Explore the code and methods', $language) }] },
+      { question: tr('Technologies used', $language), paragraphs: [
+        tr('We use Python to collect and process data. PostgreSQL, with PostGIS, stores the records and supports searches by location.', $language),
+        tr('Rust and Axum run the API that supplies data to the website. The interface is built with Svelte, and MapLibre displays the map, pins and clusters.', $language),
+      ], links: [{ href: 'https://github.com/eliperez-dev/UntilEveryCage/tree/eli/v2', label: tr('You can explore the code on GitHub.', $language) }] },
     ] },
     { id: 'contributions', title: tr('Contributions', $language), answers: [
       { question: tr('When will my contribution appear?', $language), paragraphs: [tr('A moderator reviews posts and replies before they appear. Updates to facility records go through a separate evidence review.', $language)] },
