@@ -1265,12 +1265,18 @@ rendering; animation frame and freeze limits remain explicit.
 Freeze checks compare the last painted overlay's camera pose with the current
 camera, and include a deliberately stale overlay as a negative control.
 If a new zoom starts during a short playing cue, finish that cue without resetting
-its progress. Both directions hold their starting arrangement through camera
-movement and pair once against the final hierarchy after 150 ms of quiet.
-The 800 ms pause between cues delays the next transition without exposing
-intermediate clusters. New gestures and direction reversals discard stale
-worker replies. Readiness waits only for the location source and native placement,
-so unrelated imagery requests cannot delay the batch.
+its progress. Both directions hold their starting arrangement until zooming
+has been quiet for 150 ms; continued panning does not restart that wait.
+When the camera passes three zoom levels beyond the held scene, advance the
+cluster hierarchy by exactly three levels in that direction without waiting
+for zoom quiet or changing the camera. Repeat checkpoints for longer journeys.
+Checkpoint scenes come from bounded reads of the existing native index, without
+rebuilding it or reloading the feed. The same read avoids waiting for moving
+viewport tiles when a pan continues after zooming stops.
+The 800 ms pause between ordinary settled cues does not delay checkpoints.
+Direction reversals discard stale worker replies. Stationary readiness waits
+only for the location source and native placement, so unrelated imagery
+requests cannot delay the batch.
 Newly visible, unrelated marks still paint natively. Debug controls
 tune the pause from 0–2,000 ms. Cluster-click zoom and cluster animations
 both default to 300 ms, with at most 1,200 animated marks in total. Debug
@@ -1282,7 +1288,7 @@ deadline so a busy browser frame does not incorrectly classify a fast reply
 as a stalled worker. Allow up to two seconds for source tile readiness after
 rapid zoom reversals, retaining the visible scene while input stays live.
 Neither wait blocks input. Dense destination scenes skip decorative motion
-after camera settling. Slow-loading warning thresholds include the configured
+when a transition exceeds the selected mark limit. Slow-loading warning thresholds include the configured
 margin (35% by default); errors remain immediate. Data, index and style changes cancel stale lookups.
 Local pin artwork loads in parallel. Pan and
 bearing-only rotation remain native. Reduced motion, views beyond the selected

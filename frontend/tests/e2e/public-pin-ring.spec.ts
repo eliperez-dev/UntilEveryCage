@@ -318,10 +318,10 @@ for (const width of [1280, 390]) test('shared-location pins join the settled clu
       }
     });
   });
-  for (const zoom of [12, 8]) {
+  for (const zoom of [10, 8]) {
     await page.evaluate(zoom => {
       const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
-      const sample = { target: zoom === 12 ? 'public-pin-stack-count' : 'clusters', checks: 0, early: 0, blueFrames: 0, ended: 0, started: 0 };
+      const sample = { target: zoom === 10 ? 'public-pin-stack-count' : 'clusters', checks: 0, early: 0, blueFrames: 0, ended: 0, started: 0 };
       (window as any).__stackBatch = sample;
       map.once('moveend', () => { sample.ended = performance.now(); });
       map.easeTo({ zoom, duration: 650 });
@@ -341,4 +341,35 @@ for (const width of [1280, 390]) test('shared-location pins join the settled clu
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
     return map.getSource('public-pin-stacks').serialize().promoteId;
   })).toBe('key');
+});
+
+test('shared-location pins also participate in an intermediate three-level checkpoint', async ({ page }) => {
+  test.setTimeout(60000);
+  await page.addInitScript(() => performance.setResourceTimingBufferSize(2000));
+  await install(page, 3200, 0, i => i < 8 ? point
+    : i < 20 ? [5.02 + (i - 8) * .002, 45.008] : [100 + i % 80 * .01, 25 + Math.floor(i / 80) * .01]);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.jumpTo({ zoom: 8 }));
+  await page.waitForFunction(() => {
+    const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
+    return !map.isMoving() && map.isSourceLoaded('locations') && map.isSourceLoaded('public-pin-stacks');
+  });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.evaluate(async () => {
+    const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
+    const url = performance.getEntriesByType('resource').find(entry => entry.name.includes('/nativeClusterMotion.ts'))!.name;
+    const { NativeClusterMotionController } = await import(url);
+    const sample = { blueCheckpoint: false, ended: false };
+    (window as any).__sharedCheckpoint = sample;
+    const report = NativeClusterMotionController.prototype.report;
+    NativeClusterMotionController.prototype.report = function (state: string) {
+      if (state === 'playing' && this.targetZoom === 11 && map.isZooming()
+        && this.motion.pairs.some((pair: any) => pair.child.layer === 'public-pin-stack-count' && pair.child.properties.count === 8)) sample.blueCheckpoint = true;
+      return report.call(this, state);
+    };
+    map.once('zoomend', () => { sample.ended = true; });
+    map.easeTo({ zoom: 12.5, duration: 1600, easing: (t: number) => t });
+  });
+  await page.waitForFunction(() => (window as any).__sharedCheckpoint.ended && !document.querySelector('.native-cluster-motion')?.hasAttribute('data-phase'));
+  expect(await page.evaluate(() => (window as any).__sharedCheckpoint.blueCheckpoint)).toBe(true);
 });

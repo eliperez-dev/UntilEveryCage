@@ -3,6 +3,7 @@ import { decodePublicMapTransport } from './publicMapSourceTransport';
 import { exportClusterIndex, restoreClusterIndex } from './clusterIndexCodec';
 import { matchNativeClusterLineage, NATIVE_LINEAGE_PORT, validNativeLineageRequest, type NativeLineageRequest } from './nativeClusterLineage';
 import { installNativeClusterMetadata } from './nativeClusterMetadata';
+import { nativeCheckpointScene, NATIVE_CHECKPOINT_PORT, validCheckpointRequest, type CheckpointRequest } from './nativeClusterCheckpoint';
 import { clusterIndexKey, INDEX_CACHE_CHANNEL, INDEX_CACHE_FIELD, publicIndexIdentity, readClusterIndex, writeClusterIndex, indexCacheFailureReason, type IndexCacheDiagnostic, type IndexCacheFailureReason, type IndexCacheTimings } from './clusterIndexCache';
 
 type Index = unknown;
@@ -12,7 +13,7 @@ type Parameters = {
 };
 type Source = {
   _geoJSONIndex: Index;
-  getClusterChildren(parameters: { clusterId: number; uecMotionLineage?: NativeLineageRequest }): unknown;
+  getClusterChildren(parameters: { clusterId: number; uecMotionLineage?: NativeLineageRequest; uecMotionCheckpoint?: CheckpointRequest }): unknown;
   _createGeoJSONIndex(data: unknown, parameters: Parameters): Index;
   loadAndProcessGeoJSON(parameters: Parameters, controller: AbortController): Promise<unknown>;
   removeSource(parameters: unknown): Promise<void>;
@@ -53,17 +54,21 @@ if (typeof originalGetSource === 'function') {
       lineagePorts.add(this);
       this.self.addEventListener('message', event => {
         const value = event.data, port = event.ports[0];
-        if (value?.command !== NATIVE_LINEAGE_PORT || !port) return;
+        const checkpoint = value?.command === NATIVE_CHECKPOINT_PORT;
+        if ((!checkpoint && value?.command !== NATIVE_LINEAGE_PORT) || !port) return;
         try {
-          const index = (typeof value.mapId === 'string' || typeof value.mapId === 'number') && validNativeLineageRequest(value.request)
+          const index = (typeof value.mapId === 'string' || typeof value.mapId === 'number')
+            && (checkpoint ? validCheckpointRequest(value.request) : validNativeLineageRequest(value.request))
             ? this.workerSources?.[String(value.mapId)]?.geojson?.locations?._geoJSONIndex : undefined;
-          port.postMessage(index ? matchNativeClusterLineage(index, value.request) : []);
+          port.postMessage(checkpoint ? index ? nativeCheckpointScene(index, value.request) : null
+            : index ? matchNativeClusterLineage(index, value.request) : []);
         } catch { /* An expired animation request must not interrupt tile work. */ }
         finally { port.close(); }
       });
     }
     const originalChildren = source.getClusterChildren;
     source.getClusterChildren = function(parameters) {
+      if (parameters.uecMotionCheckpoint) return nativeCheckpointScene(this._geoJSONIndex, parameters.uecMotionCheckpoint);
       if (parameters.uecMotionLineage) return matchNativeClusterLineage(this._geoJSONIndex, parameters.uecMotionLineage);
       return originalChildren.call(this, parameters);
     };

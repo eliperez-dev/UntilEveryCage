@@ -18,6 +18,46 @@ export function nativeClusterParents(properties: Properties): string[] | undefin
   return ids.map(id => `c:${id}`);
 }
 
+function linksFor(fields: Fields) {
+  // Native updates rebuild the trees in place inside the same array.
+  // An actual KDBush instance identifies the generation, not that array.
+  const generation = fields.trees.find(tree => tree?.flatData);
+  if (!generation) return;
+  let links = metadata.get(generation);
+  if (!links) {
+    links = { parents: new Map(), points: new Map() };
+    fields.points.forEach((point, i) => {
+      const key = pointKey(point.tags, point.id);
+      if (typeof key === 'string' || typeof key === 'number') links!.points.set(key, i);
+    });
+    // Original point offsets are below points.length; native cluster IDs
+    // start above it, so both can share the same numeric parent table.
+    for (const tree of fields.trees) {
+      const data = tree?.flatData; if (!data) continue;
+      for (let offset = 0; offset < data.length; offset += fields.stride) {
+        if (data[offset + 4]! >= 0) links.parents.set(data[offset + 3]!, data[offset + 4]!);
+      }
+    }
+    metadata.set(generation, links);
+  }
+  return links;
+}
+
+/** Read the same cached parent table used by native tile metadata. */
+export function nativeClusterNodeParents(index: unknown, ids: readonly number[]): string[][] | null {
+  const fields = (index as Index | undefined)?.tileIndex;
+  if (!fields || ![6, 7].includes(fields.stride) || !Array.isArray(fields.points) || !Array.isArray(fields.trees)) return null;
+  const links = linksFor(fields); if (!links) return null;
+  return ids.map(start => {
+    const result: string[] = []; let id = start;
+    for (let depth = 0; depth < 32; depth++) {
+      const parent = links.parents.get(id); if (parent === undefined) break;
+      result.push('c:' + parent); id = parent;
+    }
+    return result;
+  });
+}
+
 /** One numeric parent-link table per existing tree generation, shared by all
  * its tiles. No spatial index, descendant queries, or per-gesture worker RPCs.
  * The root wrapper also handles native updates that replace tileIndex/trees.
@@ -34,27 +74,8 @@ export function installNativeClusterMetadata<T>(value: T): T {
       return tile;
     }
     if (!tile || !fields || ![6, 7].includes(fields.stride) || !Array.isArray(fields.trees) || !Array.isArray(fields.points)) return tile;
-    // Native updates rebuild the trees in place inside the same array.
-    // An actual KDBush instance identifies the generation, not that array.
-    const generation = fields.trees.find(tree => tree?.flatData);
-    if (!generation) return tile;
-    let links = metadata.get(generation);
-    if (!links) {
-      links = { parents: new Map(), points: new Map() };
-      fields.points.forEach((point, i) => {
-        const key = pointKey(point.tags, point.id);
-        if (typeof key === 'string' || typeof key === 'number') links!.points.set(key, i);
-      });
-      // Original point offsets are below points.length; native cluster IDs
-      // start above it, so both can share the same numeric parent table.
-      for (const tree of fields.trees) {
-        const data = tree?.flatData; if (!data) continue;
-        for (let offset = 0; offset < data.length; offset += fields.stride) {
-          if (data[offset + 4]! >= 0) links.parents.set(data[offset + 3]!, data[offset + 4]!);
-        }
-      }
-      metadata.set(generation, links);
-    }
+    const links = linksFor(fields);
+    if (!links) return tile;
     for (const feature of tile.features) {
       const key = pointKey(feature.tags, feature.id);
       let id = typeof feature.tags?.cluster_id === 'number' ? feature.tags.cluster_id

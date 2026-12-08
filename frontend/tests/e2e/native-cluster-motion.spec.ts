@@ -387,7 +387,7 @@ for (const pitch of [0, 60]) test(`newly revealed regions join subsequent animat
   expect(sample.movedFromOrigin).toBeGreaterThan(3);
 });
 
-for (const population of [500, 1000]) test(`zoom-out holds the ${population}-pin dense cohort until the camera settles`, async ({ page }, testInfo) => {
+for (const population of [500, 1000]) test(`zoom-out retires the ${population}-pin cohort at the three-level checkpoint`, async ({ page }, testInfo) => {
   await fixture(page, population);
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.jumpTo({ zoom: 10, pitch: 60 }));
@@ -397,7 +397,7 @@ for (const population of [500, 1000]) test(`zoom-out holds the ${population}-pin
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
     const original = new Set(map.queryRenderedFeatures({ layers: ['v1-source-pins'] }).map((feature: any) => `p:${feature.properties.key}`));
     if (original.size < 250) throw new Error('Dense native starting cohort was not ready');
-    const sample = { movingMerges: 0, lastOriginalPaint: 0, moveend: 0 };
+    const sample = { movingMerges: 0, lastOriginalPaint: 0, moveend: 0, checkpointZooms: [] as { target: number; camera: number }[] };
     (window as any).__movingMerge = sample;
     const url = performance.getEntriesByType('resource').find(entry => entry.name.includes('/nativeClusterMotion.ts'))?.name;
     const { NativeClusterMotionController } = await import(url!);
@@ -407,7 +407,9 @@ for (const population of [500, 1000]) test(`zoom-out holds the ${population}-pin
       return draw.apply(this, args);
     };
     NativeClusterMotionController.prototype.report = function (state: string) {
-      if (state === 'playing' && this.motion?.direction === 'merge' && map.isZooming()) sample.movingMerges++;
+      if (state === 'playing' && this.motion?.direction === 'merge' && map.isZooming()) {
+        sample.movingMerges++; sample.checkpointZooms.push({ target: this.targetZoom, camera: map.getZoom() });
+      }
       return report.call(this, state);
     };
     map.once('moveend', () => { sample.moveend = performance.now(); });
@@ -417,8 +419,13 @@ for (const population of [500, 1000]) test(`zoom-out holds the ${population}-pin
   const sample = await page.evaluate(() => ({ ...(window as any).__movingMerge, events: (window as any).__motionLifecycle }));
   await writeFile(testInfo.outputPath('moving-merge-timing.json'), JSON.stringify(sample));
   await testInfo.attach('moving-merge-timing', { body: JSON.stringify(sample), contentType: 'application/json' });
-  expect(sample.movingMerges).toBe(0);
-  expect(sample.lastOriginalPaint).toBeGreaterThanOrEqual(sample.moveend + 100);
+  if (population === 500) expect(sample.movingMerges).toBeGreaterThan(0);
+  else if (!sample.movingMerges) expect(sample.events.some((event: any) => ['pairing-timeout', 'density-limit'].includes(event.cancel))).toBe(true);
+  if (sample.movingMerges) {
+    expect(sample.checkpointZooms[0].target).toBe(7);
+    expect(sample.checkpointZooms[0].camera).toBeLessThan(7);
+  }
+  expect(sample.lastOriginalPaint).toBeLessThan(sample.moveend - 200);
   expect(errors).toEqual([]);
   expect(await page.evaluate(key => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
@@ -633,7 +640,7 @@ test('rapid zoom reversals retain the visible held scene and animate the final h
   expect(new Set(sample.starts).size).toBe(1);
   expect(sample.frames).toBeGreaterThan(2); expect(sample.blank).toBe(0);
   expect(sample.directions).toEqual(['split']);
-  await expect(page.locator('.native-cluster-motion')).toHaveAttribute('data-state', 'complete');
+  await expect(page.locator('.native-cluster-motion')).toHaveAttribute('data-state', 'unchanged');
   expect(await page.evaluate(key => (window as any).__UEC_LOCAL_PREVIEW_MAP__.queryRenderedFeatures({ layers: ['v1-source-pins'] })
     .some((feature: any) => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getFeatureState({ source: 'locations', id: feature.id })[key]), CLUSTER_MOTION_HIDDEN_STATE)).toBe(false);
 });
@@ -799,6 +806,10 @@ for (const width of [1280, 390]) for (const population of [250, 500, 1000]) {
 
 test('camera idle delay controls expansion timing and dense scenes remain bounded', async ({ page }) => {
   await fixture(page, 500);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.jumpTo({ zoom: 7.2 }));
+  await page.waitForFunction(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.isSourceLoaded('locations'));
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.locator('#shared-tools-menu .debug-tools > summary').click();
   const interaction = page.locator('#map-diagnostics details').filter({ has: page.locator('#cluster-motion-idle-delay') });
@@ -807,7 +818,7 @@ test('camera idle delay controls expansion timing and dense scenes remain bounde
   await page.locator('#cluster-motion-idle-delay').press('End');
   await expect(page.locator('#cluster-motion-idle-delay')).toHaveValue('500');
   await page.getByRole('button', { name: 'Close debug menu', exact: true }).click();
-  for (const zoom of [10, 6, 10]) {
+  for (const zoom of [10, 7.2, 10]) {
     await page.evaluate(zoom => {
       const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__, times = { ended: 0, started: 0, masked: 0, exposed: 0 };
       (window as any).__motionDelay = times;
@@ -977,8 +988,12 @@ test('reduced motion and zero-duration debug controls skip the overlay and reset
   await expect(page.locator('#cluster-motion-limit')).toHaveValue('1200');
 });
 
-test('one continuous zoom holds native marks then moves children once from their parent without pullbacks', async ({ page }, testInfo) => {
+test('a sub-three-level zoom holds native marks then moves children once from their parent without pullbacks', async ({ page }, testInfo) => {
   await fixture(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.jumpTo({ zoom: 7.2 }));
+  await page.waitForFunction(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.isSourceLoaded('locations'));
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await monitorMotion(page);
   await page.evaluate(async () => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__, canvas = document.querySelector('.native-cluster-motion')!;
@@ -1220,4 +1235,68 @@ test('a reload and repeated warm gestures keep native parent-origin movement wit
     await expect.poll(() => page.evaluate(() => (window as any).__motionFrames.filter((frame: any) => frame.direction === 'merge').length)).toBeGreaterThan(10);
     await page.waitForFunction(() => !document.querySelector('.native-cluster-motion')?.hasAttribute('data-phase') && !(window as any).__UEC_LOCAL_PREVIEW_MAP__.isMoving());
   }
+});
+
+for (const direction of [1, -1]) test('three-level checkpoints advance during a continuous ' + (direction > 0 ? 'zoom-in' : 'zoom-out'), async ({ page }) => {
+  await fixture(page, 500);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const start = direction > 0 ? 6 : 14, finish = direction > 0 ? 14 : 6;
+  await page.evaluate(zoom => (window as any).__UEC_LOCAL_PREVIEW_MAP__.jumpTo({ zoom }), start);
+  await page.waitForFunction(() => { const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__; return !map.isMoving() && map.isSourceLoaded('locations'); });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.evaluate(async ({ start, finish }) => {
+    const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
+    const url = performance.getEntriesByType('resource').find(entry => entry.name.includes('/nativeClusterMotion.ts'))!.name;
+    const { NativeClusterMotionController } = await import(url);
+    const sample = { reads: [] as number[], cues: [] as { zoom: number; moving: boolean }[], ended: 0 };
+    (window as any).__checkpointJourney = sample;
+    const read = NativeClusterMotionController.prototype.readScene, report = NativeClusterMotionController.prototype.report;
+    NativeClusterMotionController.prototype.readScene = function (zoom: number) { sample.reads.push(zoom); return read.call(this, zoom); };
+    NativeClusterMotionController.prototype.report = function (state: string) {
+      if (state === 'playing') sample.cues.push({ zoom: this.targetZoom, moving: map.isZooming() });
+      return report.call(this, state);
+    };
+    map.once('zoomend', () => { sample.ended = performance.now(); });
+    map.easeTo({ zoom: finish, duration: 2400, easing: (t: number) => t });
+  }, { start, finish });
+  await page.waitForFunction(() => (window as any).__checkpointJourney.ended
+    && !document.querySelector('.native-cluster-motion')?.hasAttribute('data-phase'));
+  const sample = await page.evaluate(() => (window as any).__checkpointJourney);
+  expect(sample.reads).toContain(start + direction * 3);
+  expect(sample.reads).toContain(start + direction * 6);
+  // Zoom-out's first step remains individual pins above the cluster cutoff.
+  const changedHierarchy = direction > 0 ? start + 3 : start - 6;
+  expect(sample.cues.some((cue: any) => cue.moving && cue.zoom === changedHierarchy)).toBe(true);
+});
+
+test('continued panning does not postpone the settled zoom animation', async ({ page }) => {
+  await fixture(page, 500);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.jumpTo({ zoom: 7.2 }));
+  await page.waitForFunction(() => { const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__; return !map.isMoving() && map.isSourceLoaded('locations'); });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.evaluate(async () => {
+    const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
+    const url = performance.getEntriesByType('resource').find(entry => entry.name.includes('/nativeClusterMotion.ts'))!.name;
+    const { NativeClusterMotionController } = await import(url);
+    const sample = { zoomEnd: 0, panEnd: 0, started: 0, movingAtStart: false, zoomingAtStart: true };
+    (window as any).__panThroughZoom = sample;
+    const report = NativeClusterMotionController.prototype.report;
+    NativeClusterMotionController.prototype.report = function (state: string) {
+      if (state === 'playing' && !sample.started) {
+        sample.started = performance.now(); sample.movingAtStart = map.isMoving(); sample.zoomingAtStart = map.isZooming();
+      }
+      return report.call(this, state);
+    };
+    map.once('zoomend', () => {
+      sample.zoomEnd = performance.now();
+      queueMicrotask(() => { map.once('moveend', () => { sample.panEnd = performance.now(); }); map.panBy([150, 0], { duration: 1800 }); });
+    });
+    map.easeTo({ zoom: 10, duration: 500 });
+  });
+  await page.waitForFunction(() => (window as any).__panThroughZoom.panEnd && !document.querySelector('.native-cluster-motion')?.hasAttribute('data-phase'));
+  const sample = await page.evaluate(() => (window as any).__panThroughZoom);
+  expect(sample.started - sample.zoomEnd).toBeGreaterThanOrEqual(140);
+  expect(sample.started).toBeLessThan(sample.panEnd);
+  expect(sample.movingAtStart).toBe(true); expect(sample.zoomingAtStart).toBe(false);
 });

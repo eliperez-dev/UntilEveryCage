@@ -3,6 +3,7 @@ import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
 import { CATEGORY_PRIMARY_BY_SOURCE_KEY, CATEGORY_PIN_IMAGES } from '../../features/locations/categoryPresentation';
 import { readNativeClusterLineage } from '../../map/nativeClusterLineage';
 import { prepareMotionFeatureState } from '../../map/prepareMotionFeatureState';
+import { readNativeCheckpoint } from '../../map/nativeClusterCheckpoint';
 import { nativeClusterParents } from '../../map/nativeClusterMetadata';
 import { OVERLAP_BADGE_LAYER, OVERLAP_BADGE_SOURCE, OVERLAP_SHADOW_LAYER, SHARED_POINT_PIN_IMAGE_PREFIX, SHARED_POINT_PIN_SCALE } from './publicPinOverlap';
 import { resizeMotionCanvas } from './mapSurfaceMotion';
@@ -12,6 +13,7 @@ export const DEFAULT_CLUSTER_COOLDOWN_MS = 800;
 export const DEFAULT_CLUSTER_MOTION_LIMIT = 1200;
 export const MAX_CLUSTER_MOTION_LIMIT = 2000;
 export const DEFAULT_CLUSTER_IDLE_MS = 150;
+export const CLUSTER_CHECKPOINT_ZOOMS = 3;
 const NATIVE_PAINT_DEADLINE_MS = 500;
 const SOURCE_READY_DEADLINE_MS = 2000;
 export const CLUSTER_MOTION_HIDDEN_STATE = '__uecClusterMotionHidden';
@@ -103,13 +105,13 @@ export class NativeClusterMotionController {
   private footprint: [number, number, number, number] | undefined;
   private heldAncestors = new Set<string>();
   private unknownHeldAncestry = false;
-  private liveMerge = false;
   private motion: Motion | undefined;
   private lastCompletedAt = -Infinity;
   private checkpointPending = false;
   private queued = false;
   private targetZoom = 0;
   private pending = false;
+  private checkpointTarget: number | undefined;
   private armed = false;
   private settleTimeout: ReturnType<typeof setTimeout> | undefined;
   private idleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -170,14 +172,13 @@ export class NativeClusterMotionController {
   }
 
   onMoveStart(): void {
-    // Keep a held zoom scene through a pan, then pair against its new view.
-    // A playing cue can finish on its existing clock.
-    if (!this.armed || this.motion || this.options.getMap()?.isZooming()) return;
-    this.retarget();
+    // Panning and rotation only reproject the held scene. They must not restart
+    // the zoom quiet timer or invalidate an in-flight hierarchy read.
+    this.projected.clear(); this.frameScales.clear();
   }
 
   private retarget(): void {
-    this.generation++; this.pending = false;
+    this.generation++; this.pending = false; this.checkpointTarget = undefined;
     clearTimeout(this.settleTimeout); this.settleTimeout = undefined;
     clearTimeout(this.idleTimer); this.idleTimer = undefined; this.settledAt = undefined;
     this.placementStartedAt = undefined; this.placementSignature = undefined; this.direction = undefined;
@@ -196,7 +197,7 @@ export class NativeClusterMotionController {
       this.footprint = [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()];
       this.retarget(); this.mask(new Set(this.before.keys()), true); return;
     }
-    if (this.armed && this.before && this.allowed()) { this.retarget(); return; }
+    if (this.armed && this.before && this.allowed()) { if (this.checkpointTarget === undefined) this.retarget(); return; }
     this.cancel(false, 'idle');
     const map = this.options.getMap();
     if (!map || !this.allowed()) { this.report('disabled'); return; }
@@ -249,12 +250,11 @@ export class NativeClusterMotionController {
     const map = this.options.getMap();
     if (!map) return;
     const delta = map.getZoom() - this.lastCameraZoom;
-    if (Math.abs(delta) > 0.001) {
+    if (map.isZooming() && Math.abs(delta) > 0.001) {
       if (this.direction !== undefined && Math.sign(delta) !== this.direction) this.retarget();
       this.direction = Math.sign(delta);
     }
     this.lastCameraZoom = map.getZoom();
-    this.liveMerge = this.direction === -1;
     if (this.handoff) return;
     const after = this.capture(), before = this.before;
     if (!after || !before) { this.cancel(false, 'density-limit'); return; }
@@ -281,16 +281,20 @@ export class NativeClusterMotionController {
     this.draw();
     // Pairing may await the worker while another camera frame arrives. Keep
     // the held marks attached to that frame instead of freezing the overlay.
-    if (this.pending && (map.isMoving() || map.isZooming())) this.retarget();
     if (this.pending) return;
     if (this.motion) {
       if (!map.isZooming()) this.settledAt ??= performance.now();
       return;
     }
-    // Both directions wait for the final camera and the location source only.
+    const difference = map.getZoom() - this.zoom;
+    if (Math.abs(difference) > CLUSTER_CHECKPOINT_ZOOMS + 1e-6) {
+      this.beginTransition(after, this.zoom + Math.sign(difference) * CLUSTER_CHECKPOINT_ZOOMS, true, true);
+      return;
+    }
+    // Both directions wait for zoom quiet and the location source only.
     // Imagery and terrain may continue loading independently.
     const idleDelay = Math.max(0, Math.min(500, this.options.idleDelay?.() ?? DEFAULT_CLUSTER_IDLE_MS));
-    if (map.isZooming() || map.isMoving()) { this.settledAt = undefined; return; }
+    if (map.isZooming()) { this.settledAt = undefined; return; }
     this.settledAt ??= performance.now();
     const remaining = Math.max(
       idleDelay - (performance.now() - this.settledAt),
@@ -300,6 +304,11 @@ export class NativeClusterMotionController {
       this.report('settling');
       if (this.idleTimer === undefined) this.idleTimer = setTimeout(() => { this.idleTimer = undefined; this.onRender('timer'); }, remaining);
       return;
+    }
+    if (map.isMoving()) {
+      // A pan may keep loading new native tiles. Read the existing hierarchy
+      // directly so that source placement cannot turn pan motion into a wait.
+      this.beginTransition(after, map.getZoom(), false, true); return;
     }
     if (!this.sourcesReady()) {
       if (this.settleTimeout === undefined) {
@@ -334,53 +343,104 @@ export class NativeClusterMotionController {
       if (!map.isZooming()) this.revealSnapshot();
       return;
     }
+    this.beginTransition(after, map.getZoom());
+  }
+
+  private beginTransition(after: Map<string, Node>, sceneZoom: number, checkpoint = false, queryIndex = false): void {
+    const before = this.before; if (!before) return;
     if (before.size > this.markLimit() || after.size > this.markLimit()) { this.cancel(false, 'density-limit'); return; }
-    const direction = map.getZoom() > this.zoom ? 'split' : 'merge';
+    const direction = sceneZoom > this.zoom ? 'split' : 'merge';
     this.pending = true;
+    this.checkpointTarget = checkpoint ? sceneZoom : undefined;
     this.report('pairing');
     const generation = this.generation;
-    const sceneZoom = map.getZoom();
     const started = performance.now();
     // Worker replies can wait behind a busy software-rendered browser frame.
     // Use the same bounded paint window for both directions; input stays live.
     const pairingBudget = NATIVE_PAINT_DEADLINE_MS;
     const timeout = setTimeout(() => { if (generation === this.generation && this.pending) this.cancel(false, 'pairing-timeout'); }, pairingBudget);
-    const pairing = this.findPairs(direction === 'split' ? before : after, direction === 'split' ? after : before);
-    void pairing.then(pairs => {
-      clearTimeout(timeout);
+    const pair = (after: Map<string, Node>) => {
       if (generation !== this.generation) return;
-      this.pending = false;
-      const participantKeys = new Set(pairs.flatMap(pair => [pair.parent.key, pair.child.key]));
-      const appearing = this.liveMerge ? [...after.values()].filter(node => !before.has(node.key) && !participantKeys.has(node.key) && this.relatedToHeld(node)).reverse() : [];
-      for (const node of appearing) participantKeys.add(node.key);
-      // A slow worker must never postpone input or make settled pins jump back.
-      const visibleMarks = new Set([...after.keys(), ...participantKeys]).size;
-      if ((!pairs.length && !appearing.length) || visibleMarks > this.markLimit() || performance.now() - started > pairingBudget || !this.allowed()) { this.cancel(false, !pairs.length ? 'no-lineage' : visibleMarks > this.markLimit() ? 'density-limit' : 'pairing-timeout'); return; }
-      this.armed = false;
-      this.queued = false;
-      this.after = after;
-      this.targetZoom = sceneZoom;
-      this.placementStartedAt = undefined; this.placementSignature = undefined; this.settledAt = undefined;
-      this.motion = { direction, ...clusterMotionPaintOrder(pairs, before, after, direction), appearing, participantKeys };
-      this.mask(participantKeys, false);
-      this.report('playing');
-      this.canvas?.setAttribute('data-phase', 'moving');
-      this.canvas?.setAttribute('data-direction', direction);
-      // Start the cue in the next native paint, after its mask is prepared.
-      // Worker delivery must not expose duplicate native/canvas symbols.
-      this.options.getMap()?.triggerRepaint();
-    }).catch(() => { clearTimeout(timeout); if (generation === this.generation) this.cancel(); });
+      if ([...after.keys()].every(key => before.has(key))) {
+        clearTimeout(timeout); this.pending = false; this.checkpointTarget = undefined;
+        if (checkpoint) {
+          this.before = after; this.zoom = sceneZoom; this.after = after; this.targetZoom = sceneZoom;
+          this.mask(new Set(after.keys()), true); this.report('holding'); this.options.getMap()?.triggerRepaint();
+        } else this.revealSnapshot();
+        return;
+      }
+      const pairing = this.findPairs(direction === 'split' ? before : after, direction === 'split' ? after : before);
+      void pairing.then(pairs => {
+        clearTimeout(timeout);
+        if (generation !== this.generation) return;
+        this.pending = false; this.checkpointTarget = undefined;
+        const participantKeys = new Set(pairs.flatMap(pair => [pair.parent.key, pair.child.key]));
+        const appearing = direction === 'merge' ? [...after.values()].filter(node => !before.has(node.key) && !participantKeys.has(node.key) && this.relatedToHeld(node)).reverse() : [];
+        for (const node of appearing) participantKeys.add(node.key);
+        // A slow worker must never postpone input or make settled pins jump back.
+        const visibleMarks = new Set([...after.keys(), ...participantKeys]).size;
+        if ((!pairs.length && !appearing.length) || visibleMarks > this.markLimit() || performance.now() - started > pairingBudget || !this.allowed()) { this.cancel(false, !pairs.length ? 'no-lineage' : visibleMarks > this.markLimit() ? 'density-limit' : 'pairing-timeout'); return; }
+        const destination = new Map(before);
+        for (const { parent, child } of pairs) destination.delete(direction === 'split' ? parent.key : child.key);
+        for (const [key, node] of after) destination.set(key, node);
+        if (checkpoint && destination.size > MAX_CLUSTER_MOTION_LIMIT) { this.cancel(false, 'density-limit'); return; }
+        this.armed = checkpoint;
+        this.queued = checkpoint;
+        this.after = checkpoint ? destination : after;
+        this.targetZoom = sceneZoom;
+        this.placementStartedAt = undefined; this.placementSignature = undefined; this.settledAt = undefined;
+        this.motion = { direction, ...clusterMotionPaintOrder(pairs, before, after, direction), appearing, participantKeys };
+        if (checkpoint) {
+          this.before = destination; this.zoom = sceneZoom;
+          this.mask(new Set(destination.keys()), true);
+        } else this.mask(participantKeys, false);
+        this.report('playing');
+        this.canvas?.setAttribute('data-phase', 'moving');
+        this.canvas?.setAttribute('data-direction', direction);
+        // Start the cue in the next native paint, after its mask is prepared.
+        // Worker delivery must not expose duplicate native/canvas symbols.
+        this.options.getMap()?.triggerRepaint();
+      }).catch(() => { clearTimeout(timeout); if (generation === this.generation) this.cancel(false, 'pairing-timeout'); });
+    };
+    if (queryIndex) void this.readScene(sceneZoom).then(target => {
+      if (generation !== this.generation) { clearTimeout(timeout); return; }
+      if (!target) { clearTimeout(timeout); this.cancel(false, 'density-limit'); return; }
+      pair(target);
+    }).catch(() => { clearTimeout(timeout); if (generation === this.generation) this.cancel(false, 'pairing-timeout'); });
+    else pair(after);
+  }
+
+  private async readScene(zoom: number): Promise<Map<string, Node> | null> {
+    const map = this.options.getMap(), source = map?.getSource('locations') as (GeoJSONSource & { roundZoom?: boolean }) | undefined;
+    if (!map || !source) return null;
+    const bounds = map.getBounds(), x = (bounds.getEast() - bounds.getWest()) * .05, y = (bounds.getNorth() - bounds.getSouth()) * .05;
+    const scene = await readNativeCheckpoint(source, { zoom: Math.max(0, source.roundZoom ? Math.round(zoom) : Math.floor(zoom)), limit: this.markLimit(),
+      bounds: [bounds.getWest() - x, bounds.getSouth() - y, bounds.getEast() + x, bounds.getNorth() + y] });
+    if (!scene) return null;
+    const layers = map.getStyle().layers.map(layer => layer.id);
+    const nodes: Node[] = scene.map(node => {
+      const native = this.presentNodes.get(node.key);
+      const reference = ['city', 'city_reference_approximate', 'provider_locality_approximate', 'locality_reference_coarse'].includes(String(node.properties.precision));
+      return { ...node, source: node.kind === 'shared' ? OVERLAP_BADGE_SOURCE : 'locations',
+        layer: native?.layer ?? (node.kind === 'cluster' ? 'clusters' : node.kind === 'shared' ? OVERLAP_BADGE_LAYER : reference ? 'approx-reference-pins' : 'v1-source-pins') };
+    });
+    // Match native topmost-first order for the canvas's existing paint sorter.
+    const layerOrder = new Map(layers.map((layer, index) => [layer, index]));
+    const positions = new Map(nodes.map(node => [node.key, map.project(node.coordinates).y]));
+    nodes.sort((a, b) => (layerOrder.get(b.layer) ?? 0) - (layerOrder.get(a.layer) ?? 0)
+      || positions.get(b.key)! - positions.get(a.key)! || a.key.localeCompare(b.key));
+    return new Map(nodes.map(node => [node.key, node]));
   }
 
   /** Rotation, new data, style switches and deactivation invalidate all work. */
   cancel(clearImages = false, reason: ClusterMotionState = 'interrupted'): void {
     const retainCanvas = !clearImages && reason !== 'data-change' && (this.hidden.size > 0 || this.heldDrawn || Boolean(this.motion));
-    this.generation++; this.armed = false; this.pending = false; this.before = undefined; this.queued = false;
+    this.generation++; this.armed = false; this.pending = false; this.checkpointTarget = undefined; this.before = undefined; this.queued = false;
     this.presentNodes = new Map();
     clearTimeout(this.settleTimeout); this.settleTimeout = undefined; this.after = undefined;
     clearTimeout(this.idleTimer); this.idleTimer = undefined; this.settledAt = undefined;
     this.placementStartedAt = undefined; this.placementSignature = undefined;
-    this.direction = undefined; this.footprint = undefined; this.liveMerge = false;
+    this.direction = undefined; this.footprint = undefined;
     this.heldAncestors.clear();
     this.projected.clear(); this.frameScales.clear();
     this.motion = undefined;

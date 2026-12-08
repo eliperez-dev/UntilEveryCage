@@ -379,32 +379,69 @@ describe('newly exposed regions', () => {
     controller.mask(new Set(controller.before.keys()), true);
     expect([...controller.hidden.keys()]).toEqual(['c:descendant']);
   });
-  it('starts the stable-placement deadline after camera movement, not during partial arrivals', async () => {
-    let now = 0, moving = true, zooming = true;
+  it.each([1, -1])('takes an exact three-level checkpoint while zooming (direction %s)', async direction => {
+    let zoom = 8 + direction * 3;
+    const map = { getZoom: () => zoom, isZooming: () => true, isMoving: () => true, getSource: () => ({}), triggerRepaint: vi.fn() };
+    const controller = new NativeClusterMotionController({ getMap: () => map as any, reducedMotion: () => false,
+      enabled: () => true, duration: () => 300, limit: () => 1200 }) as any;
+    const parent = { key: 'c:parent', id: 1, coordinates: [0, 0], properties: { cluster_id: 1 }, ancestors: [] };
+    const child = { key: 'c:child', id: 2, coordinates: [0, 0], properties: { cluster_id: 2 }, ancestors: ['c:parent'] };
+    const before = direction > 0 ? parent : child, after = direction > 0 ? child : parent;
+    controller.before = new Map([[before.key, before]]); controller.refreshHeldAncestors(); controller.capture = () => new Map([[after.key, after]]);
+    controller.readScene = vi.fn(async () => new Map([[after.key, after]]));
+    controller.draw = vi.fn(); controller.mask = vi.fn(); controller.applyMask = vi.fn();
+    controller.armed = true; controller.zoom = 8; controller.lastCameraZoom = 8;
+    controller.onRender('before'); expect(controller.readScene).not.toHaveBeenCalled();
+    zoom += direction * .1; controller.onRender('before');
+    await vi.waitFor(() => expect(controller.motion).toBeDefined());
+    expect(controller.readScene).toHaveBeenCalledWith(8 + direction * 3);
+    expect(controller.zoom).toBe(8 + direction * 3); expect(controller.armed).toBe(true); expect(controller.queued).toBe(true);
+    expect(controller.motion.direction).toBe(direction > 0 ? 'split' : 'merge');
+    controller.cancel(true);
+  });
+  it('ignores a checkpoint reply after a zoom reversal without exposing the held scene', async () => {
+    let zoom = 12;
+    const map = { getZoom: () => zoom, isZooming: () => true, isMoving: () => true, getSource: () => ({}), triggerRepaint: vi.fn() };
+    const controller = new NativeClusterMotionController({ getMap: () => map as any, reducedMotion: () => false,
+      enabled: () => true, duration: () => 300, limit: () => 1200 }) as any;
+    const parent = { key: 'c:parent', id: 1, coordinates: [0, 0], properties: { cluster_id: 1 }, ancestors: [] };
+    const child = { key: 'p:child', id: 'child', coordinates: [0, 0], properties: {}, ancestors: [parent.key] };
+    controller.before = new Map([[parent.key, parent]]); controller.capture = () => new Map([[child.key, child]]);
+    let reply!: (value: unknown) => void;
+    controller.readScene = vi.fn(() => new Promise(resolve => { reply = resolve; }));
+    controller.draw = vi.fn(); controller.mask = vi.fn(); controller.applyMask = vi.fn();
+    controller.armed = true; controller.zoom = 8; controller.lastCameraZoom = 8;
+    controller.onRender('before'); controller.onZoomStart(); expect(controller.pending).toBe(true);
+    zoom = 9; controller.onRender('before');
+    reply(new Map([[child.key, child]])); await Promise.resolve(); await Promise.resolve();
+    expect(controller.motion).toBeUndefined(); expect(controller.before.get(parent.key)).toBe(parent); expect(controller.armed).toBe(true);
+    controller.cancel(true);
+  });
+  it('keeps the zoom quiet timer and a pending scene read alive through continued panning', async () => {
+    let now = 0, zoom = 9;
     const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
     try {
-      const map = { getZoom: () => 5.5, isZooming: () => zooming, isMoving: () => moving, isSourceLoaded: () => true, getSource: () => ({}), triggerRepaint: vi.fn() };
-      const controller = new NativeClusterMotionController({ getMap: () => map as any, reducedMotion: () => false, enabled: () => true, duration: () => 210, limit: () => 1200, idleDelay: () => 0 }) as any;
-      const original = { key: 'c:old', id: 1, coordinates: [-120, 35], properties: {} };
-      const arrival = { key: 'c:new', id: 2, coordinates: [-75, 40], properties: {} };
-      controller.before = new Map([[original.key, original]]);
-      controller.footprint = [-125, 30, -115, 42];
-      controller.capture = () => new Map([[arrival.key, arrival]]);
-      controller.draw = vi.fn(); controller.applyMask = vi.fn(); controller.mask = vi.fn();
-      controller.findPairs = vi.fn(async () => []);
-      controller.armed = true; controller.zoom = 6; controller.lastCameraZoom = 6;
-      const cancel = vi.spyOn(controller, 'cancel');
-      controller.onRender('before'); await Promise.resolve();
-      expect(controller.placementStartedAt).toBeUndefined();
-      zooming = false;
-      const held = controller.before;
-      controller.onMoveStart(); controller.onRender('before');
-      expect(controller.before).toBe(held);
-      expect(controller.placementStartedAt).toBeUndefined();
-      now = 1600; moving = false;
-      controller.onRender('before');
-      expect(controller.placementStartedAt).toBe(1600);
-      expect(cancel).not.toHaveBeenCalled(); expect(controller.armed).toBe(true);
+      const map = { getZoom: () => zoom, isZooming: () => false, isMoving: () => true, isSourceLoaded: () => false,
+        getSource: () => ({}), triggerRepaint: vi.fn() };
+      const controller = new NativeClusterMotionController({ getMap: () => map as any, reducedMotion: () => false,
+        enabled: () => true, duration: () => 300, limit: () => 1200 }) as any;
+      const parent = { key: 'c:parent', id: 1, coordinates: [0, 0], properties: { cluster_id: 1 }, ancestors: [] };
+      const child = { key: 'p:child', id: 'child', coordinates: [0, 0], properties: {}, ancestors: [parent.key] };
+      controller.before = new Map([[parent.key, parent]]); controller.capture = () => new Map([[child.key, child]]);
+      let reply!: (value: unknown) => void;
+      controller.readScene = vi.fn(() => new Promise(resolve => { reply = resolve; }));
+      controller.draw = vi.fn(); controller.mask = vi.fn(); controller.applyMask = vi.fn();
+      controller.armed = true; controller.zoom = 8; controller.lastCameraZoom = 9;
+      controller.onRender('before'); now = 50; zoom = 9.01; controller.onRender('before');
+      now = 100; zoom = 9; controller.onMoveStart(); controller.onRender('before');
+      expect(controller.readScene).not.toHaveBeenCalled();
+      now = 150; controller.onRender('before'); expect(controller.readScene).toHaveBeenCalledWith(9);
+      const generation = controller.generation;
+      controller.onMoveStart(); controller.onRender('before'); expect(controller.generation).toBe(generation);
+      reply(new Map([[child.key, child]]));
+      await Promise.resolve(); await Promise.resolve();
+      expect(controller.motion?.direction).toBe('split');
+      controller.cancel(true);
     } finally { clock.mockRestore(); }
   });
   it('coalesces rapid direction changes into one settled batch and discards stale pairing', async () => {
@@ -418,7 +455,7 @@ describe('newly exposed regions', () => {
         enabled: () => true, duration: () => 210, limit: () => 1200, onState }) as any;
       const child = { key: 'p:child', id: 1, coordinates: [0, 0], properties: {}, ancestors: ['c:parent'] };
       const parent = { key: 'c:parent', id: 2, coordinates: [0, 0], properties: {}, ancestors: [] };
-      controller.before = new Map([[child.key, child]]); controller.capture = () => new Map([[parent.key, parent]]);
+      controller.before = new Map([[child.key, child]]); controller.refreshHeldAncestors(); controller.capture = () => new Map([[parent.key, parent]]);
       controller.draw = vi.fn(); controller.applyMask = vi.fn(); controller.mask = vi.fn();
       let reply!: (pairs: unknown[]) => void;
       controller.findPairs = vi.fn(() => new Promise(resolve => { reply = resolve; }));
