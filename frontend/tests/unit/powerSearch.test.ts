@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_LAB_STATE } from '../../src/design-lab/contract';
 import { applySearchSuggestion, canSearchRecords, parseSearch, publicSearchFilters, publicSearchSuggestions, searchPlaceTerm, searchSuggestions } from '../../src/features/search/powerSearch';
 import { searchPlaces } from '../../src/features/placeSearch/placeSearch';
-import { encodeLabHash, reduceLabState } from '../../src/design-lab/state';
+import { decodeLabHash, encodeLabHash, reduceLabState } from '../../src/design-lab/state';
 
 const facets = { countries: [{ value: 'ES', label: 'Spain', count: 4 }, { value: 'FR', label: 'France', count: 2 }], sources: [{ value: 'synthetic-register', label: 'Synthetic food register', count: 4 }], categories: [], activities: [] };
 
@@ -68,14 +68,16 @@ describe('structured map search', () => {
     expect(publicSearchFilters({ ...DEFAULT_LAB_STATE, query: 'e' })).not.toHaveProperty('q');
   });
 
-  it('applies a phrase atomically, returns to results, and keeps scope/query out of history', () => {
+  it('applies a phrase atomically and shares state without including search text', () => {
     const scope = { kind: 'state' as const, code: 'US-OH' as const };
     const initial = { ...DEFAULT_LAB_STATE, selectedId: 'synthetic-facility', searchScope: scope };
     const searched = reduceLabState(initial, { type: 'search', value: parseSearch('poultry in Spain', initial.filters, facets) });
     expect(searched).toMatchObject({ selectedId: null, listOpen: true, query: 'poultry', filters: { countries: ['ES'] }, searchScope: scope });
     expect(reduceLabState({ ...searched, selectedId: 'synthetic-facility' }, { type: 'results' })).toMatchObject({ selectedId: null, listOpen: true, query: 'poultry', searchScope: scope });
     expect(reduceLabState({ ...searched, selectedId: 'synthetic-facility', aggregateMemberIds: ['synthetic-facility'] }, { type: 'close-workspace' })).toMatchObject({ selectedId: null, listOpen: false, aggregateMemberIds: null, query: 'poultry', searchScope: scope });
-    expect(encodeLabHash(searched)).not.toMatch(/poultry|US-OH/);
+    const href = encodeLabHash(searched);
+    expect(href).not.toContain('poultry');
+    expect(decodeLabHash(href)).toMatchObject({ query: '', searchScope: scope });
     expect(reduceLabState(searched, { type: 'reset-filters' })).toMatchObject({ query: '', searchScope: null, filters: DEFAULT_LAB_STATE.filters });
   });
   it('opens state results while retaining selection when requested, and clears only the state',()=>{
@@ -83,8 +85,11 @@ describe('structured map search', () => {
     const scope = { kind: 'state' as const, code: 'US-OH' as const };
     const applied=reduceLabState(initial,{type:'scope',value:scope,preserveWorkspace:true});
     expect(applied).toEqual({...initial,searchScope:scope,listOpen:true});
-    expect(reduceLabState(applied,{type:'scope',value:null,preserveWorkspace:true})).toEqual({...initial,listOpen:true});
+    const cleared = reduceLabState(applied, { type: 'scope', value: null, preserveWorkspace: true });
+    expect(cleared).toEqual({ ...initial, listOpen: true });
     expect(reduceLabState(initial,{type:'scope',value:scope})).toMatchObject({listOpen:true,selectedId:null,searchScope:scope});
-    expect(encodeLabHash(applied)).not.toMatch(/poultry|US-OH/);
+    expect(encodeLabHash(applied)).toContain('us_state=US-OH');
+    expect(encodeLabHash(cleared)).not.toContain('us_state');
+    expect(decodeLabHash('#/map?us_state=US-ZZ').searchScope).toBeNull();
   });
 });
