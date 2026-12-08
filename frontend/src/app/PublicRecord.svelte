@@ -15,6 +15,9 @@
   import { loadInitialConnections, type InitialConnections } from './recordConnectionsData';
   import { loadInitialFacilityContributions, type InitialFacilityContributions } from './recordContributionsData';
   import ClassificationSummary from '../features/locations/ClassificationSummary.svelte';
+  import FacilityBiography from '../features/locations/FacilityBiography.svelte';
+  import { facilityBiography } from '../features/locations/facilityBiography';
+  import type { PublicAphisReportLink } from '../api/publicGraphSchema';
   import { affirmativeSourceEntries, recordCategoryIdentity } from '../features/locations/classificationSummary';
   import { recordActivityLabel } from '../features/locations/classificationExplanation';
   import LocationPreview from './LocationPreview.svelte';
@@ -122,6 +125,7 @@
   let chosenTab = $state<TabId>();
   let showConnections = $state(false);
   let initialConnections = $state.raw<InitialConnections>();
+  let biographyReports = $state.raw<readonly PublicAphisReportLink[]>([]);
   let initialContributions = $state.raw<InitialFacilityContributions>();
   let contributionCount = $state<{ count: number; exact: boolean }>();
   function updateContributionCount(count: number, exact: boolean) {
@@ -179,6 +183,7 @@
       currentRelease = result.releaseId;
       chosenTab = undefined;
       initialConnections = connections;
+      biographyReports = [];
       showConnections = 'error' in connections || Boolean(connections.page.rows.length || connections.page.nextCursor);
       initialContributions = contributions;
       contributionCount = undefined;
@@ -379,6 +384,11 @@
     return null;
   };
   const sourceFacts = $derived(record?.sourceFacts);
+  const biography = $derived(record && profile === 'official' && !example ? facilityBiography(record, text => tr(text, $language), $language, {
+    releaseId: currentRelease,
+    reportReferences: biographyReports,
+    connections: initialConnections && 'page' in initialConnections ? initialConnections.page.rows : [],
+  }) : null);
   const slaughterRanges = $derived(sourceFacts?.derivedSourceVolumeRanges?.filter(range => range.unit === 'head' && range.period === 'trailing_360_days' && range.verificationState === 'source_codebook_verified') ?? []);
   const processingRanges = $derived(sourceFacts?.derivedSourceVolumeRanges?.filter(range => range.unit === 'pounds' && range.period === 'month') ?? []);
   const slaughterRangeText = $derived(slaughterRanges.map(range => {
@@ -492,9 +502,9 @@
       <section class="classification-overview" aria-labelledby={activitiesHeadingId}>
         <svelte:element this={example ? 'h4' : 'h2'} id={activitiesHeadingId} class="sr-only">{tr('Classification', $language)}</svelte:element>
         <p class="record-category">{tr(recordActivityLabel(record) ?? recordCategoryIdentity(record).label, $language)}</p>
-        <ClassificationSummary {record} presentation="summary" />
-        {#if slaughterRangeText}<p class="slaughter-estimate">{tr('Estimated animals slaughtered (last 360 days)', $language)} · {slaughterRangeText}</p>{/if}
-        {#if processingRangeText}<p class="processing-estimate">{tr('Estimated product volume (pounds/month)', $language)} · {processingRangeText}</p>{/if}
+        {#if biography}<FacilityBiography {biography} />{:else}<ClassificationSummary {record} presentation="summary" />{/if}
+        {#if slaughterRangeText && !biography?.hasSlaughterVolumeDetails}<p class="slaughter-estimate">{tr('Estimated animals slaughtered (last 360 days)', $language)} · {slaughterRangeText}</p>{/if}
+        {#if processingRangeText && !biography?.hasProcessingVolumeDetails}<p class="processing-estimate">{tr('Estimated product volume (pounds/month)', $language)} · {processingRangeText}</p>{/if}
       </section>
       {#if openMapHref && previewPoint}
         {#if municipality || example || preparedTiles}<LocationPreview latitude={previewPoint[1]} longitude={previewPoint[0]} precision={municipality ? 'locality_reference_coarse' : record.evidence?.displayPrecision ?? 'unmapped'} {...(municipality ? { boundary: municipality.boundary } : {})} category={record.taxonomy?.primaryCategories[0] ?? record.category} href={openMapHref} onclick={handleOpenMap} satellite compactPin {preparedTiles} />
@@ -513,7 +523,8 @@
       <div class="record-tab-panels">
         {#if hasReports}
           <div class="record-tab-content" class:inactive={activeTab !== 'reports'} role="tabpanel" id={panelId('reports')} aria-labelledby={tabId('reports')} tabindex={activeTab === 'reports' ? 0 : -1} inert={activeTab !== 'reports'}>
-            <AphisReports facilityId={record.id} releaseId={currentRelease} {profile} sourceId={record.sourceId} {sourceFacts}>
+            <AphisReports facilityId={record.id} releaseId={currentRelease} {profile} sourceId={record.sourceId} {sourceFacts}
+              onreferences={result => { if (result.facilityId === record?.id && result.releaseId === currentRelease && result.profile === profile) biographyReports = result.rows; }}>
               {#if sourceFacts?.aphisAnnualReports?.length || sourceFacts?.aphisDatedInspections?.length}
                 <section class="record-section report-facts">
                   <h3>{tr('Report details', $language)}</h3>

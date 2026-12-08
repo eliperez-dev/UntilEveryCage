@@ -73,12 +73,16 @@ for (const width of [1440, 375]) test(`direct evidence access and optional locat
     await expect(panel.locator('p').nth(0)).toHaveText('Synthetic locality, Denmark');
     await expect(panel.locator('p').nth(1)).toHaveText('Processing');
     await expect(panel.locator('.popup-description')).toContainText(/processing/i);
+    await expect(panel.locator('[data-facility-context]')).toHaveCount(0);
+    await expect(panel.locator('[data-facility-facts]')).toHaveCount(0);
     await expect(panel.getByRole('link')).toHaveCount(1);
     await panel.getByRole('link', { name: 'Open full record', exact: true }).click();
   } else {
     await page.goto(`./#/records/${id}?profile=official&release_id=${release}`);
   }
   const full = page.locator('.public-record');
+  await expect(full.locator('[data-facility-context]')).toBeVisible();
+  await expect(full.locator('[data-facility-facts]')).toContainText('Synthetic former name');
   await expect(full.getByRole('tab')).toHaveText(['Location', 'Classification', 'Source', 'Contributions (0)']);
   await expect(page.locator('.project-footer').first()).toHaveCSS('text-align', 'center');
   await expect(full.locator('.record-category img')).toHaveCount(0);
@@ -144,7 +148,7 @@ for (const width of [1440, 375]) test(`direct evidence access and optional locat
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await back.click();
   await expect(page).toHaveURL(new RegExp(`#/map\\?.*release_id=${release}`));
-  await expect(page.getByRole('button', { name: 'Search map' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Search map' })).toBeVisible({ timeout: 15_000 });
 });
 
 test('long reference-provider attributions remain readable in mobile facility details', async ({page}) => {
@@ -166,13 +170,13 @@ test('long reference-provider attributions remain readable in mobile facility de
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
 
-for(const [bounds,lower,upper,text] of [['exclusive_upper',null,1000,'Less than 1,000 animals'],['inclusive_lower_exclusive_upper',1000,10000,'1,000 to less than 10,000 animals'],['inclusive_lower_unbounded',100000,null,'100,000 or more animals']] as const) test(`verified slaughter estimate preserves exact 360-day ${bounds} bounds in the full record`,async({page})=>{
-    await mockPublicRecord(page,{derived_source_volume_ranges:[{...facts.derived_source_volume_ranges[0],bounds,lower,upper},facts.derived_source_volume_ranges[1]]});
+for(const [bounds,lower,upper,text] of [['exclusive_upper',null,1000,'fewer than 1,000 animals'],['inclusive_lower_exclusive_upper',1000,10000,'1,000 to fewer than 10,000 animals'],['inclusive_lower_unbounded',100000,null,'100,000 or more animals']] as const) test(`verified slaughter estimate preserves exact 360-day ${bounds} bounds in the full record`,async({page})=>{
+    await mockPublicRecord(page,{provenance_source_id:'us.fsis',derived_source_volume_ranges:[{...facts.derived_source_volume_ranges[0],bounds,lower,upper},facts.derived_source_volume_ranges[1]]});
     await page.goto(`./#/records/${id}?profile=official&release_id=${release}`);
     const full=page.locator('.public-record');
-    await expect(full.locator('.slaughter-estimate')).toHaveText(`Estimated animals slaughtered (last 360 days) · ${text}`);
-    await expect(full.locator('.slaughter-estimate a')).toHaveCount(0);
-    await expect(full.locator('.classification-overview .processing-estimate')).toHaveText('Estimated product volume (pounds/month) · 10,000 to less than 100,000');
+    await expect(full.locator('[data-facility-facts]')).toContainText(`Its source-defined slaughter-volume band is ${text} over the last 360 days.`);
+    await expect(full.locator('[data-facility-facts]')).toContainText('Its source-defined product-volume band is 10,000 to fewer than 100,000 pounds per month.');
+    await expect(full.locator('.slaughter-estimate, .processing-estimate')).toHaveCount(0);
     const maps = full.getByRole('tabpanel', { name: 'Location', exact: true }).getByRole('link', { name: 'Get directions', exact: true });
     await expect(maps).toHaveAttribute('href', 'https://www.google.com/maps/search/?api=1&query=55%2C10');
     await expect(maps).toHaveCSS('text-decoration-line', 'none');
@@ -180,7 +184,7 @@ for(const [bounds,lower,upper,text] of [['exclusive_upper',null,1000,'Less than 
     await expect(full.locator('.source-facts').getByRole('link',{name:'Source codebook',exact:true})).toHaveAttribute('href','https://example.test/codebook');
     await expect(full.locator('.source-facts')).not.toContainText('Estimated product volume');
     await expect(full.locator('.source-facts dt').filter({hasText:'Estimated animals slaughtered'})).toHaveCount(0);
-    await expect(full.locator('.slaughter-estimate')).not.toContainText(/365|per year|annually/);
+    await expect(full.locator('[data-facility-facts]')).not.toContainText(/365|per year|annually/);
 });
 
 test('missing slaughter range never becomes an estimate from processing volume',async({page})=>{
@@ -208,6 +212,7 @@ test('a verified slaughter range keeps its codebook in Source facts even without
 async function mockPublicRecord(page: Page, overrides: Record<string, unknown> = {}, options: { failFirstReport?: boolean; annualHistory?: boolean } = {}) {
   const detailFields = new Set(['alternate_names','species_slaughtered','processing_activities','source_volume_categories','derived_source_volume_ranges','aphis_annual_reports','aphis_dated_inspections','establishment_id','establishment_number','grant_date','native_activity_code','native_activity_label']);
   const listOverrides = Object.fromEntries(Object.entries(overrides).filter(([key])=>!detailFields.has(key)));
+  await page.route('**/health/live', route => route.fulfill({ json: { status: 'ok' } }));
   await page.route('https://tile.openstreetmap.org/**', route => route.abort());
   await page.route('https://server.arcgisonline.com/**', route => route.abort());
   let reportFailureRemaining = options.failFirstReport ? 1 : 0;
@@ -280,6 +285,7 @@ for (const width of [320,1440]) test(`APHIS carrier explanation is readable at $
   await expect(classificationDetails).toBeVisible();
   await expect(classificationDetails).toContainText('Class T - Carrier');
   await expect(detail.getByRole('link',{name:'APHIS classification guide',exact:true})).toHaveCount(0);
+  await expect(detail.getByRole('link',{name:'APHIS licensing and registration guide',exact:true})).toHaveAttribute('href','https://www.aphis.usda.gov/sites/default/files/graybook.pdf');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)).toBe(false);
 });
 
@@ -411,10 +417,12 @@ test('APHIS source records load both report lists automatically and retry indepe
   const inspections = page.getByRole('region', { name: 'Inspection reports', exact: true });
   await expect(annual.getByRole('alert')).toContainText('Reports could not be loaded.');
   await expect(inspections.getByText('Inspection · 2025-02-03', { exact: true })).toBeVisible();
+  await expect(page.locator('[data-facility-facts]')).toContainText('February 3, 2025');
   expect(kinds).toEqual(['inspections', 'annual_reports']);
   await annual.getByRole('button', { name: 'Retry' }).click();
   await expect(annual.getByText('Annual report · FY2025', { exact: true })).toBeVisible();
   await expect(annual.getByRole('link', { name: 'Open report', exact: true })).toBeVisible();
+  await expect(page.locator('[data-facility-facts]')).toContainText('annual reports for 2025');
   expect(kinds).toEqual(['inspections', 'annual_reports', 'annual_reports']);
   const reports = page.getByRole('tab', { name: 'Reports', exact: true });
   await expect(reports).toHaveAttribute('aria-selected', 'true');

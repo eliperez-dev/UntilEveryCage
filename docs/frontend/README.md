@@ -395,11 +395,12 @@ API schemas own supported fields. They are not additional roadmaps.
 - Search result cards show category, locality, precision and source without a
   redundant Recorded activities summary. Detailed facility classification stays
   available in the facility panel and full record.
-- A verified source-codebook slaughter range appears directly below the
-  classification summary when available, including for a processing-classified
-  record with slaughter evidence. Preserve exclusive upper and unbounded lower
-  values and the exact `last 360 days` period. Monthly product volume also
-  appears below the summary. Link the HTTPS codebooks in Source facts.
+- A verified source-codebook slaughter range appears in the full-page bio when
+  supported, including for a processing-classified record with slaughter
+  evidence. Preserve exclusive upper and unbounded lower values and the exact
+  `last 360 days` period. Monthly product volume keeps its pounds/month units.
+  A volume line remains below the summary only when that range was not included
+  in the bio. Link the HTTPS codebooks in Source facts.
 
 - Full pages start with the facility name, location, text category, generated
   summary, available volume estimates and satellite preview. The paper fits
@@ -431,9 +432,9 @@ API schemas own supported fields. They are not additional roadmaps.
   projection for these previews or invent an address from a locality.
 - Show the category pin and short text label in search rows and expanded detail.
   Keep explanatory prose in facility details rather than repeating it in result cards.
-  The panel and full record share a source-referenced catalogue of 41 concise
-  definitions, including six broad fallbacks and specific activities and APHIS
-  classes. Use one or two sentences, selecting specific definitions only from
+  Map popups retain the source-referenced catalogue of 41 concise definitions,
+  including six broad fallbacks and specific activities and APHIS classes.
+  Select specific definitions only from
   recognised structured keys, source-native classes or affirmative facts.
   Where supplied, name the slaughter species and processed products together,
   or explain a second supported activity. Narrative flags accept only explicit
@@ -450,7 +451,30 @@ API schemas own supported fields. They are not additional roadmaps.
   accurate remainder, never a death count. Mixed research classes may add this
   dated fact as a third sentence. Ambiguous reports and duplicate species aliases
   cannot supply a narrative total. Keep existing verified 360-day volume ranges
-  separate; do not annualise them or duplicate them in the summary.
+  in their original units and periods; do not annualise them.
+  Full facility pages retain that factual opening and add a separate paragraph
+  of industry context plus an additional sourced practice description, followed
+  by a paragraph of useful facility facts when available. Context and practice
+  wording have at least three stable variations per supported activity. The ten
+  most frequently selected classified definitions have five narrative variations;
+  practice descriptions retain three. Practice
+  descriptions appear for every classified record; unclassified records do not
+  acquire an invented activity. Descriptions stay scoped to the industry,
+  species or named method, rather than assert a practice at the mapped site.
+  Species-specific slaughter descriptions require affirmative slaughter facts;
+  processing flags do not establish animals kept, slaughter methods or on-site
+  killing. Frequency words such as `commonly` require supporting prevalence
+  evidence. Sources remain directly accessible below the bio.
+  Full-page details combine supported secondary activities, source-defined
+  volume bands, useful alternate names and exact source-reported operator
+  relationships. Inferred or conflicting connections do not name an operator.
+  Released report years, inspection dates and document links reuse the existing
+  report requests. Dates do not establish inspection findings, and a Column E
+  document link does not supply pain counts or procedure descriptions. The
+  public record builder currently does not populate the preview DTO's annual
+  species-count arrays; richer count prose requires eligible returned data.
+  Avoid repeating facts already present in the short summary, and keep
+  identifiers, coordinates and retrieval timestamps in their existing sections.
   Public Classification details shows category, activity and source classifications when available.
   Format underscores and
   technical activity labels; retain original values in data. Show all
