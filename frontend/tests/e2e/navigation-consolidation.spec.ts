@@ -20,7 +20,7 @@ test('FAQ bookmarks become About sections and retain useful links and map contex
   await expect(page.getByRole('heading', { level:1, name:'About Until Every Cage is Empty' })).toBeVisible();
   const faq = page.getByRole('region', { name:'FAQ', exact:true });
   await expect(faq.getByRole('heading', { level:2, name:'FAQ', exact:true })).toBeVisible();
-  await expect(faq.getByRole('heading', { level:3 })).toHaveText(['Using the map', 'Records and data', 'Contributions', 'Technology', 'Help, support and connect']);
+  await expect(faq.getByRole('heading', { level:3 })).toHaveText(['Using the map', 'Records and data', 'Technology', 'Contributions', 'Help, support and connect']);
   await expect(page.getByRole('heading', { name:'APHIS research reports', exact:true })).toHaveCount(0);
   await expect(page.getByRole('heading', { name:'Animals Killed Since You Opened This Page', exact:true })).toHaveCount(0);
   await expect(page.getByRole('main')).toHaveCount(1);

@@ -21,10 +21,11 @@ test('the legacy Help route opens its section within About', async ({ page }) =>
   await isolatedPage(page);
   await page.goto('./#/about/help?map=%23%2Fmap%3Flat%3D44.5%26lon%3D8.1');
   await expect(page.getByRole('heading', { name: 'Help, support and connect', exact: true })).toBeVisible();
-  await page.getByText('How do I track a submission, and is email required?', { exact: true }).click();
-  await expect(page.locator('#contributions').getByText('Keep your private tracking link', { exact: false })).toBeVisible();
   await expect(page.locator('video')).toHaveCount(0);
   await expect(page.locator('#help').getByRole('link', { name: 'GitHub', exact: true })).toBeVisible();
+  await page.locator('.about-tabs').getByRole('link', { name: 'Contribute', exact: true }).click();
+  await expect(page.getByText('Save your private tracking link', { exact: false })).toBeVisible();
+  await expect(page.getByText('If you add an email for follow-up', { exact: false })).toBeVisible();
 });
 
 test('Swagger is local and lazy, renders real GET operations and executes only on request', async ({ page, baseURL }) => {

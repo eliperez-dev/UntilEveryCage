@@ -459,11 +459,12 @@ describe('newly exposed regions', () => {
     expect(controller.drawNode.mock.calls.map(call => call[1].key)).toEqual(['c:held', 'c:fading']);
   });
 
-  it('starts the configurable cooldown when the cue finishes and releases queued native pins', () => {
+  it('starts the configurable cooldown after a settled cue hands pins back to the map', () => {
     let now = 300;
     const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
     try {
-      const map = { getCenter: () => ({ lng: 0 }), getZoom: () => 8,
+      let zoom = 8;
+      const map = { getCenter: () => ({ lng: 0 }), getZoom: () => zoom, getSource: () => undefined,
         getBounds: () => ({ getWest: () => -1, getEast: () => 1, getSouth: () => -1, getNorth: () => 1 }) };
       const onState = vi.fn();
       let cooldown = 800;
@@ -471,22 +472,22 @@ describe('newly exposed regions', () => {
         duration: () => 300, limit: () => 1200, cooldown: () => cooldown, onState }) as any;
       const context = { setTransform: vi.fn(), save: vi.fn(), restore: vi.fn(), clearRect: vi.fn() };
       controller.canvas = { width: 320, height: 200, getContext: () => context, getBoundingClientRect: () => ({ width: 320, height: 200 }), setAttribute: vi.fn(), removeAttribute: vi.fn() };
-      controller.before = new Map();
-      controller.armed = true; controller.queued = true;
       controller.motion = { direction: 'merge', pairs: [], parents: [], appearing: [], participantKeys: new Set(), startedAt: 0 };
       controller.unmask = vi.fn(() => { controller.motion = undefined; });
       controller.draw();
-      expect(controller.queued).toBe(false);
       expect(controller.unmask).toHaveBeenCalledWith(true);
       expect(controller.lastCompletedAt).toBe(300);
-      controller.capture = vi.fn(() => new Map());
+      controller.capture = vi.fn(() => new Map([['c:1', { key: 'c:1', properties: { cluster_id: 1 } }]]));
+      controller.image = vi.fn(() => ({}));
       now = 1099;
       controller.onZoomStart();
+      zoom = 8.2;
+      controller.onRender('before');
       expect(onState).toHaveBeenLastCalledWith('cooldown');
-      expect(controller.capture).not.toHaveBeenCalled();
+      expect(controller.armed).toBe(false);
       cooldown = 500;
       controller.onZoomStart();
-      expect(controller.capture).toHaveBeenCalledOnce();
+      expect(controller.armed).toBe(true);
     } finally { clock.mockRestore(); }
   });
 });
