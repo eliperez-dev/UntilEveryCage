@@ -1,7 +1,7 @@
 <script lang="ts">
   import MapStatusStack from '../../../map/MapStatusStack.svelte';
   import MapTip from '../../../map/MapTip.svelte';
-  import { completeMapTip, mapTipsStorageKey, readMapTips, type MapTipId } from '../../../map/mapTips';
+  import { completeMapTip, mapTipsStorageKey, readMapTips, resetMapTips, type MapTipId } from '../../../map/mapTips';
   import { MAP_STATUS_CONTEXT, MAP_STATUS_HOSTED, type MapStatus } from '../../../map/status';
   import { getContext } from 'svelte';
   import { tick, untrack, type Snippet } from "svelte";
@@ -243,6 +243,9 @@
   }
   function syncTipPreference(event: StorageEvent) {
     if (event.key === mapTipsStorageKey) completedTips = readMapTips();
+  }
+  function resetTips() {
+    completedTips = resetMapTips();
   }
   function dismissTip(tip: MapTipId, event: MouseEvent) {
     finishTip(tip);
@@ -871,9 +874,10 @@
   const canOfferTips = $derived(active && publicMap && !!publicReleaseIdentity && !headerMenuOpen &&
     !legendOpen && !recordDrawer && !overlapOpen && !aggregateOpen && !shortQuery);
   const canFindTipPin = $derived(canOfferTips && $mapControlsReady && !searchExpanded && !popupId
-    && completedTips.has('search') && !completedTips.has('pin'));
+    && completedTips.has('legend') && completedTips.has('search') && !completedTips.has('pin'));
   const nextTip = $derived.by((): MapTipId | null => {
     if (!canOfferTips || $mobileFiltersOpen) return null;
+    if (!completedTips.has('legend')) return $mapControlsReady && !phoneSearchOpen ? 'legend' : null;
     if (popupId) return !phoneSearchOpen && popupRecord && popupVisible && !popupError
       && (popupTop === null || popupMaxHeight >= 170) && !completedTips.has('full-record') ? 'full-record' : null;
     if (searchExpanded) {
@@ -886,7 +890,7 @@
     }
     if (!completedTips.has('search')) return 'search';
     if (canFindTipPin && tipPinAnchor) return 'pin';
-    return $mapControlsReady && !completedTips.has('legend') ? 'legend' : null;
+    return null;
   });
   $effect(() => {
     const tip = nextTip;
@@ -1147,6 +1151,7 @@
   function focusSearch() {
     searchFocused = true;
     if (publicMap) {
+      finishTip('search');
       if ($mobileLayout && !searchMapViewport) searchMapViewport = {
         width: window.innerWidth, height: window.visualViewport?.height ?? window.innerHeight,
         workspace: Math.max(0, (window.visualViewport?.offsetTop ?? 0) + (window.visualViewport?.height ?? window.innerHeight)
@@ -1416,7 +1421,7 @@
   {/if}
 {/snippet}
 <section class="field-view" bind:this={fieldElement}>
-  {#if active}<div class="field-masthead" inert={phoneSearchOpen}><PreviewMasthead privateTools={mode === "real-preview" || mode === "candidate-preview"} publicReleaseLabel={mode === "candidate-preview" ? $candidatePreviewLabel : publicReleaseLabel(publicMapMeta?.releaseId, publicMapMeta?.releaseLabel)} releaseDescription={mode === "candidate-preview" && $candidatePreviewLabel ? 'Configured private candidate release.' : null} {releaseOptions} selectedReleaseId={mode === "public-release" ? selectedPublicReleaseId : null} {...(onreleasechange ? { onreleasechange } : {})} current="map" {mapHref} {databaseHref} {copyMapHref} {debugPanel} ondebugchange={(open) => debugOpen.set(open)} onmenuopenchange={open => headerMenuOpen = open} mapControlsReady={$mapControlsReady} mapDisplaySettings={$mapDisplaySettings} onmapdisplaychange={changeMapDisplay} onresetmapsettings={resetMapSettings} {mapTools} /></div>{/if}
+  {#if active}<div class="field-masthead" inert={phoneSearchOpen}><PreviewMasthead privateTools={mode === "real-preview" || mode === "candidate-preview"} publicReleaseLabel={mode === "candidate-preview" ? $candidatePreviewLabel : publicReleaseLabel(publicMapMeta?.releaseId, publicMapMeta?.releaseLabel)} releaseDescription={mode === "candidate-preview" && $candidatePreviewLabel ? 'Configured private candidate release.' : null} {releaseOptions} selectedReleaseId={mode === "public-release" ? selectedPublicReleaseId : null} {...(onreleasechange ? { onreleasechange } : {})} current="map" {mapHref} {databaseHref} {copyMapHref} {debugPanel} ondebugchange={(open) => debugOpen.set(open)} onmenuopenchange={open => headerMenuOpen = open} mapControlsReady={$mapControlsReady} mapDisplaySettings={$mapDisplaySettings} onmapdisplaychange={changeMapDisplay} onresetmapsettings={resetMapSettings} onresetmaptips={publicMap ? resetTips : undefined} {mapTools} /></div>{/if}
   <div class="workspace" use:measureWorkspace class:public-map={publicMap} class:workspace-open={workspaceOpen && !detailCollapsed} class:stacked-popup={publicMap && stackSearchPopup && Boolean(mapState.selectedId)} class:detail-active={showingDetail} class:mobile-discovery={$mobileLayout&&mode==='public-release'} class:keyboard-map-held={Boolean(searchMapViewport)} style:--mobile-sheet-height={`${$sheetHeight}px`} style:--visual-workspace-height={`${$workspaceHeight}px`} style:--workspace-width={$railWidth === null ? `${searchWidthPercent}vw` : `${$railWidth}px`} style:--search-dock-width={`${searchDockWidth}px`} style:--result-row-padding={`${$layoutTuning.rowPadding}px`} style:--result-type-scale={$layoutTuning.typeScale}>
     {#if active && !hostedStatus}<MapStatusStack loading={$loadingNotice} warning={$warningNotice} />{/if}
     <main class="map-stage" inert={phoneSearchOpen} aria-label={tr('Investigative map field', $language)}>

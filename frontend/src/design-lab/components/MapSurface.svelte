@@ -392,29 +392,55 @@
     const inViewport = point.x >= 0 && point.x < clientWidth && point.y >= 0 && point.y < clientHeight;
     return inViewport && !map._camera.transform.isLocationOccluded(location) ? point : null;
   }
-  function publishTipPinAnchor() {
+  let tipPinCoordinates: [number, number] | null = null;
+  function tipPinInBounds(point: ScreenPoint | null, width: number, height: number): point is ScreenPoint {
+    return point !== null && width >= 240 && height >= 280
+      && point.x >= 16 && point.x <= width - 16 && point.y >= 145 && point.y <= height - 68;
+  }
+  function followTipPin() {
+    if (!onTipPinAnchor || !map || !active || !tipPinCoordinates) return;
+    const { clientWidth, clientHeight } = map.getCanvas();
+    const point = visiblePopupAnchor(tipPinCoordinates);
+    if (tipPinInBounds(point, clientWidth, clientHeight)) {
+      onTipPinAnchor(point);
+    } else {
+      tipPinCoordinates = null;
+      onTipPinAnchor(null);
+    }
+  }
+  function findTipPin() {
     if (!onTipPinAnchor || !map || !active) return;
     const instance = map;
     const { clientWidth: width, clientHeight: height } = instance.getCanvas();
-    if (instance.isMoving() || width < 240 || height < 280) { onTipPinAnchor(null); return; }
-    // Only look at visible individual pins once the camera settles.
+    if (instance.isMoving() || width < 240 || height < 280) {
+      if (!tipPinCoordinates) onTipPinAnchor(null);
+      return;
+    }
+    // Keep the same visible pin when possible. Only choose a new one at rest.
     const layers = ['v1-source-pins', 'source-coordinate-points', 'approx-reference-pins']
       .filter(layer => instance.getLayer(layer));
     const features = layers.length ? instance.queryRenderedFeatures([[16, 145], [width - 16, height - 68]], { layers }) : [];
+    let candidate: { coordinates: [number, number]; point: ScreenPoint } | null = null;
     for (const feature of features) {
       if (feature.geometry.type !== 'Point' || feature.properties[SHARED_POINT_KEY] ||
           (feature.id !== undefined && instance.getFeatureState({ source: feature.source, id: feature.id })[CLUSTER_MOTION_HIDDEN_STATE])) continue;
       const [lon, lat] = feature.geometry.coordinates;
       if (lon === undefined || lat === undefined) continue;
       const point = visiblePopupAnchor([lon, lat]);
-      if (point && point.x >= 16 && point.x <= width - 16 && point.y >= 145 && point.y <= height - 68) {
-        onTipPinAnchor(point);
-        return;
+      if (!tipPinInBounds(point, width, height)) continue;
+      if (!tipPinCoordinates || (tipPinCoordinates[0] === lon && tipPinCoordinates[1] === lat)) {
+        candidate = { coordinates: [lon, lat], point };
+        break;
       }
+      candidate ??= { coordinates: [lon, lat], point };
     }
-    onTipPinAnchor(null);
+    tipPinCoordinates = candidate?.coordinates ?? null;
+    onTipPinAnchor(candidate?.point ?? null);
   }
-  $effect(() => { if (active && onTipPinAnchor) untrack(publishTipPinAnchor); });
+  $effect(() => {
+    if (active && onTipPinAnchor) untrack(findTipPin);
+    else tipPinCoordinates = null;
+  });
   function publishSelectionAnchors() {
     publishPopupAnchor();
     const list = overlapList;
@@ -2351,8 +2377,9 @@
     instance.on("move", publishSelectionAnchors);
     instance.on("resize", publishSelectionAnchors);
     instance.on("idle", publishSelectionAnchors);
-    instance.on("idle", publishTipPinAnchor);
-    instance.on("movestart", () => onTipPinAnchor?.(null));
+    instance.on("idle", findTipPin);
+    instance.on("move", followTipPin);
+    instance.on("resize", followTipPin);
     publishSelectionAnchors();
     instance.on('click', () => { if (!coarseOverlapOpen()) closeOverlapList(); });
     const dismissOverlap = (event: KeyboardEvent) => {

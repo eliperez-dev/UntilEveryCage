@@ -27,3 +27,9 @@ export function completeMapTip(id: MapTipId, completed: ReadonlySet<MapTipId>): 
   catch { /* Keep the preference in memory when storage is unavailable. */ }
   return next;
 }
+
+export function resetMapTips(): Set<MapTipId> {
+  try { localStorage.removeItem(mapTipsStorageKey); }
+  catch { /* Reset the in-memory preference when storage is unavailable. */ }
+  return new Set();
+}

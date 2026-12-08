@@ -83,7 +83,7 @@ async function open(page: Page) {
 }
 
 
-test('map tips retire after dismissal, selecting a map pin, and opening the full record', async ({ page }) => {
+test('map tips start with the legend, follow a panned pin, and support a debug reset', async ({ page }) => {
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 1280, height: 850 });
   await install(page);
@@ -91,11 +91,29 @@ test('map tips retire after dismissal, selecting a map pin, and opening the full
   await page.goto(map);
   const tip = (id: string) => page.locator('[data-map-tip="' + id + '"]');
   const completed = () => page.evaluate(() => JSON.parse(localStorage.getItem('uec.mapTips.completed') ?? '[]'));
+  await expect(tip('legend')).toBeVisible({ timeout: 20_000 });
+  await expect(tip('search')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Pin legend', exact: true }).click();
+  await expect.poll(completed).toContain('legend');
+  await page.locator('#map-pin-legend').getByRole('button', { name: 'Close', exact: true }).click();
   await expect(tip('search')).toBeVisible({ timeout: 20_000 });
-  await tip('search').getByRole('button', { name: 'Dismiss tip' }).click();
+  await page.getByRole('combobox', { name: 'Search across public release records' }).click();
+  await expect(tip('search')).toHaveCount(0);
   await expect.poll(completed).toContain('search');
+  await page.getByRole('button', { name: 'Close workspace' }).click();
 
   await expect(tip('pin')).toBeVisible({ timeout: 20000 });
+  const followedCamera = await page.evaluate(async () => {
+    const map = (window as Window & { __UEC_LOCAL_PREVIEW_MAP__?: MapLibreMap }).__UEC_LOCAL_PREVIEW_MAP__!;
+    const hint = document.querySelector('[data-map-tip="pin"]')!;
+    const left = hint.getBoundingClientRect().left;
+    await new Promise<void>(resolve => {
+      map.once('moveend', () => requestAnimationFrame(() => resolve()));
+      map.panBy([25, 10], { duration: 240 });
+    });
+    return hint.isConnected && Math.abs(hint.getBoundingClientRect().left - left) > 10;
+  });
+  expect(followedCamera).toBe(true);
   const point = await page.evaluate(() => {
     const map = (window as Window & { __UEC_LOCAL_PREVIEW_MAP__?: MapLibreMap }).__UEC_LOCAL_PREVIEW_MAP__!;
     const point = map.project([-94.5, 39.2]);
@@ -110,26 +128,35 @@ test('map tips retire after dismissal, selecting a map pin, and opening the full
   await expect.poll(completed).toContain('pin');
   await summary.getByRole('link', { name: 'Open full record' }).click();
   await expect(page).toHaveURL(/#\/records\//);
-  await expect.poll(completed).toEqual(expect.arrayContaining(['search', 'pin', 'full-record']));
+  await expect.poll(completed).toEqual(expect.arrayContaining(['legend', 'search', 'pin', 'full-record']));
 
   await page.goto(map);
-  await expect(tip('legend')).toBeVisible();
-  await page.getByRole('button', { name: 'Pin legend', exact: true }).click();
-  await expect.poll(completed).toContain('legend');
-  await page.reload();
   await expect(page.locator('.maplibregl-canvas')).toBeVisible();
   await expect(page.getByRole('complementary', { name: 'Map tip', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByText('Debug menu', { exact: true }).click();
+  await page.getByRole('button', { name: 'Reset map tips', exact: true }).click();
+  await expect.poll(completed).toEqual([]);
+  await expect(tip('legend')).toBeVisible();
+  await expect(tip('search')).toHaveCount(0);
 });
 
 test('phone search teaches Filters and retires the two result actions independently', async ({ page }) => {
+  test.setTimeout(60_000);
   await page.setViewportSize({ width: 390, height: 844 });
   await install(page);
   await open(page);
   const tip = (id: string) => page.locator('[data-map-tip="' + id + '"]');
   const completed = () => page.evaluate(() => JSON.parse(localStorage.getItem('uec.mapTips.completed') ?? '[]'));
   const query = page.getByRole('combobox', { name: 'Search across public release records' });
-  await query.fill('Synthetic facility 00');
   const phone = page.locator('.phone-search-workspace');
+  await expect(tip('legend')).toBeVisible({ timeout: 20_000 });
+  await query.click();
+  await expect(phone).toBeVisible();
+  await expect(tip('filters')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Close workspace' }).click();
+  await tip('legend').getByRole('button', { name: 'Dismiss tip' }).click();
+  await query.fill('Synthetic facility 00');
   await expect(phone.locator('[data-map-tip="filters"]')).toBeVisible();
   await expect(query).toBeFocused();
   await phone.getByRole('button', { name: /^Filters\b/ }).click();
@@ -147,7 +174,7 @@ test('phone search teaches Filters and retires the two result actions independen
   await expect(tip('record-preview')).toBeVisible();
   await page.getByRole('link', { name: /^Preview record:/ }).first().click();
   await expect(page.getByRole('region', { name: 'Facility record', exact: true })).toBeVisible();
-  await expect.poll(completed).toEqual(expect.arrayContaining(['search', 'filters', 'result-location', 'record-preview']));
+  await expect.poll(completed).toEqual(expect.arrayContaining(['legend', 'search', 'filters', 'result-location', 'record-preview']));
   await expect(page.getByRole('complementary', { name: 'Map tip', exact: true })).toHaveCount(0);
 });
 

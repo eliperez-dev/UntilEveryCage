@@ -420,6 +420,7 @@ export const es = {
   "Copied": "Copiado",
   "Copy failed": "No se pudo copiar",
   "Reset temporary settings": "Restablecer ajustes temporales",
+  "Reset map tips": "Restablecer consejos del mapa",
   "Automatic": "Automático",
   "On": "Activado",
   "Off": "Desactivado",

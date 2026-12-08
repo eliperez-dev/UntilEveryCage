@@ -22,6 +22,7 @@
     mapDisplaySettings = null,
     onmapdisplaychange,
     onresetmapsettings,
+    onresetmaptips,
     mapTools,
   }: {
     current: "landing" | "map" | "database" | "api" | "methodology" | "about" | "faq" | "contribute";
@@ -41,6 +42,7 @@
     mapDisplaySettings?: MapDisplaySettings | null;
     onmapdisplaychange?(patch: Partial<MapDisplaySettings>): void;
     onresetmapsettings?(): void;
+    onresetmaptips?: (() => void) | undefined;
     mapTools?: Snippet;
   } = $props();
 
@@ -207,7 +209,14 @@
       {#if debugPanel}
         <details class="debug-tools" bind:open={debugOpen}>
           <summary bind:this={debugSummary}>{tr('Debug menu', $language)}</summary>
-          {#if debugOpen}{@render debugPanel(closeDebug)}{/if}
+          {#if debugOpen}
+            {#if onresetmaptips}
+              <section class="map-settings-actions">
+                <button type="button" onclick={() => { onresetmaptips?.(); closeTools(true); }}>{tr('Reset map tips', $language)}</button>
+              </section>
+            {/if}
+            {@render debugPanel(closeDebug)}
+          {/if}
         </details>
       {:else if !mapSettingsAvailable}
         <section class="map-settings-actions">
