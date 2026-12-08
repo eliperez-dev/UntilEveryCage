@@ -512,8 +512,11 @@ An explicit Filters control opens type/country checkboxes, with Clear filters
 and Show results; there is no source filter. Sorting offers newest to oldest
 and oldest to newest across paginated results. On phones, Filter & sort opens
 sorting and the type and country filters in one panel. Keep Start a discussion,
-Contribute and the shorter Track link together above Topics. The tracking link
-retains the full accessible name and the return-map context.
+Contribute and the shorter Track button together above Topics. Tracking uses the
+same dark button treatment as Contribute's tracking action and retains the full
+accessible name and return-map context. Keep the Topics/filter/sort toolbar on
+one compact type scale, with controls and text aligned and its active scope
+clearly separated from the filter button.
 Approved evidence contributions also appear in the full
 facility page's Contributions tab, scoped to that record and dataset. The first
 page loads before the record opens so the tab can show the count and an empty

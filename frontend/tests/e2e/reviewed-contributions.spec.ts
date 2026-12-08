@@ -96,7 +96,7 @@ for (const width of [320,390,1440]) test(`community filters, sorting and trackin
   expect(requests.at(-1)!.searchParams.has('countries')).toBe(false);
   const track=page.getByRole('link',{name:'Track a submission',exact:true});
   await expect(track).toHaveAttribute('href',`#/contribution-status?map=${encodeURIComponent(map)}`);
-  await expect(track).toHaveCSS('text-decoration-line','underline');
+  await expect(track).toHaveCSS('text-decoration-line','none');
   await expect(page.getByRole('link',{name:'Start a discussion',exact:true})).toHaveAttribute('href',`#/contribute?type=general&map=${encodeURIComponent(map)}`);
   const toggle = page.getByRole('button', { name: mobile ? /^Filter & sort/ : /^Filters/ });
   const sort = page.getByRole('combobox', { name: 'Sort by', exact: true });
