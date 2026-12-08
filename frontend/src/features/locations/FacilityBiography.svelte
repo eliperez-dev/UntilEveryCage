@@ -6,10 +6,10 @@
 
 <div class="classification-summary facility-biography">
   <p class="summary short-bio" data-classification-explanation>{biography.shortBio}</p>
-  {#if biography.narrative || biography.practice}
-    <p class="industry-context" data-facility-context>{biography.narrative}{biography.narrative && biography.practice ? ' ' : ''}{biography.practice}</p>
-  {/if}
   {#if biography.details}<p class="record-facts" data-facility-facts>{biography.details}</p>{/if}
+  {#if biography.practice}
+    <p class="industry-context" data-facility-context>{biography.practice}</p>
+  {/if}
 </div>
 
 <style>

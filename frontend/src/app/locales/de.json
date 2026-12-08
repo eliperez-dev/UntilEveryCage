@@ -1903,5 +1903,22 @@
   "The live-animal trade needs animals to be born and raised before sale. Breeders provide that supply by maintaining breeding animals and rearing their offspring.": "Der Handel mit lebenden Tieren benötigt Tiere, die vor dem Verkauf geboren und aufgezogen werden. Züchter sorgen dafür, indem sie Zuchttiere halten und deren Nachwuchs aufziehen.",
   "Moving animals for hire is a service within the live-animal trade. Carriers transport animals between the locations sending and receiving them.": "Die entgeltliche Beförderung von Tieren ist eine Dienstleistung im Handel mit lebenden Tieren. Transportunternehmen befördern Tiere zwischen Versand- und Empfangsorten.",
   "Animals can be transported between breeding, keeping, sale and other uses. Commercial carriers undertake the journeys connecting those locations.": "Tiere können zwischen Zucht, Haltung, Verkauf und anderen Nutzungen transportiert werden. Gewerbliche Transportunternehmen übernehmen die Strecken, die diese Orte verbinden.",
-  "Breeding combines the management of parent animals with the rearing of their offspring. This license class covers sales of animals bred and raised on the licensee’s premises.": "Zucht verbindet die Haltung der Elterntiere mit der Aufzucht ihrer Nachkommen. Diese Lizenzklasse umfasst den Verkauf von Tieren, die auf dem Betriebsgelände des Lizenzinhabers gezüchtet und aufgezogen wurden."
+  "Breeding combines the management of parent animals with the rearing of their offspring. This license class covers sales of animals bred and raised on the licensee’s premises.": "Zucht verbindet die Haltung der Elterntiere mit der Aufzucht ihrer Nachkommen. Diese Lizenzklasse umfasst den Verkauf von Tieren, die auf dem Betriebsgelände des Lizenzinhabers gezüchtet und aufgezogen wurden.",
+  "This facility": "Dieser Betrieb",
+  "It": "Er",
+  "{facility} slaughters {species} and processes {products}.": "{facility} schlachtet {species} und verarbeitet {products}.",
+  "{facility} slaughters {species}.": "{facility} schlachtet {species}.",
+  "{facility} processes {products}.": "{facility} verarbeitet {products}.",
+  "{facility} reported {count} animals in fiscal year {year}: {breakdown}.": "{facility} meldete für das Geschäftsjahr {year} insgesamt {count} Tiere: {breakdown}.",
+  "{facility} reported {count} animals in fiscal year {year}.": "{facility} meldete für das Geschäftsjahr {year} insgesamt {count} Tiere.",
+  "{facility} also carries out {activities}.": "{facility} führt auch folgende Tätigkeiten aus: {activities}.",
+  "It is also registered with APHIS as {activities}.": "Er ist außerdem bei APHIS als {activities} registriert.",
+  "An estimated {range} animals were slaughtered here in the last 360 days.": "Hier wurden in den letzten 360 Tagen schätzungsweise {range} Tiere geschlachtet.",
+  "{facility} processes an estimated {range} pounds per month.": "{facility} verarbeitet schätzungsweise {range} Pfund pro Monat.",
+  "{facility} is operated by {operators}.": "{facility} wird von {operators} betrieben.",
+  "{facility} also goes by {names}.": "{facility} ist auch unter {names} bekannt.",
+  "Its grant was issued on {date}.": "Die Zulassung wurde am {date} erteilt.",
+  "Annual reports are available for {years}.": "Jahresberichte liegen für {years} vor.",
+  "Inspection reports are dated {dates}.": "Die Inspektionsberichte sind auf folgende Daten datiert: {dates}.",
+  "Explanations accompanying the annual reports are available for {years}.": "Erläuterungen zu den Jahresberichten liegen für {years} vor."
 }

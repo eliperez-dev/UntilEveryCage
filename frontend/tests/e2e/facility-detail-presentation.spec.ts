@@ -84,6 +84,13 @@ for (const width of [1440, 375]) test(`direct evidence access and optional locat
   await expect(full.locator('[data-facility-context]')).toBeVisible();
   await expect(full.locator('[data-facility-facts]')).toContainText('Synthetic former name');
   await expect(full.locator('.facility-biography a, .bio-sources')).toHaveCount(0);
+  const paragraphs = full.locator('.facility-biography > p');
+  await expect(paragraphs).toHaveCount(3);
+  await expect(paragraphs.nth(0)).toHaveAttribute('data-classification-explanation', '');
+  await expect(paragraphs.nth(1)).toHaveAttribute('data-facility-facts', '');
+  await expect(paragraphs.nth(2)).toHaveAttribute('data-facility-context', '');
+  expect((await paragraphs.nth(2).innerText()).split(/\s+/).length).toBeLessThanOrEqual(40);
+  await expect(full.locator('.facility-biography')).not.toContainText(/source-defined|The source lists|The source also/);
   await expect(full.getByRole('tab')).toHaveText(['Location', 'Classification', 'Source', 'Contributions (0)']);
   await expect(page.locator('.project-footer').first()).toHaveCSS('text-align', 'center');
   await expect(full.locator('.record-category img')).toHaveCount(0);
@@ -175,8 +182,8 @@ for(const [bounds,lower,upper,text] of [['exclusive_upper',null,1000,'fewer than
     await mockPublicRecord(page,{provenance_source_id:'us.fsis',derived_source_volume_ranges:[{...facts.derived_source_volume_ranges[0],bounds,lower,upper},facts.derived_source_volume_ranges[1]]});
     await page.goto(`./#/records/${id}?profile=official&release_id=${release}`);
     const full=page.locator('.public-record');
-    await expect(full.locator('[data-facility-facts]')).toContainText(`Its source-defined slaughter-volume band is ${text} over the last 360 days.`);
-    await expect(full.locator('[data-facility-facts]')).toContainText('Its source-defined product-volume band is 10,000 to fewer than 100,000 pounds per month.');
+    await expect(full.locator('[data-facility-facts]')).toContainText(`An estimated ${text} were slaughtered here in the last 360 days.`);
+    await expect(full.locator('[data-facility-facts]')).toContainText('processes an estimated 10,000 to fewer than 100,000 pounds per month.');
     await expect(full.locator('.slaughter-estimate, .processing-estimate')).toHaveCount(0);
     const maps = full.getByRole('tabpanel', { name: 'Location', exact: true }).getByRole('link', { name: 'Get directions', exact: true });
     await expect(maps).toHaveAttribute('href', 'https://www.google.com/maps/search/?api=1&query=55%2C10');
@@ -257,7 +264,7 @@ async function mockPublicRecord(page: Page, overrides: Record<string, unknown> =
 }
 
 test('Spanish processing summary is deduplicated in the full record', async ({ page }) => {
-  const expectedSummary = 'El procesamiento de aves prepara su carne para la venta o para su transformación posterior. La fuente registra el sacrificio de aves de corral y el procesamiento de carne de pollo.';
+  const expectedSummary = 'El procesamiento de aves prepara su carne para la venta o para su transformación posterior. Este establecimiento sacrifica aves de corral y procesa carne de pollo.';
   await page.addInitScript(() => localStorage.setItem('uec-language', 'es'));
   await mockPublicRecord(page);
   await page.goto(`./#/records/${id}?profile=official&release_id=${release}`);
@@ -296,7 +303,7 @@ test('French research narrative labels the exact reported count and year, withou
   await mockPublicRecord(page,{provenance_source_id:'us.aphis',category:'research_and_animal_use',taxonomy_display_category:'research_and_animal_use',taxonomy_primary_categories:['research_and_animal_use'],taxonomy_leaf_activities:[{key:'research',label:'Research'}],taxonomy_assignments:[],native_activity_code:'Class R',processing_activities:{},species_slaughtered:{},derived_source_volume_ranges:undefined,aphis_annual_reports:[{fiscal_year:'2025',species_counts:[{species:'Synthetic species A',count:12},{species:'Synthetic species B',count:3}],source_url:'https://example.test/annual-report',safe_provenance:{source_id:'us.aphis.annual-reports',evidence_type:'annual_reports',match_method:'exact_source_identifier',matched_identifier_types:['certificate_number']}}]});
   await page.goto(`./#/records/${id}?profile=official&release_id=${release}`);
   const explanation=page.locator('.public-record [data-classification-explanation]');
-  await expect(explanation).toContainText('Le rapport de l’exercice 2025 recense 15 animaux parmi les espèces déclarées.');
+  await expect(explanation).toContainText('a déclaré 15 animaux pour l’exercice fiscal 2025.');
   await expect(explanation).not.toContainText(/mort|tués|sacrifi|estimated/);
   const reportFacts = page.locator('.report-facts');
   await expect(reportFacts.getByRole('heading')).toBeVisible();
@@ -429,7 +436,7 @@ test('APHIS source records load both report lists automatically and retry indepe
   await annual.getByRole('button', { name: 'Retry' }).click();
   await expect(annual.getByText('Annual report · FY2025', { exact: true })).toBeVisible();
   await expect(annual.getByRole('link', { name: 'Open report', exact: true })).toBeVisible();
-  await expect(page.locator('[data-facility-facts]')).toContainText('annual reports for 2025');
+  await expect(page.locator('[data-facility-facts]')).toContainText('Annual reports are available for 2025');
   expect(kinds).toEqual(['inspections', 'annual_reports', 'annual_reports']);
   const reports = page.getByRole('tab', { name: 'Reports', exact: true });
   await expect(reports).toHaveAttribute('aria-selected', 'true');

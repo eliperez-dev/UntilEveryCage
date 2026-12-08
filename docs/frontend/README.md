@@ -475,22 +475,24 @@ API schemas own supported fields. They are not additional roadmaps.
   dated fact as a third sentence. Ambiguous reports and duplicate species aliases
   cannot supply a narrative total. Keep existing verified 360-day volume ranges
   in their original units and periods; do not annualise them.
-  Full facility pages retain that factual opening and add a separate paragraph
-  of industry context plus an additional sourced practice description, followed
-  by a paragraph of useful facility facts when available. Context and practice
-  wording have at least three stable variations per supported activity. The ten
-  most frequently selected classified definitions have five narrative variations;
-  practice descriptions retain three. Practice
+  Full facility pages show a short category description, useful facility facts
+  when available, then one concise industry practice description. Omit the
+  repeated general introduction from the industry paragraph. Practice
+  wording has three stable variations per supported activity. Practice
   descriptions appear for every classified record; unclassified records do not
   acquire an invented activity. Descriptions stay scoped to the industry,
   species or named method, rather than assert a practice at the mapped site.
   Species-specific slaughter descriptions require affirmative slaughter facts;
   processing flags do not establish animals kept, slaughter methods or on-site
   killing. Frequency words such as `commonly` require supporting prevalence
-  evidence. Sources remain directly accessible below the bio.
-  Full-page details combine supported secondary activities, source-defined
-  volume bands, useful alternate names and exact source-reported operator
+  evidence. Source links stay in the dedicated record tabs, outside the bio.
+  Full-page details use plain wording for supported secondary activities,
+  estimated volume ranges, alternate names, grant dates and exact source-reported operator
   relationships. Inferred or conflicting connections do not name an operator.
+  Vary the first facility reference deterministically between its actual name
+  and “this facility,” then use pronouns for follow-on details. Preserve names
+  literally. Keep estimates explicit and preserve range bounds and periods;
+  grant dates do not become opening dates. Map popup wording stays unchanged.
   Released report years, inspection dates and document links reuse the existing
   report requests. Dates do not establish inspection findings, and a Column E
   document link does not supply pain counts or procedure descriptions. The

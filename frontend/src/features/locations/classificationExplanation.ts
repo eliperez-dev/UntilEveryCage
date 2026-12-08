@@ -200,7 +200,7 @@ export function recordActivityLabel(record: ClassificationRecord): string | unde
   return classificationLabel(leaf?.label ?? assignment?.leafLabel ?? preferred) || undefined;
 }
 
-export function classificationExplanation(record: ClassificationRecord, translate: (text: string) => string = text => text, locale = 'en') {
+export function classificationExplanation(record: ClassificationRecord, translate: (text: string) => string = text => text, locale = 'en', facilitySubject?: () => string) {
   const classes = aphisExplanationClasses(record);
   const nativeLabels = [record.sourceFacts?.nativeActivityLabel, record.activitySource, ...(record.taxonomy?.assignments.filter(item => supported(item.status) && item.method !== 'candidate').map(item => item.sourceLabel) ?? [])].filter(Boolean).join('; ');
   // The public guide does not define the legacy G/V courtesy codes. Explain
@@ -228,10 +228,11 @@ export function classificationExplanation(record: ClassificationRecord, translat
   // unrelated classification cannot turn a carrier into a slaughterhouse.
   let activityFact = '';
   if (!classes.length) {
-    if (species.length && products.length) activityFact = translate('The source lists slaughter of {species} and processing of {products}.');
-    else if (species.length) activityFact = translate('The source lists slaughter of {species}.');
-    else if (products.length) activityFact = translate('The source lists processing of {products}.');
+    if (species.length && products.length) activityFact = translate(facilitySubject ? '{facility} slaughters {species} and processes {products}.' : 'The source lists slaughter of {species} and processing of {products}.');
+    else if (species.length) activityFact = translate(facilitySubject ? '{facility} slaughters {species}.' : 'The source lists slaughter of {species}.');
+    else if (products.length) activityFact = translate(facilitySubject ? '{facility} processes {products}.' : 'The source lists processing of {products}.');
     activityFact = activityFact.replace('{species}', list(species.map(translate))).replace('{products}', list(products.map(translate)));
+    if (activityFact && facilitySubject) activityFact = activityFact.replace('{facility}', facilitySubject);
     if (!activityFact) {
       const leaves = supportedLeaves(record);
       const categories = record.taxonomy?.primaryCategories ?? [recordCategoryKey(record)];
@@ -267,8 +268,11 @@ export function classificationExplanation(record: ClassificationRecord, translat
         const breakdown = named.map(item => translate('{species}: {count}').replace('{count}', numbers.format(item.count)).replace('{species}', translate(speciesNames[speciesIdentity(item.species)]!)));
         const remaining = total - named.reduce((sum, item) => sum + item.count, 0);
         if (remaining > 0 && named.length) breakdown.push(translate('{count} other reported animals').replace('{count}', numbers.format(remaining)));
-        fact = translate(breakdown.length ? 'The fiscal year {year} report lists {count} animals: {breakdown}.' : 'The fiscal year {year} report lists {count} animals across the reported species.')
+        fact = translate(facilitySubject
+          ? breakdown.length ? '{facility} reported {count} animals in fiscal year {year}: {breakdown}.' : '{facility} reported {count} animals in fiscal year {year}.'
+          : breakdown.length ? 'The fiscal year {year} report lists {count} animals: {breakdown}.' : 'The fiscal year {year} report lists {count} animals across the reported species.')
           .replace('{year}', latest.fiscalYear).replace('{count}', numbers.format(total)).replace('{breakdown}', list(breakdown));
+        if (facilitySubject) fact = fact.replace('{facility}', facilitySubject);
         try { const url = new URL(latest.sourceUrl); if (url.protocol === 'https:') references.push({ label: 'Source report', href: url.href }); } catch { /* Source facts remain available separately. */ }
       }
     }

@@ -1903,5 +1903,22 @@
   "The live-animal trade needs animals to be born and raised before sale. Breeders provide that supply by maintaining breeding animals and rearing their offspring.": "活体动物贸易需要动物在出售前出生并被饲养。繁殖者通过保留繁殖动物和饲养其后代来提供这种供应。",
   "Moving animals for hire is a service within the live-animal trade. Carriers transport animals between the locations sending and receiving them.": "有偿运输动物是活体动物贸易中的一项服务。承运人在发送与接收动物的地点之间运输动物。",
   "Animals can be transported between breeding, keeping, sale and other uses. Commercial carriers undertake the journeys connecting those locations.": "动物可在繁殖、饲养、销售及其他用途之间被运输。商业承运人承担连接这些地点的运输。",
-  "Breeding combines the management of parent animals with the rearing of their offspring. This license class covers sales of animals bred and raised on the licensee’s premises.": "繁育包括管理亲本动物和饲养其后代。该许可证类别涵盖销售在持证者场所内繁育和饲养的动物。"
+  "Breeding combines the management of parent animals with the rearing of their offspring. This license class covers sales of animals bred and raised on the licensee’s premises.": "繁育包括管理亲本动物和饲养其后代。该许可证类别涵盖销售在持证者场所内繁育和饲养的动物。",
+  "This facility": "这家设施",
+  "It": "该设施",
+  "{facility} slaughters {species} and processes {products}.": "{facility}屠宰{species}，并加工{products}。",
+  "{facility} slaughters {species}.": "{facility}屠宰{species}。",
+  "{facility} processes {products}.": "{facility}加工{products}。",
+  "{facility} reported {count} animals in fiscal year {year}: {breakdown}.": "{facility}在{year}财年报告了{count}只动物：{breakdown}。",
+  "{facility} reported {count} animals in fiscal year {year}.": "{facility}在{year}财年报告了{count}只动物。",
+  "{facility} also carries out {activities}.": "{facility}还从事以下活动：{activities}。",
+  "It is also registered with APHIS as {activities}.": "该设施还在APHIS登记为{activities}。",
+  "An estimated {range} animals were slaughtered here in the last 360 days.": "估计过去360天内，这里屠宰了{range}只动物。",
+  "{facility} processes an estimated {range} pounds per month.": "{facility}每月加工量估计为{range}磅。",
+  "{facility} is operated by {operators}.": "{facility}由{operators}运营。",
+  "{facility} also goes by {names}.": "{facility}也称为{names}。",
+  "Its grant was issued on {date}.": "其许可于{date}签发。",
+  "Annual reports are available for {years}.": "可查看{years}年的年度报告。",
+  "Inspection reports are dated {dates}.": "检查报告的日期为{dates}。",
+  "Explanations accompanying the annual reports are available for {years}.": "可查看{years}年年度报告的附加说明。"
 }

@@ -1903,5 +1903,22 @@
   "The live-animal trade needs animals to be born and raised before sale. Breeders provide that supply by maintaining breeding animals and rearing their offspring.": "Voor de handel in levende dieren moeten dieren vóór verkoop worden geboren en grootgebracht. Fokkers leveren deze dieren door fokdieren te houden en hun nakomelingen groot te brengen.",
   "Moving animals for hire is a service within the live-animal trade. Carriers transport animals between the locations sending and receiving them.": "Dieren tegen betaling vervoeren is een dienst binnen de handel in levende dieren. Vervoerders brengen dieren van de verzendende naar de ontvangende locatie.",
   "Animals can be transported between breeding, keeping, sale and other uses. Commercial carriers undertake the journeys connecting those locations.": "Dieren kunnen worden vervoerd tussen fokkerij, houderij, verkoop en andere toepassingen. Commerciële vervoerders verzorgen de reizen die deze locaties verbinden.",
-  "Breeding combines the management of parent animals with the rearing of their offspring. This license class covers sales of animals bred and raised on the licensee’s premises.": "Fokken combineert de verzorging van ouderdieren met het grootbrengen van hun nakomelingen. Deze vergunningklasse omvat de verkoop van dieren die op het terrein van de vergunninghouder zijn gefokt en grootgebracht."
+  "Breeding combines the management of parent animals with the rearing of their offspring. This license class covers sales of animals bred and raised on the licensee’s premises.": "Fokken combineert de verzorging van ouderdieren met het grootbrengen van hun nakomelingen. Deze vergunningklasse omvat de verkoop van dieren die op het terrein van de vergunninghouder zijn gefokt en grootgebracht.",
+  "This facility": "Dit bedrijf",
+  "It": "Het bedrijf",
+  "{facility} slaughters {species} and processes {products}.": "{facility} slacht {species} en verwerkt {products}.",
+  "{facility} slaughters {species}.": "{facility} slacht {species}.",
+  "{facility} processes {products}.": "{facility} verwerkt {products}.",
+  "{facility} reported {count} animals in fiscal year {year}: {breakdown}.": "{facility} meldde {count} dieren voor boekjaar {year}: {breakdown}.",
+  "{facility} reported {count} animals in fiscal year {year}.": "{facility} meldde {count} dieren voor boekjaar {year}.",
+  "{facility} also carries out {activities}.": "{facility} voert ook deze activiteiten uit: {activities}.",
+  "It is also registered with APHIS as {activities}.": "Het bedrijf is ook bij APHIS geregistreerd als {activities}.",
+  "An estimated {range} animals were slaughtered here in the last 360 days.": "Hier zijn in de afgelopen 360 dagen naar schatting {range} dieren geslacht.",
+  "{facility} processes an estimated {range} pounds per month.": "{facility} verwerkt naar schatting {range} pond per maand.",
+  "{facility} is operated by {operators}.": "{facility} wordt geëxploiteerd door {operators}.",
+  "{facility} also goes by {names}.": "{facility} staat ook bekend als {names}.",
+  "Its grant was issued on {date}.": "De toelating is verleend op {date}.",
+  "Annual reports are available for {years}.": "Jaarverslagen zijn beschikbaar voor {years}.",
+  "Inspection reports are dated {dates}.": "De inspectierapporten zijn gedateerd op {dates}.",
+  "Explanations accompanying the annual reports are available for {years}.": "Toelichtingen bij de jaarverslagen zijn beschikbaar voor {years}."
 }

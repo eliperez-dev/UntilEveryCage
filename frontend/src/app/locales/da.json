@@ -1903,5 +1903,22 @@
   "The live-animal trade needs animals to be born and raised before sale. Breeders provide that supply by maintaining breeding animals and rearing their offspring.": "Handelen med levende dyr kræver, at dyr fødes og opdrættes før salg. Avlere leverer denne forsyning ved at holde avlsdyr og opdrætte deres afkom.",
   "Moving animals for hire is a service within the live-animal trade. Carriers transport animals between the locations sending and receiving them.": "Flytning af dyr mod betaling er en tjeneste i handelen med levende dyr. Transportører flytter dyr mellem de steder, der sender og modtager dem.",
   "Animals can be transported between breeding, keeping, sale and other uses. Commercial carriers undertake the journeys connecting those locations.": "Dyr kan transporteres mellem avl, hold, salg og andre anvendelser. Erhvervsmæssige transportører udfører rejserne, der forbinder stederne.",
-  "Breeding combines the management of parent animals with the rearing of their offspring. This license class covers sales of animals bred and raised on the licensee’s premises.": "Avl kombinerer pasningen af forældredyrene med opdrættet af deres afkom. Denne licensklasse omfatter salg af dyr, der er avlet og opdrættet på licensindehaverens område."
+  "Breeding combines the management of parent animals with the rearing of their offspring. This license class covers sales of animals bred and raised on the licensee’s premises.": "Avl kombinerer pasningen af forældredyrene med opdrættet af deres afkom. Denne licensklasse omfatter salg af dyr, der er avlet og opdrættet på licensindehaverens område.",
+  "This facility": "Dette anlæg",
+  "It": "Det",
+  "{facility} slaughters {species} and processes {products}.": "{facility} slagter {species} og forarbejder {products}.",
+  "{facility} slaughters {species}.": "{facility} slagter {species}.",
+  "{facility} processes {products}.": "{facility} forarbejder {products}.",
+  "{facility} reported {count} animals in fiscal year {year}: {breakdown}.": "{facility} indberettede {count} dyr for regnskabsåret {year}: {breakdown}.",
+  "{facility} reported {count} animals in fiscal year {year}.": "{facility} indberettede {count} dyr for regnskabsåret {year}.",
+  "{facility} also carries out {activities}.": "{facility} udfører også disse aktiviteter: {activities}.",
+  "It is also registered with APHIS as {activities}.": "Det er også registreret hos APHIS som {activities}.",
+  "An estimated {range} animals were slaughtered here in the last 360 days.": "Her blev der anslået slagtet {range} dyr i de seneste 360 dage.",
+  "{facility} processes an estimated {range} pounds per month.": "{facility} forarbejder anslået {range} pund om måneden.",
+  "{facility} is operated by {operators}.": "{facility} drives af {operators}.",
+  "{facility} also goes by {names}.": "{facility} er også kendt som {names}.",
+  "Its grant was issued on {date}.": "Godkendelsen blev udstedt den {date}.",
+  "Annual reports are available for {years}.": "Årsrapporter er tilgængelige for {years}.",
+  "Inspection reports are dated {dates}.": "Inspektionsrapporterne er dateret {dates}.",
+  "Explanations accompanying the annual reports are available for {years}.": "Forklaringer til årsrapporterne er tilgængelige for {years}."
 }

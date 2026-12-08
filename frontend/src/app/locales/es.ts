@@ -1585,6 +1585,23 @@ export const es = {
   "Breeding combines the management of parent animals with the rearing of their offspring. This license class covers sales of animals bred and raised on the licensee’s premises.": "La cría combina el manejo de los animales reproductores con la crianza de sus descendientes. Esta clase de licencia cubre la venta de animales criados en las instalaciones del titular.",
   "Moving animals for hire is a service within the live-animal trade. Carriers transport animals between the locations sending and receiving them.": "Trasladar animales a cambio de una remuneración es un servicio dentro del comercio de animales vivos. Los transportistas los trasladan entre los lugares que los envían y los que los reciben.",
   "Animals can be transported between breeding, keeping, sale and other uses. Commercial carriers undertake the journeys connecting those locations.": "Los animales pueden transportarse entre lugares de cría, tenencia, venta y otros usos. Los transportistas comerciales realizan los trayectos que conectan esos lugares.",
+  "This facility": "Este establecimiento",
+  "It": "El establecimiento",
+  "{facility} slaughters {species} and processes {products}.": "{facility} sacrifica {species} y procesa {products}.",
+  "{facility} slaughters {species}.": "{facility} sacrifica {species}.",
+  "{facility} processes {products}.": "{facility} procesa {products}.",
+  "{facility} reported {count} animals in fiscal year {year}: {breakdown}.": "{facility} declaró {count} animales en el ejercicio fiscal {year}: {breakdown}.",
+  "{facility} reported {count} animals in fiscal year {year}.": "{facility} declaró {count} animales en el ejercicio fiscal {year}.",
+  "{facility} also carries out {activities}.": "{facility} también realiza estas actividades: {activities}.",
+  "It is also registered with APHIS as {activities}.": "También está registrado en APHIS como {activities}.",
+  "An estimated {range} animals were slaughtered here in the last 360 days.": "Se estima que aquí se sacrificaron {range} animales en los últimos 360 días.",
+  "{facility} processes an estimated {range} pounds per month.": "{facility} procesa unas {range} libras al mes.",
+  "{facility} is operated by {operators}.": "{facility} está gestionado por {operators}.",
+  "{facility} also goes by {names}.": "{facility} también se conoce como {names}.",
+  "Its grant was issued on {date}.": "Su autorización se concedió el {date}.",
+  "Annual reports are available for {years}.": "Hay informes anuales de {years}.",
+  "Inspection reports are dated {dates}.": "Los informes de inspección tienen estas fechas: {dates}.",
+  "Explanations accompanying the annual reports are available for {years}.": "Hay explicaciones adjuntas a los informes anuales de {years}.",
 } satisfies Record<string, string>;
 export type TranslationKey = keyof typeof es;
 export type LocaleMessages = Record<TranslationKey, string>;
