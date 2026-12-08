@@ -158,7 +158,8 @@ The worker clears completed bodies and logs only kind and result. Contact
 expiry or deletion removes associated pending replies and status jobs.
 
 Post subscriptions are **default off**. Local implementation does not enable
-them on Render. Before opting in, apply `138_community_thread_subscriptions` to
+them on Render. Before deploying the new email-consent behavior, apply
+`138_community_thread_subscriptions` and `139_community_email_consent_lifetime` to
 the restricted intake database. Grant the restricted runtime role
 `SELECT,INSERT,UPDATE,DELETE` on `uec.community_thread_subscriptions`,
 `uec.community_thread_events`, `uec.community_thread_mail` and
@@ -181,8 +182,11 @@ submission mail has priority. Startup validates the new restricted-role grants.
 
 The same background task groups new approved replies for ten minutes, with at
 most 100 digest jobs materialized per pass and one pending digest per follower.
-Pending confirmation expires after 24 hours; confirmed follows expire 180 days
-after explicit confirmation. Worker and explicit maintenance prune expired
+Pending confirmation expires after 24 hours; new confirmed follows last until
+opt-out, erasure or provider suppression. New status-email permissions require
+`email_consent_version=until-opt-out-v1` and retain their contact until opt-out;
+raw payload and tracking still expire after 180 days. Migration 139 never
+extends an existing permission. Worker and explicit maintenance prune expired
 follows, mail and seven-day event/webhook metadata. Actual sends reserve budget,
 attempt and an immutable payload before networking, use a 30-second lease,
 at most five attempts, and a fixed retry deadline within 24 hours. Completed

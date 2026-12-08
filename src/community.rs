@@ -196,7 +196,7 @@ impl CommunityConfig {
     pub async fn validate_email_schema(&self, pool: Option<&deadpool_postgres::Pool>) -> Result<(), &'static str> {
         if self.email.is_none() { return Ok(()); }
         let client = pool.ok_or("community_email_pool_missing")?.get().await.map_err(|_| "community_email_pool_unavailable")?;
-        client.query("SELECT c.email_updates, o.id,o.budget_defer_allowed,b.attempts FROM uec.community_submission_contacts c CROSS JOIN uec.community_email_outbox o CROSS JOIN uec.community_email_send_budget b LIMIT 0", &[])
+        client.query("SELECT c.email_updates,c.consent_version, o.id,o.budget_defer_allowed,b.attempts FROM uec.community_submission_contacts c CROSS JOIN uec.community_email_outbox o CROSS JOIN uec.community_email_send_budget b LIMIT 0", &[])
             .await.map_err(|_| "community_email_migration_missing")?;
         let writes: bool = client.query_one("SELECT has_table_privilege('uec.community_email_outbox', 'INSERT') AND has_table_privilege('uec.community_email_outbox', 'UPDATE') AND has_table_privilege('uec.community_email_outbox', 'DELETE') AND has_table_privilege('uec.community_email_send_budget','SELECT') AND has_table_privilege('uec.community_email_send_budget','INSERT') AND has_table_privilege('uec.community_email_send_budget','UPDATE') AND has_table_privilege('uec.community_email_send_budget','DELETE')", &[])
             .await.map_err(|_| "community_email_outbox_permissions")?.get(0);
@@ -290,6 +290,7 @@ pub struct SubmissionInput {
     pub contact_email: Option<String>,
     #[serde(default)]
     pub email_updates: bool,
+    pub email_consent_version: Option<String>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub thread_updates: bool,
     pub email_locale: Option<String>,
@@ -388,6 +389,10 @@ fn validate(input: &SubmissionInput) -> Result<(), &'static str> {
     }
     if input.thread_updates && (!input.email_updates || input.contact_email.is_none() || !input.publication_consent || !matches!(input.kind.as_str(), "general"|"facility"|"evidence"|"reply")) { return Err("thread updates require a public post and email follow-up"); }
     if input.email_locale.as_deref().is_some_and(|locale| !subscriptions::valid_locale(locale)) { return Err("email locale is invalid"); }
+    if input.email_consent_version.as_deref().is_some_and(|v| v != "until-opt-out-v1")
+        || (input.email_consent_version.is_some() && (!input.email_updates || input.contact_email.is_none())) {
+        return Err("email consent requires email follow-up and a supported consent version");
+    }
     if input.email_updates && input.contact_email.is_none() {
         return Err("email_updates requires contact_email");
     }
@@ -532,7 +537,7 @@ fn validate(input: &SubmissionInput) -> Result<(), &'static str> {
 fn restricted_claim(input: &SubmissionInput) -> Result<Value, serde_json::Error> {
     let mut claim = serde_json::to_value(input)?;
     if let Some(fields) = claim.as_object_mut() {
-        fields.retain(|name, value| !matches!(name.as_str(), "contact_email" | "email_updates" | "thread_updates" | "email_locale") && !value.is_null());
+        fields.retain(|name, value| !matches!(name.as_str(), "contact_email" | "email_updates" | "email_consent_version" | "thread_updates" | "email_locale") && !value.is_null());
         if fields.get("country_code").and_then(Value::as_str) == Some("unknown") {
             fields.remove("country_code");
         }
@@ -714,7 +719,7 @@ async fn expire_retained_data(
         .map_err(|_| ())?;
     let old_contacts = tx
         .execute(
-            "DELETE FROM uec.community_submission_contacts c USING uec.community_submissions s WHERE c.submission_id=s.submission_id AND s.created_at<now()-($1::bigint*interval '1 day')",
+            "DELETE FROM uec.community_submission_contacts c USING uec.community_submissions s WHERE c.submission_id=s.submission_id AND c.expires_at IS NOT NULL AND s.created_at<now()-($1::bigint*interval '1 day')",
             &[&retention_days],
         )
         .await
@@ -734,7 +739,7 @@ async fn expire_retained_data(
     .map_err(|_| ())?;
     let submissions = tx
         .execute(
-            "UPDATE uec.community_submissions s SET status=CASE WHEN s.status='published' AND EXISTS(SELECT 1 FROM uec.community_contributions c WHERE c.submission_id=s.submission_id AND c.state='published') THEN 'published' ELSE 'removed' END,claim='{}'::jsonb,receipt_secret_sha256=NULL,linked_source_record_id=NULL,linked_release_id=NULL,updated_at=now() WHERE created_at<now()-($1::bigint*interval '1 day') AND claim<>'{}'::jsonb",
+            "UPDATE uec.community_submissions s SET status=CASE WHEN s.status NOT IN ('restricted','removed') AND EXISTS(SELECT 1 FROM uec.community_submission_contacts contact WHERE contact.submission_id=s.submission_id AND contact.expires_at IS NULL AND contact.email_updates) THEN s.status WHEN s.status='published' AND EXISTS(SELECT 1 FROM uec.community_contributions c WHERE c.submission_id=s.submission_id AND c.state='published') THEN 'published' ELSE 'removed' END,claim='{}'::jsonb,receipt_secret_sha256=NULL,linked_source_record_id=NULL,linked_release_id=NULL,updated_at=now() WHERE created_at<now()-($1::bigint*interval '1 day') AND claim<>'{}'::jsonb",
             &[&retention_days],
         )
         .await
@@ -793,7 +798,7 @@ async fn create_moderator_submission(
     let claim=match restricted_claim(&request.submission){Ok(value)=>value,Err(_)=>return unavailable()};
     // Do not retain a digest of the private email address. Exact retries compare
     // any supplied address against the separately retained contact below.
-    let fingerprint=digest(json!([request.request_id,actor.id,claim,request.submission.email_updates,request.submission.thread_updates,request.submission.email_locale,request.submission.contact_email.is_some()]).to_string().as_bytes());
+    let fingerprint=digest(json!([request.request_id,actor.id,claim,request.submission.email_updates,request.submission.email_consent_version,request.submission.thread_updates,request.submission.email_locale,request.submission.contact_email.is_some()]).to_string().as_bytes());
     let author=ModeratorSubmission{request_id:request.request_id,actor,fingerprint};
     store_submission(api,cs,request.submission,Some(author)).await
 }
@@ -820,7 +825,7 @@ async fn store_submission(api:ApiState,cs:CommunityState,input:SubmissionInput,a
         return unavailable();
     }
     if let Some(author)=&author {
-        let previous=tx.query_opt("SELECT s.status,s.moderator_operator_id,s.moderator_request_sha256::text,s.claim<>'{}'::jsonb,c.email FROM uec.community_submissions s LEFT JOIN uec.community_submission_contacts c ON c.submission_id=s.submission_id AND c.expires_at>now() WHERE s.submission_id=$1 FOR UPDATE OF s",&[&author.request_id]).await;
+        let previous=tx.query_opt("SELECT s.status,s.moderator_operator_id,s.moderator_request_sha256::text,s.claim<>'{}'::jsonb,c.email FROM uec.community_submissions s LEFT JOIN uec.community_submission_contacts c ON c.submission_id=s.submission_id AND (c.expires_at IS NULL OR c.expires_at>now()) WHERE s.submission_id=$1 FOR UPDATE OF s",&[&author.request_id]).await;
         match previous {
             Ok(Some(previous))=>{
                 let contact:Option<String>=previous.get(4);
@@ -897,7 +902,7 @@ async fn store_submission(api:ApiState,cs:CommunityState,input:SubmissionInput,a
     }
     if let Some(address) = input.contact_email.as_deref() {
         let stored = if cs.config.email.is_some() {
-            tx.execute("INSERT INTO uec.community_submission_contacts(submission_id,email,expires_at,email_updates) VALUES($1,$2,now()+($3::bigint*interval '1 day'),$4)", &[&submission_id,&address,&cs.config.contact_retention_days,&input.email_updates]).await
+            tx.execute("INSERT INTO uec.community_submission_contacts(submission_id,email,expires_at,email_updates,consent_version) VALUES($1,$2,CASE WHEN $5::text='until-opt-out-v1' THEN NULL ELSE now()+($3::bigint*interval '1 day') END,$4,COALESCE($5::text,'legacy-180-day-v1'))", &[&submission_id,&address,&cs.config.contact_retention_days,&input.email_updates,&input.email_consent_version]).await
         } else {
             tx.execute("INSERT INTO uec.community_submission_contacts(submission_id,email,expires_at) VALUES($1,$2,now()+($3::bigint*interval '1 day'))", &[&submission_id,&address,&cs.config.contact_retention_days]).await
         };
@@ -1354,6 +1359,7 @@ mod tests {
             page_url: None,
             contact_email: None,
             email_updates: false,
+            email_consent_version: None,
             thread_updates: false,
             email_locale: None,
             consent: true,

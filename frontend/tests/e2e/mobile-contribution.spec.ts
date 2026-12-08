@@ -142,7 +142,7 @@ test('core fields stay visible and optional Evidence fields are disclosed separa
   await expect(page.locator('textarea[name=additional_sources]')).toBeVisible();
   await expect(page.locator('textarea[name=private_note]')).toBeVisible();
   await expect(page.locator('input[name=observed_on]')).toBeVisible();
-  await expect(page.locator('#contact-help')).toHaveText('Your email stays private and is kept for up to 180 days for submission status updates and private moderator follow-ups. No spam or promotions. You can stop these emails at any time using the link in an email.');
+  await expect(page.locator('#contact-help')).toHaveText('Your email stays private. We keep it for submission updates and private moderator follow-ups until you stop those emails. No spam or promotions. Use the link in an email to stop them.');
   await page.getByLabel(/Post my contribution to the community board/).check();
   await expect(page.locator('input[name=title]')).toHaveAttribute('required');
   await expect(page.locator('textarea[name=description]')).toHaveAttribute('required');

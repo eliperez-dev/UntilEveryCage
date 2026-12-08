@@ -89,7 +89,7 @@ export function buildIntakePayload(kind: SubmissionKind, draft: IntakeDraft, ema
     ...(['facility', 'evidence'].includes(kind) && text(draft.observedOn) ? { observed_on: draft.observedOn } : {}),
     ...(text(draft.description) ? { description: draft.description.trim() } : {}),
     ...(threadUpdatesEnabled && emailUpdatesEnabled && draft.threadUpdates && draft.publicationConsent && ['general','facility','evidence'].includes(kind) && text(draft.contactEmail) ? {thread_updates:true as const,email_locale:locale} : {}),
-    ...(text(draft.contactEmail) ? { contact_email: draft.contactEmail.trim(), ...(emailUpdatesEnabled ? { email_updates: true as const } : {}) } : {}),
+    ...(text(draft.contactEmail) ? { contact_email: draft.contactEmail.trim(), ...(emailUpdatesEnabled ? { email_updates: true as const, email_consent_version: 'until-opt-out-v1' as const } : {}) } : {}),
     ...(kind === 'bug' ? { reproduction_steps: draft.reproductionSteps.trim(),
       ...(text(draft.expectedBehavior) ? { expected_behavior: draft.expectedBehavior.trim() } : {}),
       ...(text(draft.pageUrl) ? { page_url: draft.pageUrl.trim() } : {}) } : {}),

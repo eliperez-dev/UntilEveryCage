@@ -65,7 +65,7 @@ pub(super) async fn queue(State(api): State<ApiState>, Extension(cs): Extension<
     let pattern = if search.is_empty() { None } else { Some(format!("%{}%", search.replace('\\',"\\\\").replace('%',"\\%").replace('_',"\\_"))) };
     let Ok(mut client) = pool(&api).await else { return unavailable(); };
     let Ok(tx) = client.build_transaction().isolation_level(IsolationLevel::RepeatableRead).read_only(true).start().await else { return unavailable(); };
-    let contact = if cs.config.email.is_some() { "s.status NOT IN ('restricted','removed') AND s.claim <> '{}'::jsonb AND EXISTS (SELECT 1 FROM uec.community_submission_contacts c WHERE c.submission_id=s.submission_id AND c.email_updates AND c.expires_at>now())" } else { "false" };
+    let contact = if cs.config.email.is_some() { "s.status NOT IN ('restricted','removed') AND EXISTS (SELECT 1 FROM uec.community_submission_contacts c WHERE c.submission_id=s.submission_id AND c.email_updates AND (c.expires_at IS NULL OR c.expires_at>now()))" } else { "false" };
     let direction = if sort == "newest" { "DESC" } else { "ASC" };
     let comparison = if sort == "newest" { "<" } else { ">" };
     let version=revisions::VERSION;

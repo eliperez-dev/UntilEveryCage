@@ -32,6 +32,7 @@ export type ContributionDraft = Readonly<{
   page_url?: string;
   contact_email?: string;
   email_updates?: true;
+  email_consent_version?: 'until-opt-out-v1';
   thread_updates?: true;
   email_locale?: string;
   consent: true;
@@ -271,7 +272,7 @@ async function request<T>(fetcher: FetchLike, path: string, init: RequestInit, p
 }
 export function validateContributionDraft(draft: ContributionDraft, requirePrimaryActivity = true): void {
   if(draft.kind!=='report'&&(draft.target_contribution_id!==undefined||draft.report_reason!==undefined))throw new CommunityError('invalid','Community report fields require a report.');
-  if(draft.kind==='report'){const allowed=new Set(['kind','target_contribution_id','report_reason','description','consent','contact_email','email_updates','publication_consent']);if(!draft.target_contribution_id||!UUID.test(draft.target_contribution_id)||!['privacy','abuse','incorrect','other'].includes(draft.report_reason??'')||!draft.description?.trim()||new TextEncoder().encode(draft.description).length>2000||draft.publication_consent||Object.entries(draft).some(([key,value])=>value!==undefined&&!allowed.has(key)))throw new CommunityError('invalid','Reports need a public post, reason and private explanation.');}
+  if(draft.kind==='report'){const allowed=new Set(['kind','target_contribution_id','report_reason','description','consent','contact_email','email_updates','email_consent_version','publication_consent']);if(!draft.target_contribution_id||!UUID.test(draft.target_contribution_id)||!['privacy','abuse','incorrect','other'].includes(draft.report_reason??'')||!draft.description?.trim()||new TextEncoder().encode(draft.description).length>2000||draft.publication_consent||Object.entries(draft).some(([key,value])=>value!==undefined&&!allowed.has(key)))throw new CommunityError('invalid','Reports need a public post, reason and private explanation.');}
   if (draft.publication_consent && !['evidence', 'facility', 'general', 'reply'].includes(draft.kind)) throw new CommunityError('invalid', 'Only community posts and replies can be published to the community board.');
   if (draft.publication_consent && draft.kind === 'evidence' && (!draft.title?.trim() || !draft.description?.trim())) throw new CommunityError('invalid', 'Public evidence needs a title and explanation.');
   if ((draft.title?.length ?? 0) > 160 || (draft.private_note?.length ?? 0) > 2000 || (draft.source_urls?.length ?? 0) > 8) throw new CommunityError('invalid', 'Shorten the contribution details or source list.');
@@ -283,6 +284,7 @@ export function validateContributionDraft(draft: ContributionDraft, requirePrima
   if (draft.kind !== 'bug' && (draft.expected_behavior !== undefined || draft.reproduction_steps !== undefined || draft.page_url !== undefined)) throw new CommunityError('invalid', 'Bug report fields require a bug report.');
   if (draft.page_url) safeHttpUrl(draft.page_url, 1000);
   if (draft.thread_updates && (!draft.email_updates || !draft.contact_email || !draft.publication_consent || !["general","facility","evidence","reply"].includes(draft.kind))) throw new CommunityError("invalid", "Enter an email address for updates.");
+  if (draft.email_consent_version && (draft.email_consent_version !== 'until-opt-out-v1' || !draft.email_updates || !draft.contact_email)) throw new CommunityError('invalid', 'Enter an email address for updates.');
   if (draft.email_updates && !draft.contact_email) throw new CommunityError('invalid', 'Enter an email address for updates.');
   if (draft.contact_email !== undefined && (draft.contact_email.length > 254 || !/^[^\s@]+@[^\s@]+$/.test(draft.contact_email))) throw new CommunityError('invalid', 'Enter a valid email address or leave it blank.');
   if (draft.target_record_id && !UUID.test(draft.target_record_id)) throw new CommunityError('invalid', 'Enter a valid record identifier.');

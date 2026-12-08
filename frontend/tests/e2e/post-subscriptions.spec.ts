@@ -23,7 +23,7 @@ for(const width of [390,1280]) for(const optOut of [false,true]) test(`post foll
   await page.getByRole('checkbox',{name:/permission to share/}).check();
   await page.getByRole('button',{name:'Send for review',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Contribution received',exact:true})).toBeVisible();
-  expect(submitted).toMatchObject({contact_email:'synthetic@example.test',email_updates:true});
+  expect(submitted).toMatchObject({contact_email:'synthetic@example.test',email_updates:true,email_consent_version:'until-opt-out-v1'});
   if(optOut)expect(submitted).not.toHaveProperty('thread_updates');else expect(submitted).toMatchObject({thread_updates:true,email_locale:'en'});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });

@@ -206,8 +206,16 @@ They support the same moderated replies, reports, removal and thread controls.
 An optional country scopes regional discussions; untagged discussions remain global.
 They do not appear on facility pages or mutate the curated dataset.
 
-The approved operating periods are 180 days from submission for private payload,
-contact email and tracking. Approved public versions have no routine expiry.
+The approved operating periods are 180 days from submission for private payload
+and tracking. New, explicitly disclosed status/follow-up email permissions and
+confirmed public-reply follows last until opt-out. The maintainer approved this
+separation on 2026-12-07. Migration 139 preserves existing contact/follow deadlines;
+older clients without `email_consent_version=until-opt-out-v1` still receive bounded
+contact retention. Approved public versions have no routine expiry.
+After private payload expiry, an opted-in contact retains only the minimal
+submission reference/status needed for moderator follow-up, not its raw claim or
+tracking credential. Each email permission is independent: opting out of one
+does not revoke the other, and no address or pending mail remains once both end.
 The approved global caps are 200 new submissions per UTC database day and 2,000
 waiting/held submissions. Moderators see a warning in the last 30 days before
 private payload expiry. Migration 132 extends retained pre-launch contacts and
@@ -223,9 +231,10 @@ Confirmed thread follows are a separate, default-off capability. New public-post
 and reply forms show a checked follow option only after email follow-up is enabled
 and an address is entered. Visitors can uncheck it independently of status emails.
 Activation requires an explicit mailbox confirmation. Pending requests expire
-after 24 hours; confirmed subscriptions expire 180 days after confirmation,
-without extension from passive delivery or repeated confirmation. A retained
-private receipt and opted-in contact can request a fresh confirmation after expiry.
+after 24 hours; newly confirmed subscriptions continue until unsubscribe,
+erasure or provider suppression. Legacy confirmed permissions keep their
+original deadline without extension from passive delivery or repeated confirmation.
+A retained private receipt and opted-in contact can request a fresh confirmation.
 One confirmed subscription per mailbox/thread prevents duplicate delivery.
 
 Only newly approved replies generate notices, grouped over ten minutes. Private
@@ -235,7 +244,7 @@ Unsubscribe erases that follow and its jobs without changing the public post,
 tracking or separate status-email contact. Removing/restricting an originating
 submission or root erases affected follows/jobs; routine intake expiry does not
 erase an independently confirmed follow or approved public version. Signed
-provider complaints/bounces cancel follows for the affected mailbox. Completed
+provider complaints/bounces cancel both email permissions for the affected mailbox. Completed
 jobs clear message bodies immediately; notification/event metadata expires within
 seven days, and pending work remains bounded by subscription and retry expiry.
 Subscribers, their addresses and the threads they follow remain restricted.

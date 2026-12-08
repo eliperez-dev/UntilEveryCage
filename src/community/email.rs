@@ -139,7 +139,7 @@ pub(super) async fn enqueue(
          SELECT $1::uuid, $2::uuid, CASE WHEN $3::text = 'reviewer_alert' THEN NULL ELSE $2::uuid END, $3::text, $4::text, true
          WHERE $3 = 'reviewer_alert' OR EXISTS (
              SELECT 1 FROM uec.community_submission_contacts
-             WHERE submission_id = $2 AND email_updates AND expires_at > now()
+             WHERE submission_id = $2 AND email_updates AND (expires_at IS NULL OR expires_at > now())
          )
          ON CONFLICT (id) DO NOTHING",
         &[&id, &submission, &kind, &content],
@@ -204,7 +204,7 @@ pub(super) async fn reply(
         .query_opt(
             "SELECT 1 FROM uec.community_submissions
          WHERE submission_id = $1 AND status NOT IN ('restricted','removed')
-          AND claim <> '{}'::jsonb FOR UPDATE",
+          AND (claim <> '{}'::jsonb OR EXISTS (SELECT 1 FROM uec.community_submission_contacts c WHERE c.submission_id=uec.community_submissions.submission_id AND c.email_updates AND c.expires_at IS NULL)) FOR UPDATE",
             &[&submission],
         )
         .await;
@@ -275,7 +275,7 @@ pub(super) async fn reserve_budget(tx: &deadpool_postgres::Transaction<'_>, conf
 async fn reserve_next(pool:&deadpool_postgres::Pool,config:&Config)->Result<Reserved,()> {
     let mut client=pool.get().await.map_err(|_|())?;
     let tx=client.transaction().await.map_err(|_|())?;
-    let row=tx.query_opt("SELECT o.id,o.attempts,o.kind,c.email FROM uec.community_email_outbox o JOIN uec.community_submissions s USING(submission_id) LEFT JOIN uec.community_submission_contacts c ON c.submission_id=o.contact_submission_id AND c.email_updates AND c.expires_at>clock_timestamp() WHERE o.finished_at IS NULL AND o.attempts<5 AND o.next_attempt_at<=clock_timestamp() AND o.expires_at>clock_timestamp() AND s.status NOT IN ('restricted','removed') AND s.claim<>'{}'::jsonb ORDER BY (o.kind='reviewer_alert'),o.next_attempt_at,o.id LIMIT 1 FOR UPDATE OF s SKIP LOCKED",&[]).await.map_err(|_|())?;
+    let row=tx.query_opt("SELECT o.id,o.attempts,o.kind,c.email FROM uec.community_email_outbox o JOIN uec.community_submissions s USING(submission_id) LEFT JOIN uec.community_submission_contacts c ON c.submission_id=o.contact_submission_id AND c.email_updates AND (c.expires_at IS NULL OR c.expires_at>clock_timestamp()) WHERE o.finished_at IS NULL AND o.attempts<5 AND o.next_attempt_at<=clock_timestamp() AND o.expires_at>clock_timestamp() AND s.status NOT IN ('restricted','removed') AND (s.claim<>'{}'::jsonb OR (o.kind<>'reviewer_alert' AND c.expires_at IS NULL AND c.email_updates)) ORDER BY (o.kind='reviewer_alert'),o.next_attempt_at,o.id LIMIT 1 FOR UPDATE OF s SKIP LOCKED",&[]).await.map_err(|_|())?;
     let Some(row)=row else{return Ok(Reserved::Idle)};
     let id:Uuid=row.get(0);let previous:i32=row.get(1);
     if tx.query_opt("SELECT id FROM uec.community_email_outbox WHERE id=$1 AND attempts=$2 AND finished_at IS NULL AND next_attempt_at<=clock_timestamp() AND expires_at>clock_timestamp() FOR UPDATE SKIP LOCKED",&[&id,&previous]).await.map_err(|_|())?.is_none(){return Ok(Reserved::Idle)}
@@ -295,7 +295,7 @@ async fn reserve_next(pool:&deadpool_postgres::Pool,config:&Config)->Result<Rese
     Ok(Reserved::Ready{id,attempt})
 }
 
-async fn deliver_next(pool:&deadpool_postgres::Pool,http:&reqwest::Client,config:&Config,endpoint:&str)->Result<bool,()> {
+pub(super) async fn deliver_next(pool:&deadpool_postgres::Pool,http:&reqwest::Client,config:&Config,endpoint:&str)->Result<bool,()> {
     let (id,attempt)=match reserve_next(pool,config).await? {
         Reserved::Idle=>return Ok(false),Reserved::Processed=>return Ok(true),Reserved::Ready{id,attempt}=>(id,attempt),
     };
@@ -303,7 +303,7 @@ async fn deliver_next(pool:&deadpool_postgres::Pool,http:&reqwest::Client,config
     let tx=client.transaction().await.map_err(|_|())?;
     // Recheck eligibility after reserving, then retain the submission/outbox
     // locks during the bounded send. Unsubscribe/removal uses this lock order.
-    let row=tx.query_opt("SELECT o.submission_id,o.kind,o.content,c.email,o.budget_defer_allowed FROM uec.community_email_outbox o JOIN uec.community_submissions s USING(submission_id) LEFT JOIN uec.community_submission_contacts c ON c.submission_id=o.contact_submission_id AND c.email_updates AND c.expires_at>clock_timestamp() WHERE o.id=$1 AND o.attempts=$2 AND o.finished_at IS NULL AND o.expires_at>clock_timestamp() AND s.status NOT IN ('restricted','removed') AND s.claim<>'{}'::jsonb FOR UPDATE OF s",&[&id,&attempt]).await.map_err(|_|())?;
+    let row=tx.query_opt("SELECT o.submission_id,o.kind,o.content,c.email,o.budget_defer_allowed FROM uec.community_email_outbox o JOIN uec.community_submissions s USING(submission_id) LEFT JOIN uec.community_submission_contacts c ON c.submission_id=o.contact_submission_id AND c.email_updates AND (c.expires_at IS NULL OR c.expires_at>clock_timestamp()) WHERE o.id=$1 AND o.attempts=$2 AND o.finished_at IS NULL AND o.expires_at>clock_timestamp() AND s.status NOT IN ('restricted','removed') AND (s.claim<>'{}'::jsonb OR (o.kind<>'reviewer_alert' AND c.expires_at IS NULL AND c.email_updates)) FOR UPDATE OF s",&[&id,&attempt]).await.map_err(|_|())?;
     let Some(row)=row else{return Ok(true)};
     if tx.query_opt("SELECT id FROM uec.community_email_outbox WHERE id=$1 AND attempts=$2 AND finished_at IS NULL AND expires_at>clock_timestamp() FOR UPDATE",&[&id,&attempt]).await.map_err(|_|())?.is_none(){return Ok(true)}
     let reference:Uuid=row.get(0);let kind:String=row.get(1);let content:Option<String>=row.get(2);let contact:Option<String>=row.get(3);

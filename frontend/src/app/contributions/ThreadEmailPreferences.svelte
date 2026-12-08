@@ -26,7 +26,7 @@
 <section class="thread-preferences">
   <h1>{tr('Email preferences', $language)}</h1>
   {#if done}
-    <p role="status">{tr(action === 'confirm' ? 'Post updates are now enabled for up to 180 days.' : 'Updates to this post have been stopped.', $language)}</p>
+    <p role="status">{tr(action === 'confirm' ? 'Post updates are now enabled until you unsubscribe.' : 'Updates to this post have been stopped.', $language)}</p>
   {:else if !valid || expired}
     <p role="alert">{tr('This post updates link is invalid or expired.', $language)}</p>
     <a href="#/contribution-status">{tr('Track submission', $language)}</a>

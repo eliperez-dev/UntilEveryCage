@@ -702,7 +702,10 @@ When capabilities enable post subscriptions, public-post and reply forms reveal
 checked for a new draft; hiding/revealing it while editing preserves an explicit
 opt-out. Clearing the email or public-posting consent excludes subscription fields
 from submission. Private reports never offer it. Explain mailbox confirmation
-and the 180-day period beside the option and on the received confirmation.
+and that follows continue until unsubscribe beside the option and on the received
+confirmation. New status/follow-up email disclosures also say until opt-out and
+send the explicit `until-opt-out-v1` consent version. Private content and tracking
+keep their separate 180-day deadline; earlier email permissions are not renewed.
 Preference links render explicit Confirm post updates / Stop post updates actions;
 opening the link alone never mutates consent. After success remove its secret
 from the address bar. Email and thread links preserve the selected language.

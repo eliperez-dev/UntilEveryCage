@@ -238,10 +238,10 @@
       <input name="contact_email" bind:value={draft.contactEmail} type="email" maxlength="254" autocomplete="email"
         aria-invalid={errors.contactEmail ? 'true' : undefined} aria-describedby={errors.contactEmail ? 'contact-help contact-error' : 'contact-help'} />
     </label>
-    <p id="contact-help" class="field-help">{tr('Your email stays private and is kept for up to 180 days for submission status updates and private moderator follow-ups. No spam or promotions. You can stop these emails at any time using the link in an email.', $language)}</p>
+    <p id="contact-help" class="field-help">{tr('Your email stays private. We keep it for submission updates and private moderator follow-ups until you stop those emails. No spam or promotions. Use the link in an email to stop them.', $language)}</p>
     {#if threadUpdatesEnabled && emailUpdatesEnabled && publicPost && draft.contactEmail.trim()}
       <label class="consent"><input name="thread_updates" type="checkbox" bind:checked={draft.threadUpdates} /><span>{tr('Subscribe to public replies to this post', $language)}</span></label>
-      <p class="field-help">{tr('Confirm by email to follow this post for up to 180 days.', $language)}</p>
+      <p class="field-help">{tr('Confirm by email to follow this post until you unsubscribe.', $language)}</p>
     {/if}
     {#if errors.contactEmail}<span id="contact-error" class="field-error" role="alert">{tr(errors.contactEmail, $language)}</span>{/if}
   </div>

@@ -28,7 +28,7 @@
       return;
     }
     busy=true;onbusychange?.(true);
-    try { const payload:ContributionDraft={kind:'reply',parent_contribution_id:parentId,description:message.trim(),publication_consent:true,consent:true,...(username.trim()?{public_username:username.trim()}:{}),...(email.trim()?{contact_email:email.trim(),...(emailUpdates?{email_updates:true as const}:{}),...(emailUpdates&&threadUpdatesEnabled&&threadUpdates?{thread_updates:true as const,email_locale:$language}:{})}:{})};if(submitOverride)await submitOverride(payload);else receipt=await repository.submit(payload); }
+    try { const payload:ContributionDraft={kind:'reply',parent_contribution_id:parentId,description:message.trim(),publication_consent:true,consent:true,...(username.trim()?{public_username:username.trim()}:{}),...(email.trim()?{contact_email:email.trim(),...(emailUpdates?{email_updates:true as const,email_consent_version:'until-opt-out-v1' as const}:{}),...(emailUpdates&&threadUpdatesEnabled&&threadUpdates?{thread_updates:true as const,email_locale:$language}:{})}:{})};if(submitOverride)await submitOverride(payload);else receipt=await repository.submit(payload); }
     catch(cause){if(cause instanceof CommunityError&&cause.category==='closed')closed=true;error=cause instanceof CommunityError?cause.message:'Your reply could not be sent. Try again.';}
     finally{busy=false;onbusychange?.(false);}
   }
@@ -51,7 +51,7 @@
     <div class="reply-confirmation" role="status">
       <h2 id="reply-heading">{tr('Reply sent for review', $language)}</h2>
       <p>{tr('Your reply will appear here after moderator approval.', $language)}</p>
-      {#if receipt.thread_updates_pending}<p class="help">{tr('Confirm by email to follow this post for up to 180 days.', $language)}</p>{/if}
+      {#if receipt.thread_updates_pending}<p class="help">{tr('Confirm by email to follow this post until you unsubscribe.', $language)}</p>{/if}
       <div class="receipt-actions">
         <a class="primary" href={trackingHref(receipt, returnMapHref)}>{tr('Track reply', $language)}</a>
         <button type="button" onclick={copy}>{tr(copied ? 'Copied' : 'Copy tracking link', $language)}</button>
@@ -104,10 +104,10 @@
             <input name="reply_email" type="email" maxlength="254" autocomplete="email" bind:value={email}
               aria-invalid={errors.email ? 'true' : undefined} aria-describedby={errors.email ? 'reply-email-help reply-email-error' : 'reply-email-help'} />
           </label>
-          <p class="help" id="reply-email-help">{tr('Your email stays private and is kept for up to 180 days for submission status updates and private moderator follow-ups. No spam or promotions. You can stop these emails at any time using the link in an email.', $language)}</p>
+          <p class="help" id="reply-email-help">{tr('Your email stays private. We keep it for submission updates and private moderator follow-ups until you stop those emails. No spam or promotions. Use the link in an email to stop them.', $language)}</p>
           {#if threadUpdatesEnabled && emailUpdates && email.trim()}
             <label class="permission"><input name="thread_updates" type="checkbox" bind:checked={threadUpdates} /><span>{tr('Subscribe to public replies to this post', $language)}</span></label>
-            <p class="help">{tr('Confirm by email to follow this post for up to 180 days.', $language)}</p>
+            <p class="help">{tr('Confirm by email to follow this post until you unsubscribe.', $language)}</p>
           {/if}
           {#if errors.email}<p class="error" id="reply-email-error" role="alert">{tr(errors.email, $language)}</p>{/if}
         </div>

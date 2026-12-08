@@ -28,7 +28,7 @@ pub(super) fn routes() -> Router<ApiState> {
 pub(super) async fn validate_schema(
     client: &deadpool_postgres::Client,
 ) -> Result<(), &'static str> {
-    client.query("SELECT s.id,e.seq,m.message,w.event_id FROM uec.community_thread_subscriptions s CROSS JOIN uec.community_thread_events e CROSS JOIN uec.community_thread_mail m CROSS JOIN uec.community_thread_webhooks w LIMIT 0", &[]).await.map_err(|_|"community_subscription_migration_missing")?;
+    client.query("SELECT s.id,s.consent_version,e.seq,m.message,w.event_id FROM uec.community_thread_subscriptions s CROSS JOIN uec.community_thread_events e CROSS JOIN uec.community_thread_mail m CROSS JOIN uec.community_thread_webhooks w LIMIT 0", &[]).await.map_err(|_|"community_subscription_migration_missing")?;
     let ok: bool = client.query_one("SELECT bool_and(has_table_privilege(t,p)) AND has_sequence_privilege('uec.community_thread_events_seq_seq','USAGE') FROM unnest(ARRAY['uec.community_thread_subscriptions','uec.community_thread_events','uec.community_thread_mail','uec.community_thread_webhooks']) names(t) CROSS JOIN unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE']) perms(p)", &[]).await.map_err(|_|"community_subscription_permissions")?.get(0);
     if !ok {
         return Err("community_subscription_permissions");
@@ -80,7 +80,7 @@ pub(super) async fn enroll(
         return Ok(false);
     }
     let id = Uuid::new_v4();
-    let added=tx.execute("INSERT INTO uec.community_thread_subscriptions(id,origin_submission_id,thread_id,email,locale) VALUES($1,$2,$3,$4,$5) ON CONFLICT(origin_submission_id) DO NOTHING",&[&id,&origin,&thread,&email,&locale]).await?;
+    let added=tx.execute("INSERT INTO uec.community_thread_subscriptions(id,origin_submission_id,thread_id,email,locale,consent_version) VALUES($1,$2,$3,$4,$5,'until-opt-out-v1') ON CONFLICT(origin_submission_id) DO NOTHING",&[&id,&origin,&thread,&email,&locale]).await?;
     if added > 0 {
         tx.execute("INSERT INTO uec.community_thread_mail(id,subscription_id,kind) VALUES($1,$2,'confirmation')",&[&Uuid::new_v4(),&id]).await?;
     }
@@ -174,7 +174,7 @@ async fn confirm(
     {
         return unavailable();
     }
-    let row=tx.query_opt("SELECT thread_id,email,confirmed_at FROM uec.community_thread_subscriptions WHERE id=$1 AND expires_at>now() FOR UPDATE",&[&input.subscription_id]).await;
+    let row=tx.query_opt("SELECT thread_id,email,confirmed_at FROM uec.community_thread_subscriptions WHERE id=$1 AND (expires_at IS NULL OR expires_at>now()) FOR UPDATE",&[&input.subscription_id]).await;
     let Ok(Some(row)) = row else {
         return receipt_not_found();
     };
@@ -182,7 +182,7 @@ async fn confirm(
         let thread: Option<Uuid> = row.get(0);
         let email: String = row.get(1);
         if tx.execute("DELETE FROM uec.community_thread_subscriptions WHERE id<>$1 AND thread_id=$2 AND lower(email)=lower($3)",&[&input.subscription_id,&thread,&email]).await.is_err()
-            || tx.execute("UPDATE uec.community_thread_subscriptions s SET confirmed_at=now(),expires_at=now()+interval '180 days',last_event_seq=(SELECT COALESCE(max(e.seq),0) FROM uec.community_thread_events e WHERE e.thread_id=s.thread_id) WHERE s.id=$1",&[&input.subscription_id]).await.is_err()
+            || tx.execute("UPDATE uec.community_thread_subscriptions s SET confirmed_at=now(),expires_at=CASE WHEN s.consent_version='until-opt-out-v1' THEN NULL ELSE now()+interval '180 days' END,last_event_seq=(SELECT COALESCE(max(e.seq),0) FROM uec.community_thread_events e WHERE e.thread_id=s.thread_id) WHERE s.id=$1",&[&input.subscription_id]).await.is_err()
             || tx.execute("DELETE FROM uec.community_thread_mail WHERE subscription_id=$1 AND kind='confirmation'",&[&input.subscription_id]).await.is_err() { return unavailable(); }
     }
     if tx.commit().await.is_err() {
@@ -254,7 +254,7 @@ async fn subscribe(
     let Ok(tx) = client.transaction().await else {
         return unavailable();
     };
-    let row=tx.query_opt("SELECT s.claim::text,c.email FROM uec.community_submissions s JOIN uec.community_submission_contacts c USING(submission_id) WHERE s.submission_id=$1 AND s.receipt_secret_sha256=$2 AND s.receipt_expires_at>now() AND c.expires_at>now() AND c.email_updates AND s.status NOT IN ('restricted','removed') FOR UPDATE OF s",&[&input.submission_id,&digest(input.receipt_secret.as_bytes())]).await;
+    let row=tx.query_opt("SELECT s.claim::text,c.email FROM uec.community_submissions s JOIN uec.community_submission_contacts c USING(submission_id) WHERE s.submission_id=$1 AND s.receipt_secret_sha256=$2 AND s.receipt_expires_at>now() AND (c.expires_at IS NULL OR c.expires_at>now()) AND c.email_updates AND s.status NOT IN ('restricted','removed') FOR UPDATE OF s",&[&input.submission_id,&digest(input.receipt_secret.as_bytes())]).await;
     let Ok(Some(row)) = row else {
         return receipt_not_found();
     };
@@ -268,7 +268,7 @@ async fn subscribe(
         return receipt_not_found();
     }
     // Do not invalidate a currently active subscription or repeatedly send a pending link.
-    let existing=tx.query_opt("SELECT confirmed_at IS NOT NULL FROM uec.community_thread_subscriptions WHERE origin_submission_id=$1 AND expires_at>now()",&[&input.submission_id]).await;
+    let existing=tx.query_opt("SELECT confirmed_at IS NOT NULL FROM uec.community_thread_subscriptions WHERE origin_submission_id=$1 AND (expires_at IS NULL OR expires_at>now())",&[&input.submission_id]).await;
     match existing {
         Ok(Some(_)) => return Json(json!({"accepted":true})).into_response(),
         Ok(None) => {}
@@ -311,7 +311,7 @@ async fn subscribe(
 
 async fn prepare(tx: &Transaction<'_>) -> Result<(), tokio_postgres::Error> {
     // Fan-out is bounded and off the moderation request path. One pending digest per follower.
-    let rows=tx.query("SELECT s.id,s.last_event_seq,max(e.seq) FROM uec.community_thread_subscriptions s JOIN uec.community_thread_events e ON e.thread_id=s.thread_id AND e.seq>s.last_event_seq WHERE s.confirmed_at IS NOT NULL AND s.expires_at>now() AND NOT EXISTS(SELECT 1 FROM uec.community_thread_mail m WHERE m.subscription_id=s.id AND m.kind='digest' AND m.finished_at IS NULL) GROUP BY s.id HAVING min(e.created_at)<=now()-interval '10 minutes' ORDER BY min(e.created_at),s.id LIMIT 100",&[]).await?;
+    let rows=tx.query("SELECT s.id,s.last_event_seq,max(e.seq) FROM uec.community_thread_subscriptions s JOIN uec.community_thread_events e ON e.thread_id=s.thread_id AND e.seq>s.last_event_seq WHERE s.confirmed_at IS NOT NULL AND (s.expires_at IS NULL OR s.expires_at>now()) AND NOT EXISTS(SELECT 1 FROM uec.community_thread_mail m WHERE m.subscription_id=s.id AND m.kind='digest' AND m.finished_at IS NULL) GROUP BY s.id HAVING min(e.created_at)<=now()-interval '10 minutes' ORDER BY min(e.created_at),s.id LIMIT 100",&[]).await?;
     for row in rows {
         let sub: Uuid = row.get(0);
         let after: i64 = row.get(1);
@@ -394,7 +394,7 @@ pub(super) async fn deliver_next(
         .await
         .map_err(|_| ())?;
     prepare(&tx).await.map_err(|_| ())?;
-    let row=tx.query_opt("SELECT m.id,m.subscription_id,m.attempts,m.kind,s.thread_id,s.email,s.locale,m.message::text FROM uec.community_thread_mail m JOIN uec.community_thread_subscriptions s ON s.id=m.subscription_id WHERE m.finished_at IS NULL AND m.attempts<5 AND m.next_attempt_at<=clock_timestamp() AND m.expires_at>clock_timestamp() AND s.expires_at>clock_timestamp() ORDER BY (m.kind='digest'),m.next_attempt_at,m.id LIMIT 1 FOR UPDATE OF m SKIP LOCKED",&[]).await.map_err(|_|())?;
+    let row=tx.query_opt("SELECT m.id,m.subscription_id,m.attempts,m.kind,s.thread_id,s.email,s.locale,m.message::text FROM uec.community_thread_mail m JOIN uec.community_thread_subscriptions s ON s.id=m.subscription_id WHERE m.finished_at IS NULL AND m.attempts<5 AND m.next_attempt_at<=clock_timestamp() AND m.expires_at>clock_timestamp() AND (s.expires_at IS NULL OR s.expires_at>clock_timestamp()) ORDER BY (m.kind='digest'),m.next_attempt_at,m.id LIMIT 1 FOR UPDATE OF m SKIP LOCKED",&[]).await.map_err(|_|())?;
     let Some(row) = row else {
         tx.commit().await.map_err(|_| ())?;
         return Ok(false);
@@ -443,7 +443,7 @@ pub(super) async fn deliver_next(
         Some(thread) => eligible(api, &tx, thread).await?,
         None => confirmation,
     };
-    let row=tx.query_opt("SELECT s.email,s.locale,s.confirmed_at,m.message::text,m.after_seq,m.through_seq FROM uec.community_thread_subscriptions s JOIN uec.community_thread_mail m ON m.subscription_id=s.id WHERE s.id=$1 AND m.id=$2 AND m.attempts=$3 AND m.finished_at IS NULL AND m.expires_at>clock_timestamp() AND s.expires_at>clock_timestamp() FOR UPDATE OF s,m",&[&sub,&id,&attempt]).await.map_err(|_|())?;
+    let row=tx.query_opt("SELECT s.email,s.locale,s.confirmed_at,m.message::text,m.after_seq,m.through_seq FROM uec.community_thread_subscriptions s JOIN uec.community_thread_mail m ON m.subscription_id=s.id WHERE s.id=$1 AND m.id=$2 AND m.attempts=$3 AND m.finished_at IS NULL AND m.expires_at>clock_timestamp() AND (s.expires_at IS NULL OR s.expires_at>clock_timestamp()) FOR UPDATE OF s,m",&[&sub,&id,&attempt]).await.map_err(|_|())?;
     let Some(row) = row else { return Ok(true) };
     let confirmed = row.get::<_, Option<chrono::DateTime<Utc>>>(2).is_some();
     let replies_ok = if confirmation {
@@ -560,6 +560,13 @@ async fn webhook(
         Err(_) => return unavailable(),
     }
     for address in addresses {
+        // Status and reply-follow permissions are independent, but neither
+        // authorizes sending to a mailbox that has complained or is suppressed.
+        // Match the status sender's submission -> contact lock order.
+        if tx.query("SELECT s.submission_id FROM uec.community_submissions s JOIN uec.community_submission_contacts c USING(submission_id) WHERE lower(c.email)=lower($1) ORDER BY s.submission_id FOR UPDATE OF s", &[&address]).await.is_err()
+            || tx.execute("DELETE FROM uec.community_submission_contacts WHERE lower(email)=lower($1)", &[&address]).await.is_err() {
+            return unavailable();
+        }
         if tx
             .execute(
                 "DELETE FROM uec.community_thread_subscriptions WHERE lower(email)=lower($1)",

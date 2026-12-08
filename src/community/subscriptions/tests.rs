@@ -68,11 +68,13 @@ fn capabilities_are_separate_and_localized_messages_are_complete() {
     for input in [
         json!({"kind":"general","description":"Synthetic","publication_consent":true,"consent":true,"thread_updates":true}),
         json!({"kind":"privacy_removal","description":"Synthetic","consent":true,"thread_updates":true,"email_updates":true,"contact_email":"synthetic@example.test"}),
+        json!({"kind":"general","title":"Synthetic","description":"Synthetic","consent":true,"email_consent_version":"until-opt-out-v1"}),
+        json!({"kind":"general","title":"Synthetic","description":"Synthetic","consent":true,"email_updates":true,"contact_email":"synthetic@example.test","email_consent_version":"unknown"}),
     ] {
         let input: SubmissionInput = serde_json::from_value(input).unwrap();
         assert!(validate(&input).is_err());
     }
-    let input:SubmissionInput=serde_json::from_value(json!({"kind":"general","title":"Synthetic","description":"Synthetic","publication_consent":true,"consent":true,"thread_updates":true,"email_updates":true,"email_locale":"es","contact_email":"synthetic@example.test"})).unwrap();
+    let input:SubmissionInput=serde_json::from_value(json!({"kind":"general","title":"Synthetic","description":"Synthetic","publication_consent":true,"consent":true,"thread_updates":true,"email_updates":true,"email_consent_version":"until-opt-out-v1","email_locale":"es","contact_email":"synthetic@example.test"})).unwrap();
     assert!(validate(&input).is_ok());
     let claim = restricted_claim(&input).unwrap();
     for key in [
@@ -80,6 +82,7 @@ fn capabilities_are_separate_and_localized_messages_are_complete() {
         "contact_email",
         "thread_updates",
         "email_updates",
+        "email_consent_version",
     ] {
         assert!(claim.get(key).is_none());
     }
@@ -384,7 +387,7 @@ async fn confirmed_follows_batch_replies_and_honor_delivery_privacy_and_retentio
         .timeout(std::time::Duration::from_secs(2))
         .build()
         .unwrap();
-    let (root,receipt)=create(&app,json!({"email_updates":true,"thread_updates":true,"contact_email":"synthetic-follow@example.test","email_locale":"es"})).await;
+    let (root,receipt)=create(&app,json!({"email_updates":true,"email_consent_version":"until-opt-out-v1","thread_updates":true,"contact_email":"synthetic-follow@example.test","email_locale":"es"})).await;
     let sub: Uuid = client
         .query_one(
             "SELECT id FROM uec.community_thread_subscriptions WHERE origin_submission_id=$1",
@@ -441,6 +444,7 @@ async fn confirmed_follows_batch_replies_and_honor_delivery_privacy_and_retentio
     );
     assert!(confirm_follow(&app, &mail, sub).await == StatusCode::OK);
     assert!(confirm_follow(&app, &mail, sub).await == StatusCode::OK);
+    assert!(client.query_one("SELECT s.expires_at IS NULL AND c.expires_at IS NULL FROM uec.community_thread_subscriptions s JOIN uec.community_submission_contacts c ON c.submission_id=s.origin_submission_id WHERE s.id=$1",&[&sub]).await.unwrap().get::<_,bool>(0),"new consent unexpectedly expires");
     let thread = publish(&app, &pool, root, token, true).await;
     let public = call(
         &app,
@@ -814,6 +818,39 @@ async fn confirmed_follows_batch_replies_and_honor_delivery_privacy_and_retentio
         .0 == StatusCode::OK
     );
     assert!(client.query_one("SELECT count(*) FROM uec.community_thread_subscriptions WHERE origin_submission_id=$1",&[&pending]).await.unwrap().get::<_,i64>(0)==0);
+    // New status consent survives raw-payload/receipt expiry. Old clients keep
+    // the previously disclosed deadline; migration must never renew them.
+    let (ongoing,_) = create(&app,json!({"contact_email":"synthetic-ongoing@example.test","email_updates":true,"email_consent_version":"until-opt-out-v1","thread_updates":true})).await;
+    let ongoing_sub:Uuid=client.query_one("SELECT id FROM uec.community_thread_subscriptions WHERE origin_submission_id=$1",&[&ongoing]).await.unwrap().get(0);
+    assert!(confirm_follow(&app,&mail,ongoing_sub).await==StatusCode::OK);
+    let (legacy,_) = create(&app,json!({"contact_email":"synthetic-legacy@example.test","email_updates":true,"thread_updates":true})).await;
+    let legacy_sub:Uuid=client.query_one("SELECT id FROM uec.community_thread_subscriptions WHERE origin_submission_id=$1",&[&legacy]).await.unwrap().get(0);
+    // Simulate a pending request enrolled before the new consent policy.
+    client.execute("UPDATE uec.community_thread_subscriptions SET consent_version='legacy-180-day-v1' WHERE id=$1",&[&legacy_sub]).await.unwrap();
+    assert!(confirm_follow(&app,&mail,legacy_sub).await==StatusCode::OK);
+    let legacy_deadline:chrono::DateTime<Utc>=client.query_one("SELECT expires_at FROM uec.community_thread_subscriptions WHERE id=$1",&[&legacy_sub]).await.unwrap().get(0);
+    assert!(confirm_follow(&app,&mail,legacy_sub).await==StatusCode::OK);
+    assert!(client.query_one("SELECT expires_at=$2 FROM uec.community_thread_subscriptions WHERE id=$1",&[&legacy_sub,&legacy_deadline]).await.unwrap().get::<_,bool>(0));
+    assert!(client.query_one("SELECT expires_at IS NOT NULL AND consent_version='legacy-180-day-v1' FROM uec.community_submission_contacts WHERE submission_id=$1",&[&legacy]).await.unwrap().get::<_,bool>(0));
+    client.execute("UPDATE uec.community_submissions SET created_at=now()-interval '200 days' WHERE submission_id IN ($1,$2)",&[&ongoing,&legacy]).await.unwrap();
+    assert!(call(&app,"/api/private/community/maintenance",Some(json!({})),Some(token)).await.0==StatusCode::OK);
+    assert!(client.query_one("SELECT claim='{}'::jsonb AND receipt_secret_sha256 IS NULL FROM uec.community_submissions WHERE submission_id=$1",&[&ongoing]).await.unwrap().get::<_,bool>(0));
+    assert!(client.query_one("SELECT count(*) FROM uec.community_submission_contacts WHERE submission_id=$1 AND expires_at IS NULL",&[&ongoing]).await.unwrap().get::<_,i64>(0)==1);
+    assert!(client.query_one("SELECT count(*) FROM uec.community_submission_contacts WHERE submission_id=$1",&[&legacy]).await.unwrap().get::<_,i64>(0)==0);
+    client.execute("UPDATE uec.community_email_outbox SET next_attempt_at=now()+interval '2 days' WHERE finished_at IS NULL",&[]).await.unwrap();
+    client.execute("DELETE FROM uec.community_email_send_budget",&[]).await.unwrap();
+    let followup=Uuid::new_v4();
+    assert!(call(&app,&format!("/api/private/community/submissions/{ongoing}/reply"),Some(json!({"request_id":followup,"message":"Synthetic continued follow-up"})),Some(token)).await.0==StatusCode::ACCEPTED);
+    assert!(email::deliver_next(&restricted,&http,&mail,&endpoint).await.unwrap());
+    assert!(client.query_one("SELECT delivery_outcome='accepted' AND content IS NULL FROM uec.community_email_outbox WHERE id=$1",&[&followup]).await.unwrap().get::<_,bool>(0));
+    let mut mac=Hmac::<sha2_mac::Sha256>::new_from_slice(b"dummy-test-signing-keydummy-test-signing-key").unwrap();
+    mac.update(b"uec-submission-email-unsubscribe-v1:");mac.update(ongoing.as_bytes());
+    let stop_token:String=mac.finalize().into_bytes().iter().map(|b|format!("{b:02x}")).collect();
+    assert!(call(&app,"/api/community/email/unsubscribe",Some(json!({"submission_id":ongoing,"token":stop_token})),None).await.0==StatusCode::OK);
+    assert!(client.query_one("SELECT count(*) FROM uec.community_submission_contacts WHERE submission_id=$1",&[&ongoing]).await.unwrap().get::<_,i64>(0)==0);
+    assert!(client.query_one("SELECT count(*) FROM uec.community_thread_subscriptions WHERE id=$1 AND expires_at IS NULL",&[&ongoing_sub]).await.unwrap().get::<_,i64>(0)==1,"status opt-out affected a confirmed follow");
+    assert!(call(&app,"/api/community/subscriptions/unsubscribe",Some(json!({"subscription_id":ongoing_sub,"token":mail.subscription_token("unsubscribe",ongoing_sub)})),None).await.0==StatusCode::OK);
+    assert!(client.query_one("SELECT (SELECT count(*) FROM uec.community_submission_contacts WHERE submission_id=$1)+(SELECT count(*) FROM uec.community_thread_subscriptions WHERE origin_submission_id=$1)",&[&ongoing]).await.unwrap().get::<_,i64>(0)==0,"email retained after both permissions ended");
     let after=client.query_one("SELECT (SELECT count(*) FROM uec.source_records),(SELECT count(*) FROM uec.release_members)",&[]).await.unwrap();
     assert!(
         (after.get::<_, i64>(0), after.get::<_, i64>(1)) == before,

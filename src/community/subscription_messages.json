@@ -1,77 +1,77 @@
 {
   "en": {
     "confirm_subject": "Confirm post updates",
-    "confirm_body": "Confirm to receive approved replies to this post. Confirm by email to follow this post for up to 180 days. This confirmation link expires after 24 hours.",
+    "confirm_body": "Confirm to receive approved replies to this post. Confirm by email to follow this post until you unsubscribe. This confirmation link expires after 24 hours.",
     "digest_subject": "New approved replies",
     "digest_body": "Open the post to read the newly approved replies.",
     "stop": "Stop post updates"
   },
   "es": {
     "confirm_subject": "Confirmar actualizaciones",
-    "confirm_body": "Confirma para recibir respuestas aprobadas a esta publicación. Confirma por correo para seguir esta publicación durante un máximo de 180 días. Este enlace de confirmación caduca en 24 horas.",
+    "confirm_body": "Confirma para recibir respuestas aprobadas a esta publicación. Confirma por correo para seguir esta publicación hasta que canceles la suscripción. Este enlace de confirmación caduca en 24 horas.",
     "digest_subject": "Nuevas respuestas aprobadas",
     "digest_body": "Abre la publicación para leer las nuevas respuestas aprobadas.",
     "stop": "Dejar de seguir"
   },
   "fr": {
     "confirm_subject": "Confirmer le suivi",
-    "confirm_body": "Confirmez pour recevoir les réponses approuvées à cette publication. Confirmez par e-mail pour suivre cette publication pendant 180 jours au maximum. Ce lien de confirmation expire après 24 heures.",
+    "confirm_body": "Confirmez pour recevoir les réponses approuvées à cette publication. Confirmez par e-mail pour suivre cette publication jusqu’à votre désinscription. Ce lien de confirmation expire après 24 heures.",
     "digest_subject": "Nouvelles réponses approuvées",
     "digest_body": "Ouvrez la publication pour lire les nouvelles réponses approuvées.",
     "stop": "Arrêter le suivi"
   },
   "de": {
     "confirm_subject": "Benachrichtigungen bestätigen",
-    "confirm_body": "Bestätigen, um genehmigte Antworten auf diesen Beitrag zu erhalten. Per E-Mail bestätigen, um diesem Beitrag bis zu 180 Tage zu folgen. Dieser Bestätigungslink läuft nach 24 Stunden ab.",
+    "confirm_body": "Bestätigen, um genehmigte Antworten auf diesen Beitrag zu erhalten. Bestätigen Sie per E-Mail, um diesem Beitrag bis zur Abmeldung zu folgen. Dieser Bestätigungslink läuft nach 24 Stunden ab.",
     "digest_subject": "Neue genehmigte Antworten",
     "digest_body": "Öffnen Sie den Beitrag, um die neu genehmigten Antworten zu lesen.",
     "stop": "Benachrichtigungen beenden"
   },
   "it": {
     "confirm_subject": "Conferma aggiornamenti",
-    "confirm_body": "Conferma per ricevere le risposte approvate a questo post. Conferma via email per seguire questo post per un massimo di 180 giorni. Questo link di conferma scade dopo 24 ore.",
+    "confirm_body": "Conferma per ricevere le risposte approvate a questo post. Conferma via email per seguire questo post fino alla disiscrizione. Questo link di conferma scade dopo 24 ore.",
     "digest_subject": "Nuove risposte approvate",
     "digest_body": "Apri il post per leggere le nuove risposte approvate.",
     "stop": "Interrompi aggiornamenti"
   },
   "nl": {
     "confirm_subject": "Updates bevestigen",
-    "confirm_body": "Bevestig om goedgekeurde reacties op dit bericht te ontvangen. Bevestig per e-mail om dit bericht maximaal 180 dagen te volgen. Deze bevestigingslink verloopt na 24 uur.",
+    "confirm_body": "Bevestig om goedgekeurde reacties op dit bericht te ontvangen. Bevestig per e-mail om dit bericht te volgen totdat je je afmeldt. Deze bevestigingslink verloopt na 24 uur.",
     "digest_subject": "Nieuwe goedgekeurde reacties",
     "digest_body": "Open het bericht om de nieuwe goedgekeurde reacties te lezen.",
     "stop": "Updates stoppen"
   },
   "pl": {
     "confirm_subject": "Potwierdź powiadomienia",
-    "confirm_body": "Potwierdź, aby otrzymywać zatwierdzone odpowiedzi na ten wpis. Potwierdź e-mailem, aby obserwować ten wpis przez maksymalnie 180 dni. Ten link potwierdzający wygasa po 24 godzinach.",
+    "confirm_body": "Potwierdź, aby otrzymywać zatwierdzone odpowiedzi na ten wpis. Potwierdź e-mailem, aby obserwować ten wpis do czasu rezygnacji. Ten link potwierdzający wygasa po 24 godzinach.",
     "digest_subject": "Nowe zatwierdzone odpowiedzi",
     "digest_body": "Otwórz wpis, aby przeczytać nowe zatwierdzone odpowiedzi.",
     "stop": "Wyłącz powiadomienia"
   },
   "da": {
     "confirm_subject": "Bekræft opdateringer",
-    "confirm_body": "Bekræft for at modtage godkendte svar på dette opslag. Bekræft via e-mail for at følge dette opslag i op til 180 dage. Dette bekræftelseslink udløber efter 24 timer.",
+    "confirm_body": "Bekræft for at modtage godkendte svar på dette opslag. Bekræft via e-mail for at følge dette opslag, indtil du afmelder dig. Dette bekræftelseslink udløber efter 24 timer.",
     "digest_subject": "Nye godkendte svar",
     "digest_body": "Åbn opslaget for at læse de nye godkendte svar.",
     "stop": "Stop opdateringer"
   },
   "pt": {
     "confirm_subject": "Confirmar atualizações",
-    "confirm_body": "Confirme para receber respostas aprovadas a esta publicação. Confirme por e-mail para acompanhar esta publicação por até 180 dias. Este link de confirmação expira após 24 horas.",
+    "confirm_body": "Confirme para receber respostas aprovadas a esta publicação. Confirme por e-mail para acompanhar esta publicação até cancelar a inscrição. Este link de confirmação expira após 24 horas.",
     "digest_subject": "Novas respostas aprovadas",
     "digest_body": "Abra a publicação para ler as novas respostas aprovadas.",
     "stop": "Parar atualizações"
   },
   "pt-PT": {
     "confirm_subject": "Confirmar atualizações",
-    "confirm_body": "Confirme para receber respostas aprovadas a esta publicação. Confirme por e-mail para seguir esta publicação durante um máximo de 180 dias. Esta ligação de confirmação expira após 24 horas.",
+    "confirm_body": "Confirme para receber respostas aprovadas a esta publicação. Confirme por e-mail para seguir esta publicação até cancelar a subscrição. Esta ligação de confirmação expira após 24 horas.",
     "digest_subject": "Novas respostas aprovadas",
     "digest_body": "Abra a publicação para ler as novas respostas aprovadas.",
     "stop": "Parar atualizações"
   },
   "zh-Hans": {
     "confirm_subject": "确认帖子更新",
-    "confirm_body": "确认接收此帖已获批准的回复。 通过电子邮件确认，即可关注此帖最多180天。 此确认链接将在24小时后过期。",
+    "confirm_body": "确认接收此帖已获批准的回复。 通过邮件确认后，将持续关注此帖，直到您退订。 此确认链接将在24小时后过期。",
     "digest_subject": "新获批准的回复",
     "digest_body": "打开帖子，阅读新获批准的回复。",
     "stop": "停止帖子更新"

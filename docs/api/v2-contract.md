@@ -361,8 +361,13 @@ Omitted source remains unknown and is not fabricated or fetched.
 The UI accepts optional `contact_email` for private contribution follow-up;
 it is stored separately and excluded from receipt, status, operator queue and
 public claim responses. It is not email authentication or a notification
-subscription. No delivery or receipt recovery endpoint exists. Contact expiry
-continues to use the explicitly configured retention period.
+subscription by itself. No receipt recovery endpoint exists. With enabled email,
+`email_updates:true` permits private status and moderator follow-up mail.
+New forms additionally send `email_consent_version:"until-opt-out-v1"` after
+displaying the updated disclosure: that permission lasts until opt-out. The
+version requires an opted-in contact, stays outside claims/public DTOs and is
+bound into moderator retry fingerprints. Omitted versions retain the configured
+bounded contact deadline. Raw claims and tracking keep their separate deadline.
 Coordinates must be a finite in-range pair and remain private; precision is
 `unknown|exact|coarse|unmapped`, input method `manual_pin|text|unknown`.
 There are no files, contributor accounts or cookie sessions.
@@ -489,7 +494,8 @@ return `thread_updates_pending:true` when a confirmation was queued.
 `subscription_id` UUID and `token` hex64 in the JSON body, returning respectively
 `{confirmed:true}` and `{unsubscribed:true}`. Separate purpose-bound capabilities
 are delivered in fragment links. GET never changes consent. Confirmation is
-idempotent and does not extend an already confirmed expiry. Invalid, removed or
+idempotent. New confirmations last until opt-out; existing legacy expiry dates
+are never extended by repeated confirmation. Invalid, removed or
 expired confirmations return generic 404; a valid unsubscribe remains idempotent.
 
 `POST /api/community/subscriptions` accepts `submission_id`, `receipt_secret` and
@@ -501,7 +507,8 @@ bounded to three new confirmations per address/day and 10,000 retained follows.
 `POST /api/community/email/events` accepts raw provider webhook bodies up to
 32 KiB. Verify the signature and five-minute timestamp window before processing;
 deduplicate event IDs. Bounce, complaint and suppression events cancel matching
-private subscriptions/jobs. No webhook body or recipient list is logged/retained.
+private subscriptions/jobs and status contacts/recipient jobs. No webhook body
+or recipient list is logged/retained.
 
 Only first publication of a new reply records an event; approval retries and
 edits do not. A bounded worker groups replies for ten minutes and shares the

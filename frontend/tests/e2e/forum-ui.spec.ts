@@ -64,7 +64,7 @@ test('reply intake keeps optional email visible and approved replies unchanged',
   await summary.click();
   await composer.getByLabel('Public username',{exact:true}).fill('NewContributor');
   await expect(composer.locator('.post-composer-surface')).toContainText('NewContributor');
-  await expect(composer.locator('#reply-email-help')).toHaveText('Your email stays private and is kept for up to 180 days for submission status updates and private moderator follow-ups. No spam or promotions. You can stop these emails at any time using the link in an email.');
+  await expect(composer.locator('#reply-email-help')).toHaveText('Your email stays private. We keep it for submission updates and private moderator follow-ups until you stop those emails. No spam or promotions. Use the link in an email to stop them.');
   await email.fill('invalid-email');
   await summary.click();
   await composer.getByLabel(/I have permission/).check();
