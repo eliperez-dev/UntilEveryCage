@@ -33,7 +33,9 @@ export function decodeLabHash(hash: string, preferredStyle?: MapStyle): LabState
   const source = q.get('source');
   const sourceId = source && /^[A-Za-z0-9.-]{1,80}$/.test(source) ? source : null;
   const mapStyle = parseMapStyle(q.get('basemap')) ?? preferredStyle;
+  const stateScope = { kind: 'state' as const, code: q.get('us_state') ?? '' };
   return { ...DEFAULT_LAB_STATE, direction, scenario, query: q.get('q') ?? '', selectedId: q.get('selected'), sourceId, filters,
+    searchScope: isSearchScope(stateScope) ? stateScope : null,
     expandedCluster: q.get('cluster') === 'aarhus' ? 'aarhus' : null,
     // Preserve old shared links without preserving a retired map style.
     ...(mapStyle ? { mapStyle } : {}),
@@ -51,6 +53,7 @@ export function encodeLabHash(state: LabState, privatePreview = true, publicRele
   if (publicRelease && state.mapStyle) q.set('basemap', state.mapStyle);
   else if (state.basemap === 'satellite') q.set('basemap', 'satellite');
   if (state.listOpen) q.set('list', 'open');
+  if (state.searchScope) q.set('us_state', state.searchScope.code);
   if (viewport.centerLat !== 45) q.set('lat', String(viewport.centerLat));
   if (viewport.centerLon !== 5) q.set('lon', String(viewport.centerLon));
   if (viewport.zoom !== 2) q.set('z', String(viewport.zoom));

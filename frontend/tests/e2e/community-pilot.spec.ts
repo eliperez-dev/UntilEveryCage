@@ -129,6 +129,26 @@ test('legacy entry and task switches retain drafts with optional location',async
   expect(JSON.stringify(storage)).not.toContain('Synthetic retained');expect(pageErrors).toEqual([]);
 });
 
+test('a contribution draft survives navigation and stays scoped to its target', async ({ page }) => {
+  await page.goto(`#/contribute?type=evidence&target=${recordId}`);
+  const details = page.getByLabel('What did you find?');
+  await details.fill('Synthetic unsent evidence');
+  await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'About' }).click();
+  await expect(page.getByRole('heading', { name: 'About Until Every Cage is Empty' })).toBeVisible();
+  await page.goBack();
+  await expect(details).toHaveValue('Synthetic unsent evidence');
+
+  const otherTarget = 'a34fba20-9b54-4d52-8d89-4ce7994c1977';
+  await page.evaluate(target => { location.hash = `/contribute?type=evidence&target=${target}`; }, otherTarget);
+  await expect(page.locator('#intake-target')).toHaveValue(otherTarget);
+  await expect(details).toHaveValue('');
+  await page.goBack();
+  await expect(page.locator('#intake-target')).toHaveValue(recordId);
+  await expect(details).toHaveValue('Synthetic unsent evidence');
+  const serialized = await page.evaluate(() => JSON.stringify([localStorage, sessionStorage, history.state, location.href]));
+  expect(serialized).not.toContain('Synthetic unsent evidence');
+});
+
 test('optional location supports map fallback and preserves points between tasks',async({page})=>{
   await page.addInitScript(()=>{const original=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type:string,...args:unknown[]){if(['webgl','webgl2','experimental-webgl'].includes(type))return null;return original.call(this,type,...(args as []));} as typeof HTMLCanvasElement.prototype.getContext;});
   let submitted:Record<string,unknown>|undefined;
@@ -234,6 +254,10 @@ test('receipt copying reports success/failure and tracking credentials stay in f
 test('status handles all real states and invalid/expired receipts without fabricated decisions or dates',async({page})=>{
   let state='received',invalid=false;
   await page.route('**/api/community/status',route=>route.fulfill({status:invalid?404:200,contentType:'application/json',body:JSON.stringify(invalid?{}:{submission_id:id,status:state})}));
+  await page.goto('#/contribution-status');
+  const trackingHint = 'Paste the link from your submission confirmation or email.';
+  await expect(page.getByText(trackingHint, { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Private tracking link', { exact: true })).toHaveAccessibleDescription(trackingHint);
   await page.goto(`#/contribution-status?submission_id=${id}&receipt_secret=${secret}`);
   for(const [status,label] of [['received','Received'],['held','Awaiting review'],['screened','Privacy screened'],['rejected','Not accepted'],['restricted','Restricted'],['removed','Removed from intake'],['published','Published to community submissions']]){
     state=status!;if(status!=='received')await page.getByRole('button',{name:'Refresh status',exact:true}).click();

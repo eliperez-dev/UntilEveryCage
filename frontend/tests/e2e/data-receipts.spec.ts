@@ -140,7 +140,7 @@ test('empty public connections omit the Connections tab', async ({ page }) => {
   await expect(record.getByRole('tab', { name: 'Connections' })).toHaveCount(0);
 });
 
-test('Downloads scope and community warning are explicit on mobile', async ({ page }) => {
+test('Downloads scope and community warning are explicit on mobile', async ({ page, browserName }) => {
   await isolate(page,true);
   await page.setViewportSize({width:375,height:844});
   const createdAt = '2026-10-31T00:00:00Z';
@@ -152,9 +152,27 @@ test('Downloads scope and community warning are explicit on mobile', async ({ pa
   await page.route('**/api/v2/discovery/facets?**', route => {
     const { searchParams } = new URL(route.request().url());
     return route.fulfill({ json: { api_version: 'v2', dimensions: {
-      country_code: [{ value: 'DK', count: 1 }], source_id: [{ value: 'synthetic.source', label: 'Synthetic authority', count: 1 }],
+      country_code: [{ value: 'DK', count: 1 }, { value: 'FR', count: 1 }], source_id: [{ value: 'synthetic.source', label: 'Synthetic authority', count: 1 }],
     }, meta: { profile: searchParams.get('profile'), release_id: searchParams.get('release_id'), ruleset_version: 'synthetic',
       release_created_at: createdAt, coverage_scope: 'synthetic', count_semantics: 'synthetic', filters: {} } } });
+  });
+  let resolveFirstCheck!: () => void;
+  const firstCheck = new Promise<void>(resolve => { resolveFirstCheck = resolve; });
+  let checkCount = 0;
+  await page.route('**/api/v2/locations.csv?**', async route => {
+    const { searchParams } = new URL(route.request().url());
+    const availability = route.request().method() === 'HEAD' && searchParams.get('availability') === 'true';
+    const matches = searchParams.get('country_code') === 'DK';
+    if (availability && ++checkCount === 1) await firstCheck;
+    await route.fulfill({ contentType: 'text/csv',
+      body: availability ? '' : matches ? 'facility_id\nsynthetic-record\n' : 'facility_id\n',
+      headers: {
+        'content-disposition': 'attachment; filename="synthetic.csv"',
+        'x-uec-export-profile': searchParams.get('profile') ?? '',
+        'x-uec-release-id': searchParams.get('release_id') ?? '',
+        'x-uec-export-has-rows': matches ? 'true' : 'false',
+      },
+    });
   });
   await page.goto('./#/database/downloads');
   const downloadLink = page.getByRole('link', { name: 'Download CSV' });
@@ -165,9 +183,26 @@ test('Downloads scope and community warning are explicit on mobile', async ({ pa
   await expect(country).toHaveValue('');
   await expect(source).toHaveValue('');
   await country.selectOption('DK');
+  const availabilityRequest = page.waitForRequest(request => {
+    const url = new URL(request.url());
+    return url.pathname === '/api/v2/locations.csv' && request.method() === 'HEAD' && url.searchParams.get('availability') === 'true';
+  });
   await source.selectOption('synthetic.source');
+  await availabilityRequest;
+  const disabledDownload = page.getByRole('button', { name: 'Download CSV' });
+  await expect(page.getByText('Checking for matching records…')).toBeVisible();
+  await expect(disabledDownload).toBeDisabled();
+  await country.selectOption('FR');
+  await expect(page.getByText('No records match these filters in this release.')).toBeVisible();
+  resolveFirstCheck();
+  await expect(disabledDownload).toBeDisabled();
+  await country.selectOption('DK');
   const filtered = '/api/v2/locations.csv?profile=official&release_id=synthetic-release&country_code=DK&source_id=synthetic.source';
   await expect(downloadLink).toHaveAttribute('href', filtered);
+  if (browserName === 'chromium') {
+    const [download] = await Promise.all([page.waitForEvent('download'), downloadLink.click()]);
+    expect(download.suggestedFilename()).toBe('synthetic.csv');
+  }
   await release.selectOption('synthetic-older-release');
   await expect(downloadLink).toHaveAttribute('href', '/api/v2/locations.csv?profile=official&release_id=synthetic-older-release');
   await expect(country).toHaveValue('');

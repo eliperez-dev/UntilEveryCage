@@ -13,7 +13,7 @@
   import { LocalLocationRepository } from '../api/LocalLocationRepository';
   import { FacetsRepository } from '../api/FacetsRepository';
   import { parsePublicMapMatches, PublicMapMatchesRepository } from '../api/PublicMapMatchesRepository';
-  import { canSearchRecords, publicSearchFilters } from '../features/search/powerSearch';
+  import { canSearchRecords, parseSearch, publicSearchFilters } from '../features/search/powerSearch';
   import { retrySearchBusy } from '../features/search/retrySearchBusy';
   import { PublicReleaseRepository, type PublicReleaseIdentity } from '../api/PublicReleaseRepository';
   import { TestReleaseRepository, type CandidateFacets } from '../api/TestReleaseRepository';
@@ -51,9 +51,19 @@
   $effect(() => { mapStatus.setActive(active && mode === 'public-release'); });
   const decodeMapState = (hash: string) => decodeLabHash(hash, mode === 'public-release' ? readMapStyle() : undefined);
   const initialState = decodeMapState(typeof location === 'undefined' ? '' : location.hash);
-  let labState = $state<LabState>({ ...initialState, query: untrack(() => initialQuery) ?? initialState.query });
-  // Only an opaque entry ID reaches browser history. Search text and place scope
-  // stay in this session's memory, even when Back and Forward restore them.
+  const legacyQuery = untrack(() => initialQuery);
+  const parsedLegacyQuery = mode === 'public-release' && legacyQuery ? parseSearch(legacyQuery, initialState.filters, null) : null;
+  // Restore complete category-and-place searches while keeping plain legacy text intact.
+  const legacyPlaceSearch = parsedLegacyQuery && parsedLegacyQuery.filters.categories !== initialState.filters.categories
+    && (parsedLegacyQuery.scope || parsedLegacyQuery.filters.countries !== initialState.filters.countries) ? parsedLegacyQuery : null;
+  let labState = $state<LabState>({
+    ...initialState,
+    query: legacyPlaceSearch?.query ?? legacyQuery ?? initialState.query,
+    filters: legacyPlaceSearch?.filters ?? initialState.filters,
+    searchScope: legacyPlaceSearch?.scope ?? initialState.searchScope,
+  });
+  // Back and Forward restore search text via an opaque history entry.
+  // Public state filter codes are also safe to share in the map URL.
   const searchHistory = new Map<string, Pick<LabState, 'query' | 'searchScope'>>();
   const searchHistoryPrefix = crypto.randomUUID();
   let searchHistorySequence = 0;
@@ -615,7 +625,6 @@
         currentSearchEntry = search ? entry : undefined;
         const decoded = { ...decodedHash, ...(search ?? {
           query: new URLSearchParams(location.hash.split('?')[1] ?? '').has('q') ? decodedHash.query : labState.query,
-          searchScope: labState.searchScope,
         }) };
         // Browser Back and the dossier close button both leave a selected
         // history entry. Preserve its final camera/style over the older URL.

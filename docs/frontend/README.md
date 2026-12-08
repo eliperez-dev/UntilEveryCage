@@ -155,7 +155,9 @@ API schemas own supported fields. They are not additional roadmaps.
   links retain their section and map context. The main navigation is
   Map, Community, About, and Data. Data opens Downloads with a release-pinned
   CSV action, a picker for published releases, and optional Country and Source
-  selectors that both default to All. The API tab shows a short example and
+  selectors that both default to All. When both are set, verify the export has
+  matching records with the release-pinned HEAD check before enabling the
+  download. The footer’s Data reuse terms link opens Reuse and citation. The API tab shows a short example and
   loads the full explorer when opened. Map search has no CSV shortcut.
   Existing informational/download routes remain compatible aliases.
 - The public map has a floating search field and a separate rounded results
@@ -169,8 +171,8 @@ API schemas own supported fields. They are not additional roadmaps.
   opening, closing or reopening search shares any pending preload and renders
   the retained rows without another list, match or map-feed request. Query,
   filter and release/restriction identity changes still refresh those results.
-  Browser Back and Forward restore committed queries and filters while the app
-  is open. The browser history entry contains a key to an in-memory query.
+  Shareable map links keep allowlisted U.S. state codes. Browser Back and
+  Forward restore committed queries and filters while the app is open. The browser history entry contains a key to an in-memory query.
   Basemap controls live in Settings. Automatic basemap shows Street below
   zoom 9 and Satellite at zoom 9 and above. Advanced holds clustering, pin
   appearance, release selection, and diagnostics.
@@ -203,10 +205,11 @@ API schemas own supported fields. They are not additional roadmaps.
   location methods and coordinates, source evidence, and connections.
   Each search result shows its name, locality, activity and actions. Hover
   highlights the row. The pin button closes the record panel, keeps the results
-  open and shows the pin summary. The magnifying glass
+  open and shows the pin summary. Preview record (the magnifying glass)
   opens the floating record viewer and jumps the map to the record. The viewer
   puts the drag grip, Close Record, Open full page, Copy link and any available
-  Previous and Next actions in one toolbar. The paper fills the viewer. The
+  Previous and Next actions in one toolbar. Open full page keeps its text label
+  at narrow widths. The paper fills the viewer. The
   full page uses the same record layout with square edges and Back to map.
   Previous and Next align the search list and jump the map after the record
   and its imagery have been shown together. Next can load a further results
@@ -224,8 +227,7 @@ API schemas own supported fields. They are not additional roadmaps.
   be collapsed. Each checkbox applies immediately.
   Clear filters resets the selections, and closing keeps the applied filters.
   Opening search shows the current filters and a paginated first set of records,
-  even without search text. Eligible search text runs after a 300 ms pause.
-  Enter still runs it immediately.
+  even without search text. Eligible search text runs after a 500 ms pause. The Search button and Enter submit immediately.
 
 ## Map
 
@@ -281,7 +283,8 @@ API schemas own supported fields. They are not additional roadmaps.
   Map credits start collapsed on every screen size, including record previews
   and the contribution pin picker. The native attribution toggle still opens
   the provider credits and links on demand.
-  Opening the legend closes the floating record viewer, and vice versa.
+  On phones, the legend button stays hidden while the record viewer is open.
+  On larger screens, opening the legend closes the floating record viewer.
   Selecting a U.S. state outlines the same Natural Earth geometry used by
   the API to filter public map points. Country filters have no outline.
   Disable locks the map flat and north-up. Always enabled keeps elevation
@@ -344,11 +347,12 @@ API schemas own supported fields. They are not additional roadmaps.
   usable loading/error states without a map-covering loading popup.
 - Debounce/cancel stale requests; preserve input and pagination semantics.
   OR within a filter dimension, AND between dimensions.
-- Free-text search commits after one 300 ms pause, or immediately on Enter;
-  preserve IME composition and selectable suggestions. Suggestions sit above
+- Free-text search commits after one 500 ms pause, or immediately on submission.
+  Preserve IME composition and selectable suggestions. Suggestions sit above
   records in the same scrolling list. Suggestions stay available while regular
-  text matches load. Use selection or Enter to apply a recognized place or
-  filter. An empty filtered list can clear filters while keeping the query.
+  text matches load. Recognized categories, states and countries become
+  filters on submission. Selecting a city suggestion centers the map. An
+  empty filtered list can clear filters while keeping the query.
   Ranked words-mode pages
   arrive before full counting/map matching. Sparse exhausted first pages may
   expand to clearly labeled similar matches, preserving the ordered strong
@@ -373,11 +377,14 @@ API schemas own supported fields. They are not additional roadmaps.
   such as `slaughterhouses in Spain`, U.S. state suggestions and named city
   searches. A full record ID searches for that exact record in the selected
   release. Suggestions appear from two characters. Facility text search starts
-  after a 300 ms typing pause at three characters, or immediately on Enter.
+  after a 500 ms typing pause at three characters. Results identify the
+  committed query once they are current.
   A city centre is never presented as a facility location.
   Suggestions show up to two rows. When place and filter suggestions both
   match, show the best of each. If only one group matches, show up to two
-  from that group. Active chips live under Currently Active in Filters.
+  from that group. Structured phrases apply the same filters when submitted
+  automatically and keep the typed text visible. Active chips live under
+  Currently Active in Filters.
   Country choices wrap in two columns. USDA Filters uses FSIS directory
   volume bands and affirmative species flags. The map and list use the same filters, and
   map links retain the selected bands and species. Ranked results underline
@@ -682,8 +689,9 @@ target; allow bounded public facility search or a pasted record link/ID.
 Selecting a search result moves keyboard focus to the selected record.
 An unavailable public record must not prevent a valid privacy request.
 
-Keep unfinished drafts in page memory across task switches, never browser
-storage, query strings or logs. Successful submission replaces the form with
+Keep unfinished drafts in page memory across task switches and in-app navigation,
+scoped to the chosen record. Keep drafts out of browser storage, query
+strings and logs. Successful submission replaces the form with
 its actual receipt, private tracking link and a copy action with accurate
 success/failure feedback. A submission reference alone does not grant access.
 Tracking shows only returned states and facts: privacy screening is not factual
@@ -694,6 +702,9 @@ capability and verified transport before appearing in the public flow.
 Beside Copy tracking link, show: `Save this link. You cannot access your submission again without it.`
 
 Accept the private tracking link directly or pasted into Track a submission.
+Show where to find the link before a visitor enters anything. Community country
+filters support typing a country name, and the facility problem form links to
+the separate website bug report.
 The capability stays in the fragment and status credentials are sent in a
 POST body. Accounts, uploads and receipt recovery are
 not implemented. The optional follow-up email is visible near the send button.
@@ -802,7 +813,8 @@ and required public unreviewed-community context.
   hover state. Keep its prose short and direct; retain specific source, review
   and technology details where they explain credibility or how the site works.
   How to use starts with the pin legend, followed by map search and opening or
-  sharing a record. Reports holds the APHIS annual, inspection and Column E
+  sharing a record. The focused screenshots open at full size and the search
+  examples link to the corresponding map views. Reports holds the APHIS annual, inspection and Column E
   guidance. Connections explains record relationships and their evidence with
   explicitly labeled image placeholders. Contribute explains Community posting,
   public visibility, optional anonymous display, private follow-up and tracking.

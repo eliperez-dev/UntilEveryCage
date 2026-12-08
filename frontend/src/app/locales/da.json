@@ -1600,5 +1600,15 @@
   "Technologies used": "Anvendte teknologier",
   "We use Python to collect and process data. PostgreSQL, with PostGIS, stores the records and supports searches by location.": "Vi bruger Python til at indsamle og behandle data. PostgreSQL med PostGIS gemmer posterne og understøtter søgninger efter placering.",
   "Rust and Axum run the API that supplies data to the website. The interface is built with Svelte, and MapLibre displays the map, pins and clusters.": "Rust og Axum driver API’en, som leverer data til hjemmesiden. Brugerfladen er bygget med Svelte, og MapLibre viser kortet, punkterne og klyngerne.",
-  "You can explore the code on GitHub.": "Du kan se koden på GitHub."
+  "You can explore the code on GitHub.": "Du kan se koden på GitHub.",
+  "Search": "Søg",
+  "Preview record": "Vis forhåndsvisning af registrering",
+  "Results for {query}": "Resultater for {query}",
+  "Search countries": "Søg efter lande",
+  "No matching countries.": "Ingen matchende lande.",
+  "Paste the link from your submission confirmation or email.": "Indsæt linket fra bekræftelsen af dit bidrag eller fra e-mailen.",
+  "Report a website bug": "Rapportér en fejl på hjemmesiden",
+  "Checking for matching records…": "Tjekker efter matchende registreringer…",
+  "Could not check for matching records.": "Kunne ikke tjekke efter matchende registreringer.",
+  "Try it on the map": "Prøv det på kortet"
 }

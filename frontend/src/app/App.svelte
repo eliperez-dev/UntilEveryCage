@@ -8,6 +8,7 @@
   import LandingPage from './LandingPage.svelte';
   import AboutPage from './AboutPage.svelte';
   import ContributePage from './ContributePage.svelte';
+  import type { createIntakeDrafts } from './contributions/contributionForm';
   import ContributionStatus from './contributions/ContributionStatus.svelte';
   import ProjectFooter from './ProjectFooter.svelte';
   import PublicRecord from './PublicRecord.svelte';
@@ -19,6 +20,7 @@
   import { publicReleaseLabel } from '../features/locations/releasePresentation';
   import { language, tr, languageFromUrl, syncLanguageFromUrl } from './language';
   import { SECURE_INBOX_LOCAL } from '../features/contributions/secureInboxMode';
+  const contributionDrafts = new Map<string, ReturnType<typeof createIntakeDrafts>>();
   let SecureInbox = $state<typeof import('./contributions/secure/SecureInbox.svelte').default | null>(null);
   let SecureReview = $state<typeof import('./contributions/secure/SecureReview.svelte').default | null>(null);
   let DesignLab = $state<typeof import('../design-lab/DesignLab.svelte').default | null>(null);
@@ -212,9 +214,9 @@
     {:else if route.kind === 'about'}
       <AboutPage {returnMapHref} section={route.section} tab={route.tab} />
     {:else if route.kind === 'api' || route.kind === 'downloads'}
-      <DataPage section={route.kind} {returnMapHref} selectedReleaseId={new URLSearchParams(route.returnMapHref?.split('?')[1] ?? '').get('release_id')} />
+      <DataPage section={route.kind} {returnMapHref} focusTerms={route.kind === 'downloads' && route.focusTerms === true} selectedReleaseId={new URLSearchParams(route.returnMapHref?.split('?')[1] ?? '').get('release_id')} />
     {:else if route.kind === 'contribute' || route.kind === 'bug-report' || (route.kind === 'community' && route.page === 'form')}
-      <ContributePage formKind={route.kind === 'bug-report' ? 'bug' : route.formKind ?? 'facility'} targetRecordId={route.kind === 'bug-report' ? '' : route.targetRecordId ?? ''} returnMapHref={route.returnMapHref ?? '#/map'} />
+      <ContributePage draftMemory={contributionDrafts} formKind={route.kind === 'bug-report' ? 'bug' : route.formKind ?? 'facility'} targetRecordId={route.kind === 'bug-report' ? '' : route.targetRecordId ?? ''} returnMapHref={route.returnMapHref ?? '#/map'} />
     {:else if SECURE_INBOX_LOCAL && route.kind === 'secure-inbox'}
       {#if SecureInbox}<SecureInbox />{:else}<p class="state" role="status">{tr('Opening encrypted inbox…', $language)}</p>{/if}
     {:else if SECURE_INBOX_LOCAL && route.kind === 'secure-review'}

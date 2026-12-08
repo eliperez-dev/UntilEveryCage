@@ -18,16 +18,35 @@
   const faqSection = $derived(section === 'overview' || section === 'sources' ? undefined : section);
   const guideHref = (path: string) => '#/' + path + (returnMapHref !== '#/map' ? (path.includes('?') ? '&' : '?') + 'map=' + encodeURIComponent(returnMapHref) : '');
   let latestReleaseId = $state<string | null>();
+
+  // Start each example fresh because map hashes omit search text and state scope.
+  const mapExampleHref = (search: string, lat: string, lng: string) =>
+    `?${new URLSearchParams({ lang: $language, search, lat, lng, zoom: '7' })}`;
+  const ohioExampleHref = $derived(mapExampleHref('slaughterhouses in Ohio', '40.2', '-82.8'));
+  const austriaExampleHref = $derived(mapExampleHref('animal keeping in Austria', '47.6', '14.3'));
+  type ScreenshotBox = readonly [left: number, top: number, width: number, height: number];
+  const roadMapCredit = 'Natural Earth · Transportation © Esri · © OpenStreetMap contributors · Protomaps';
+  const satelliteMapCredit = 'Tiles © Esri · Natural Earth · Transportation © Esri · NASA Blue Marble (2004)';
   const columnERecord = '#/records/a03d8f95-3743-5de3-9a91-09947a3bfdb2?profile=official&release_id=release-2026-10-31';
 </script>
 
-{#snippet screenshot(src: string, label: string, description: string, width: number, height: number, focusSearch = false)}
-  <figure class="guide-figure">
-    <a class="screenshot" class:focus-search={focusSearch} href={src} target="_blank" rel="noopener noreferrer">
-      <img {src} alt={tr(description, $language)} {width} {height} loading="lazy" decoding="async" />
-    </a>
-    <figcaption>{tr(label, $language)}</figcaption>
-  </figure>
+{#snippet screenshot(src: string, label: string, description: string, width: number, height: number, crop: ScreenshotBox, credit: string, highlights: readonly ScreenshotBox[] = [], exampleHref?: string)}
+  <div>
+    <figure class="guide-figure">
+      <a class="screenshot" href={src} target="_blank" rel="noopener noreferrer" style:aspect-ratio={`${crop[2]} / ${crop[3]}`}>
+        <img {src} alt={tr(description, $language)} {width} {height} loading="lazy" decoding="async"
+          style:width={`${width / crop[2] * 100}%`} style:left={`${-crop[0] / crop[2] * 100}%`} style:top={`${-crop[1] / crop[3] * 100}%`} />
+        {#each highlights as [left, top, width, height]}
+          <span class="screenshot-focus" aria-hidden="true"
+            style:left={`${(left - crop[0]) / crop[2] * 100}%`} style:top={`${(top - crop[1]) / crop[3] * 100}%`}
+            style:width={`${width / crop[2] * 100}%`} style:height={`${height / crop[3] * 100}%`}></span>
+        {/each}
+      </a>
+      <figcaption><strong>{tr(label, $language)}</strong></figcaption>
+    </figure>
+    <span class="screenshot-credit">{credit}</span>
+    {#if exampleHref}<a class="example-action" href={exampleHref}>{tr('Try it on the map', $language)}</a>{/if}
+  </div>
 {/snippet}
 
 <svelte:head>
@@ -69,8 +88,8 @@
       <h2 id="about-start">{tr('How to use the map', $language)}</h2>
       <p>{tr('Search by facility, place, activity or record ID. Use Filters to narrow by activity, country or source.', $language)}</p>
       <div class="guide-pair">
-        {@render screenshot(searchExample, 'Search for “slaughterhouses in Ohio”', 'The search field contains “slaughterhouses in Ohio” above the results, with red slaughterhouse pins inside the outlined state.', 960, 720, true)}
-        {@render screenshot(filtersExample, 'Animal keeping in Austria', 'Animal keeping and Austria are checked, with yellow pins visible on the map of Austria.', 960, 720, true)}
+        {@render screenshot(searchExample, 'Search for “slaughterhouses in Ohio”', 'The search field contains “slaughterhouses in Ohio” above the results, with red slaughterhouse pins inside the outlined state.', 960, 720, [0, 54, 840, 600], roadMapCredit, [[21, 69, 213, 27]], ohioExampleHref)}
+        {@render screenshot(filtersExample, 'Animal keeping in Austria', 'Animal keeping and Austria are checked, with yellow pins visible on the map of Austria.', 960, 720, [0, 54, 770, 550], roadMapCredit, [[23, 201, 134, 28], [23, 345, 90, 27]], austriaExampleHref)}
       </div>
     </section>
 
@@ -84,8 +103,8 @@
         {tr('The magnifying glass opens the record.', $language)}
       </p>
       <div class="guide-pair">
-        {@render screenshot(popupExample, 'Facility summary on the map', 'A white popup above the Ernest Fuchs KG pin shows a short summary and an Open full record link.', 1280, 730)}
-        {@render screenshot(previewExample, 'The same facility in the record panel', 'The Ernest Fuchs KG record appears on the right with Previous, Next, Copy link, Open full page, and Close Record controls.', 1280, 730)}
+        {@render screenshot(popupExample, 'Facility summary on the map', 'A white popup above the Ernest Fuchs KG pin shows a short summary and an Open full record link.', 1280, 730, [407, 119, 476, 340], satelliteMapCredit)}
+        {@render screenshot(previewExample, 'The same facility in the record panel', 'The Ernest Fuchs KG record appears on the right with Previous, Next, Copy link, Open full page, and Close Record controls.', 1280, 730, [651, 49, 616, 440], satelliteMapCredit, [[709, 69, 171, 35], [985, 69, 250, 35]])}
       </div>
       <p>{tr('Browse with Previous and Next. Copy link shares the record; Open full page opens it separately. Use Close Record, or press Escape while in the panel.', $language)}</p>
     </section>
@@ -102,7 +121,7 @@
             <div><dt>{tr('Inspection report', $language)}</dt><dd>{tr('A USDA inspector’s findings, including unmet animal welfare requirements.', $language)}</dd></div>
           </dl>
         </div>
-        {@render screenshot(reportsExample, 'Reports for Oklahoma State University', 'The Research filter is active. The record panel is scrolled to show Open report and Column E narrative links under Annual reports, followed by Inspection reports.', 1280, 950)}
+        {@render screenshot(reportsExample, 'Reports for Oklahoma State University', 'The Research filter is active. The record panel is scrolled to show Open report and Column E narrative links under Annual reports, followed by Inspection reports.', 1280, 950, [665, 445, 574, 410], satelliteMapCredit, [[684, 454, 136, 45]])}
       </div>
       <dl>
         <div>
@@ -208,13 +227,16 @@
   dd { margin: .15rem 0 0; }
   .guide-figure { margin: 0; }
   .guide-placeholder { display: grid; place-items: center; box-sizing: border-box; aspect-ratio: 16 / 9; padding: 1.5rem; border: 1px dashed var(--line-strong); border-radius: .45rem; background: var(--page-raised); color: var(--ink-secondary); text-align: center; }
-  .screenshot { display: block; overflow: hidden; border: 1px solid var(--line); border-radius: .45rem; cursor: zoom-in; }
-  .screenshot img { display: block; width: 100%; height: auto; }
-  .focus-search { aspect-ratio: 6 / 5; }
-  .focus-search img { width: 120%; max-width: none; }
+  .screenshot { position: relative; display: block; overflow: hidden; border: 1px solid var(--line); border-radius: .45rem; cursor: zoom-in; }
+  .screenshot img { position: absolute; display: block; max-width: none; height: auto; }
+  .screenshot-focus { position: absolute; box-sizing: border-box; border: 2px solid #ffdc80; border-radius: .25rem; box-shadow: 0 0 0 1px #29200b; pointer-events: none; }
+  .screenshot-credit { display: block; color: var(--ink-muted); font-size: .675rem; }
+  .example-action { display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; max-width: 100%; box-sizing: border-box; margin-top: .45rem; padding: .35rem .7rem; border: 1px solid var(--line-strong); border-radius: .35rem; color: var(--ink); background: var(--page-raised); font-weight: 650; text-decoration: none; }
+  .example-action:hover { background: var(--panel-hover); text-decoration: underline; }
+  .example-action:focus-visible, .screenshot:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
   .report-excerpt { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: .45rem; }
   .inline-action { --record-action-icon-size: .95em; display: inline-flex; padding: .16em; vertical-align: -.22em; color: var(--ink); border: 1px solid var(--line); border-radius: .2em; }
-  .guide-figure figcaption { margin-top: .35rem; color: var(--ink-muted); font-size: .75rem; }
+  .guide-figure figcaption { margin-top: .35rem; color: var(--ink-secondary); font-size: .8125rem; }
   @media (max-width: 43rem) {
     .about-page { width: calc(100% - 1.5rem); padding-top: 1rem; }
     .guide-pair, .column-e-example { grid-template-columns: minmax(0, 1fr); }

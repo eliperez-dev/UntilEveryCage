@@ -450,8 +450,15 @@
   let composingSearch = $state(false);
   let shortQuery = $state(false);
   let searchFocused = $state(false);
-  const committedQuery = $derived(mapState.query);
-  $effect(() => { searchDraft = committedQuery; });
+  type SearchBasis = { filters: LabFilters; searchScope: SearchScope };
+  let automaticSearch = $state<{ text: string; key: string; basis: SearchBasis } | null>(null);
+  const selectionKey = (query: string, filters: LabFilters, scope: SearchScope) =>
+    JSON.stringify([query, mapState.sourceId, filters, scope]);
+  const currentAutomaticSearch = $derived(automaticSearch?.key === selectionKey(mapState.query, mapState.filters, mapState.searchScope)
+    ? automaticSearch : null);
+  const committedInput = $derived(currentAutomaticSearch?.text ?? mapState.query);
+  const pendingTextSearch = $derived(searchDraft.trim() !== committedInput && canSearchRecords(searchDraft));
+  $effect(() => { searchDraft = committedInput; });
   $effect(() => {
     if (!active || !$mobileLayout) phoneSearchOpen = false;
   });
@@ -494,7 +501,7 @@
   let placeSearchModule: Promise<typeof import("../../../features/placeSearch/placeSearch")> | undefined;
   // The gazetteer is lazy and local: typing a place never contacts a geocoder.
   $effect(() => {
-    const query = (publicMap && (searchFocused || phoneSearchOpen) ? searchDraft : committedQuery).trim();
+    const query = (publicMap && (searchFocused || phoneSearchOpen) ? searchDraft : committedInput).trim();
     placesExpanded.set(false);
     placeSuggestions.set([]);
     if (!active || (!publicMap && !mapState.listOpen) || query.length < 2 || aggregateOpen) {
@@ -801,6 +808,7 @@
       for (const value of mapState.filters.sources) q.append('source_filter', value);
       for (const value of mapState.filters.activities) q.append('activity', value);
       writeFsisFilters(q, mapState.filters.fsis);
+      if (mapState.searchScope) q.set('us_state', mapState.searchScope.code);
       if (mapState.selectedId) q.set("selected", mapState.selectedId);
       q.set("lat", String(viewport.centerLat));
       q.set("lon", String(viewport.centerLon));
@@ -989,7 +997,7 @@
     recordResultBrowse.set(null);
     if (browse.releaseIdentity !== publicReleaseIdentity || browse.returnMapHref !== searchResultsMapHref) return;
     if (browse.phoneSearch && $mobileLayout) {
-      searchDraft = committedQuery;
+      searchDraft = committedInput;
       phoneSearchOpen = true;
     }
     void tick().then(() => {
@@ -1028,8 +1036,8 @@
   $effect(() => {
     const draft = searchDraft.trim();
     if (!active || !publicMap || !searchFocused || composingSearch || !$autocompleteOpen || $suggestionIndex >= 0
-      || draft === committedQuery || !canSearchRecords(draft)) return;
-    const timer = setTimeout(() => applyParsedSearch(true), 300);
+      || draft === committedInput || (draft && !pendingTextSearch)) return;
+    const timer = setTimeout(() => applyParsedSearch(true), 500);
     return () => clearTimeout(timer);
   });
   const publicResultsStatus = $derived.by(() => {
@@ -1049,13 +1057,21 @@
     dispatch({ type: 'results' });
   }
   function applyParsedSearch(automatic = false) {
-    const parsed = parseSearch(publicMap ? searchDraft : mapState.query, mapState.filters, candidateFacets, $language, publicMap);
-    // Keep place and category suggestions available until the user submits.
-    if (automatic && (parsed.filters !== mapState.filters || parsed.scope || suggestions.some(suggestion =>
-      suggestion.kind === 'place' && suggestion.name.localeCompare(searchDraft.trim(), $language, { sensitivity: 'base' }) === 0,
-    ))) return;
-    if (parsed.filters.countries !== mapState.filters.countries && mapState.searchScope?.kind === 'state' && !parsed.scope) parsed.scope = null;
-    submitSearch(parsed, automatic);
+    const input = (publicMap ? searchDraft : mapState.query).trim();
+    // Reinterpret an edited phrase from the filters that preceded it, so a
+    // pause midway through typing cannot leave an unwanted state or activity.
+    const basis = currentAutomaticSearch?.basis ?? { filters: mapState.filters, searchScope: mapState.searchScope };
+    const parsed = parseSearch(input, basis.filters, candidateFacets, $language, publicMap);
+    if (parsed.query && publicMap && !canSearchRecords(parsed.query)) {
+      shortQuery = true;
+      return;
+    }
+    const scope = parsed.scope === undefined
+      ? (parsed.filters.countries !== basis.filters.countries ? null : basis.searchScope) : parsed.scope;
+    automaticSearch = automatic && input !== parsed.query
+      ? { text: input, key: selectionKey(parsed.query, parsed.filters, scope), basis }
+      : null;
+    submitSearch({ ...parsed, scope }, automatic, automaticSearch?.text ?? parsed.query);
   }
   function closePhoneSearch() {
     phoneSearchOpen = false;
@@ -1064,7 +1080,7 @@
     searchInputElement()?.blur();
   }
   function closePublicSearch() {
-    searchDraft = committedQuery;
+    searchDraft = committedInput;
     if (phoneSearchOpen) closePhoneSearch();
     closeWorkspace();
     void tick().then(() => get(searchToggle)?.focus({ preventScroll: true }));
@@ -1092,23 +1108,24 @@
       autocompleteOpen.set(false);
     }
   }
-  function submitSearch(selection: ReturnType<typeof parseSearch>, keepTyping = false) {
+  function submitSearch(selection: ReturnType<typeof parseSearch>, keepTyping = false, input = selection.query) {
     if (publicMap && selection.query && !canSearchRecords(selection.query)) {
       shortQuery = true;
       return;
     }
     shortQuery = false;
-    if (publicMap && (selection.scope?.kind === 'state' || (selection.filters.countries !== mapState.filters.countries && selection.filters.countries.length))) fitResultsRequest += 1;
+    if (publicMap && ((selection.scope?.kind === 'state' && selection.scope.code !== mapState.searchScope?.code) || (selection.filters.countries !== mapState.filters.countries && selection.filters.countries.length))) fitResultsRequest += 1;
     mobileFiltersOpen.set(false);
     detailMapPreview.set(false);
     dispatch({ type: 'search', value: selection });
-    searchDraft = selection.query;
+    searchDraft = input;
     if (!keepTyping) {
       if (publicMap) closePhoneSearch();
       else autocompleteOpen.set(false);
     }
   }
   function applySuggestion(suggestion: SearchSuggestion | PlaceSuggestion) {
+    automaticSearch = null;
     if (suggestion.kind === 'place') {
       const prefix = parseSearch(searchPlacePrefix(searchDraft), mapState.filters, candidateFacets, $language);
       submitSearch({ query: [prefix.query, suggestion.name].filter(Boolean).join(' '), filters: prefix.filters, scope: null });
@@ -1124,7 +1141,7 @@
   }
   function clearSearchInput() {
     editSearch('');
-    if (!phoneSearchOpen && mapState.query) submitSearch({ query: '', filters: mapState.filters });
+    if (mapState.query || currentAutomaticSearch) applyParsedSearch(true);
     void tick().then(() => searchInputElement()?.focus());
   }
   function clearSearch() {
@@ -1233,7 +1250,12 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17" /></svg>
       </button>
     {:else if showCount}
-      <p role="status">{publicResultsStatus}</p>
+      <p role="status">
+        <span>{publicResultsStatus}</span>
+        {#if committedInput && !listRefreshing && dataStatus !== 'loading'}
+          <span class="results-query-label" title={committedInput}>{tr('Results for {query}', $language).replace('{query}', () => committedInput)}</span>
+        {/if}
+      </p>
     {/if}
     <div class="results-actions">
       {#if canExpand && !$mobileFiltersOpen}
@@ -1251,7 +1273,7 @@
           <form class="search" role="search" autocomplete="off" onsubmit={(event) => { event.preventDefault(); applyParsedSearch(); }}>
             <div class="query-box">
             <label for="field-search">{tr(mode === "public-release" ? 'Search across public release records' : 'Search across preview records', $language)}</label>
-            {#if publicMap || !$mobileLayout}<button class="search-toggle" bind:this={$searchToggle} type={publicMap && searchExpanded ? 'submit' : 'button'} aria-label={tr($detailMapPreview ? 'View facility details' : 'Search map', $language)} aria-controls={phoneSearchOpen ? 'phone-record-list' : 'field-record-list'} onclick={publicMap ? (searchExpanded ? undefined : () => searchInputElement()?.focus()) : openMobileSearch}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></button>{:else}<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>{/if}
+            {#if publicMap || !$mobileLayout}<button class="search-toggle" class:search-submit={publicMap && searchExpanded && pendingTextSearch && !composingSearch} bind:this={$searchToggle} type={publicMap && searchExpanded ? 'submit' : 'button'} aria-label={tr($detailMapPreview ? 'View facility details' : 'Search map', $language)} aria-controls={phoneSearchOpen ? 'phone-record-list' : 'field-record-list'} onclick={publicMap ? (searchExpanded ? undefined : () => searchInputElement()?.focus()) : openMobileSearch}>{#if publicMap && searchExpanded && pendingTextSearch && !composingSearch}{tr('Search', $language)}{:else}<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>{/if}</button>{:else}<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>{/if}
             <input id="field-search" type={publicMap ? 'text' : 'search'} inputmode={publicMap ? 'search' : undefined} role="combobox" autocomplete="off" spellcheck="false" aria-autocomplete="list" aria-haspopup="listbox" maxlength="120" enterkeyhint="search" placeholder={tr(publicMap ? searchDockWidth < 240 ? 'Search map' : 'Name, place, or ID' : !workspaceOpen ? 'Search map' : 'Name, activity, source, or place', $language)}
               value={publicMap ? searchDraft : mapState.query} aria-invalid={shortQuery || undefined} aria-describedby={shortQuery && !$mobileFiltersOpen ? 'search-query-hint' : undefined} aria-activedescendant={showSearchSuggestions && suggestions[$suggestionIndex] ? `field-suggestion-${$suggestionIndex}` : undefined} aria-expanded={showSearchSuggestions} aria-controls={showSearchSuggestions ? 'search-suggestions' : undefined} onfocus={focusSearch} onblur={blurSearch} oninput={(event) => editSearch(event.currentTarget.value)} oncompositionstart={() => { composingSearch = true; }} oncompositionend={() => { composingSearch = false; }} onkeydown={(event) => {
                 if (event.isComposing) return;
@@ -1431,7 +1453,7 @@
         </div>
       </section>
     {/if}
-    {#if publicMap && active && !phoneSearchOpen}
+    {#if publicMap && active && !phoneSearchOpen && (!$mobileLayout || !recordDrawer)}
       <div class="map-legend">
         {#if legendOpen}
           <aside id="map-pin-legend" aria-labelledby="map-pin-legend-title">
@@ -1697,6 +1719,8 @@
   .search-island :is(.search-toggle, .public-search-close):focus-visible { outline-offset: -3px; }
   .public-map .desktop-search .search-toggle:focus { outline: none; box-shadow: none; }
   .public-map .desktop-search .search-toggle:focus-visible svg { color: var(--focus); stroke-width: 2.4; }
+  .public-map .desktop-search .search-toggle.search-submit { width: auto; padding-inline: .7rem; color: var(--ink); font-size: .8125rem; font-weight: 650; }
+  .public-map .desktop-search .search-toggle.search-submit:focus-visible { outline: 2px solid var(--focus); }
   .public-map .desktop-search { position: relative; }
   .public-map .desktop-search .search { margin: 0; padding: 0; outline: none; }
   .public-map .desktop-search .search:has(input:focus-visible) { background: var(--panel-selected); }
@@ -1724,6 +1748,7 @@
   .public-results-heading { display: flex; align-items: center; justify-content: space-between; gap: .35rem; min-height: 44px; flex: none; padding-inline-start: .8rem; border-bottom: 1px solid var(--line); }
   .public-results-heading p { min-width: 0; margin: 0; font-size: .8125rem; line-height: 1.35; }
   .public-results-heading p { color: var(--ink-secondary); font-variant-numeric: tabular-nums; }
+  .results-query-label { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .75rem; color: var(--muted); }
   .search-refinement-error { flex: none; margin: 0; padding: .2rem .8rem; border-bottom: 1px solid var(--line); color: var(--ink-secondary); font-size: .75rem; line-height: 1.4; }
   .public-results-heading.filter-heading { padding-inline-start: 0; }
   .filter-heading .public-filter-button { background: var(--panel-hover); font-size: .8125rem; }

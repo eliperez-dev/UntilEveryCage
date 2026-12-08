@@ -132,9 +132,14 @@ for (const width of [320, 1440]) test(`Settings controls the basemap at ${width}
   await page.getByRole('button', { name: 'Pin legend', exact: true }).click();
   await expect(page.getByRole('list', { name: 'Pin colors', exact: true })).toContainText('Slaughter');
   if (width === 320) await page.getByRole('button', { name: 'Search map', exact: true }).click();
-  await page.getByRole('link', { name: 'Open full record: Synthetic Northbank', exact: true }).click();
+  await page.getByRole('link', { name: 'Preview record: Synthetic Northbank', exact: true }).click();
   await expect(page.getByRole('list', { name: 'Pin colors' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Close Record', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Pin legend', exact: true }).click();
+  const legend = page.getByRole('button', { name: 'Pin legend', exact: true });
+  if (width === 320) {
+    await expect(legend).toHaveCount(0);
+    await page.getByRole('button', { name: 'Close Record', exact: true }).click();
+    await expect(legend).toBeVisible();
+  } else await legend.click();
   await expect(page.getByRole('button', { name: 'Close Record', exact: true })).toHaveCount(0);
 });

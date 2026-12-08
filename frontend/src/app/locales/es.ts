@@ -1282,6 +1282,16 @@ export const es = {
   "We use Python to collect and process data. PostgreSQL, with PostGIS, stores the records and supports searches by location.": "Usamos Python para recopilar y procesar datos. PostgreSQL, con PostGIS, almacena los registros y permite búsquedas por ubicación.",
   "Rust and Axum run the API that supplies data to the website. The interface is built with Svelte, and MapLibre displays the map, pins and clusters.": "Rust y Axum ejecutan la API que proporciona datos al sitio web. La interfaz está creada con Svelte, y MapLibre muestra el mapa, los puntos y las agrupaciones.",
   "You can explore the code on GitHub.": "Puedes explorar el código en GitHub.",
+  "Search": "Buscar",
+  "Preview record": "Vista previa del registro",
+  "Results for {query}": "Resultados para {query}",
+  "Search countries": "Buscar países",
+  "No matching countries.": "Ningún país coincide.",
+  "Paste the link from your submission confirmation or email.": "Pega el enlace de la confirmación de tu contribución o del correo electrónico.",
+  "Report a website bug": "Informar de un fallo del sitio web",
+  "Checking for matching records…": "Comprobando si hay registros que coincidan…",
+  "Could not check for matching records.": "No se pudo comprobar si hay registros que coincidan.",
+  "Try it on the map": "Pruébalo en el mapa",
 } satisfies Record<string, string>;
 export type TranslationKey = keyof typeof es;
 export type LocaleMessages = Record<TranslationKey, string>;

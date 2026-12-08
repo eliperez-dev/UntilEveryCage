@@ -234,7 +234,7 @@ for (const width of [320, 390, 1440]) {
     await open(page);
     const query = page.getByRole('combobox', { name: 'Search across public release records' });
     const search = page.getByRole('search');
-    const filters = page.getByRole('button', { name: 'Filters', exact: true });
+    const filters = page.getByRole('button', { name: /^Filters(?: \d+)?$/ });
     const results = page.locator('#field-record-list');
     await expect(query).toBeVisible();
     await expect(filters).toHaveCount(0);
@@ -259,7 +259,7 @@ for (const width of [320, 390, 1440]) {
       await expect(phoneSearch.getByRole('button', { name: 'Close workspace' })).toBeVisible();
       await expect(page.locator('.map-stage')).toHaveAttribute('inert', '');
       await expect(page.locator('.field-masthead')).toHaveAttribute('inert', '');
-      await expect(filters).toBeVisible();
+      await expect(filters).toHaveAccessibleName('Filters 1');
       await page.evaluate(() => {
         const viewport = window.visualViewport!;
         // Phone keyboards shrink the visual viewport without resizing the layout viewport.
@@ -276,7 +276,7 @@ for (const width of [320, 390, 1440]) {
       await expect(results).toBeHidden();
       await phoneSearch.getByRole('button', { name: 'Close workspace' }).click();
       await expect(filters).toHaveCount(0);
-      await expect(query).toHaveValue('');
+      await expect(query).toHaveValue('California');
       await expect(page.locator('.map-stage')).not.toHaveAttribute('inert', '');
       await page.evaluate(() => {
         const viewport = window.visualViewport!;
@@ -360,7 +360,7 @@ for (const width of [390, 1280]) {
   });
 }
 
-test('a 300 ms pause runs the search once and keeps the phone search field focused', async ({ page }) => {
+test('a 500 ms pause runs the search once and keeps the phone search field focused', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 812 });
   const { calls, municipalityCalls } = await install(page);
   await open(page);
@@ -369,7 +369,7 @@ test('a 300 ms pause runs the search once and keeps the phone search field focus
   const query = page.getByRole('combobox', { name: 'Search across public release records' });
   await query.fill('Synthetic facility');
   await query.fill('Synthetic facility 00');
-  await page.clock.runFor(299);
+  await page.clock.runFor(499);
   expect(calls.filter(call => call.params.q)).toHaveLength(0);
   await page.clock.runFor(10);
   await expect(page.locator('#field-record-list [data-record-id]')).toHaveCount(9);
@@ -378,6 +378,57 @@ test('a 300 ms pause runs the search once and keeps the phone search field focus
   await expect.poll(() => municipalityCalls.filter(call => call.params.q === 'Synthetic facility 00').length).toBe(1);
   await expect(query).toBeFocused();
   await expect(page.locator('.phone-search .phone-search-results')).toContainText('Synthetic facility 001');
+});
+
+test('an exact place suggestion does not block the first automatic search', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 812 });
+  const { calls } = await install(page);
+  await open(page);
+  const query = page.getByRole('combobox', { name: 'Search across public release records' });
+  await query.fill('Leeds');
+  await expect(page.getByRole('option', { name: /^Leeds,.* City$/ })).toBeVisible();
+  await expect.poll(() => calls.filter(call =>
+    call.path === '/api/v2/locations' && call.params.q === 'Leeds').length).toBe(1);
+  await expect(page.getByText('Results for Leeds', { exact: true })).toBeVisible();
+  await expect(page.getByRole('option', { name: /^Leeds,.* City$/ })).toBeVisible();
+  await expect(query).toBeFocused();
+});
+
+test('structured searches run automatically and copied state filters open in a fresh page', async ({ page, context }) => {
+  const { calls } = await install(page);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true,
+      value: { writeText: async (value: string) => { document.documentElement.dataset.copiedMap = value; } },
+    });
+  });
+  await open(page);
+  const input = page.getByRole('combobox', { name: 'Search across public release records' });
+  await input.fill('slaughterhouses in Ohio');
+  await expect.poll(() => calls.some(call => call.path === '/api/v2/locations' &&
+    call.params.us_state === 'US-OH' && call.params.category_keys === 'slaughter' && !call.params.q)).toBe(true);
+  await expect(input).toHaveValue('slaughterhouses in Ohio');
+  expect(calls.some(call => call.params.q === 'slaughterhouses in Ohio')).toBe(false);
+  const settings = page.getByRole('button', { name: 'Settings', exact: true });
+  await settings.click();
+  await page.getByRole('button', { name: 'Copy link to this map view' }).click();
+  const href = (await page.locator('html').getAttribute('data-copied-map'))!;
+  const params = new URLSearchParams(new URL(href).hash.split('?')[1]);
+  expect(params.get('us_state')).toBe('US-OH');
+  expect(params.has('q')).toBe(false);
+  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
+  await input.fill('Synthetic facility 00');
+  await expect.poll(() => calls.some(call => call.path === '/api/v2/locations' &&
+    call.params.q === 'Synthetic facility 00' && !call.params.us_state && !call.params.category_keys)).toBe(true);
+
+  const fresh = await context.newPage();
+  const reopened = await install(fresh);
+  await fresh.goto(href);
+  await expect.poll(() => reopened.calls.some(call => call.path === '/api/v2/locations' &&
+    call.params.us_state === 'US-OH' && call.params.category_keys === 'slaughter')).toBe(true);
+  await expect.poll(() => fresh.evaluate(async () => {
+    const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
+    return (await map?.getSource('place-search-boundary')?.getData())?.features.length ?? 0;
+  })).toBe(1);
 });
 
 test('two letters suggest filters and Enter submits without the typing delay', async ({ page }) => {
@@ -395,7 +446,7 @@ test('two letters suggest filters and Enter submits without the typing delay', a
   await page.clock.install();
   await page.clock.pauseAt(new Date(Date.now() + 1_000));
   await query.fill('zx');
-  await page.clock.runFor(310);
+  await page.clock.runFor(510);
   expect(calls.some(call => call.params.q === 'zx')).toBe(false);
   await query.fill('US');
   await query.press('Enter');
@@ -423,7 +474,7 @@ test.describe('touch search', () => {
     await query.fill('San Diego');
     const suggestion = page.getByRole('option', { name: /^San Diego, California, United States City$/ });
     await expect(suggestion).toBeVisible();
-    expect(calls.some(call => call.params.q || call.params.radius_km)).toBe(false);
+    expect(calls.some(call => call.params.radius_km)).toBe(false);
     await suggestion.tap();
     await expect(page.locator('.phone-search')).toHaveCount(0);
     await expect(page.locator('.results')).toBeVisible();

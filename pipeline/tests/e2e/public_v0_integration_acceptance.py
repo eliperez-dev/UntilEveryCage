@@ -28,8 +28,8 @@ class PublicV0IntegrationAcceptance(unittest.TestCase):
         cls.baseline = json.loads(BASELINE_PATH.read_text(encoding="utf-8"))
         cls.release_id = cls.baseline["release_id"]
 
-    def request(self, path, headers=None):
-        request = urllib.request.Request(self.origin + path, headers=headers or {})
+    def request(self, path, headers=None, *, method=None):
+        request = urllib.request.Request(self.origin + path, headers=headers or {}, method=method)
         try:
             with urllib.request.urlopen(request, timeout=120) as response:
                 return response.status, response.headers, response.read()
@@ -114,7 +114,7 @@ class PublicV0IntegrationAcceptance(unittest.TestCase):
             if filters.get("q") == "farm":
                 self.assertGreater(len(ids), 100)
 
-    def test_public_v0_surfaces_and_bounded_csv(self):
+    def test_public_v0_surfaces(self):
         # The frozen baseline remains V0 even after a newer dataset is active.
         release_path = "/api/v2/releases/manifest?" + urllib.parse.urlencode({
             "profile": "official", "release_id": self.release_id,
@@ -256,6 +256,17 @@ class PublicV0IntegrationAcceptance(unittest.TestCase):
         self.assertEqual(self.request("/api/v2/locations?profile=official&limit=1")[0], 200)
         self.assertEqual(self.request("/api/v2/discovery/facets?profile=official")[0], 200)
 
+        for invalid_query, expected_code in (("profile=invalid&release_id=" + self.release_id, "invalid_profile"),
+                                             ("profile=official&release_id=bad%2Fid", "invalid_release_id"),
+                                             ("profile=official&release_id=" + self.release_id + "&format=invalid", "invalid_format")):
+            with self.assertRaises(urllib.error.HTTPError) as invalid:
+                self.request("/api/v2/map/feed?" + invalid_query)
+            self.assertEqual(invalid.exception.code, 400)
+            self.assertEqual(json.loads(invalid.exception.read())["error"]["code"], expected_code)
+
+
+    def test_public_v0_csv_exports(self):
+        expected = self.baseline["expected"]
         csv_query = urllib.parse.urlencode({"profile": "official", "release_id": self.release_id})
         status, headers, csv_body = self.request("/api/v2/locations.csv?" + csv_query)
         self.assertEqual(status, 200)
@@ -289,6 +300,15 @@ class PublicV0IntegrationAcceptance(unittest.TestCase):
                 self.assertEqual(len(filtered_rows), min(5, matching))
                 self.assertTrue(all(predicate(row) for row in filtered_rows))
                 self.assertEqual(filtered_headers["X-Uec-Export-Total-Count"], str(matching))
+                checked_status, checked_headers, checked_body = self.request(
+                    "/api/v2/locations.csv?" + csv_query + "&" + urllib.parse.urlencode({**filters, "availability": "true"}),
+                    method="HEAD",
+                )
+                self.assertEqual(checked_status, 200)
+                self.assertEqual(checked_headers["X-Uec-Release-Id"], self.release_id)
+                self.assertEqual(checked_headers["X-Uec-Export-Profile"], "official")
+                self.assertEqual(checked_headers["X-Uec-Export-Has-Rows"], str(matching > 0).lower())
+                self.assertEqual(checked_body, b"")
 
         bounded_query = urllib.parse.urlencode({
             "profile": "official", "release_id": self.release_id, "limit": "1000",
@@ -298,13 +318,6 @@ class PublicV0IntegrationAcceptance(unittest.TestCase):
         self.assertEqual(bounded_headers["X-Uec-Export-Returned-Count"], "1000")
         self.assertEqual(bounded_headers["X-Uec-Export-Truncated"], "true")
         self.assertEqual(sum(1 for _ in csv.reader(io.StringIO(bounded_csv.decode("utf-8")))) - 1, 1000)
-        for invalid_query, expected_code in (("profile=invalid&release_id=" + self.release_id, "invalid_profile"),
-                                             ("profile=official&release_id=bad%2Fid", "invalid_release_id"),
-                                             ("profile=official&release_id=" + self.release_id + "&format=invalid", "invalid_format")):
-            with self.assertRaises(urllib.error.HTTPError) as invalid:
-                self.request("/api/v2/map/feed?" + invalid_query)
-            self.assertEqual(invalid.exception.code, 400)
-            self.assertEqual(json.loads(invalid.exception.read())["error"]["code"], expected_code)
 
 
 if __name__ == "__main__":

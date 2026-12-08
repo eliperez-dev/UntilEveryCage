@@ -14,7 +14,7 @@ async function isolate(context: BrowserContext) {
   });
 }
 
-test('the disclosure and credits preserve data context and appear once per non-map surface', async ({ page, context }) => {
+test('the disclosure and credits preserve data context and appear once per non-map surface', async ({ page, context, browserName }) => {
   await isolate(context);
   const map = '#/map?lat=39&lon=-97&z=5&basemap=satellite&list=open&release_id=release-2026-10';
   const suffix = `?map=${encodeURIComponent(map)}`;
@@ -43,15 +43,23 @@ test('the disclosure and credits preserve data context and appear once per non-m
     await expect(link).toHaveAttribute('rel', 'noreferrer');
   }
   const data = footer.getByRole('link', { name: 'Data reuse terms' });
-  await expect(data).toHaveAttribute('href', `#/database/downloads${suffix}`);
+  await expect(data).toHaveAttribute('href', `#/database/downloads?focus=terms&map=${encodeURIComponent(map)}`);
   const github = footer.getByRole('link', { name: 'GitHub', exact: true });
   await github.focus(); await expect(github).toBeFocused();
   expect(await github.evaluate(element => getComputedStyle(element).outlineStyle)).toBe('solid');
-  await page.keyboard.press('Tab');
-  await expect(footer.getByRole('link', { name: 'Discord', exact: true })).toBeFocused();
+  // WebKit's default keyboard preference skips links in sequential navigation.
+  if (browserName !== 'webkit') {
+    await page.keyboard.press('Tab');
+    await expect(footer.getByRole('link', { name: 'Discord', exact: true })).toBeFocused();
+  }
   await page.screenshot({ path: '../target/footer-copy-desktop-1440.png', fullPage: true });
   await data.click();
   await expect(page.getByRole('heading', { name: 'Data', exact: true })).toBeVisible();
+  const terms = page.getByRole('heading', { name: 'Reuse and citation', exact: true });
+  await expect(terms).toBeFocused();
+  await expect(terms).toBeInViewport();
+  await data.click();
+  await expect(terms).toBeFocused();
   await expect(footer).toHaveCount(1);
   await expect(footer.getByRole('link', { name: 'Contact', exact: true })).toBeVisible();
   await expect(footer.getByRole('link', { name: 'Vegan resources', exact: true })).toBeVisible();
@@ -82,7 +90,9 @@ test('touch disclosure wraps readably at 375px and 320px and data terms remain u
     if (width === 375) await page.screenshot({ path: '../target/footer-copy-touch-375.png', fullPage: false });
   }
   await footer.getByRole('link', { name: 'Data reuse terms' }).tap();
-  await expect(page.getByRole('heading', { name: 'Data', exact: true })).toBeVisible();
+  const terms = page.getByRole('heading', { name: 'Reuse and citation', exact: true });
+  await expect(terms).toBeFocused();
+  await expect(terms).toBeInViewport();
   await expect(footer).toHaveCount(1);
   await context.close();
 });

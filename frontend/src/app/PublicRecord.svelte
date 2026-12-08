@@ -418,7 +418,7 @@
       </a>
     {/if}
     {#if standaloneHref}
-      <a class="record-action compact-action" aria-label={tr('Open full page', $language)}
+      <a class="record-action open-full-page compact-action" aria-label={tr('Open full page', $language)}
         title={tr('Open full page', $language)}
         href={standaloneHref}
         onclick={event => { if (isPlainLinkClick(event)) onopenstandalone?.(event); }}>
@@ -727,6 +727,11 @@
     .embedded .record-navigation .compact-action { justify-content: center; width: 1.75rem; padding-inline: 0; }
     .embedded .compact-action .compact-icon { display: block; }
     .embedded .compact-action span { display: none; }
+    .embedded .record-navigation .open-full-page { width: auto; padding-inline: .45rem; font-weight: 650; text-align: center; }
+    .embedded .open-full-page .compact-icon { display: none; }
+    .embedded .open-full-page span { display: inline; }
+    .embedded .record-navigation :global(.close-record span) { display: none; }
+    .embedded .record-navigation :global(.close-record) { min-inline-size: 2rem; }
   }
   .random-record { grid-auto-columns: max-content; }
   @container (max-width: 32rem) {

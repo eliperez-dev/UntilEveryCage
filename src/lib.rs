@@ -16,7 +16,7 @@
 
 // Contact the developer directly at untileverycageproject@protonmail.com
 use axum::extract::{Path, Query, State};
-use axum::http::{HeaderMap, HeaderValue};
+use axum::http::{HeaderMap, HeaderValue, Method};
 use axum::{
     Json,
     http::{Response, StatusCode},
@@ -885,6 +885,7 @@ fn csv_safe_option(value: Option<String>) -> Option<String> {
 pub async fn get_v2_locations_export_handler(
     State(state): State<ApiState>,
     Query(params): Query<V2ExportParams>,
+    method: Method,
 ) -> impl IntoResponse {
     let profile = params.profile.as_deref().unwrap_or("official");
     if !["official", "secondary", "community"].contains(&profile) {
@@ -964,6 +965,48 @@ pub async fn get_v2_locations_export_handler(
     } else {
         "uec.public_discovery_api_read_model"
     };
+    if method == Method::HEAD && params.availability == Some(true) {
+        // The public view partitions by facility. Narrow by those partition
+        // keys first, then check the same live export eligibility for that
+        // country and source without computing counts or generating a CSV.
+        let result = transaction.query_one(
+            &format!(r#"
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM uec.public_discovery_read_model_rows candidate
+                    CROSS JOIN LATERAL (
+                        SELECT 1
+                        FROM {public_read_model} h
+                        WHERE h.release_id = candidate.release_id
+                          AND h.facility_id = candidate.facility_id
+                          AND h.country_code = candidate.country_code
+                          AND h.provenance_source_id = candidate.provenance_source_id
+                        LIMIT 1
+                    ) eligible
+                    WHERE candidate.release_id = $1
+                      AND ($2::text IS NULL OR candidate.country_code = $2)
+                      AND ($3::text IS NULL OR candidate.provenance_source_id = $3)
+                )
+            "#),
+            &[&release_id, &params.country_code, &params.source_id],
+        ).await;
+        let has_rows = match result {
+            Ok(row) => row.get::<_, bool>(0),
+            Err(_) => return v2_error(StatusCode::SERVICE_UNAVAILABLE, "export_query_failed", "public export unavailable"),
+        };
+        if transaction.commit().await.is_err() {
+            return v2_error(StatusCode::SERVICE_UNAVAILABLE, "database_transaction_failed", "V2 database transaction failed");
+        }
+        return Response::builder()
+            .status(StatusCode::OK)
+            .header("cache-control", "no-store")
+            .header("x-uec-release-id", release_id)
+            .header("x-uec-export-profile", profile)
+            .header("x-uec-export-has-rows", if has_rows { "true" } else { "false" })
+            .body(axum::body::Body::empty())
+            .unwrap()
+            .into_response();
+    }
     let requested_limit = match params.limit.as_deref().map(str::parse::<i64>).transpose() {
         Ok(Some(value)) if (1..=1000).contains(&value) => Some(value),
         Ok(None) => None,
@@ -6316,6 +6359,8 @@ pub struct V2ExportParams {
     pub release_id: Option<String>,
     pub country_code: Option<String>,
     pub source_id: Option<String>,
+    /// HEAD availability checks stop after the first eligible export row.
+    pub availability: Option<bool>,
     /// Supplying a limit opts into a deterministic first page, including when
     /// the selected release has more rows than the legacy export cap.
     pub limit: Option<String>,

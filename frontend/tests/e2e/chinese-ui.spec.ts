@@ -53,7 +53,7 @@ test('Chinese persists across pages and reload, with readable phone forms',async
 test('Chinese switching preserves map camera, release, query and selected source record',async({page},info)=>{
   await page.setViewportSize({width:1280,height:800});await setup(page);
   await page.goto(`./#/map?release_id=${release}&selected=${id}&list=open&lat=45&lon=5&z=12`);
-  await page.getByRole('complementary',{name:'Search, filters, and results',exact:true}).getByRole('link',{name:'Open full record: '+row.canonical_name,exact:true}).click();
+  await page.getByRole('complementary',{name:'Search, filters, and results',exact:true}).getByRole('link',{name:'Preview record: '+row.canonical_name,exact:true}).click();
   await expect(page.locator('.map-record-panel').getByRole('heading',{name:row.canonical_name,exact:false})).toBeVisible();
   await page.waitForFunction(()=>{const map=(window as any).__UEC_LOCAL_PREVIEW_MAP__;return map&&!map.isMoving();});
   const route=page.url(),before=await page.evaluate(()=>{const m=(window as any).__UEC_LOCAL_PREVIEW_MAP__;return[m.getCenter().toArray(),m.getZoom(),m.getPitch(),m.getBearing()];});

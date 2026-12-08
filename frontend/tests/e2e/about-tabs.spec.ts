@@ -76,6 +76,61 @@ for (const width of [320, 390, 1280]) test(`About tabs organize the existing gui
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
+test('About map examples open their search and filters on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('./?lang=en#/about?map=' + encodeURIComponent(map));
+  const guide = page.locator('#about-start').locator('..');
+  const examples = guide.getByRole('link', { name: 'Try it on the map', exact: true });
+  await expect(examples).toHaveCount(2);
+  const searchScreenshot = guide.getByRole('link', { name: /The search field contains/ });
+  await expect(searchScreenshot).toHaveAttribute('target', '_blank');
+  await expect(searchScreenshot).toHaveAttribute('href', /map-search[^/]*\.webp$/);
+  expect(await searchScreenshot.evaluate(link => link.querySelector('img')!.clientWidth)).toBeGreaterThan((await searchScreenshot.boundingBox())!.width);
+
+  const [ohioSearch] = await Promise.all([
+    page.waitForRequest(request => {
+      const { pathname, searchParams } = new URL(request.url());
+      return pathname === '/api/v2/locations' && searchParams.get('us_state') === 'US-OH' && searchParams.get('category_keys') === 'slaughter';
+    }, { timeout: 20_000 }),
+    examples.first().click(),
+  ]);
+  expect(new URL(ohioSearch.url()).searchParams.has('q')).toBe(false);
+  const mapParams = () => new URLSearchParams(new URL(page.url()).hash.split('?')[1]);
+  expect(Number(mapParams().get('lat'))).toBeCloseTo(40.2);
+  expect(Number(mapParams().get('lon'))).toBeCloseTo(-82.8);
+  expect(Number(mapParams().get('z'))).toBeCloseTo(6);
+  await expect(page.getByRole('combobox', { name: 'Search across public release records' })).toBeVisible();
+  await page.locator('.masthead').getByRole('link', { name: 'About', exact: true }).click();
+  await expect(examples).toHaveCount(2);
+
+  const [austriaSearch] = await Promise.all([
+    page.waitForRequest(request => {
+      const { pathname, searchParams } = new URL(request.url());
+      return pathname === '/api/v2/locations' && searchParams.get('country_code') === 'AT'
+        && searchParams.get('category_keys') === 'animal_keeping_and_production';
+    }, { timeout: 20_000 }),
+    examples.last().click(),
+  ]);
+  const austriaParams = new URL(austriaSearch.url()).searchParams;
+  expect(austriaParams.has('us_state')).toBe(false);
+  expect(austriaParams.has('q')).toBe(false);
+  expect(mapParams().get('list')).toBe('open');
+  await page.goBack();
+  await expect(examples).toHaveCount(2);
+});
+
+test('plain-text legacy search links still run the original query', async ({ page }) => {
+  const [request] = await Promise.all([
+    page.waitForRequest(request => {
+      const { pathname, searchParams } = new URL(request.url());
+      return pathname === '/api/v2/locations' && searchParams.get('q') === 'Example Facility';
+    }, { timeout: 20_000 }),
+    page.goto('./?lang=en&search=Example+Facility'),
+  ]);
+  expect(new URL(request.url()).searchParams.has('us_state')).toBe(false);
+  await expect(page.getByRole('combobox', { name: 'Search across public release records' })).toHaveValue('Example Facility');
+});
+
 test('FAQ answers support keyboard disclosure and data links retain map context', async ({ page }) => {
   await page.goto('./?lang=en#/about?tab=faq&map=' + encodeURIComponent(map));
   const question = page.locator('summary').filter({ hasText: /^Can I download and reuse the data\?$/ });

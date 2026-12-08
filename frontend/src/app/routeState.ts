@@ -10,7 +10,7 @@ export type RouteState =
   | Readonly<{ kind: 'map'; releaseId?: string }>
   | Readonly<{ kind: 'database'; releaseId?: string; returnMapHref?: string }>
   | Readonly<{ kind: 'about'; section: AboutSection; tab?: AboutTab; returnMapHref?: string }>
-  | Readonly<{ kind: 'downloads'; returnMapHref?: string }>
+  | Readonly<{ kind: 'downloads'; focusTerms?: true; returnMapHref?: string }>
   | Readonly<{ kind: 'api'; returnMapHref?: string }>
   | Readonly<{ kind: 'contribute'; formKind?: ContributionType; targetRecordId?: string; returnMapHref?: string }>
   | Readonly<{ kind: 'bug-report'; returnMapHref?: string }>
@@ -39,6 +39,8 @@ export function mapHrefFromParams(params: URLSearchParams, releaseOverride?: str
   const basemap = parseMapStyle(params.get('basemap'));
   if (basemap) safe.set('basemap', basemap);
   if (params.get('list') === 'open') safe.set('list', 'open');
+  const stateCode = params.get('us_state');
+  if (stateCode && /^US-[A-Z]{2}$/.test(stateCode)) safe.set('us_state', stateCode);
   const categories = new Set<string>(TAXONOMY_PRIMARY_KEYS);
   for (const value of new Set(params.getAll('category'))) if (categories.has(value)) safe.append('category', value);
   for (const value of new Set(params.getAll('precision'))) if (['exact', 'source_reported', 'approximate', 'city', 'coarse', 'unmapped'].includes(value)) safe.append('precision', value);
@@ -161,7 +163,7 @@ export function parseRoute(hash: string, allowPrivateDatabase = false, allowLoca
     const tab = params.get('tab') === 'records' ? 'reports' : params.get('tab');
     return { kind: 'about', section: ['sources', 'questions', 'technology', 'records', 'contributions', 'help'].includes(params.get('section') ?? '') ? params.get('section') as AboutSection : 'overview', ...(tab && ['how-to-use', 'reports', 'connections', 'contribute', 'faq'].includes(tab) ? { tab: tab as AboutTab } : {}), ...(returnMapHref ? { returnMapHref } : {}) };
   }
-  if (path === '/database/downloads') return { kind: 'downloads', ...(returnMapHref ? { returnMapHref } : {}) };
+  if (path === '/database/downloads') return { kind: 'downloads', ...(params.get('focus') === 'terms' ? { focusTerms: true } : {}), ...(returnMapHref ? { returnMapHref } : {}) };
   if (path === '/faq') { const section = params.get('section'); return { kind: 'about', section: section && ['technology', 'records', 'contributions', 'help'].includes(section) ? section as AboutSection : 'questions', ...(returnMapHref ? { returnMapHref } : {}) }; }
   if (path === '/about/faq') return { kind: 'about', section: 'records', ...(returnMapHref ? { returnMapHref } : {}) };
   if (path === '/database/api' || path === '/about/api') return { kind: 'api', ...(returnMapHref ? { returnMapHref } : {}) };
@@ -212,7 +214,10 @@ export function serializeRoute(route: RoutableState): string {
   if (route.kind === 'map') return `#/map${route.releaseId ? `?release_id=${encodeURIComponent(route.releaseId)}` : ''}`;
   if (route.kind === 'database') { const params = new URLSearchParams({ ...(route.releaseId ? { release_id: route.releaseId } : {}), ...(route.returnMapHref ? { map: route.returnMapHref } : {}) }); return `#/database${params.size ? `?${params}` : ''}`; }
   if (route.kind === 'about') { const params = new URLSearchParams({ ...(route.section !== 'overview' ? { section: route.section } : {}), ...(route.tab ? { tab: route.tab } : {}), ...(route.returnMapHref ? { map: route.returnMapHref } : {}) }); return `#/about${params.size ? `?${params}` : ''}`; }
-  if (route.kind === 'downloads') return `#/database/downloads${route.returnMapHref ? `?map=${encodeURIComponent(route.returnMapHref)}` : ''}`;
+  if (route.kind === 'downloads') {
+    const params = new URLSearchParams({ ...(route.focusTerms ? { focus: 'terms' } : {}), ...(route.returnMapHref ? { map: route.returnMapHref } : {}) });
+    return `#/database/downloads${params.size ? `?${params}` : ''}`;
+  }
   if (route.kind === 'api') return `#/database/api${route.returnMapHref ? `?map=${encodeURIComponent(route.returnMapHref)}` : ''}`;
   if (route.kind === 'contribute') return `#/contribute${route.formKind || route.targetRecordId || route.returnMapHref ? `?${new URLSearchParams({ ...(route.formKind ? { type: route.formKind } : {}), ...(route.targetRecordId ? { target: route.targetRecordId } : {}), ...(route.returnMapHref ? { map: route.returnMapHref } : {}) })}` : ''}`;
   if (route.kind === 'bug-report') return `#/contribute/bug${route.returnMapHref ? `?map=${encodeURIComponent(route.returnMapHref)}` : ''}`;

@@ -68,7 +68,7 @@
         ...(!publicRelease || !['exact', 'source_reported'].includes(record.precision) ? [precision(record)] : [])].filter(Boolean).join(' · ')}
       {@const href = publicRelease ? recordhref?.(record.id) : undefined}
       {@const mapped = canShowOnMap(record)}
-      {@const actionLabel = tr('Open full record', $language)}
+      {@const actionLabel = tr(onopenrecord ? 'Preview record' : 'Open full record', $language)}
       {@const match = record.searchMatchDetail}
       {@const matchInMeta = (match?.kind === 'location' || match?.kind === 'category')
         && highlightSearchText(meta, query).some(part => part.matched)}

@@ -88,7 +88,7 @@ test('the floating record stays open across search and filters and supports move
   await expect(results).not.toHaveCSS('border-top-left-radius', '0px');
   const filterButton = results.getByRole('button', { name: 'Filters', exact: true });
   await expect(filterButton.locator('svg')).toBeVisible();
-  await results.getByRole('link', { name: 'Open full record: Synthetic facility 001' }).click();
+  await results.getByRole('link', { name: 'Preview record: Synthetic facility 001' }).click();
   const record = page.locator('.map-record-panel');
   const heading = record.getByRole('heading', { name: 'Synthetic facility 001', exact: true });
   const canvas = page.locator('.map-stage');
@@ -199,7 +199,7 @@ test('the floating record stays open across search and filters and supports move
   await expect(results).toBeHidden();
 
   await toolbar.getByRole('button', { name: 'Search map', exact: true }).click();
-  await results.getByRole('link', { name: 'Open full record: Synthetic facility 001' }).click();
+  await results.getByRole('link', { name: 'Preview record: Synthetic facility 001' }).click();
   await expect(heading).toBeVisible();
   expect(await record.boundingBox()).toEqual(resized);
 });
@@ -240,7 +240,7 @@ test('map search sends a pasted record ID to both results and pin matching', asy
   await input.press('Enter');
   const results = page.locator('aside.results');
   await expect(results).toContainText('1 matching record');
-  await expect(results.getByRole('link', { name: 'Open full record: Synthetic facility 009', exact: true })).toBeVisible();
+  await expect(results.getByRole('link', { name: 'Preview record: Synthetic facility 009', exact: true })).toBeVisible();
   await expect.poll(() => calls.filter(call => call.params.q === recordId).map(call => call.path).sort())
     .toEqual(['/api/v2/locations', '/api/v2/map/matches']);
 });
@@ -254,15 +254,15 @@ test('browser Back and Forward restore committed searches without exposing their
   for (const [query, first] of [['Synthetic facility 00', 'Synthetic facility 001'], ['Synthetic facility 01', 'Synthetic facility 010']]) {
     await input.fill(query);
     await input.press('Enter');
-    await expect(results.getByRole('link', { name: `Open full record: ${first}`, exact: true })).toBeVisible();
+    await expect(results.getByRole('link', { name: `Preview record: ${first}`, exact: true })).toBeVisible();
   }
   expect(await page.evaluate(() => JSON.stringify([location.href, history.state]))).not.toMatch(/synthetic(?:%20| )facility/i);
   await page.goBack();
   await expect(input).toHaveValue('Synthetic facility 00');
-  await expect(results.getByRole('link', { name: 'Open full record: Synthetic facility 001', exact: true })).toBeVisible();
+  await expect(results.getByRole('link', { name: 'Preview record: Synthetic facility 001', exact: true })).toBeVisible();
   await page.goForward();
   await expect(input).toHaveValue('Synthetic facility 01');
-  await expect(results.getByRole('link', { name: 'Open full record: Synthetic facility 010', exact: true })).toBeVisible();
+  await expect(results.getByRole('link', { name: 'Preview record: Synthetic facility 010', exact: true })).toBeVisible();
 });
 
 for (const width of [390, 1440]) test(`plain search results and record browsing preserve the filtered results at ${width}px`, async ({ page }) => {
@@ -289,7 +289,7 @@ for (const width of [390, 1440]) test(`plain search results and record browsing 
     await expect(page.locator('aside.results')).toContainText('99 matching records');
   }
   const results = page.locator('.list-content');
-  const row = (name: string) => results.getByRole('listitem').filter({ has: page.getByRole('link', { name: `Open full record: ${name}`, exact: true }) });
+  const row = (name: string) => results.getByRole('listitem').filter({ has: page.getByRole('link', { name: `Preview record: ${name}`, exact: true }) });
   const eligible = row('Synthetic facility 009');
   await expect(eligible).toBeVisible({ timeout: 15_000 });
   await expect(row('Synthetic facility 005')).toContainText('Storage');
@@ -304,7 +304,7 @@ for (const width of [390, 1440]) test(`plain search results and record browsing 
     return { coordinates: map.getCenter().toArray().map((value: number) => Number(value.toFixed(3))), zoom: map.getZoom(), moving: map.isMoving() };
   });
   const expectedPosition = (index: number) => ({ coordinates: [rows[index]!.longitude, rows[index]!.latitude].map(value => Number(value!.toFixed(3))), zoom: rows[index]!.display_precision === 'approximate' ? 13 : 16, moving: false });
-  const open = eligible.getByRole('link', { name: 'Open full record: Synthetic facility 009', exact: true });
+  const open = eligible.getByRole('link', { name: 'Preview record: Synthetic facility 009', exact: true });
   const pin = eligible.getByRole('button', { name: 'Show on map: Synthetic facility 009', exact: true });
   const [pinBox, arrowBox] = await Promise.all([pin.boundingBox(), open.boundingBox()]);
   expect(pinBox!.x).toBeLessThan(arrowBox!.x);
@@ -405,12 +405,15 @@ for (const width of [390, 1440]) test(`plain search results and record browsing 
   if (width === 390) {
     await input.click();
     const phoneSearch = page.locator('.phone-search');
-    const phoneOpener = phoneSearch.getByRole('link', { name: 'Open full record: Synthetic facility 009', exact: true });
+    const phoneOpener = phoneSearch.getByRole('link', { name: 'Preview record: Synthetic facility 009', exact: true });
     await phoneOpener.click();
     await expect(panel.getByRole('heading', { name: 'Synthetic facility 009', exact: true })).toBeVisible();
+    await expect(panel.getByText('Open full page', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Pin legend', exact: true })).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(panel).toHaveCount(0);
     await expect(open).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Pin legend', exact: true })).toBeVisible();
     await pin.click();
   } else {
     await open.click();
@@ -433,7 +436,7 @@ for (const width of [390, 1440]) test(`plain search results and record browsing 
   else await expect.poll(async () => (await position()).zoom).toBe(16);
   await expect(page).toHaveURL(new RegExp(`selected=${rows[8]!.facility_id}`));
 
-  await row('Synthetic facility 010').getByRole('link', { name: 'Open full record: Synthetic facility 010', exact: true }).click();
+  await row('Synthetic facility 010').getByRole('link', { name: 'Preview record: Synthetic facility 010', exact: true }).click();
   await expect(panel.getByRole('heading', { name: 'Synthetic facility 010', exact: true })).toBeVisible();
   await expect(popup).toHaveCount(0);
   await expect(page).not.toHaveURL(/selected=/);
@@ -454,7 +457,7 @@ test('record steps wait for imagery and reuse the decoded tiles when returning',
   });
   try {
     await page.goto(`./#/map?release_id=${release}&list=open`);
-    await page.getByRole('link', { name: 'Open full record: Synthetic facility 001', exact: true }).click();
+    await page.getByRole('link', { name: 'Preview record: Synthetic facility 001', exact: true }).click();
     const panel = page.locator('.map-record-panel');
     const tiles = panel.locator('.prepared-tile img');
     await expect(tiles).toHaveCount(9);
@@ -529,7 +532,7 @@ for (const width of [390, 1440]) test(`Next loads a further results page at ${wi
   const calls = await install(page, 20);
   await page.goto(`./#/map?release_id=${release}&list=open&lat=39.25&lon=-94.45&z=8`);
   if (width === 390) await page.getByRole('combobox', { name: 'Search across public release records' }).click();
-  await page.getByRole('link', { name: 'Open full record: Synthetic facility 020', exact: true }).click();
+  await page.getByRole('link', { name: 'Preview record: Synthetic facility 020', exact: true }).click();
   const panel = page.locator('.map-record-panel');
   await expect(panel.getByRole('heading', { name: 'Synthetic facility 020', exact: true })).toBeVisible();
   await panel.getByRole('button', { name: 'Next', exact: true }).click();
@@ -540,7 +543,7 @@ for (const width of [390, 1440]) test(`Next loads a further results page at ${wi
   await panel.getByRole('link', { name: 'Next', exact: true }).click();
   await expect(panel.getByRole('heading', { name: 'Synthetic facility 021', exact: true })).toBeVisible();
   await panel.getByRole('button', { name: 'Close Record', exact: true }).click();
-  await expect(page.getByRole('link', { name: 'Open full record: Synthetic facility 021', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Preview record: Synthetic facility 021', exact: true })).toBeVisible();
 });
 
 for (const [width, height] of [[480, 360], [640, 400], [641, 400]] as const) test(`a short landscape map keeps search and the pin summary side by side at ${width}px`, async ({ page }) => {
@@ -647,7 +650,7 @@ test('an unavailable release still hides the retained map instead of treating it
   const input = page.locator('#field-search');
   await input.fill('Synthetic');
   await input.press('Enter');
-  await expect(page.locator('.resume-status')).toContainText('The public release could not be checked.');
+  await expect(page.getByRole('status', { name: 'The selected dataset could not be verified. Please retry.' })).toBeVisible();
   await expect(page.locator('.retained-map-content')).toBeHidden();
   await expect(page.locator('.maplibregl-canvas')).toBeHidden();
 });
@@ -659,7 +662,7 @@ test('public exact destinations offer external maps while approximate records do
   await page.getByRole('button', { name: 'Search map', exact: true }).click();
   const panel = page.locator('.map-record-panel');
   const maps = panel.getByRole('link', { name: 'Get directions', exact: true });
-  await page.getByRole('link', { name: 'Open full record: Synthetic facility 001', exact: true }).click();
+  await page.getByRole('link', { name: 'Preview record: Synthetic facility 001', exact: true }).click();
   await panel.getByRole('tab', { name: 'Location', exact: true }).click();
   await expect(maps).toHaveAttribute('href', 'https://www.google.com/maps/search/?api=1&query=39.2%2C-94.5');
   await expect(maps).toHaveAttribute('rel', 'noopener noreferrer');

@@ -7,12 +7,22 @@
   import ContributionReceipt from './contributions/ContributionReceipt.svelte';
   import { createIntakeDrafts, emptyIntakeDraft, intakeTitles } from './contributions/contributionForm';
   import { SECURE_INBOX_LOCAL } from '../features/contributions/secureInboxMode';
-  let { formKind = 'facility', targetRecordId = '', returnMapHref = '#/map' }: { formKind?: ContributionType; targetRecordId?: string; returnMapHref?: string } = $props();
+  let { formKind = 'facility', targetRecordId = '', returnMapHref = '#/map', draftMemory }: {
+    formKind?: ContributionType; targetRecordId?: string; returnMapHref?: string;
+    draftMemory: Map<string, ReturnType<typeof createIntakeDrafts>>;
+  } = $props();
   let Form = $state<typeof import('./contributions/ContributionForm.svelte').default | null>(null);
   let SecureFlow = $state<typeof import('./contributions/secure/SecureContributionFlow.svelte').default | null>(null);
   let loadError = $state(''), receipt = $state<Receipt | null>(null), submitting = $state(false);
   let heading = $state<HTMLHeadingElement>();
-  let drafts = $state(createIntakeDrafts());
+  function draftsForTarget(target: string) {
+    const existing = draftMemory.get(target);
+    if (existing) return existing;
+    const draftSet = $state(createIntakeDrafts());
+    draftMemory.set(target, draftSet);
+    return draftSet;
+  }
+  const drafts = $derived(draftsForTarget(targetRecordId));
   const fixtureEnabled = import.meta.env.VITE_COMMUNITY_ENABLED === 'true' || import.meta.env.VITE_COMMUNITY_PILOT === 'true';
   let capability = $state<'loading' | 'enabled' | 'disabled'>(fixtureEnabled ? 'enabled' : 'loading');
   let emailUpdatesEnabled = $state(false);
@@ -77,6 +87,9 @@
       </nav>
       <div class="mobile-task-chooser">
         <label for="contribution-task">{tr(contributing ? 'Contribution type' : 'Problem type', $language)}</label>
+        {#if !contributing && formKind !== 'bug'}
+          <a class="website-bug-link" href={taskHref('bug')} aria-disabled={submitting} onclick={preventWhileSending}>{tr('Report a website bug', $language)}</a>
+        {/if}
         <select id="contribution-task" value={formKind} disabled={submitting} onchange={chooseTask}>
           <optgroup label={tr('Contribute',$language)}>{#if !SECURE_INBOX_LOCAL}<option value="general">{tr('General post',$language)}</option>{/if}<option value="facility">{tr('New facility',$language)}</option><option value="evidence">{tr('Evidence',$language)}</option></optgroup>
           <optgroup label={tr('Report a problem',$language)}><option value="correction">{tr('Correction',$language)}</option><option value="duplicate">{tr('Duplicate',$language)}</option><option value="privacy_removal">{tr('Privacy / removal',$language)}</option><option value="bug">{tr('Website bug',$language)}</option></optgroup>
@@ -223,12 +236,24 @@
     .update-nav { display: none; }
     .mobile-task-chooser {
       display: grid;
-      gap: .25rem;
+      grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+      align-items: center;
+      gap: .25rem .5rem;
       padding: .35rem .65rem .42rem;
       border-bottom: 1px solid var(--line);
     }
     .mobile-task-chooser label { font-size: .8rem; font-weight: 620; }
+    .website-bug-link {
+      display: flex;
+      align-items: center;
+      justify-self: end;
+      min-height: 2.75rem;
+      font-size: .8rem;
+      font-weight: 620;
+      overflow-wrap: anywhere;
+    }
     .mobile-task-chooser select {
+      grid-column: 1 / -1;
       width: 100%;
       min-width: 0;
       min-height: 2.75rem;

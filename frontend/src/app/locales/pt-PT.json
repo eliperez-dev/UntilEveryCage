@@ -728,5 +728,15 @@
   "Technologies used": "Tecnologias utilizadas",
   "We use Python to collect and process data. PostgreSQL, with PostGIS, stores the records and supports searches by location.": "Usamos Python para recolher e processar dados. PostgreSQL, com PostGIS, armazena os registos e permite pesquisas por localização.",
   "Rust and Axum run the API that supplies data to the website. The interface is built with Svelte, and MapLibre displays the map, pins and clusters.": "Rust e Axum executam a API que fornece dados ao site. A interface é construída com Svelte, e MapLibre apresenta o mapa, os pontos e os agrupamentos.",
-  "You can explore the code on GitHub.": "Pode explorar o código no GitHub."
+  "You can explore the code on GitHub.": "Pode explorar o código no GitHub.",
+  "Search": "Pesquisar",
+  "Preview record": "Pré-visualizar ficha",
+  "Results for {query}": "Resultados para {query}",
+  "Search countries": "Pesquisar países",
+  "No matching countries.": "Nenhum país encontrado.",
+  "Paste the link from your submission confirmation or email.": "Cole a ligação da confirmação do seu contributo ou do e-mail.",
+  "Report a website bug": "Comunicar um erro no sítio",
+  "Checking for matching records…": "A verificar se existem registos correspondentes…",
+  "Could not check for matching records.": "Não foi possível verificar se existem registos correspondentes.",
+  "Try it on the map": "Experimente no mapa"
 }

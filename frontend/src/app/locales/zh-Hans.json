@@ -1600,5 +1600,15 @@
   "Technologies used": "使用的技术",
   "We use Python to collect and process data. PostgreSQL, with PostGIS, stores the records and supports searches by location.": "我们使用 Python 收集和处理数据。PostgreSQL 配合 PostGIS 存储记录，并支持按位置搜索。",
   "Rust and Axum run the API that supplies data to the website. The interface is built with Svelte, and MapLibre displays the map, pins and clusters.": "Rust 和 Axum 运行向网站提供数据的 API。界面由 Svelte 构建，MapLibre 则负责显示地图、点位和聚类。",
-  "You can explore the code on GitHub.": "你可以在 GitHub 查看代码。"
+  "You can explore the code on GitHub.": "你可以在 GitHub 查看代码。",
+  "Search": "搜索",
+  "Preview record": "预览记录",
+  "Results for {query}": "“{query}”的搜索结果",
+  "Search countries": "搜索国家",
+  "No matching countries.": "没有匹配的国家。",
+  "Paste the link from your submission confirmation or email.": "粘贴提交确认页面或电子邮件中的链接。",
+  "Report a website bug": "报告网站故障",
+  "Checking for matching records…": "正在查找匹配的记录…",
+  "Could not check for matching records.": "无法检查是否有匹配的记录。",
+  "Try it on the map": "在地图上试一试"
 }

@@ -119,7 +119,7 @@ test('failed complete map matching leaves the ranked list usable', async ({ page
   await expect(failure.getByRole('button', { name: 'Retry', exact: true })).toBeVisible();
   await expect(page.getByText('Matching map locations could not be loaded. Try again.', { exact: true })).toHaveCount(0);
   await expect(page.locator('.map-status[role="alert"], .search-recovery')).toHaveCount(0);
-  await expect(page.locator('#field-record-list').getByRole('link', { name: 'Open full record: Synthetic Northbank Poultry', exact: true })).toBeVisible();
+  await expect(page.locator('#field-record-list').getByRole('link', { name: 'Preview record: Synthetic Northbank Poultry', exact: true })).toBeVisible();
 });
 
 test('a superseded words response cannot replace the newer query', async ({ page }) => {
@@ -158,7 +158,7 @@ test('composition is not submitted until it ends and ordinary typing uses the sh
   const calls = await install(page);
   const input = await open(page); await input.focus();
   await input.dispatchEvent('compositionstart'); await input.fill('northbank');
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(600);
   expect(calls.filter(call => call.params.q)).toHaveLength(0);
   await input.dispatchEvent('compositionend');
   await expect.poll(() => calls.some(call => call.params.q === 'northbank'), { timeout: 3000 }).toBe(true);

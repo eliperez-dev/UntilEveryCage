@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import { language, tr } from './language';
   import { PublicReleaseRepository, type PublicReleaseSummary } from '../api/PublicReleaseRepository';
   import { FacetsRepository, type Facet } from '../api/FacetsRepository';
@@ -10,6 +11,7 @@
 
   type DataSection = 'downloads' | 'api';
   type Dataset = 'official' | 'community';
+  type ExportResult = 'available' | 'empty' | 'error';
   type SwaggerFactory = ((options: Record<string, unknown>) => { unmount?(): void }) & { presets: { apis: unknown } };
   type SwaggerWindow = Window & { SwaggerUIBundle?: SwaggerFactory };
 
@@ -17,10 +19,12 @@
     section = 'downloads',
     returnMapHref = null,
     selectedReleaseId: selectedFromRoute = null,
+    focusTerms = false,
   }: {
     section?: DataSection;
     returnMapHref?: string | null;
     selectedReleaseId?: string | null;
+    focusTerms?: boolean;
   } = $props();
 
   const repository = new PublicReleaseRepository();
@@ -46,6 +50,9 @@
   let filterLoading = $state(false);
   let filterError = $state(false);
   let retryFilters = $state(0);
+  let exportCheck = $state<{ href: string; result: ExportResult } | null>(null);
+  let retryExportCheck = $state(0);
+  let reuseHeading: HTMLHeadingElement | undefined = $state();
   const countryLabels = $derived(new Intl.DisplayNames([$language], { type: 'region' }));
   const countryOptions = $derived(countries
     .filter(facet => /^[A-Z]{2}$/.test(facet.value))
@@ -62,6 +69,44 @@
       ...(source && sources.some(item => item.value === source) ? { source_id: source } : {}),
     })
     : null);
+  const exportCheckHref = $derived(country && source ? csvHref : null);
+  const exportStatus = $derived(!exportCheckHref ? 'available'
+    : exportCheck?.href === exportCheckHref ? exportCheck.result : 'loading');
+
+  $effect(() => {
+    const href = exportCheckHref;
+    const releaseId = selectedRelease?.releaseId;
+    const requestedProfile = profile;
+    void retryExportCheck;
+    exportCheck = null;
+    if (!href || !releaseId) return;
+
+    const controller = new AbortController();
+    void (async () => {
+      let result: ExportResult = 'error';
+      try {
+        const response = await fetch(`${href}&availability=true`, { method: 'HEAD', cache: 'no-store', signal: controller.signal });
+        const hasRows = response.headers.get('x-uec-export-has-rows');
+        if (response.ok && response.headers.get('x-uec-release-id') === releaseId &&
+            response.headers.get('x-uec-export-profile') === requestedProfile &&
+            (hasRows === 'true' || hasRows === 'false')) {
+          result = hasRows === 'true' ? 'available' : 'empty';
+        }
+      } catch { /* The download stays disabled until the check succeeds. */ }
+      if (!controller.signal.aborted) exportCheck = { href, result };
+    })();
+    return () => controller.abort();
+  });
+
+  $effect(() => {
+    const heading = reuseHeading;
+    if (!focusTerms || section !== 'downloads' || !heading) return;
+    let current = true;
+    void tick().then(() => {
+      if (current) heading.focus();
+    });
+    return () => { current = false; };
+  });
 
   function releaseLabel(release: PublicReleaseSummary) {
     const label = publicReleaseLabel(release.releaseId) ?? 'Public release';
@@ -319,15 +364,25 @@
           {/if}
         </div>
 
-        {#if csvHref}
-          <a class="action primary-action download-action" href={csvHref}>{tr('Download CSV', $language)}</a>
-        {:else}
-          <button class="action primary-action download-action" type="button" disabled>{tr('Download CSV', $language)}</button>
-        {/if}
+        <div class="download-controls">
+          {#if csvHref && exportStatus === 'available'}
+            <a class="action primary-action download-action" href={csvHref}>{tr('Download CSV', $language)}</a>
+          {:else}
+            <button class="action primary-action download-action" type="button" disabled>{tr('Download CSV', $language)}</button>
+          {/if}
+          <div class="export-status" role="status">
+            {#if exportStatus === 'loading'}{tr('Checking for matching records…', $language)}
+            {:else if exportStatus === 'empty'}{tr('No records match these filters in this release.', $language)}
+            {:else if exportStatus === 'error'}{tr('Could not check for matching records.', $language)}{/if}
+          </div>
+          {#if exportStatus === 'error'}
+            <button class="text-button" type="button" onclick={() => retryExportCheck += 1}>{tr('Retry', $language)}</button>
+          {/if}
+        </div>
       </section>
 
-      <section class="reuse">
-        <h2>{tr('Reuse and citation', $language)}</h2>
+      <section class="reuse" aria-labelledby="data-reuse-title">
+        <h2 id="data-reuse-title" bind:this={reuseHeading} tabindex="-1">{tr('Reuse and citation', $language)}</h2>
         <div class="release-id">
           {#if csvHref && selectedRelease}
             {tr('API release ID:', $language)} <code>{selectedRelease.releaseId}</code>
@@ -384,6 +439,10 @@
   .data-tabs a[aria-current="page"] { color: var(--ink); border-color: currentColor; }
   .data-content { padding-top: 1.35rem; }
   .download-panel { display: flex; align-items: center; justify-content: space-between; gap: 1.25rem; padding: 1.25rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--panel); }
+  .download-controls { max-width: 16rem; }
+  .export-status { color: var(--ink-secondary); font-size: .875rem; }
+  .export-status:not(:empty) { margin-top: .45rem; }
+  .download-controls .text-button { padding-inline: 0; }
   .release-details { min-width: 0; }
   .release-slot { min-height: 2.75rem; margin-bottom: .45rem; }
   .release-picker { display: block; font-variant-numeric: tabular-nums; }
@@ -416,6 +475,7 @@
   @media (max-width: 40rem) {
     .api-page { width: calc(100% - 2rem); padding-top: 1.45rem; }
     .download-panel { display: flex; flex-direction: column; align-items: stretch; gap: .9rem; padding: .95rem; }
+    .download-controls { max-width: none; }
     .download-action { width: 100%; }
     .export-filters { grid-template-columns: 1fr; }
   }

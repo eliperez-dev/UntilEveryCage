@@ -23,6 +23,26 @@ async function mock(page:Page){let received:Record<string,unknown>|null=null;let
 for(const width of [1440,390])test(`forum index, thread and form hierarchy at ${width}px`,async({page})=>{await page.setViewportSize({width,height:1000});await mock(page);await page.goto('#/community');
   await expect(page.locator('.topic-row')).toHaveCount(3);await expect(page.locator('.topic-byline').first()).toContainText('Fieldnotes');await expect(page.locator('.topic-byline').last()).toContainText('Anonymous');
   await expect(page.locator('.index-row .avatar')).toHaveCount(0);
+  await page.getByRole('button', { name: /^(Filters|Filter & sort)$/ }).click();
+  const filters = page.getByRole('region', { name: 'Community filters' });
+  const countrySearch = filters.getByRole('searchbox', { name: 'Search countries' });
+  await countrySearch.fill('aland');
+  const aland = filters.getByRole('checkbox', { name: 'Åland Islands', exact: true });
+  await expect(aland).toBeVisible();
+  await expect(filters.getByRole('checkbox', { name: 'Denmark', exact: true })).toHaveCount(0);
+  const filteredRequest = page.waitForRequest(request => {
+    const url = new URL(request.url());
+    return url.pathname === '/api/community/contributions' && url.searchParams.get('countries') === 'AX';
+  });
+  await aland.check();
+  await filteredRequest;
+  await countrySearch.fill('no matching place test');
+  await expect(filters.getByRole('status')).toHaveText('No matching countries.');
+  await countrySearch.clear();
+  await expect(aland).toBeChecked();
+  await filters.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(aland).not.toBeChecked();
+  await filters.getByRole('button', { name: 'Show results' }).click();
   const cards = page.locator('.index-row');
   const paperColor = await cards.first().evaluate(element => getComputedStyle(element).backgroundColor);
   const cardBounds = await cards.evaluateAll(elements => elements.map(element => ({
@@ -54,6 +74,13 @@ for(const width of [1440,390])test(`forum index, thread and form hierarchy at ${
   await page.goto('#/contribute');const categories=page.getByRole('navigation',{name:'Contribution categories'});await expect(categories.getByRole('link')).toHaveCount(2);await expect(categories.getByRole('link',{name:/^Contribute/})).toHaveAttribute('aria-current','page');await expect(page.getByLabel('Public username',{exact:true})).toBeHidden();await expect(page.locator('.pin-map')).toHaveCount(0);await optionalDetails(page).click();await expect(page.getByLabel('Public username',{exact:true})).toBeVisible();
   await expect(page.locator('.pin-map')).toBeVisible();await expect(page.getByText('Loading location picker…',{exact:true})).toHaveCount(0);if (process.env.UEC_CAPTURE_UI === 'true') await page.screenshot({path:resolve(`../target/community-forum-preview/contribute-${width}.png`),fullPage:true});
   await categories.getByRole('link',{name:/^Report a problem/}).click();await expect(page.locator('textarea[name=description]')).toBeVisible();await expect(page.locator('input[name=public_username]')).toHaveCount(0);
+  if (width === 390) {
+    const reportBug = page.getByRole('link', { name: 'Report a website bug', exact: true });
+    await expect(reportBug).toBeVisible();
+    await reportBug.click();
+    await expect(page).toHaveURL(/type=bug/);
+    await expect(page.getByRole('combobox', { name: 'Problem type' })).toHaveValue('bug');
+  }
 });
 
 test('reply intake keeps optional email visible and approved replies unchanged',async({page})=>{

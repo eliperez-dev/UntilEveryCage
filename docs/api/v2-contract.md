@@ -207,6 +207,8 @@ Researchers can call `GET /api/v2/releases?profile=official` to list release IDs
 
 Request `GET /api/v2/locations.csv?profile=official` for a full eligible release, or pin a published release with `release_id`. Optional `country_code` and `source_id` restrict the CSV to that country and provenance source. When both are supplied, each row must match both. An empty filtered export returns the CSV column headers. Without `limit`, the export returns every eligible matching row. With `limit=1..1000`, it returns the first UUID-ordered page. `X-UEC-Export-Total-Count`, `X-UEC-Export-Returned-Count`, and `X-UEC-Export-Truncated` describe the selected scope. Every row uses the public projection and includes `release_profile`, `release_id`, and `manifest_sha256`. Community exports retain their unreviewed/not-approved warning. Use paginated location JSON for other filters or cursor pagination.
 
+Use `HEAD /api/v2/locations.csv?availability=true` with the same profile, release and filters to check for matching rows without generating a CSV or counting its rows. The bodyless response identifies the release and profile and sets `X-UEC-Export-Has-Rows` to `true` or `false`.
+
 `GET /api/v2/locations/{facility_id}/aphis-report-links` rechecks the selected
 release's current public APHIS facility eligibility and suppression before
 resolving links. Existing report references remain gated by their release
