@@ -286,7 +286,7 @@ for (const width of [320,1440]) test(`APHIS carrier explanation is readable at $
   await expect(classificationDetails).toBeVisible();
   await expect(classificationDetails).toContainText('Class T - Carrier');
   await expect(detail.getByRole('link',{name:'APHIS classification guide',exact:true})).toHaveCount(0);
-  await expect(detail.getByRole('link',{name:'APHIS licensing and registration guide',exact:true})).toHaveAttribute('href','https://www.aphis.usda.gov/sites/default/files/graybook.pdf');
+  await expect(detail.locator('.facility-biography a')).toHaveCount(0);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)).toBe(false);
 });
 
