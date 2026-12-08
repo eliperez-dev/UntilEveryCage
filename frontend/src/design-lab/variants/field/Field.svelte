@@ -6,6 +6,7 @@
   import { get, writable } from "svelte/store";
   import OverlayCloseIcon from '../../../app/OverlayCloseIcon.svelte';
   import MapPinLegend from '../../../features/locations/MapPinLegend.svelte';
+  import RecordActionIcon from '../../../features/search/RecordActionIcon.svelte';
   import { DEFAULT_SATELLITE_ZOOM, parseMapStyle, readSatelliteZoom, saveMapStyle, saveSatelliteZoom } from '../../../map/mapStyle';
   import { DEFAULT_TERRAIN_MODE, parseTerrainMode, readTerrainMode, saveTerrainMode } from '../../../map/terrain';
   import type {
@@ -1425,7 +1426,7 @@
           <p class="summary-category">{popupRecord.activityLabel ? tr(popupRecord.activityLabel, $language) : categoryName(popupRecord.categoryKey)}</p>
           {#if popupDescription}<p class="popup-description">{popupDescription}</p>{/if}
           <a class="summary-record-link" href={recordHref}
-            onclick={event => { if (origin) rememberResults(id, event, origin.phoneSearch, origin.scrollTop); }}>{tr('Open full record', $language)}</a>
+            onclick={event => { if (origin) rememberResults(id, event, origin.phoneSearch, origin.scrollTop); }}><RecordActionIcon kind="preview" /><span>{tr('Open full record', $language)}</span></a>
         {/if}
         </div>
       </section>
@@ -1745,7 +1746,10 @@
   .landscape-summary .map-summary-content { padding: .55rem .65rem; }
   .landscape-summary .popup-description { max-height: 3em; }
   .map-summary a, .map-summary button { color: inherit; font: inherit; }
-  .map-summary .summary-record-link { display: inline-block; margin-block-start: .5rem; font-size: .8125rem; text-underline-offset: .16em; }
+  .map-summary .summary-record-link { --record-action-icon-size: .9375rem; display: flex; align-items: center; justify-content: center; gap: .4rem; box-sizing: border-box; width: 100%; min-height: 32px; margin-block-start: .65rem; padding: .3rem .6rem; border: 1px solid #262421; border-radius: 3px; background: #262421; color: #faf8f1; font-size: .8125rem; font-weight: 600; line-height: 1.35; text-decoration: none; }
+  .map-summary .summary-record-link:hover { background: #44403a; border-color: #44403a; }
+  .map-summary .summary-record-link:focus-visible { outline: 2px solid #262421; outline-offset: 2px; }
+  @media (pointer: coarse) { .map-summary .summary-record-link { min-height: 44px; } }
   .summary-close { border: 0; background: none; cursor: pointer; }
   .map-summary .summary-close { position: absolute; top: 0; right: 0; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; }
   .map-summary .summary-close:hover { background: #24221c0d; }
