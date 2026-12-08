@@ -30,6 +30,23 @@ describe('wrapped transition geometry', () => {
 });
 
 describe('selective native visibility and stacking', () => {
+  it('captures shared-location badges with native ancestry and masks their own source', () => {
+    const representative = 'shared-record';
+    const map = { getLayer: (id: string) => id === 'public-pin-stack-count', getLayoutProperty: () => 'visible',
+      queryRenderedFeatures: () => [{ id: representative, source: 'public-pin-stacks', layer: { id: 'public-pin-stack-count' },
+        geometry: { type: 'Point', coordinates: [0, 0] }, properties: { key: representative, sharedPointKey: representative, count: 8 } }],
+      querySourceFeatures: vi.fn(() => [{ properties: { key: representative, __uecClusterParents: '4,1' } }]),
+      getSource: () => ({}), setFeatureState: vi.fn(), removeFeatureState: vi.fn(), triggerRepaint: vi.fn() };
+    const controller = new NativeClusterMotionController({ getMap: () => map as any, reducedMotion: () => false,
+      enabled: () => true, duration: () => 300, limit: () => 1200 }) as any;
+    const captured = controller.capture();
+    expect(captured.get('p:' + representative)).toMatchObject({ source: 'public-pin-stacks', ancestors: ['c:4', 'c:1'] });
+    expect(clusterMotionImage(captured.get('p:' + representative).properties)).toBe('v1-pin-shared-point-8');
+    controller.presentNodes = captured; controller.mask(new Set(captured.keys()), false);
+    expect(map.setFeatureState).toHaveBeenCalledWith({ source: 'public-pin-stacks', id: representative }, { [CLUSTER_MOTION_HIDDEN_STATE]: true });
+    controller.mask(new Set(), false);
+    expect(map.removeFeatureState).toHaveBeenCalledWith({ source: 'public-pin-stacks', id: representative }, CLUSTER_MOTION_HIDDEN_STATE);
+  });
   it('pairs known tile ancestry to the closest visible parent and looks up missing links only', async () => {
     const sendAsync = vi.fn(async () => [['c:1', 'p:unknown']]);
     const getSource = vi.fn(() => ({ actorPromise: Promise.resolve({ sendAsync }) }));
