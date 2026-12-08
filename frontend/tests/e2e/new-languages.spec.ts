@@ -60,7 +60,7 @@ for (const choice of choices) test(`${choice.name} preserves map context, locali
   await page.locator('textarea[name=description]').fill('Synthetic user content stays in its original language.');
   await page.locator('.optional-details > summary').click();
   await page.locator('input[name=public_username]').fill('Synthetic Reader');
-  await expect(page.locator('#contact-help')).toHaveText(choice.messages['Your email stays private. We keep it for submission updates and private moderator follow-ups until you stop those emails. No spam or promotions. Use the link in an email to stop them.']);
+  await expect(page.locator('#contact-help')).toHaveText(choice.messages['Get status updates about this submission and private messages from moderators. Your email stays private and is kept until you unsubscribe. Use the link in any email to stop these updates.']);
   await expect(page.locator('input[name=contact_email]').locator('..')).toContainText(choice.messages['(Optional)']);
   const country = page.getByRole('combobox', { name: choice.messages.Country, exact: true });
   await expect(country.locator('option[value=IT]')).toHaveText(new Intl.DisplayNames([choice.code], { type: 'region' }).of('IT')!);

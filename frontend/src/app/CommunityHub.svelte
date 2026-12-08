@@ -6,6 +6,7 @@
     type PostKind,
     type PublishedContribution,
   } from '../api/ReviewedContributionsRepository';
+  import { SECURE_INBOX_LOCAL } from '../features/contributions/secureInboxMode';
   import CommunityFilters from './contributions/CommunityFilters.svelte';
   import ContributionFeed from './contributions/ContributionFeed.svelte';
   import ContributionThread from './contributions/ContributionThread.svelte';
@@ -112,6 +113,16 @@
   });
 </script>
 
+{#snippet sortControl(placement: string)}
+  <label class={'sort ' + placement}>
+    <span>{tr('Sort by', $language)}</span>
+    <select bind:value={sort}>
+      <option value="newest">{tr('Newest to oldest', $language)}</option>
+      <option value="oldest">{tr('Oldest to newest', $language)}</option>
+    </select>
+  </label>
+{/snippet}
+
 <svelte:head>
   <title>{currentDetail?.contribution?.title ?? tr('Community', $language)} · Until Every Cage</title>
 </svelte:head>
@@ -141,10 +152,21 @@
         <p>{tr('Facilities, evidence and conversations from the community.', $language)}</p>
       </div>
       <div class="community-actions">
-        <a class="contribute-action" href={'#/contribute?' + context}>
-          <span aria-hidden="true">+</span> {tr('Contribute', $language)}
-        </a>
-        <a class="track-action" href={'#/contribution-status?' + context}>{tr('Track a submission', $language)}</a>
+        {#if !SECURE_INBOX_LOCAL}
+          <a class="primary-action" href={'#/contribute?type=general&' + context}>
+            <span aria-hidden="true">+</span> {tr('Start a discussion', $language)}
+          </a>
+        {/if}
+        <div class="community-utilities">
+          <a class="contribute-action" class:primary-action={SECURE_INBOX_LOCAL} href={'#/contribute?' + context}>
+            {#if SECURE_INBOX_LOCAL}<span aria-hidden="true">+</span>{/if}
+            {tr('Contribute', $language)}
+          </a>
+          <a class="track-action" href={'#/contribution-status?' + context} aria-label={tr('Track a submission', $language)}>
+            <span class="track-full">{tr('Track a submission', $language)}</span>
+            <span class="track-short">{tr('Track', $language)}</span>
+          </a>
+        </div>
       </div>
     </header>
 
@@ -166,23 +188,25 @@
           aria-controls="community-filters"
           onclick={() => filtersOpen = !filtersOpen}
         >
-          {tr('Filters', $language)}{#if filterCount} ({numberFormat.format(filterCount)}){/if}
+          <span class="filter-full">{tr('Filters', $language)}{#if filterCount} ({numberFormat.format(filterCount)}){/if}</span>
+          <span class="filter-short">{tr('Filter & sort', $language)}{#if filterCount} ({numberFormat.format(filterCount)}){/if}</span>
           <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="m5 8 5 5 5-5" />
           </svg>
         </button>
-        <span class="filter-summary">{typeSummary} · {countrySummary}</span>
-        <label class="sort">
-          <span>{tr('Sort by', $language)}</span>
-          <select bind:value={sort}>
-            <option value="newest">{tr('Newest to oldest', $language)}</option>
-            <option value="oldest">{tr('Oldest to newest', $language)}</option>
-          </select>
-        </label>
+        <span class="filter-summary desktop-summary">{typeSummary} · {countrySummary}</span>
+        {@render sortControl('desktop-sort')}
+        {#if filterCount}
+          <span class="filter-summary mobile-summary">
+            {#if types.length}{typeSummary}{/if}{#if types.length && countries.length} · {/if}{#if countries.length}{countrySummary}{/if}
+          </span>
+        {/if}
       </div>
 
       {#if filtersOpen}
-        <CommunityFilters bind:countries bind:types onclose={() => void closeFilters()} />
+        <CommunityFilters bind:countries bind:types onclose={() => void closeFilters()}>
+          {#snippet mobileSort()}{@render sortControl('mobile-sort')}{/snippet}
+        </CommunityFilters>
       {/if}
 
       <ContributionFeed {countries} {types} {sort} {returnMapHref} topicIndex oncount={updateTopicCount}>
@@ -246,6 +270,7 @@
     line-height: 1.45;
   }
   .community-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .community-utilities { display: contents; }
   .community-actions a, .control, select {
     min-height: 2.75rem;
     max-width: 100%;
@@ -265,18 +290,34 @@
     text-align: center;
     text-decoration: none;
   }
-  .community-actions .contribute-action { background: var(--ink); color: var(--page); border-color: var(--ink); }
-  .contribute-action:hover { opacity: .9; }
-  .community-actions .track-action { background: var(--page); }
-  .track-action:hover, .control:hover { background: var(--panel-hover); }
-  .topic-board { border: 1px solid var(--line); background: var(--panel); }
+  .contribute-action:hover, .control:hover { background: var(--panel-hover); }
+  .community-actions .primary-action { background: var(--ink); color: var(--page); border-color: var(--ink); }
+  .primary-action:hover { opacity: .9; }
+  .community-actions .track-action {
+    padding-inline: .35rem;
+    border-color: transparent;
+    background: transparent;
+    color: var(--ink-secondary);
+    font-weight: 550;
+    text-decoration: underline;
+    text-underline-offset: .2em;
+  }
+  .community-actions .track-action:hover { color: var(--ink); }
+  .topic-board {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: .625rem;
+  }
+  .toolbar, .topic-board :global(.community-filters) {
+    border: 1px solid var(--line);
+    border-radius: .625rem;
+  }
   .toolbar {
     display: grid;
     grid-template-columns: auto auto minmax(0, 1fr) auto;
     align-items: center;
     gap: .5rem .9rem;
     padding: .64rem .9rem;
-    border-bottom: 1px solid var(--line);
     background: var(--panel-hover);
   }
   .board-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: .2rem .45rem; min-width: 0; }
@@ -289,20 +330,41 @@
   .filter-summary { min-width: 0; overflow-wrap: anywhere; }
   .sort { display: flex; align-items: center; gap: .48rem; min-width: 0; }
   .sort select { min-width: 0; padding: .45rem .55rem; }
+  .mobile-sort, .mobile-summary, .track-short, .filter-short { display: none; }
   .empty-summary { margin: 0 0 .45rem; }
   :is(a, button, select, h2):focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
   @media (max-width: 43rem) {
     .community-hub { width: calc(100% - 1.75rem); }
-    .community-intro { align-items: start; flex-direction: column; padding-bottom: .95rem; }
+    .community-intro { align-items: start; flex-direction: column; gap: .65rem; padding-bottom: .55rem; }
     .community-intro p { font-size: .87rem; }
-    .toolbar { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); padding: .58rem .65rem; }
-    .filter-trigger { justify-self: end; }
-    .sort { display: grid; gap: .12rem; justify-self: end; max-width: 100%; }
-    .sort select { width: 100%; font-size: 1rem; }
+    .community-actions, .community-utilities { min-width: 0; max-width: 100%; gap: .375rem; }
+    .community-utilities { display: flex; flex-wrap: wrap; }
+    .community-actions a { min-width: 2.75rem; padding-inline: .6rem; overflow-wrap: anywhere; }
+    .track-full, .filter-full, .desktop-summary, .desktop-sort { display: none; }
+    .track-short, .filter-short { display: inline; }
+    .topic-board { gap: .45rem; }
+    .toolbar {
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: .15rem .6rem;
+      padding: 0 .15rem;
+      border: 0;
+      background: transparent;
+    }
+    .board-title { flex: 1 1 4.5rem; }
+    .filter-trigger { margin-inline-start: auto; padding-inline: .6rem; }
+    .mobile-summary {
+      display: block;
+      flex: 0 0 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .mobile-sort { display: grid; gap: .24rem; margin-top: .35rem; }
+    .mobile-sort select { width: 100%; font-size: 1rem; }
   }
   @media (max-width: 24rem) {
-    .filter-summary, .sort { grid-column: 1 / -1; }
-    .sort { display: flex; gap: .48rem; justify-self: stretch; }
-    .sort select { flex: 1; width: auto; }
+    .community-actions .primary-action > span { display: none; }
   }
 </style>

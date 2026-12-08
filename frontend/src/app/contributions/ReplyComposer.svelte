@@ -104,7 +104,7 @@
             <input name="reply_email" type="email" maxlength="254" autocomplete="email" bind:value={email}
               aria-invalid={errors.email ? 'true' : undefined} aria-describedby={errors.email ? 'reply-email-help reply-email-error' : 'reply-email-help'} />
           </label>
-          <p class="help" id="reply-email-help">{tr('Your email stays private. We keep it for submission updates and private moderator follow-ups until you stop those emails. No spam or promotions. Use the link in an email to stop them.', $language)}</p>
+          <p class="help" id="reply-email-help">{tr(emailUpdates ? 'Get status updates about this submission and private messages from moderators. Your email stays private and is kept until you unsubscribe. Use the link in any email to stop these updates.' : 'Your email stays private and is kept for up to 180 days.', $language)}</p>
           {#if threadUpdatesEnabled && emailUpdates && email.trim()}
             <label class="permission"><input name="thread_updates" type="checkbox" bind:checked={threadUpdates} /><span>{tr('Subscribe to public replies to this post', $language)}</span></label>
             <p class="help">{tr('Confirm by email to follow this post until you unsubscribe.', $language)}</p>

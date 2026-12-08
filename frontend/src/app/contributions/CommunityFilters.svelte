@@ -1,9 +1,10 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import type { PostKind } from '../../api/ReviewedContributionsRepository';
   import { countryOptions } from '../countryOptions';
   import { language, tr } from '../language';
-  let { countries = $bindable<string[]>([]), types = $bindable<PostKind[]>([]), onclose }: {
-    countries?: string[]; types?: PostKind[]; onclose(): void;
+  let { countries = $bindable<string[]>([]), types = $bindable<PostKind[]>([]), onclose, mobileSort }: {
+    countries?: string[]; types?: PostKind[]; onclose(): void; mobileSort?: Snippet;
   } = $props();
   const countryNames = $derived(new Intl.DisplayNames([$language], { type: 'region' }));
   function toggleCountry(code: string, checked: boolean) { countries = checked ? [...countries, code] : countries.filter(value => value !== code); }
@@ -12,6 +13,7 @@
 <svelte:window onkeydown={event => { if (event.key === 'Escape') onclose(); }} />
 <section class="community-filters" id="community-filters" aria-label={tr('Community filters', $language)}>
   <header><h2>{tr('Filters', $language)}</h2><button class="close" type="button" aria-label={tr('Close filters', $language)} onclick={onclose}>×</button></header>
+  {@render mobileSort?.()}
   <div class="choices">
     <fieldset><legend>{tr('Contribution type', $language)}</legend>
       <label><input type="checkbox" checked={!types.length} onchange={() => types = []} />{tr('All types', $language)}</label>

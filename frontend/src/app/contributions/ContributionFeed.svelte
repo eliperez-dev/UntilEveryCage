@@ -64,7 +64,9 @@
 </div>
 <style>
   .empty { padding:1rem; color:var(--ink-muted); }
-  .topic-index > p { margin:.85rem 1rem; color:var(--ink-muted); }
+  .topic-index { display: grid; grid-template-columns: minmax(0, 1fr); gap: .625rem; }
+  .topic-index > p { margin: 0; padding: .35rem 1rem; color: var(--ink-muted); }
   button { margin:.75rem 1rem; min-height:2.75rem; padding:.55rem .85rem; color:var(--ink); background:var(--panel); border:1px solid var(--line-strong); font:inherit; cursor:pointer; }
+  .topic-index > button { justify-self: start; margin: 0; border-radius: .38rem; }
   button:focus-visible { outline:2px solid var(--focus); outline-offset:3px; }
 </style>

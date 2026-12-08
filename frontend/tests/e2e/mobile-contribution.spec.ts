@@ -137,13 +137,15 @@ test('core fields stay visible and optional Evidence fields are disclosed separa
   await expect(page.locator('textarea[name=additional_sources]')).toBeHidden();
   await expect(page.locator('textarea[name=private_note]')).toBeHidden();
   await expect(page.locator('input[name=observed_on]')).toBeHidden();
-  await expect(page.locator('.intake form > .optional-details + .consent + .sharing-permission')).toHaveCount(1);
+  const publicPosting = page.getByRole('checkbox', { name: 'Post my contribution to the community board', exact: true });
+  await expect(publicPosting).toHaveAccessibleDescription('A moderator must approve your post before it appears in Community. Leave this unchecked to keep the submission private.');
+  await expect(page.getByRole('checkbox', { name: /permission to share/ })).toBeVisible();
   await summary.click();
   await expect(page.locator('textarea[name=additional_sources]')).toBeVisible();
   await expect(page.locator('textarea[name=private_note]')).toBeVisible();
   await expect(page.locator('input[name=observed_on]')).toBeVisible();
-  await expect(page.locator('#contact-help')).toHaveText('Your email stays private. We keep it for submission updates and private moderator follow-ups until you stop those emails. No spam or promotions. Use the link in an email to stop them.');
-  await page.getByLabel(/Post my contribution to the community board/).check();
+  await expect(page.getByLabel('Email for follow-up')).toHaveAccessibleDescription('Your email stays private and is kept for up to 180 days.');
+  await publicPosting.check();
   await expect(page.locator('input[name=title]')).toHaveAttribute('required');
   await expect(page.locator('textarea[name=description]')).toHaveAttribute('required');
   await expect(page.locator('label').filter({ has: page.locator('textarea[name=description]') })).toContainText('*');

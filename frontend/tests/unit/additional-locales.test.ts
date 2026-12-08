@@ -36,7 +36,7 @@ describe('additional interface locales', () => {
   });
   it('translates recent public Community, email and About copy in every supported locale', () => {
     for (const dictionary of [es, ...Object.values(dictionaries)] as Array<Record<string, string>>) {
-      for (const source of ['General post', 'Message', 'Questions, ideas and notes for Community.', 'What the map covers', 'Clusters', 'Facility summary on the map', 'Reports for Oklahoma State University', 'Your email stays private. We keep it for submission updates and private moderator follow-ups until you stop those emails. No spam or promotions. Use the link in an email to stop them.']) {
+      for (const source of ['General post', 'Message', 'Questions, ideas and notes for Community.', 'What the map covers', 'Clusters', 'Facility summary on the map', 'Reports for Oklahoma State University', 'Get status updates about this submission and private messages from moderators. Your email stays private and is kept until you unsubscribe. Use the link in any email to stop these updates.', 'Your email stays private and is kept for up to 180 days.']) {
         expect(typeof dictionary[source]).toBe('string');
         expect(dictionary[source]?.trim()).not.toBe('');
         // Single-word cognates such as French "Message" and Dutch "Clusters"
