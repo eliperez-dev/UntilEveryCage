@@ -412,6 +412,9 @@ API schemas own supported fields. They are not additional roadmaps.
 
 ## Facility details and connections
 
+- Generated record biographies render as plain text without an inline source-link
+  row. Evidence links remain in the dedicated Source, Classification and Reports
+  sections where available.
 - Search result cards show category, locality, precision and source without a
   redundant Recorded activities summary. Detailed facility classification stays
   available in the facility panel and full record.
