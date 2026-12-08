@@ -262,7 +262,7 @@ export class NativeClusterMotionController {
     // use the same hold and lineage path as the original viewport.
     let adopted = false;
     for (const node of after.values()) {
-      if (!before.has(node.key) && !this.motion?.participantKeys.has(node.key) && !this.relatedToHeld(node)) {
+      if (before.size < MAX_CLUSTER_MOTION_LIMIT && !before.has(node.key) && !this.motion?.participantKeys.has(node.key) && !this.relatedToHeld(node)) {
         before.set(node.key, node); adopted = true;
         for (const ancestor of node.ancestors ?? []) this.heldAncestors.add(ancestor);
       }

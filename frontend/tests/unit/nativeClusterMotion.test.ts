@@ -329,6 +329,23 @@ describe('native cluster transition identities and artwork', () => {
 });
 
 describe('newly exposed regions', () => {
+  it('bounds held branches during a long moving gesture without releasing the original scene', () => {
+    const map = { getZoom: () => 5, isZooming: () => true, getSource: () => ({}) };
+    const controller = new NativeClusterMotionController({ getMap: () => map as any, reducedMotion: () => false,
+      enabled: () => true, duration: () => 300, limit: () => 1200 }) as any;
+    const node = (key: string) => ({ key, id: key, coordinates: [0, 0], properties: {}, ancestors: [] });
+    const original = node('c:original');
+    controller.before = new Map([[original.key, original]]);
+    controller.capture = () => new Map(Array.from({ length: 2000 }, (_, index) => {
+      const item = node(`p:${index}`); return [item.key, item];
+    }));
+    controller.armed = true; controller.zoom = 6; controller.lastCameraZoom = 6;
+    controller.applyMask = vi.fn(); controller.draw = vi.fn();
+    controller.onRender('before'); controller.onRender('before');
+    expect(controller.before.size).toBe(2000);
+    expect(controller.before.get(original.key)).toBe(original);
+    expect(controller.armed).toBe(true); expect(controller.motion).toBeUndefined();
+  });
   it('keeps late births visible inside the previous viewport and masks only native relatives', () => {
     const map = { getSource: () => ({}), setFeatureState: vi.fn(), removeFeatureState: vi.fn(), triggerRepaint: vi.fn() };
     const controller = new NativeClusterMotionController({ getMap: () => map as any, reducedMotion: () => false, enabled: () => true, duration: () => 210, limit: () => 1200 }) as any;
