@@ -17,6 +17,7 @@
     onreleasechange,
     debugPanel,
     ondebugchange,
+    onmenuopenchange,
     mapControlsReady = false,
     mapDisplaySettings = null,
     onmapdisplaychange,
@@ -35,6 +36,7 @@
     onreleasechange?(releaseId: string): void;
     debugPanel?: Snippet<[() => void]> | undefined;
     ondebugchange?(enabled: boolean): void;
+    onmenuopenchange?(open: boolean): void;
     mapControlsReady?: boolean;
     mapDisplaySettings?: MapDisplaySettings | null;
     onmapdisplaychange?(patch: Partial<MapDisplaySettings>): void;
@@ -82,6 +84,7 @@
   let actionArea = $state<HTMLDivElement>();
   let toolsButton = $state<HTMLButtonElement>();
   $effect(() => { ondebugchange?.(debugOpen); });
+  $effect(() => { onmenuopenchange?.(toolsOpen || languageOpen); });
   $effect(() => {
     if (!debugPanel || !$mapDiagnosticsRequested) return;
     mapDiagnosticsRequested.set(false);

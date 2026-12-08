@@ -114,11 +114,19 @@ function volumeRange(range: DerivedSourceVolumeRange, translate: Translate, loca
 
 /** Builds full-page editorial context exclusively from the public record and
  * release-qualified evidence already accepted by the repositories. Popup text
- * remains owned by classificationExplanation and is returned unchanged. */
+ * remains owned by classificationExplanation; record prose uses facility voice. */
 export function facilityBiography(
   record: Location, translate: Translate = text => text, locale = 'en', evidence: FacilityBiographyEvidence = {},
 ): FacilityBiography {
-  const short = classificationExplanation(record, translate, locale);
+  let subjectUsed = false;
+  const name = record.name.trim();
+  const useName = Boolean(name) && variant(record.id, 'biography-subject') === 0;
+  const subject = () => {
+    if (subjectUsed) return translate('It');
+    subjectUsed = true;
+    return useName ? name : translate('This facility');
+  };
+  const short = classificationExplanation(record, translate, locale, subject);
   const key = short.keys[0] ?? 'unclassified';
   const entry = FACILITY_NARRATIVES[key];
   const identity = `${record.id}:${key}`;
@@ -143,12 +151,15 @@ export function facilityBiography(
     const recordedActivities = new Set<ClassificationExplanationKey>(supportedActivities(record));
     if (['processing_and_preparation', 'processing', 'meat_processing', 'poultry_processing', 'cutting'].includes(key)
       && affirmativeKeys(record.sourceFacts?.processingActivities).includes('meat_cutting')) recordedActivities.add('cutting');
-    const extra = [...recordedActivities].filter(activity => !describedActivities.has(activity)
+    const extra = [...recordedActivities].filter(activity => !describedActivities.has(activity) && activity !== recordCategoryKey(record)
       && !['processing', 'animal_keeping', 'general_food_business', 'unclassified'].includes(activity)
       && !(key === 'cold_store' && activity === 'logistics_and_storage'));
     if (extra.length) {
-      const labels = extra.map(activity => translate(classificationLabel(activity)));
-      details.push(translate('The source also records {activities}.').replace('{activities}', list(labels)));
+      const labels = extra.map(activity => {
+        const label = translate(classificationLabel(activity));
+        return locale.startsWith('en') ? label.toLocaleLowerCase(locale) : label;
+      });
+      details.push(translate('{facility} also carries out {activities}.').replace('{activities}', list(labels)).replace('{facility}', subject));
       addSource();
     }
   } else {
@@ -159,7 +170,7 @@ export function facilityBiography(
     // handling. Do not invent their meaning from a courtesy code alone.
     const extra = classes.filter(code => labels[code] && !short.keys.includes(`aphis_${code.toLowerCase()}` as ClassificationExplanationKey));
     if (extra.length) {
-      details.push(translate('Its APHIS classification also includes {activities}.').replace('{activities}',
+      details.push(translate('It is also registered with APHIS as {activities}.').replace('{activities}',
         list(extra.map(code => `${translate(labels[code]!)} (${translate('Class')} ${code})`))));
       addSource();
     }
@@ -180,10 +191,10 @@ export function facilityBiography(
       const signature = JSON.stringify([range.unit, range.period, range.bounds, range.lower, range.upper]);
       if (seen.has(signature)) continue;
       if (range.unit === 'head' && range.period === 'trailing_360_days' && slaughterSupported) {
-        details.push(translate('Its source-defined slaughter-volume band is {range} animals over the last 360 days.').replace('{range}', formatted));
+        details.push(translate('An estimated {range} animals were slaughtered here in the last 360 days.').replace('{range}', formatted));
         hasSlaughterVolumeDetails = true;
       } else if (range.unit === 'pounds' && range.period === 'month' && processingSupported) {
-        details.push(translate('Its source-defined product-volume band is {range} pounds per month.').replace('{range}', formatted));
+        details.push(translate('{facility} processes an estimated {range} pounds per month.').replace('{range}', formatted).replace('{facility}', subject));
         hasProcessingVolumeDetails = true;
       } else continue;
       seen.add(signature);
@@ -204,8 +215,8 @@ export function facilityBiography(
     operators.add(name);
   }
   if (operators.size) {
-    details.push(translate(operators.size === 1 ? 'Source records name {operators} as the operator.' : 'Source records name {operators} as operators.')
-      .replace('{operators}', () => list([...operators].sort())));
+    details.push(translate('{facility} is operated by {operators}.')
+      .replace('{operators}', () => list([...operators].sort())).replace('{facility}', subject));
     addSource();
   }
 
@@ -214,13 +225,13 @@ export function facilityBiography(
     .filter(name => name && name.toLocaleLowerCase(locale) !== normalizedName)
     .map(name => [name.toLocaleLowerCase(locale), name])).values()];
   if (aliases.length) {
-    details.push(translate(aliases.length === 1 ? 'The source also lists the name {names}.' : 'The source also lists the names {names}.')
-      .replace('{names}', () => list(aliases)));
+    details.push(translate('{facility} also goes by {names}.')
+      .replace('{names}', () => list(aliases)).replace('{facility}', subject));
     addSource();
   }
   const grant = record.sourceId === 'us.fsis' && record.sourceFacts?.grantDate ? displayDate(record.sourceFacts.grantDate, locale) : undefined;
   if (grant) {
-    details.push(translate('The directory records a grant date of {date}.').replace('{date}', grant));
+    details.push(translate('Its grant was issued on {date}.').replace('{date}', grant));
     addSource();
   }
 
@@ -242,9 +253,9 @@ export function facilityBiography(
         if (url) references.push({ label: translate('Inspection report ({date})').replace('{date}', displayDate(reference.event_date, locale)!), href: url });
       }
     }
-    if (years.size) details.push(translate('Associated public records include annual reports for {years}.').replace('{years}', list([...years].sort().reverse())));
-    if (inspectionDates.size) details.push(translate('Associated inspection records are dated {dates}.').replace('{dates}', list([...inspectionDates].sort().reverse().map(date => displayDate(date, locale)!))));
-    if (columnEYears.size) details.push(translate('A Column E explanation is linked for {years}.').replace('{years}', list([...columnEYears].sort().reverse())));
+    if (years.size) details.push(translate('Annual reports are available for {years}.').replace('{years}', list([...years].sort().reverse())));
+    if (inspectionDates.size) details.push(translate('Inspection reports are dated {dates}.').replace('{dates}', list([...inspectionDates].sort().reverse().map(date => displayDate(date, locale)!))));
+    if (columnEYears.size) details.push(translate('Explanations accompanying the annual reports are available for {years}.').replace('{years}', list([...columnEYears].sort().reverse())));
   }
 
   const uniqueReferences = [...new Map(references.filter(reference => reference.href.startsWith('#/') || safeHttps(reference.href))

@@ -82,6 +82,75 @@ async function open(page: Page) {
   await expect(page.locator('.maplibregl-canvas')).toBeVisible({ timeout: 15_000 });
 }
 
+
+test('map tips retire after dismissal, selecting a map pin, and opening the full record', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 1280, height: 850 });
+  await install(page);
+  const map = './#/map?release_id=' + release + '&lat=39.2&lon=-94.5&z=14';
+  await page.goto(map);
+  const tip = (id: string) => page.locator('[data-map-tip="' + id + '"]');
+  const completed = () => page.evaluate(() => JSON.parse(localStorage.getItem('uec.mapTips.completed') ?? '[]'));
+  await expect(tip('search')).toBeVisible({ timeout: 20_000 });
+  await tip('search').getByRole('button', { name: 'Dismiss tip' }).click();
+  await expect.poll(completed).toContain('search');
+
+  await expect(tip('pin')).toBeVisible({ timeout: 20000 });
+  const point = await page.evaluate(() => {
+    const map = (window as Window & { __UEC_LOCAL_PREVIEW_MAP__?: MapLibreMap }).__UEC_LOCAL_PREVIEW_MAP__!;
+    const point = map.project([-94.5, 39.2]);
+    const canvas = map.getCanvas().getBoundingClientRect();
+    return { x: point.x + canvas.x, y: point.y + canvas.y - 17 };
+  });
+  await page.mouse.click(point.x, point.y);
+  const summary = page.locator('.map-summary');
+  await expect(summary.getByRole('link', { name: 'Open full record' })).toBeVisible();
+  await expect(summary.locator('[data-map-tip="full-record"]')).toContainText('Open the full record for sources and details.');
+  await expect(page.getByRole('complementary', { name: 'Map tip', exact: true })).toHaveCount(1);
+  await expect.poll(completed).toContain('pin');
+  await summary.getByRole('link', { name: 'Open full record' }).click();
+  await expect(page).toHaveURL(/#\/records\//);
+  await expect.poll(completed).toEqual(expect.arrayContaining(['search', 'pin', 'full-record']));
+
+  await page.goto(map);
+  await expect(tip('legend')).toBeVisible();
+  await page.getByRole('button', { name: 'Pin legend', exact: true }).click();
+  await expect.poll(completed).toContain('legend');
+  await page.reload();
+  await expect(page.locator('.maplibregl-canvas')).toBeVisible();
+  await expect(page.getByRole('complementary', { name: 'Map tip', exact: true })).toHaveCount(0);
+});
+
+test('phone search teaches Filters and retires the two result actions independently', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await install(page);
+  await open(page);
+  const tip = (id: string) => page.locator('[data-map-tip="' + id + '"]');
+  const completed = () => page.evaluate(() => JSON.parse(localStorage.getItem('uec.mapTips.completed') ?? '[]'));
+  const query = page.getByRole('combobox', { name: 'Search across public release records' });
+  await query.fill('Synthetic facility 00');
+  const phone = page.locator('.phone-search-workspace');
+  await expect(phone.locator('[data-map-tip="filters"]')).toBeVisible();
+  await expect(query).toBeFocused();
+  await phone.getByRole('button', { name: /^Filters\b/ }).click();
+  await expect.poll(completed).toContain('filters');
+  await phone.getByRole('button', { name: 'Back to results' }).click();
+  await expect(phone.locator('[data-map-tip="result-location"]')).toBeVisible();
+  await expect(tip('record-preview')).toHaveCount(0);
+  await phone.getByRole('button', { name: /^Show on map:/ }).first().click();
+  await expect.poll(completed).toContain('result-location');
+  expect(await completed()).not.toContain('record-preview');
+
+  const summary = page.locator('.map-summary');
+  await expect(summary.getByRole('link', { name: 'Open full record' })).toBeVisible();
+  await summary.getByRole('button', { name: 'Close record detail' }).click();
+  await expect(tip('record-preview')).toBeVisible();
+  await page.getByRole('link', { name: /^Preview record:/ }).first().click();
+  await expect(page.getByRole('region', { name: 'Facility record', exact: true })).toBeVisible();
+  await expect.poll(completed).toEqual(expect.arrayContaining(['search', 'filters', 'result-location', 'record-preview']));
+  await expect(page.getByRole('complementary', { name: 'Map tip', exact: true })).toHaveCount(0);
+});
+
 test('a below-threshold filter never expands the previous map pins', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 812 });
   await page.addInitScript(() => localStorage.setItem('uec-map-display-settings', JSON.stringify({ clusterStartCount: 100 })));

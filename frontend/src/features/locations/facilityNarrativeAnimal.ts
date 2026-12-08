@@ -56,14 +56,14 @@ const entry = (
 ): FacilityNarrativeEntry => ({ narratives, practices, references });
 
 const keepingPractices: FacilityNarrativeEntry['practices'] = [
-  'Commercial husbandry includes managing animals’ feeding, water, accommodation and handling throughout the period they are kept.',
-  'Animal-keeping practices include controlling access to food and water, managing the living environment and handling animals for care or movement.',
-  'Keeping animals involves decisions about their accommodation, social grouping, feeding and movement, each of which affects their daily lives.',
+  "Commercial keeping puts animals’ food, living space and movement under human control.",
+  "Keeping animals means deciding how they live: their food, space, social groups and movement.",
+  "In commercial keeping, people control animals’ surroundings, social groups, feeding and movement.",
 ];
 const productionPractices: FacilityNarrativeEntry['practices'] = [
-  'Animal-production methods include managing breeding, raising offspring and controlling feeding to support the production of animals or animal products.',
-  'Commercial farming involves managing animals through stages such as breeding, birth and growth, with different handling and feeding needs at each stage.',
-  'Production systems manage living animals’ reproduction, nutrition and housing as part of obtaining animals or products for sale.',
+  "Commercial farming controls animals’ breeding, feeding and housing to produce living animals or products for sale.",
+  "Animal production manages animals from breeding and birth through growth, with their bodies or products destined for sale.",
+  "Production systems make animals’ reproduction, feeding and housing part of a business supplying animals or their products.",
 ];
 const researchPractices: FacilityNarrativeEntry['practices'] = [
   'Animal experiments can involve surgery under general anaesthesia, with animals killed at the end of a study so their tissues and organs can be examined.',

@@ -46,10 +46,12 @@ const inspection = (date: string): PublicAphisReportLink => ({
 });
 
 describe('full-page facility biographies', () => {
-  it('keeps the existing popup description byte-for-byte while adding separate context and practice', () => {
+  it('keeps source wording in popups while using plain facility wording in record biographies', () => {
     const input = record({ sourceId: 'us.fsis', sourceFacts: { speciesSlaughtered: { pigs: true }, processingActivities: { pork_processing: true } } });
     const result = facilityBiography(input);
-    expect(result.shortBio).toBe(classificationExplanation(input).text);
+    expect(classificationExplanation(input).text).toContain('The source lists slaughter of pigs and processing of pork.');
+    expect(result.shortBio).toContain('slaughters pigs and processes pork.');
+    expect(result.shortBio).not.toContain('The source');
     expect(result.narrative.length).toBeGreaterThan(0);
     expect(result.practice.length).toBeGreaterThan(0);
     expect(result.narrative).not.toBe(result.practice);
@@ -88,14 +90,14 @@ describe('full-page facility biographies', () => {
     const input = record({ taxonomy: taxonomy(['slaughter'], ['slaughter']), sourceFacts: { speciesSlaughtered: { pigs: true } } });
     const result = facilityBiography(input);
     expect(result.shortBio).toContain('Livestock slaughter');
-    expect(result.details).not.toContain('also records Slaughter');
+    expect(result.details).not.toMatch(/slaughter/i);
   });
 
   it('uses general slaughter practices for ratites instead of chicken waterbath or gas methods', () => {
     for (let index = 0; index < 20; index += 1) {
       const input = record({ id: `synthetic-ratite-${index}`, sourceFacts: { speciesSlaughtered: { ratite_slaughter: true } } });
       const result = facilityBiography(input);
-      expect(result.shortBio).toBe(classificationExplanation(input).text);
+      expect(result.shortBio).toContain('slaughters ratites.');
       expect(FACILITY_NARRATIVES.slaughter?.practices).toContain(result.practice);
       expect(result.practice).not.toMatch(/waterbath|gas systems/);
     }
@@ -107,8 +109,8 @@ describe('full-page facility biographies', () => {
     } });
     const result = facilityBiography(input);
     expect(result.shortBio).toContain('Poultry processing');
-    expect(result.details).toContain('Cutting');
-    expect(facilityBiography({ ...input, sourceFacts: { processingActivities: { poultry_processing: true, meat_cutting: 'No' } } }).details).not.toContain('Cutting');
+    expect(result.details).toMatch(/cutting/i);
+    expect(facilityBiography({ ...input, sourceFacts: { processingActivities: { poultry_processing: true, meat_cutting: 'No' } } }).details).not.toMatch(/cutting/i);
   });
 
   it('selects a species-specific slaughter explanation only from affirmative known flags', () => {
@@ -138,11 +140,9 @@ describe('full-page facility biographies', () => {
         assignment('egg_processing', { method: 'candidate' }), assignment('fish_processing', { status: 'conflicting' }),
       ]) });
     const result = facilityBiography(input);
-    expect(`${result.shortBio} ${result.details}`).toContain('Dairy processing');
-    expect(result.details).not.toContain('Egg processing');
-    expect(result.details).not.toContain('Fish processing');
-    expect(result.details).not.toContain('Slaughter');
-    expect(`${result.shortBio} ${result.details}`).toContain('Cutting');
+    expect(`${result.shortBio} ${result.details}`).toMatch(/dairy processing/i);
+    expect(result.details).not.toMatch(/egg processing|fish processing|slaughter/i);
+    expect(`${result.shortBio} ${result.details}`).toMatch(/cutting/i);
   });
 
   it('appends APHIS classes beyond the short summary without importing unrelated food classifications', () => {
@@ -159,7 +159,8 @@ describe('full-page facility biographies', () => {
         volume({ lower: 1000, upper: null, bounds: 'inclusive_lower_unbounded', unit: 'pounds', period: 'month' }),
       ],
     } }));
-    expect(result.details).toContain('fewer than 100 animals over the last 360 days');
+    expect(result.details).toContain('estimated fewer than 100 animals');
+    expect(result.details).toContain('in the last 360 days');
     expect(result.details).toContain('1,000 or more pounds per month');
     expect(result.details).not.toMatch(/per year|annual|capacity/);
     expect(result.hasSlaughterVolumeDetails).toBe(true);
@@ -170,7 +171,7 @@ describe('full-page facility biographies', () => {
   it('deduplicates equivalent volume bands and rejects malformed or unsupported ranges', () => {
     const range = volume();
     const result = facilityBiography(record({ sourceId: 'us.fsis', sourceFacts: { derivedSourceVolumeRanges: [range, range, volume({ lower: 300, upper: 100 })] } }));
-    expect(result.details.match(/slaughter-volume/g)).toHaveLength(1);
+    expect(result.details.match(/animals were slaughtered/g)).toHaveLength(1);
     const unrelated = facilityBiography(record({ category: 'unclassified', sourceId: 'us.fsis', sourceFacts: { derivedSourceVolumeRanges: [range] } }));
     expect(unrelated.hasVolumeDetails).toBe(false);
     const wrongSource = facilityBiography(record({ sourceId: 'another.registry', sourceFacts: { derivedSourceVolumeRanges: [range] } }));
@@ -201,7 +202,7 @@ describe('full-page facility biographies', () => {
     const result = facilityBiography(input);
     expect(result.details).toContain('Other $& name');
     expect(result.details.match(/Other \$& name/g)).toHaveLength(1);
-    expect(result.details).toContain('grant date of February 29, 2020');
+    expect(result.details).toContain('grant was issued on February 29, 2020');
     expect(result.details).not.toMatch(/opened|founded|operating since/);
     expect(facilityBiography({ ...input, sourceFacts: { grantDate: '2020-02-31' } }).details).toBe('');
   });
@@ -211,7 +212,7 @@ describe('full-page facility biographies', () => {
     const result = facilityBiography(input, undefined, 'en', { releaseId: 'synthetic-release', reportReferences: [
       annual('2025'), annual('2023'), inspection('2026-01-07'), inspection('2026-02-31'),
     ] });
-    expect(result.details).toContain('annual reports for 2025 and 2023');
+    expect(result.details).toContain('Annual reports are available for 2025 and 2023');
     expect(result.details).toContain('January 7, 2026');
     expect(result.details).not.toMatch(/2023–2025|2023-2025|February|violation|compliant|animals used|animals killed/);
     expect(facilityBiography(input, undefined, 'en', { reportReferences: [annual()] }).details).toBe('');
@@ -221,7 +222,7 @@ describe('full-page facility biographies', () => {
     const result = facilityBiography(record({ sourceId: 'us.aphis', sourceFacts: { nativeActivityCode: 'Class R' } }), undefined, 'en', {
       releaseId: 'synthetic-release', reportReferences: [{ ...annual(), column_e_url: 'https://www.aphis.usda.gov/sites/default/files/synthetic-explanation.pdf' }],
     });
-    expect(result.details).toContain('A Column E explanation is linked for 2025.');
+    expect(result.details).toContain('Explanations accompanying the annual reports are available for 2025.');
     expect(result.details).not.toMatch(/without pain relief|unalleviated|\d+ animals/);
     expect(result.references.some(item => item.label === 'Column E explanation (2025)')).toBe(true);
   });
@@ -233,6 +234,27 @@ describe('full-page facility biographies', () => {
       releaseId: 'synthetic-release', reportReferences: [{ ...annual(), column_e_url: 'javascript:alert(1)', report_url: 'https://example.test:444/report' }],
     });
     expect(result.references.every(item => !item.href.includes(':444') && !item.href.startsWith('javascript:'))).toBe(true);
-    expect(result.details).not.toContain('Column E');
+    expect(result.details).not.toContain('Explanations accompanying');
+  });
+
+  it('varies the first reference between the facility name and this facility, then uses a pronoun', () => {
+    const subjects = new Set<string>();
+    for (let index = 0; index < 30; index += 1) {
+      const name = `Synthetic $& {range} Works ${index}`;
+      const input = record({ id: `synthetic-voice-${index}`, name, category: 'processing_and_preparation', sourceId: 'us.fsis',
+        sourceFacts: { processingActivities: { poultry_processing: true }, alternateNames: ['Synthetic alias'], grantDate: '2020-02-29',
+          derivedSourceVolumeRanges: [volume({ lower: 1000, upper: null, bounds: 'inclusive_lower_unbounded', unit: 'pounds', period: 'month' })] } });
+      const result = facilityBiography(input);
+      const prose = result.shortBio + ' ' + result.details;
+      const named = result.shortBio.includes(name);
+      subjects.add(named ? 'name' : 'this facility');
+      expect(prose.split(name).length - 1).toBe(named ? 1 : 0);
+      expect(result.details).toContain('It processes an estimated 1,000 or more pounds per month.');
+      expect(result.details).toContain('It also goes by Synthetic alias.');
+      expect(result.details).not.toMatch(/also carries out processing and preparation/i);
+      expect(prose).not.toMatch(/source-defined|The source|The directory/);
+      expect(facilityBiography(input)).toEqual(result);
+    }
+    expect([...subjects].sort()).toEqual(['name', 'this facility']);
   });
 });
