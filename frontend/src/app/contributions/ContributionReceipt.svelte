@@ -41,7 +41,7 @@
       <a class="primary" href={href}>
         {tr(bug ? 'Track report' : 'Track submission', $language)} <span aria-hidden="true">→</span>
       </a>
-      <button type="button" onclick={copy}>{tr(copyState === 'copied' ? 'Copied' : 'Copy tracking link', $language)}</button>
+      <button type="button" class:copied={copyState === 'copied'} onclick={copy}>{tr(copyState === 'copied' ? 'Copied' : 'Copy tracking link', $language)}</button>
     </div>
     <p class="save-link">{tr('Save this link. You cannot access your submission again without it.', $language)}</p>
     {#if copyState === 'failed'}

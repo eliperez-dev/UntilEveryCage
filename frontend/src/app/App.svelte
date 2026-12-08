@@ -1,4 +1,5 @@
 <script lang="ts">
+  import '../styles/publicPages.css';
   import MapStatusStack from '../map/MapStatusStack.svelte';
   import { onMount, setContext } from 'svelte';
   import { createMapStatus, MAP_STATUS_CONTEXT, MAP_STATUS_HOSTED } from '../map/status';
@@ -40,6 +41,10 @@
     window.history.replaceState(window.history.state, '', url.href);
   }
   let route = $state<RouteState>(parseRoute(window.location.hash, false, SECURE_INBOX_LOCAL));
+  const publicPagesUi = $derived(!reviewMode && (
+    ['about', 'api', 'downloads', 'contribute', 'bug-report', 'record', 'not-found'].includes(route.kind)
+    || (route.kind === 'community' && ['hub', 'contribution-detail', 'status', 'email-preferences', 'form'].includes(route.page))
+  ));
   const publicMapStatus = createMapStatus();
   const loadingNotice = publicMapStatus.loadingNotice, warningNotice = publicMapStatus.warningNotice;
   setContext(MAP_STATUS_CONTEXT, publicMapStatus);
@@ -194,7 +199,7 @@
 <div class="shell" class:initial-map-shell={route.kind === 'map' && !reviewMode}>
   <PreviewMasthead publicReleaseLabel={publicReleaseLabel(verifiedReleaseLabel)} current={route.kind === 'about' ? 'about' : route.kind === 'contribute' || route.kind === 'bug-report' || route.kind === 'community' || route.kind === 'secure-inbox' || route.kind === 'secure-review' ? 'contribute' : route.kind === 'api' || route.kind === 'downloads' ? 'api' : 'map'} mapHref={returnMapHref} {databaseHref} />
 
-  <main id="main-content" class="shell-content" tabindex="-1">
+  <main id="main-content" class="shell-content" class:public-pages-ui={publicPagesUi} tabindex="-1">
     {#if loading && route.kind !== 'map'}
       <p class="state" role="status">{tr('Loading page…', $language)}</p>
     {:else if loadError}

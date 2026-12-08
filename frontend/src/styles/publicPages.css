@@ -1,0 +1,235 @@
+/* Opt-in public pages only. Landing, retained map and private tools have no host. */
+.shell-content.public-pages-ui {
+  --public-title-size: clamp(1.75rem, 2.6vw, 2rem);
+  --public-section-size: 1.25rem;
+  --public-reading-size: .9375rem;
+  --public-control-size: .875rem;
+  --public-meta-size: .8125rem;
+  --public-accent: #7fb8c2;
+  --public-control-radius: .375rem;
+}
+
+.shell-content.public-pages-ui .paper-surface { --public-accent: #246471; }
+
+.shell-content.public-pages-ui :is(.about-page, .api-page, .community-hub, .contribute-page, .tracking-page, .email-preferences, .thread-preferences) {
+  font-family: var(--ui-font);
+  font-size: var(--public-reading-size);
+  line-height: 1.55;
+}
+
+.shell-content.public-pages-ui :is(.about-intro, .community-intro, .page-heading, .thread-heading) h1,
+.shell-content.public-pages-ui :is(.api-page, .contribution-receipt, .email-preferences, .thread-preferences) > h1 {
+  font-family: var(--ui-font);
+  font-size: var(--public-title-size);
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -.025em;
+  overflow-wrap: anywhere;
+}
+
+.shell-content.public-pages-ui .about-page { --about-section-size: var(--public-section-size); }
+.shell-content.public-pages-ui .about-page h2,
+.shell-content.public-pages-ui .api-page h2,
+.shell-content.public-pages-ui .tracking-page .status-result h2 {
+  font-size: var(--public-section-size);
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -.015em;
+}
+
+.shell-content.public-pages-ui .faq-page h3,
+.shell-content.public-pages-ui .thread-reader :is(.thread-materials, .thread-replies) h2,
+.shell-content.public-pages-ui .public-intake h2,
+.shell-content.public-pages-ui .reply-composer h2 {
+  font-size: 1.125rem;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.shell-content.public-pages-ui .community-intro p,
+.shell-content.public-pages-ui .faq-page,
+.shell-content.public-pages-ui .api-page .reuse p {
+  font-size: var(--public-reading-size);
+  line-height: 1.55;
+}
+
+/* Content tabs retain native links/buttons, focus and every translated label. */
+.shell-content.public-pages-ui .about-tabs {
+  flex-wrap: nowrap;
+  gap: 0 .35rem;
+  overflow-x: auto;
+  scroll-padding-inline: .35rem;
+}
+.shell-content.public-pages-ui :is(.about-tabs, .data-tabs, .task-nav, .update-nav) a {
+  min-height: 2.75rem;
+  font-size: var(--public-control-size);
+  font-weight: 600;
+  line-height: 1.35;
+}
+.shell-content.public-pages-ui .about-tabs a {
+  flex: 0 0 auto;
+  padding: .5rem .7rem;
+  white-space: nowrap;
+  border-bottom-width: 2px;
+}
+.shell-content.public-pages-ui :is(.about-tabs, .data-tabs, .task-nav) a[aria-current="page"] {
+  color: var(--public-accent);
+  border-bottom-color: currentColor;
+}
+
+/* Shared control geometry; surface, primary and error states stay component-owned. */
+.shell-content.public-pages-ui :is(.community-hub, .contribute-page, .tracking-page, .email-preferences, .thread-preferences, .api-page) :is(button, select),
+.shell-content.public-pages-ui :is(.reply-composer, .private-report) button,
+.shell-content.public-pages-ui :is(.community-actions a, .track-button, .api-page .action, .tracking-page .primary, .contribution-receipt .actions a, .reply-composer .receipt-actions a) {
+  min-height: 2.75rem;
+  border-radius: var(--public-control-radius);
+  font-size: var(--public-control-size);
+  line-height: 1.4;
+}
+.shell-content.public-pages-ui :is(.community-actions a, .track-button, .api-page .action, .tracking-page button, .tracking-page .primary, .contribution-receipt .actions :is(a, button), .thread-reader button, .email-preferences button, .thread-preferences button) {
+  padding: .5rem .75rem;
+}
+.shell-content.public-pages-ui :is(.tracking-entry, .public-intake, .reply-composer, .private-report) :is(input:not([type=checkbox]):not([type=hidden]), select, textarea) {
+  min-height: 2.75rem;
+  border-radius: var(--public-control-radius);
+}
+.shell-content.public-pages-ui .tracking-entry input {
+  padding: .5rem .75rem;
+  font-size: var(--public-control-size);
+}
+.shell-content.public-pages-ui .community-filters .close { padding: 0; font-size: 1.4rem; }
+.shell-content.public-pages-ui .community-filters :is(label, legend) { font-size: var(--public-control-size); }
+.shell-content.public-pages-ui .tracking-page button:not(:disabled):hover,
+.shell-content.public-pages-ui :is(.email-preferences, .thread-preferences) button:not(:disabled):hover {
+  opacity: .9;
+}
+.shell-content.public-pages-ui :is(.community-hub, .contribute-page, .tracking-page, .email-preferences, .thread-preferences, .api-page) :is(a, button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+/* Help and consent need the same care as the visible field labels. */
+.shell-content.public-pages-ui :is(.public-intake, .reply-composer, .private-report) label,
+.shell-content.public-pages-ui .contribute-page .mobile-task-chooser label,
+.shell-content.public-pages-ui .tracking-entry label,
+.shell-content.public-pages-ui .contribution-receipt :is(.save-link, .copy-error),
+.shell-content.public-pages-ui .public-intake :is(.field-help, .field-error, .form-error, .private-note, .section-heading),
+.shell-content.public-pages-ui .reply-composer :is(.help, .error, .reply-confirmation > p, header p),
+.shell-content.public-pages-ui .private-report :is(p, a) {
+  font-size: var(--public-control-size);
+  line-height: 1.5;
+}
+.shell-content.public-pages-ui .public-intake :is(.consent, .sharing-permission),
+.shell-content.public-pages-ui :is(.reply-composer, .private-report) .permission {
+  min-height: 2.75rem;
+  font-size: var(--public-control-size);
+  line-height: 1.5;
+}
+.shell-content.public-pages-ui .private-report .help {
+  /* The original component marks its small help size important. */
+  font-size: var(--public-control-size) !important;
+}
+.shell-content.public-pages-ui .report-action .report-toggle {
+  min-height: 2.75rem;
+  font-size: var(--public-meta-size);
+}
+.shell-content.public-pages-ui .public-intake .composer-title input {
+  font-size: clamp(1.125rem, 2.5vw, 1.375rem);
+  line-height: 1.35;
+  font-weight: 650;
+}
+
+/* Metadata stays quiet without dropping below a readable size. */
+.shell-content.public-pages-ui .about-page figcaption,
+.shell-content.public-pages-ui .public-intake > header > span,
+.shell-content.public-pages-ui .tracking-page :is(.reference, .eyebrow, .quiet-note, .timeline small),
+.shell-content.public-pages-ui .contribution-receipt .reference,
+.shell-content.public-pages-ui .api-page :is(.release-id, .copy-status),
+.shell-content.public-pages-ui .thread-reader :is(.thread-category, .post-author, .share, .thread-materials p span, .thread-replies > header),
+.shell-content.public-pages-ui .topic-row :is(.index-byline, .index-meta, .index-replies, .topic-meta, .topic-byline, .reply-count, .topic-date) {
+  font-size: var(--public-meta-size);
+  line-height: 1.45;
+}
+.shell-content.public-pages-ui .forum-post :is(.contributor-label, .post-content > header, .compact-header) {
+  font-size: var(--public-meta-size);
+  line-height: 1.45;
+}
+.shell-content.public-pages-ui .tracking-page :is(.page-heading > a, .timeline li, .status-error),
+.shell-content.public-pages-ui .contribute-footer a,
+.shell-content.public-pages-ui .thread-reader :is(.thread-state, .thread-closed) {
+  font-size: var(--public-control-size);
+  line-height: 1.5;
+}
+.shell-content.public-pages-ui .topic-row .topic-excerpt { font-size: var(--public-control-size); }
+.shell-content.public-pages-ui .topic-row .index-title { font-size: 1.0625rem; font-weight: 650; }
+.shell-content.public-pages-ui .forum-post .post-body { font-size: var(--public-reading-size); }
+
+/* Teal is reserved for context, evidence and completed actions, not status claims. */
+.shell-content.public-pages-ui .api-page :is(.release-picker select, .dataset-picker select),
+.shell-content.public-pages-ui .api-page .release-id code,
+.shell-content.public-pages-ui .about-guide a,
+.shell-content.public-pages-ui .faq-page .answer-links a,
+.shell-content.public-pages-ui .thread-reader .thread-materials a,
+.shell-content.public-pages-ui .post-links a,
+.shell-content.public-pages-ui .api-page .copy-status.copied,
+.shell-content.public-pages-ui .thread-reader .share .copied,
+.shell-content.public-pages-ui .contribution-receipt button.copied,
+.shell-content.public-pages-ui :is(.email-preferences, .thread-preferences) [role=status] {
+  color: var(--public-accent);
+}
+
+/* Full-page records only: landing examples and map-embedded records are excluded. */
+.shell-content.public-pages-ui .record-layout:not(.example):not(.embedded) .record-title {
+  font-size: var(--public-title-size);
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -.025em;
+}
+.shell-content.public-pages-ui .record-layout:not(.example):not(.embedded) .record-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0;
+  overflow-x: auto;
+  scroll-padding-inline: .25rem;
+}
+.shell-content.public-pages-ui .record-layout:not(.example):not(.embedded) .record-tabs button {
+  flex: 0 0 auto;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: .5rem .75rem;
+  font-size: var(--public-control-size);
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.shell-content.public-pages-ui .record-layout:not(.example):not(.embedded) .record-tabs button::after { content: none; }
+.shell-content.public-pages-ui .record-layout:not(.example):not(.embedded) .record-tabs button[aria-selected=true] {
+  color: var(--public-accent);
+  border-bottom-color: currentColor;
+}
+.shell-content.public-pages-ui .record-layout:not(.example):not(.embedded) .record-tabs button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -3px;
+}
+.shell-content.public-pages-ui .record-layout:not(.example):not(.embedded) .record-action {
+  min-height: 2.75rem;
+  padding: .5rem .75rem;
+  border-radius: var(--public-control-radius);
+  font-size: var(--public-control-size);
+  line-height: 1.4;
+}
+.shell-content.public-pages-ui .record-layout:not(.example):not(.embedded) .record-id {
+  font-size: var(--public-meta-size);
+}
+.shell-content.public-pages-ui .record-layout:not(.example):not(.embedded) .public-record a[href^="https:"],
+.shell-content.public-pages-ui .record-layout:not(.example):not(.embedded) .record-copy.copied {
+  color: var(--public-accent);
+}
+
+@media (max-width: 48rem), (max-width: 60rem) and (max-height: 32rem) {
+  .shell-content.public-pages-ui { --public-title-size: 1.7rem; }
+  .shell-content.public-pages-ui :is(.community-hub, .contribute-page, .tracking-page, .email-preferences, .thread-preferences, .api-page) :is(input:not([type=checkbox]):not([type=hidden]), select, textarea) {
+    font-size: 1rem;
+  }
+  .shell-content.public-pages-ui .public-intake .composer-title input { font-size: 1.125rem; }
+}

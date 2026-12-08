@@ -437,7 +437,7 @@
       </a>
     {/if}
     {#if record}
-      <button class="record-action record-copy compact-action" type="button" aria-label={tr(copyFeedback === 'copied' ? 'Copied' : 'Copy link', $language)}
+      <button class="record-action record-copy compact-action" class:copied={copyFeedback === 'copied'} type="button" aria-label={tr(copyFeedback === 'copied' ? 'Copied' : 'Copy link', $language)}
         title={tr('Copy link', $language)}
         disabled={busy}
         onclick={copyRecordLink}>

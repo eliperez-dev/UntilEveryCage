@@ -107,7 +107,7 @@
           <time datetime={contribution.published_at}>{postedDate}</time>
         </div>
         <div class="share">
-          <span role="status">{copyResult?.id === contribution.contribution_id ? tr(copyResult.label, $language) : ''}</span>
+          <span class:copied={copyResult?.id === contribution.contribution_id && copyResult.label === 'Link copied'} role="status">{copyResult?.id === contribution.contribution_id ? tr(copyResult.label, $language) : ''}</span>
           <button type="button" class="copy-link" onclick={copyLink}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 14 4-4m-5 6-1 1a3 3 0 0 1-4-4l4-4a3 3 0 0 1 4 0m3-1 1-1a3 3 0 0 1 4 4l-4 4a3 3 0 0 1-4 0" /></svg>
             {tr('Copy link', $language)}
