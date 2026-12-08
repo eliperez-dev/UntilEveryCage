@@ -798,7 +798,13 @@ async fn create_moderator_submission(
     let claim=match restricted_claim(&request.submission){Ok(value)=>value,Err(_)=>return unavailable()};
     // Do not retain a digest of the private email address. Exact retries compare
     // any supplied address against the separately retained contact below.
-    let fingerprint=digest(json!([request.request_id,actor.id,claim,request.submission.email_updates,request.submission.email_consent_version,request.submission.thread_updates,request.submission.email_locale,request.submission.contact_email.is_some()]).to_string().as_bytes());
+    let mut retry_fields=json!([request.request_id,actor.id,claim,request.submission.email_updates,request.submission.thread_updates,request.submission.email_locale,request.submission.contact_email.is_some()]);
+    // Preserve existing request fingerprints for clients using the old consent
+    // contract, while binding any new lifetime permission into exact retries.
+    if let Some(version)=request.submission.email_consent_version.as_ref() {
+        retry_fields.as_array_mut().expect("retry fields are an array").push(json!(version));
+    }
+    let fingerprint=digest(retry_fields.to_string().as_bytes());
     let author=ModeratorSubmission{request_id:request.request_id,actor,fingerprint};
     store_submission(api,cs,request.submission,Some(author)).await
 }

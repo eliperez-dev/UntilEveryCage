@@ -201,6 +201,8 @@ existing mail worker and authenticated maintenance still prune expired follows
 when the role retains the required grants. If disabling all mail or Community,
 keep a verified maintenance caller or arrange explicit private-data cleanup;
 do not silently retain abandoned subscriber data indefinitely.
+Pause via flags on the consent-aware binary. Do not roll back to a pre-139
+binary while until-opt-out contacts exist: it does not understand null deadlines.
 
 Test on the preview with approved test addresses. Confirm an alert, a
 contributor status update and a reviewer reply, then confirm that replying
