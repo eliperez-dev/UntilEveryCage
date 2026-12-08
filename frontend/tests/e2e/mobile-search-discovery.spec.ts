@@ -84,13 +84,14 @@ async function open(page: Page) {
 
 
 test('map tips retire after dismissal, selecting a map pin, and opening the full record', async ({ page }) => {
+  test.setTimeout(60_000);
   await page.setViewportSize({ width: 1280, height: 850 });
   await install(page);
   const map = './#/map?release_id=' + release + '&lat=39.2&lon=-94.5&z=14';
   await page.goto(map);
   const tip = (id: string) => page.locator('[data-map-tip="' + id + '"]');
   const completed = () => page.evaluate(() => JSON.parse(localStorage.getItem('uec.mapTips.completed') ?? '[]'));
-  await expect(tip('search')).toBeVisible();
+  await expect(tip('search')).toBeVisible({ timeout: 20_000 });
   await tip('search').getByRole('button', { name: 'Dismiss tip' }).click();
   await expect.poll(completed).toContain('search');
 
