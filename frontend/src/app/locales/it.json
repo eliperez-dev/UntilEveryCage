@@ -1920,5 +1920,14 @@
   "Its grant was issued on {date}.": "La sua autorizzazione è stata rilasciata il {date}.",
   "Annual reports are available for {years}.": "Sono disponibili rapporti annuali per {years}.",
   "Inspection reports are dated {dates}.": "I rapporti di ispezione sono datati {dates}.",
-  "Explanations accompanying the annual reports are available for {years}.": "Sono disponibili spiegazioni allegate ai rapporti annuali per {years}."
+  "Explanations accompanying the annual reports are available for {years}.": "Sono disponibili spiegazioni allegate ai rapporti annuali per {years}.",
+  "Map tip": "Suggerimento per la mappa",
+  "Dismiss tip": "Chiudi suggerimento",
+  "Try searching for “slaughterhouses in Ohio”.": "Prova a cercare «slaughterhouses in Ohio».",
+  "Select a pin for a quick summary.": "Seleziona un indicatore per vedere un riepilogo.",
+  "Narrow results by activity, country, or source.": "Filtra i risultati per attività, paese o fonte.",
+  "Show this facility on the map.": "Mostra questa struttura sulla mappa.",
+  "Preview this record without leaving the map.": "Visualizza un’anteprima del record senza lasciare la mappa.",
+  "Open the full record for sources and details.": "Apri il record completo per consultare le fonti e i dettagli.",
+  "Open the legend to see what the pin colors mean.": "Apri la legenda per vedere cosa significano i colori."
 }

@@ -1602,6 +1602,15 @@ export const es = {
   "Annual reports are available for {years}.": "Hay informes anuales de {years}.",
   "Inspection reports are dated {dates}.": "Los informes de inspección tienen estas fechas: {dates}.",
   "Explanations accompanying the annual reports are available for {years}.": "Hay explicaciones adjuntas a los informes anuales de {years}.",
+  "Map tip": "Consejo del mapa",
+  "Dismiss tip": "Cerrar consejo",
+  "Try searching for “slaughterhouses in Ohio”.": "Prueba a buscar «mataderos en Ohio».",
+  "Select a pin for a quick summary.": "Selecciona un marcador para ver un resumen.",
+  "Narrow results by activity, country, or source.": "Filtra los resultados por actividad, país o fuente.",
+  "Show this facility on the map.": "Muestra este centro en el mapa.",
+  "Preview this record without leaving the map.": "Consulta una vista previa del registro sin salir del mapa.",
+  "Open the full record for sources and details.": "Abre el registro completo para ver las fuentes y los detalles.",
+  "Open the legend to see what the pin colors mean.": "Abre la leyenda para ver qué significan los colores de los marcadores.",
 } satisfies Record<string, string>;
 export type TranslationKey = keyof typeof es;
 export type LocaleMessages = Record<TranslationKey, string>;

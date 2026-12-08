@@ -1920,5 +1920,14 @@
   "Its grant was issued on {date}.": "De toelating is verleend op {date}.",
   "Annual reports are available for {years}.": "Jaarverslagen zijn beschikbaar voor {years}.",
   "Inspection reports are dated {dates}.": "De inspectierapporten zijn gedateerd op {dates}.",
-  "Explanations accompanying the annual reports are available for {years}.": "Toelichtingen bij de jaarverslagen zijn beschikbaar voor {years}."
+  "Explanations accompanying the annual reports are available for {years}.": "Toelichtingen bij de jaarverslagen zijn beschikbaar voor {years}.",
+  "Map tip": "Kaarttip",
+  "Dismiss tip": "Tip sluiten",
+  "Try searching for “slaughterhouses in Ohio”.": "Probeer te zoeken naar ‘slaughterhouses in Ohio’.",
+  "Select a pin for a quick summary.": "Selecteer een markering voor een kort overzicht.",
+  "Narrow results by activity, country, or source.": "Filter de resultaten op activiteit, land of bron.",
+  "Show this facility on the map.": "Toon deze locatie op de kaart.",
+  "Preview this record without leaving the map.": "Bekijk een voorbeeld van het dossier zonder de kaart te verlaten.",
+  "Open the full record for sources and details.": "Open het volledige dossier voor bronnen en details.",
+  "Open the legend to see what the pin colors mean.": "Open de legenda om te zien wat de kleuren betekenen."
 }

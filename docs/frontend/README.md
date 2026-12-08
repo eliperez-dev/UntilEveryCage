@@ -292,6 +292,12 @@ API schemas own supported fields. They are not additional roadmaps.
   clustering, pin size, and terrain preferences. Reset settings restores their
   defaults and retains the current view, release, filters, and Debug-only tuning.
   The pin legend opens from the question-mark button near the map attribution.
+  The public map shows one contextual tip at a time for search, filters,
+  individual pins, the two result actions, the full-record link in a pin summary,
+  and the legend. Using a control or closing its tip retires that tip on this
+  browser. The single local preference stores only completed tip names. The map
+  keeps focus where it was when a tip appears. Use an inline tip for phone
+  results and wait for the camera to settle before pointing to a facility pin.
   Map credits start collapsed on every screen size, including record previews
   and the contribution pin picker. The native attribution toggle still opens
   the provider credits and links on demand.

@@ -1,5 +1,7 @@
 <script lang="ts">
   import MapStatusStack from '../../../map/MapStatusStack.svelte';
+  import MapTip from '../../../map/MapTip.svelte';
+  import { completeMapTip, mapTipsStorageKey, readMapTips, type MapTipId } from '../../../map/mapTips';
   import { MAP_STATUS_CONTEXT, MAP_STATUS_HOSTED, type MapStatus } from '../../../map/status';
   import { getContext } from 'svelte';
   import { tick, untrack, type Snippet } from "svelte";
@@ -232,6 +234,27 @@
   const loadingNotice = statusTracker?.loadingNotice ?? writable(null), warningNotice = statusTracker?.warningNotice ?? writable(null);
   let recordDrawer = $state<(NonNullable<ReturnType<typeof resultBrowseContext>> & { id: string; searchKey: string }) | null>(null);
   let legendOpen = $state(false);
+  let headerMenuOpen = $state(false);
+  let completedTips = $state.raw(readMapTips());
+  let tipPinAnchor = $state<{ x: number; y: number } | null>(null);
+  let offeredTip = $state<MapTipId | null>(null);
+  function finishTip(tip: MapTipId) {
+    if (publicMap && !completedTips.has(tip)) completedTips = completeMapTip(tip, completedTips);
+  }
+  function syncTipPreference(event: StorageEvent) {
+    if (event.key === mapTipsStorageKey) completedTips = readMapTips();
+  }
+  function dismissTip(tip: MapTipId, event: MouseEvent) {
+    finishTip(tip);
+    if (event.detail !== 0) return;
+    const selectors: Record<MapTipId, string> = {
+      search: '.search-toggle', pin: '.maplibregl-canvas', filters: '.public-filter-button',
+      'result-location': '.show-on-map', 'record-preview': '.full-record',
+      'full-record': '.summary-record-link', legend: '.legend-trigger',
+    };
+    const scope = phoneSearchOpen ? fieldElement?.querySelector('.phone-search') : fieldElement;
+    scope?.querySelector<HTMLElement>(selectors[tip])?.focus({ preventScroll: true });
+  }
   let legendTrigger = $state<HTMLButtonElement>();
   let legendClose = $state<HTMLButtonElement>();
   const searchExpanded = $derived(phoneSearchOpen || (!overlapOpen && (publicMap ? mapState.listOpen : workspaceOpen && !mapState.selectedId)));
@@ -579,6 +602,10 @@
   let listContent = $state<HTMLDivElement>();
   let phoneResults = $state<HTMLElement>();
   let resultSelection = $state<{ id: string; phoneSearch: boolean; scrollTop: number } | null>(null);
+  function selectMapPin(id: string) {
+    finishTip('pin');
+    selectRecord(id);
+  }
   function selectRecord(id: string, keepResults = false) {
     clearRecordPanel();
     resultSelection = null;
@@ -618,6 +645,7 @@
     }
   });
   function selectSearchRecord(id: string, fromPhone = false, scrollTop = listContent?.scrollTop ?? 0) {
+    finishTip('result-location');
     if (searchFocused) searchInputElement()?.blur();
     const record = recordPool.find((item) => item.id === id);
     selectRecord(id, true);
@@ -840,6 +868,33 @@
   let phoneRecordLimit = $state(PUBLIC_SEARCH_PAGE_SIZE);
   $effect(() => { void browseSearchKey; phoneRecordLimit = PUBLIC_SEARCH_PAGE_SIZE; });
   const phoneRecords = $derived(records.slice(0, phoneRecordLimit));
+  const canOfferTips = $derived(active && publicMap && !!publicReleaseIdentity && !headerMenuOpen &&
+    !legendOpen && !recordDrawer && !overlapOpen && !aggregateOpen && !shortQuery);
+  const canFindTipPin = $derived(canOfferTips && $mapControlsReady && !searchExpanded && !popupId
+    && completedTips.has('search') && !completedTips.has('pin'));
+  const nextTip = $derived.by((): MapTipId | null => {
+    if (!canOfferTips || $mobileFiltersOpen) return null;
+    if (popupId) return !phoneSearchOpen && popupRecord && popupVisible && !popupError
+      && (popupTop === null || popupMaxHeight >= 170) && !completedTips.has('full-record') ? 'full-record' : null;
+    if (searchExpanded) {
+      if (phoneSearchOpen && visualViewport.height < 340) return null;
+      if (!completedTips.has('filters')) return 'filters';
+      const displayed = phoneSearchOpen ? phoneRecords : aggregateRecords;
+      if (!canBrowseResults || !displayed.length) return null;
+      if (!completedTips.has('result-location') && displayed.some(record => record.latitude != null && record.longitude != null)) return 'result-location';
+      return completedTips.has('record-preview') ? null : 'record-preview';
+    }
+    if (!completedTips.has('search')) return 'search';
+    if (canFindTipPin && tipPinAnchor) return 'pin';
+    return $mapControlsReady && !completedTips.has('legend') ? 'legend' : null;
+  });
+  $effect(() => {
+    const tip = nextTip;
+    if (!tip) return;
+    const timer = setTimeout(() => { offeredTip = tip; }, tip === 'full-record' ? 220 : 650);
+    return () => { clearTimeout(timer); offeredTip = null; };
+  });
+  const visibleTip = $derived(offeredTip === nextTip ? offeredTip : null);
   const loadedDrawerNext = $derived.by(() => {
     if (!recordDrawer || recordDrawer.searchKey !== browseSearchKey || aggregateOpen) return undefined;
     const index = records.findIndex(row => row.id === recordDrawer?.id);
@@ -872,6 +927,7 @@
     if (!isPlainLinkClick(event)) return;
     const context = resultBrowseContext(id, fromPhone);
     if (!context) return;
+    finishTip('record-preview');
     event.preventDefault();
     legendOpen = false;
     recordOpener = event.currentTarget instanceof HTMLAnchorElement ? event.currentTarget : null;
@@ -890,7 +946,10 @@
   }
   function toggleLegend() {
     legendOpen = !legendOpen;
-    if (legendOpen) clearRecordPanel();
+    if (legendOpen) {
+      finishTip('legend');
+      clearRecordPanel();
+    }
     void tick().then(() => (legendOpen ? legendClose : legendTrigger)?.focus({ preventScroll: true }));
   }
   function clearRecordPanel() {
@@ -1114,6 +1173,7 @@
       return;
     }
     shortQuery = false;
+    if (searchDraft.trim()) finishTip('search');
     if (publicMap && ((selection.scope?.kind === 'state' && selection.scope.code !== mapState.searchScope?.code) || (selection.filters.countries !== mapState.filters.countries && selection.filters.countries.length))) fitResultsRequest += 1;
     mobileFiltersOpen.set(false);
     detailMapPreview.set(false);
@@ -1165,6 +1225,7 @@
   }
   function togglePublicFilters() {
     if ($mobileFiltersOpen) { closeMobileFilters(); return; }
+    finishTip('filters');
     filterResultsScrollTop = (phoneSearchOpen ? phoneResults : listContent)?.scrollTop ?? 0;
     autocompleteOpen.set(false);
     mobileFiltersOpen.set(true);
@@ -1205,7 +1266,7 @@
 
 </script>
 
-<svelte:window onkeydown={onKeydown} />
+<svelte:window onkeydown={onKeydown} onstorage={syncTipPreference} />
 {#snippet publicFilterChips()}
   {#if retainedFilterCount}
     <section class="active-search-filters" aria-label={tr('Currently Active', $language)}>
@@ -1346,8 +1407,16 @@
     </label>
   </section>
 {/snippet}
+{#snippet mapTip(tip: MapTipId)}
+  <MapTip {tip} ondismiss={event => dismissTip(tip, event)} />
+{/snippet}
+{#snippet resultTips()}
+  {#if visibleTip === 'filters' || visibleTip === 'result-location' || visibleTip === 'record-preview'}
+    <div class="results-tip">{@render mapTip(visibleTip)}</div>
+  {/if}
+{/snippet}
 <section class="field-view" bind:this={fieldElement}>
-  {#if active}<div class="field-masthead" inert={phoneSearchOpen}><PreviewMasthead privateTools={mode === "real-preview" || mode === "candidate-preview"} publicReleaseLabel={mode === "candidate-preview" ? $candidatePreviewLabel : publicReleaseLabel(publicMapMeta?.releaseId, publicMapMeta?.releaseLabel)} releaseDescription={mode === "candidate-preview" && $candidatePreviewLabel ? 'Configured private candidate release.' : null} {releaseOptions} selectedReleaseId={mode === "public-release" ? selectedPublicReleaseId : null} {...(onreleasechange ? { onreleasechange } : {})} current="map" {mapHref} {databaseHref} {copyMapHref} {debugPanel} ondebugchange={(open) => debugOpen.set(open)} mapControlsReady={$mapControlsReady} mapDisplaySettings={$mapDisplaySettings} onmapdisplaychange={changeMapDisplay} onresetmapsettings={resetMapSettings} {mapTools} /></div>{/if}
+  {#if active}<div class="field-masthead" inert={phoneSearchOpen}><PreviewMasthead privateTools={mode === "real-preview" || mode === "candidate-preview"} publicReleaseLabel={mode === "candidate-preview" ? $candidatePreviewLabel : publicReleaseLabel(publicMapMeta?.releaseId, publicMapMeta?.releaseLabel)} releaseDescription={mode === "candidate-preview" && $candidatePreviewLabel ? 'Configured private candidate release.' : null} {releaseOptions} selectedReleaseId={mode === "public-release" ? selectedPublicReleaseId : null} {...(onreleasechange ? { onreleasechange } : {})} current="map" {mapHref} {databaseHref} {copyMapHref} {debugPanel} ondebugchange={(open) => debugOpen.set(open)} onmenuopenchange={open => headerMenuOpen = open} mapControlsReady={$mapControlsReady} mapDisplaySettings={$mapDisplaySettings} onmapdisplaychange={changeMapDisplay} onresetmapsettings={resetMapSettings} {mapTools} /></div>{/if}
   <div class="workspace" use:measureWorkspace class:public-map={publicMap} class:workspace-open={workspaceOpen && !detailCollapsed} class:stacked-popup={publicMap && stackSearchPopup && Boolean(mapState.selectedId)} class:detail-active={showingDetail} class:mobile-discovery={$mobileLayout&&mode==='public-release'} class:keyboard-map-held={Boolean(searchMapViewport)} style:--mobile-sheet-height={`${$sheetHeight}px`} style:--visual-workspace-height={`${$workspaceHeight}px`} style:--workspace-width={$railWidth === null ? `${searchWidthPercent}vw` : `${$railWidth}px`} style:--search-dock-width={`${searchDockWidth}px`} style:--result-row-padding={`${$layoutTuning.rowPadding}px`} style:--result-type-scale={$layoutTuning.typeScale}>
     {#if active && !hostedStatus}<MapStatusStack loading={$loadingNotice} warning={$warningNotice} />{/if}
     <main class="map-stage" inert={phoneSearchOpen} aria-label={tr('Investigative map field', $language)}>
@@ -1368,6 +1437,7 @@
         {terrainMode}
         {popupLocation}
         onPopupAnchor={(point) => { popupAnchor = point; }}
+        onTipPinAnchor={canFindTipPin ? point => { tipPinAnchor = point; } : undefined}
         {mode}
         {publicReleaseId}
         {publicReleaseIdentity}
@@ -1400,7 +1470,7 @@
         searchDiagnostics={{ total: candidateTotalCount, shown: resultCount, listStatus: dataStatus, matchesStatus: mapMatchesStatus, matchingMappedCount: mapMatchingIds?.length ?? null, scope: mapState.searchScope?.kind ?? null }}
         referenceLoading={aggregateLoading}
         onmaptiming={(timing) => onMapTiming?.(timing)}
-        onselect={selectRecord}
+        onselect={selectMapPin}
         onOverlapOpenChange={(open) => { if (open) clearRecordPanel(); overlapOpen = open; }}
         {overlapRecordHref} {restoreOverlapId} {...(onOverlapRestored ? { onOverlapRestored } : {})}
         onaggregate={(ids) => dispatch({ type: "aggregate", value: ids })}
@@ -1429,6 +1499,13 @@
       >
         {dataError}
       </div>{/if}
+    {#if visibleTip === 'pin' && tipPinAnchor}
+      {@const tipLeft = Math.max(8, Math.min(mapWidth - 232, tipPinAnchor.x - 112))}
+      <div class="pin-tip" style:left={`${tipLeft}px`} style:top={`${tipPinAnchor.y - 40}px`}
+        style:--pin-tip-arrow={`${tipPinAnchor.x - tipLeft}px`}>
+        {@render mapTip('pin')}
+      </div>
+    {/if}
     {#if active && publicMap && popupId && popupVisible && !overlapOpen && (popupRecord || popupError) && (popupTop === null || popupMaxHeight >= 48)}
       <section class="map-summary" class:map-summary-anchored={popupTop !== null} class:map-summary-below={popupBelow} class:landscape-summary={shortMapLayout}
         bind:this={mapSummary} tabindex="-1" aria-label={tr('Location', $language)}
@@ -1448,13 +1525,15 @@
           <p class="summary-category">{popupRecord.activityLabel ? tr(popupRecord.activityLabel, $language) : categoryName(popupRecord.categoryKey)}</p>
           {#if popupDescription}<p class="popup-description">{popupDescription}</p>{/if}
           <a class="summary-record-link" href={recordHref}
-            onclick={event => { if (origin) rememberResults(id, event, origin.phoneSearch, origin.scrollTop); }}><RecordActionIcon kind="preview" /><span>{tr('Open full record', $language)}</span></a>
+            onclick={event => { if (!event.defaultPrevented) finishTip('full-record'); if (origin) rememberResults(id, event, origin.phoneSearch, origin.scrollTop); }}><RecordActionIcon kind="preview" /><span>{tr('Open full record', $language)}</span></a>
+          {#if visibleTip === 'full-record'}{@render mapTip('full-record')}{/if}
         {/if}
         </div>
       </section>
     {/if}
     {#if publicMap && active && !phoneSearchOpen && (!$mobileLayout || !recordDrawer)}
       <div class="map-legend">
+        {#if visibleTip === 'legend'}<div class="legend-tip">{@render mapTip('legend')}</div>{/if}
         {#if legendOpen}
           <aside id="map-pin-legend" aria-labelledby="map-pin-legend-title">
             <header><strong id="map-pin-legend-title">{tr('Pin legend', $language)}</strong><button bind:this={legendClose} type="button" aria-label={tr('Close', $language)} onclick={toggleLegend}><OverlayCloseIcon /></button></header>
@@ -1477,10 +1556,12 @@
           <button class="public-search-close" type="button" aria-label={tr('Close workspace', $language)} onmousedown={(event) => event.preventDefault()} onclick={closePublicSearch}><OverlayCloseIcon /></button>
         {/if}
       </div>
+      {#if visibleTip === 'search'}<div class="search-tip">{@render mapTip('search')}</div>{/if}
       {#if publicMap}
         {#if phoneSearchOpen}
           <section class="phone-search-workspace" id="phone-record-list" aria-label={tr('Search records', $language)}>
           {@render publicResultsHeading(showPhoneMatches || $mobileFiltersOpen)}
+          {@render resultTips()}
           {#if $mobileFiltersOpen}
             {@render publicFilters()}
           {/if}
@@ -1506,6 +1587,7 @@
       {#if !publicMap}<button class="rail-resize" type="button" aria-label={tr('Resize search panel', $language)} title={tr('Use left and right arrows to resize', $language)} onpointerdown={resizeRail} onkeydown={resizeRailKey}></button>{/if}
       {#if publicMap && !phoneSearchOpen && searchExpanded}
         {@render publicResultsHeading(true, $mobileLayout && !mapState.selectedId)}
+        {@render resultTips()}
         {#if $mobileFiltersOpen}{@render publicFilters()}{/if}
       {:else if !publicMap}
         <header hidden={Boolean(mapState.selectedId) || !workspaceOpen}><strong>{tr('Search records', $language)}</strong><button type="button" aria-label={tr('Close workspace', $language)} onclick={closeWorkspace}>×</button></header>
@@ -1705,6 +1787,12 @@
 
 <style>
   .public-map { --map-search-height: 44px; --search-gap: .5rem; --search-inset: .75rem; }
+  .search-tip { position: absolute; z-index: 1; inset: calc(100% + .35rem) 0 auto 0; width: max-content; max-width: 100%; }
+  .pin-tip { position: absolute; z-index: 3; width: 224px; transform: translateY(-100%); }
+  .pin-tip::after { position: absolute; top: calc(100% - 1px); left: var(--pin-tip-arrow); transform: translateX(-50%);
+    border: 5px solid transparent; border-top-color: var(--panel); content: ''; pointer-events: none; }
+  .legend-tip { position: absolute; bottom: calc(100% + .35rem); right: 0; width: 224px; }
+  .results-tip { flex: none; padding: .3rem .6rem; border-bottom: 1px solid var(--line); }
   .map-legend { position: absolute; z-index: 12; right: .75rem; bottom: 2rem; display: grid; justify-items: end; gap: .5rem; }
   .map-legend aside { width: min(24rem, calc(100vw - 1.5rem)); max-height: min(27rem, calc(100dvh - 9rem)); overflow: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: var(--map-overlay-radius); background: var(--panel); color: var(--ink); box-shadow: 0 .5rem 1.25rem #0002; }
   .map-legend header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; padding-inline: .8rem .35rem; border-bottom: 1px solid var(--line); background: var(--panel); font-size: .875rem; }

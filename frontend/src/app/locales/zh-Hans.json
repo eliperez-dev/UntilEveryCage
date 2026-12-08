@@ -1920,5 +1920,14 @@
   "Its grant was issued on {date}.": "其许可于{date}签发。",
   "Annual reports are available for {years}.": "可查看{years}年的年度报告。",
   "Inspection reports are dated {dates}.": "检查报告的日期为{dates}。",
-  "Explanations accompanying the annual reports are available for {years}.": "可查看{years}年年度报告的附加说明。"
+  "Explanations accompanying the annual reports are available for {years}.": "可查看{years}年年度报告的附加说明。",
+  "Map tip": "地图提示",
+  "Dismiss tip": "关闭提示",
+  "Try searching for “slaughterhouses in Ohio”.": "试着搜索“slaughterhouses in Ohio”。",
+  "Select a pin for a quick summary.": "选择一个标记查看概览。",
+  "Narrow results by activity, country, or source.": "按活动、国家或来源筛选结果。",
+  "Show this facility on the map.": "在地图上显示这家设施。",
+  "Preview this record without leaving the map.": "无需离开地图即可预览此记录。",
+  "Open the full record for sources and details.": "打开完整记录查看来源和详情。",
+  "Open the legend to see what the pin colors mean.": "打开图例查看标记颜色的含义。"
 }

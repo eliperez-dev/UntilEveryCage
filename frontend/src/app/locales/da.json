@@ -1920,5 +1920,14 @@
   "Its grant was issued on {date}.": "Godkendelsen blev udstedt den {date}.",
   "Annual reports are available for {years}.": "Årsrapporter er tilgængelige for {years}.",
   "Inspection reports are dated {dates}.": "Inspektionsrapporterne er dateret {dates}.",
-  "Explanations accompanying the annual reports are available for {years}.": "Forklaringer til årsrapporterne er tilgængelige for {years}."
+  "Explanations accompanying the annual reports are available for {years}.": "Forklaringer til årsrapporterne er tilgængelige for {years}.",
+  "Map tip": "Korttip",
+  "Dismiss tip": "Luk tip",
+  "Try searching for “slaughterhouses in Ohio”.": "Prøv at søge efter “slaughterhouses in Ohio”.",
+  "Select a pin for a quick summary.": "Vælg en markør for at se et kort resumé.",
+  "Narrow results by activity, country, or source.": "Filtrér efter aktivitet, land eller kilde.",
+  "Show this facility on the map.": "Vis dette anlæg på kortet.",
+  "Preview this record without leaving the map.": "Se et eksempel på registreringen uden at forlade kortet.",
+  "Open the full record for sources and details.": "Åbn hele registreringen for at se kilder og detaljer.",
+  "Open the legend to see what the pin colors mean.": "Åbn forklaringen for at se, hvad markørfarverne betyder."
 }

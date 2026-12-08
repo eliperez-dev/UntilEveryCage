@@ -89,7 +89,7 @@
   import { emptyAreaSummary, summarizeMappedArea } from '../../features/search/areaSummary';
   import { canSearchRecords, publicSearchFilters, stateSearchBoundary } from '../../features/search/powerSearch';
   import PublicOverlapList from './PublicOverlapList.svelte';
-  import { createPublicOverlapIndex, OVERLAP_BADGE_LAYER, OVERLAP_BADGE_SOURCE, OVERLAP_SHADOW_LAYER, withSharedPointKeys, publicOverlapMember, sharedPointPinImage, SHARED_POINT_PIN_IMAGE_PREFIX, SHARED_POINT_PIN_SCALE, type OverlapMember, type PublicOverlapIndex, type OverlapBounds, type ScreenPoint } from './publicPinOverlap';
+  import { createPublicOverlapIndex, SHARED_POINT_KEY, OVERLAP_BADGE_LAYER, OVERLAP_BADGE_SOURCE, OVERLAP_SHADOW_LAYER, withSharedPointKeys, publicOverlapMember, sharedPointPinImage, SHARED_POINT_PIN_IMAGE_PREFIX, SHARED_POINT_PIN_SCALE, type OverlapMember, type PublicOverlapIndex, type OverlapBounds, type ScreenPoint } from './publicPinOverlap';
 
   let {
     active = true,
@@ -142,6 +142,7 @@
     terrainMode = DEFAULT_TERRAIN_MODE,
     popupLocation = null,
     onPopupAnchor,
+    onTipPinAnchor,
     onStartupSettled,
   }: {
     active?: boolean;
@@ -200,7 +201,8 @@
     satelliteZoom?: number;
     terrainMode?: TerrainMode;
     popupLocation?: { longitude: number; latitude: number } | null;
-    onPopupAnchor?(point: { x: number; y: number } | null): void;
+    onPopupAnchor?(point: ScreenPoint | null): void;
+    onTipPinAnchor?: ((point: ScreenPoint | null) => void) | undefined;
   } = $props();
   let host: HTMLDivElement;
   let map: MapLibreMap | undefined;
@@ -390,6 +392,29 @@
     const inViewport = point.x >= 0 && point.x < clientWidth && point.y >= 0 && point.y < clientHeight;
     return inViewport && !map._camera.transform.isLocationOccluded(location) ? point : null;
   }
+  function publishTipPinAnchor() {
+    if (!onTipPinAnchor || !map || !active) return;
+    const instance = map;
+    const { clientWidth: width, clientHeight: height } = instance.getCanvas();
+    if (instance.isMoving() || width < 240 || height < 280) { onTipPinAnchor(null); return; }
+    // Only look at visible individual pins once the camera settles.
+    const layers = ['v1-source-pins', 'source-coordinate-points', 'approx-reference-pins']
+      .filter(layer => instance.getLayer(layer));
+    const features = layers.length ? instance.queryRenderedFeatures([[16, 145], [width - 16, height - 68]], { layers }) : [];
+    for (const feature of features) {
+      if (feature.geometry.type !== 'Point' || feature.properties[SHARED_POINT_KEY] ||
+          (feature.id !== undefined && instance.getFeatureState({ source: feature.source, id: feature.id })[CLUSTER_MOTION_HIDDEN_STATE])) continue;
+      const [lon, lat] = feature.geometry.coordinates;
+      if (lon === undefined || lat === undefined) continue;
+      const point = visiblePopupAnchor([lon, lat]);
+      if (point && point.x >= 16 && point.x <= width - 16 && point.y >= 145 && point.y <= height - 68) {
+        onTipPinAnchor(point);
+        return;
+      }
+    }
+    onTipPinAnchor(null);
+  }
+  $effect(() => { if (active && onTipPinAnchor) untrack(publishTipPinAnchor); });
   function publishSelectionAnchors() {
     publishPopupAnchor();
     const list = overlapList;
@@ -2326,6 +2351,8 @@
     instance.on("move", publishSelectionAnchors);
     instance.on("resize", publishSelectionAnchors);
     instance.on("idle", publishSelectionAnchors);
+    instance.on("idle", publishTipPinAnchor);
+    instance.on("movestart", () => onTipPinAnchor?.(null));
     publishSelectionAnchors();
     instance.on('click', () => { if (!coarseOverlapOpen()) closeOverlapList(); });
     const dismissOverlap = (event: KeyboardEvent) => {
