@@ -482,6 +482,8 @@ API schemas own supported fields. They are not additional roadmaps.
   descriptions appear for every classified record; unclassified records do not
   acquire an invented activity. Descriptions stay scoped to the industry,
   species or named method, rather than assert a practice at the mapped site.
+  Use direct, restrained wording about the animals and what happens to them;
+  keep the discomfort without adding graphic detail or site-specific allegations.
   Species-specific slaughter descriptions require affirmative slaughter facts;
   processing flags do not establish animals kept, slaughter methods or on-site
   killing. Frequency words such as `commonly` require supporting prevalence

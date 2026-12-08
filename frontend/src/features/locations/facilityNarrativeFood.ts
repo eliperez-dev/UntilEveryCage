@@ -42,9 +42,9 @@ export const FOOD_NARRATIVES = {
     'Animal products pass through several stages before becoming finished foods. Processing carries out the preparation between production and later manufacture or sale.',
     'Food manufacture uses animal products in many different forms. Processing prepares those products for the businesses that make or sell the final food.',
   ], [
-    'Animal-product processing can involve cutting, heating, mixing or packaging, with the operations depending on the material and intended food.',
-    'Processing methods can change a product’s size, texture or storage life through activities such as cutting, cooking, chilling and freezing.',
-    'Food manufacture can prepare animal products as separate foods or combine them with other ingredients in finished products.',
+    "Animal-product processing can cut, cook, mix or package animals’ meat, milk, eggs or other products.",
+    "Processing can turn animals’ bodies and products into portions, ingredients or packaged foods through cutting, cooking, chilling or freezing.",
+    "Food manufacture can combine animals’ meat, milk or eggs with other ingredients to make finished products.",
   ], references.products, references.foodHygiene),
 
   poultry_slaughter: entry([
@@ -72,9 +72,9 @@ export const FOOD_NARRATIVES = {
     'By this stage, the animals have already been killed. Processing changes the form in which their bodies enter the food supply.',
     'Processing takes meat from slaughter into further preparation. It supplies portions and products for other manufacturers, food businesses and customers.',
   ], [
-    'Meat manufacture can include grinding muscle and fat into mince or using them in sausages and other prepared products.',
-    'Meat preparation can separate flesh from bone, trim fat and connective tissue, and divide the remaining meat into portions.',
-    'Meat-processing methods include cutting, mincing, curing and heat treatment, depending on the product being made.',
+    "Meat processing can grind slaughtered animals’ muscle and fat into mince, sausages and other foods.",
+    "Meat preparation divides the bodies of slaughtered animals into portions, separating meat from bone before sale.",
+    "Meat processing can cut, mince, cure or cook the meat of animals already killed for food.",
   ], references.products, references.meatPreparation),
 
   poultry_processing: entry([
@@ -84,9 +84,9 @@ export const FOOD_NARRATIVES = {
     "Birds’ bodies can pass through several preparation stages after slaughter. Poultry processing supplies the meat in forms used by manufacturers, food businesses and customers.",
     "The poultry industry sells meat as whole carcasses, cuts and prepared products. Processing carries out the preparation between slaughter and those later uses.",
   ], [
-    'Poultry preparation can divide birds’ bodies into breasts, legs, wings and other cuts, with meat also removed from the bones for further products.',
-    'Poultry manufacture can include deboning carcasses and cutting or mincing the meat for prepared foods.',
-    'Poultry-processing methods include separating flesh from bone and skin before the meat is portioned, mixed or cooked for particular products.',
+    "Poultry preparation turns slaughtered birds’ bodies into breasts, legs, wings and other portions for sale.",
+    "Poultry manufacture can debone birds already killed for food, cutting or mincing their meat for prepared products.",
+    "Poultry processing turns slaughtered birds’ bodies into portions that can be mixed, cooked or packaged as food.",
   ], references.products, references.meatPreparation),
 
   fish_processing: entry([
@@ -126,9 +126,9 @@ export const FOOD_NARRATIVES = {
     "A carcass contains muscle, bone, fat and connective tissue. Cutting plants divide and prepare that material as meat for the next stages of sale or processing.",
     "Whole carcasses or larger sections of animals’ bodies enter cutting as material for smaller meat portions. The resulting cuts can be supplied to other processors or sold through food businesses.",
   ], [
-    'Meat cutting separates muscle from bones and can trim away fat and connective tissue before the flesh is divided into portions.',
-    'Carcass cutting uses knives and other cutting equipment to divide animals’ bodies along bones, joints and muscle groups.',
-    'Deboning removes meat from the animal’s skeletal frame, leaving portions that can be packed or processed further.',
+    "Meat cutting turns the bodies of slaughtered animals into portions, separating meat from bone before they are packed for sale.",
+    "Carcass cutting divides animals’ bodies with knives and other equipment, turning them into smaller cuts of meat.",
+    "Deboning removes meat from animals already killed for food, leaving portions for packaging or further processing.",
   ], references.products, references.meatPreparation),
 
   processing: entry([
@@ -138,9 +138,9 @@ export const FOOD_NARRATIVES = {
     "Animal products become materials for further food production. Processing prepares those materials for distribution, manufacture or sale.",
     "The food supply uses animal products as finished foods and as ingredients. Processing provides the preparation needed between their production and those uses.",
   ], [
-    'Animal-product processing can include cutting, cooking, mixing, chilling or packaging, depending on the material being handled.',
-    'Food-processing methods change a product’s form or storage life through operations such as heating, cooling and dividing it into portions.',
-    'Processing can prepare an animal product for direct sale or combine it with other ingredients for further manufacture.',
+    "Animal-product processing can cut, cook, mix or package animals’ meat, milk, eggs or other products.",
+    "Processing can turn animals’ bodies and products into portions, ingredients or packaged foods through cutting, cooking, chilling or freezing.",
+    "Food manufacture can combine animals’ meat, milk or eggs with other ingredients to make finished products.",
   ], references.products, references.foodHygiene),
 
   animal_by_products: entry([
@@ -148,9 +148,9 @@ export const FOOD_NARRATIVES = {
     'The use of animal material extends beyond food for people. Separate handling chains collect bodies, parts and products for other uses or disposal.',
     'Material left outside the human food supply still enters regulated systems of collection and treatment. Animal by-product premises form part of that chain.',
   ], [
-    'Animal by-product processing can crush bodies or body parts into smaller pieces before heat treatment or pressure sterilization.',
-    'Rendering methods can combine size reduction and heating to process animal material, with treatment depending on its category and intended destination.',
-    'Animal by-product routes include treatment for permitted uses and destruction by incineration, depending on the material and applicable controls.',
+    "By-product processing turns animals’ bodies and body parts into material for further use or disposal.",
+    "Rendering uses heat and other treatments to turn animal remains into materials for further use or disposal.",
+    "Animal by-product handling can route bodies and body parts into permitted uses or destruction by incineration.",
   ], references.byProducts, references.byProductCategories),
 
   logistics_and_storage: entry([
