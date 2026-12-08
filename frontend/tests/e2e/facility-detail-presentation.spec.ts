@@ -83,6 +83,7 @@ for (const width of [1440, 375]) test(`direct evidence access and optional locat
   const full = page.locator('.public-record');
   await expect(full.locator('[data-facility-context]')).toBeVisible();
   await expect(full.locator('[data-facility-facts]')).toContainText('Synthetic former name');
+  await expect(full.locator('.facility-biography a, .bio-sources')).toHaveCount(0);
   await expect(full.getByRole('tab')).toHaveText(['Location', 'Classification', 'Source', 'Contributions (0)']);
   await expect(page.locator('.project-footer').first()).toHaveCSS('text-align', 'center');
   await expect(full.locator('.record-category img')).toHaveCount(0);
