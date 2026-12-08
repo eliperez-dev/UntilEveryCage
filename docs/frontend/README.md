@@ -198,7 +198,8 @@ API schemas own supported fields. They are not additional roadmaps.
   activity and generated description using the public record data. Map pin
   clicks animate at the current zoom. Facility jumps use zoom 16 for precise
   points and zoom 13 for approximate points.
-  Open full record opens the release-pinned page for
+  Open full record is a slim, dark button with a magnifying-glass icon in the
+  white pin popup, with a larger touch target on touch devices. It opens the release-pinned page for
   location methods and coordinates, source evidence, and connections.
   Each search result shows its name, locality, activity and actions. Hover
   highlights the row. The pin button closes the record panel, keeps the results
