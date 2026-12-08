@@ -6,10 +6,21 @@ function setup() {
   let now = 0;
   const status = createMapStatus({ now: () => now, autoTick: false });
   status.setReducedMotion(true);
+  status.configureAnimation({ marginPercent: 0 });
   return { status, advance: (ms: number) => { now += ms; status.tick(); }, read: () => get(status.notice) };
 }
 
 describe('shared map status arbitration', () => {
+  it('gives slow warnings the default 35 percent margin and keeps errors immediate', () => {
+    let now = 0;
+    const status = createMapStatus({ now: () => now, autoTick: false });
+    status.setReducedMotion(true);
+    status.observe('results', { kind: 'results', context: 'synthetic', state: 'loading' });
+    now = 4049; status.tick(); expect(get(status.warningNotice)).toBeNull();
+    now = 4050; status.tick(); expect(get(status.warningNotice)?.issue).toBe('slow-results');
+    status.warning('failed', 'results-failed'); expect(get(status.warningNotice)?.severity).toBe('error');
+    status.destroy();
+  });
   it('gives timed-out searches refinement guidance without offering the same request again',()=>{
     const {status,read}=setup();
     const issue=classifyMapFailure({code:'search_timed_out'},'map-data-failed');

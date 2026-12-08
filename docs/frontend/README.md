@@ -954,9 +954,13 @@ all other provenance bounds and the closed field allowlist remain in force.
 
 Check translated controls at narrow widths. The persistent map-projection cache retains
 one release/profile/manifest/restriction identity, replacing older copies after
-successful validation. IndexedDB retains up to four recently used public
-cluster hierarchies for one release identity across reloads, sharing a 64 MiB
-default budget. The first render waits up to five seconds after the feed is
+successful validation. IndexedDB retains a protected unfiltered default hierarchy and up to three
+recent filtered hierarchies for one release identity across reloads, sharing a
+64 MiB default total budget. Filtered writes cannot evict the default. Changed
+release, manifest, suppression, input content or hierarchy settings still
+invalidate reuse. A filtered first visit warms the standard default hierarchy
+after the visible source is ready, reusing the verified feed, then releases its
+extra worker source. Browser storage remains best effort and can be cleared. The first render waits up to five seconds after the feed is
 ready to include a pending, verified municipality supplement in the same index.
 The cache hash
 includes release/profile/manifest/restriction identity, complete matched point
@@ -1067,7 +1071,7 @@ holds: unmeasured stages show 0%, measured percentages update immediately, and
 completed stages disappear immediately.
 
 Initial durations use three cold/warm browser pairs against the live Render
-website/database on 2026-12-07 UTC, rounded up to 50 ms plus a 15% margin:
+website/database on 2026-12-07 UTC, rounded up to 50 ms plus a 35% default margin:
 
 | Stage | Samples | Mean ms | Observed range ms |
 | --- | ---: | ---: | ---: |
@@ -1094,8 +1098,9 @@ finishes. Cleared warnings fade out over 140 ms. Public search and map-matching
 failures use this bar instead of duplicate inline recovery panels.
 Settings → Debug contains timing, cache and loading-animation controls; there
 is no separate optional performance mini-panel.
-Data tasks warn after three seconds, pin preparation after ten, and settled
-visible tiles after five seconds without progress. Camera health samples only
+Slow-loading bases are three seconds for data, ten for pin preparation, and
+five seconds without progress for settled visible tiles. The default 35%
+margin makes these warning thresholds 4.05, 13.5 and 6.75 seconds. Camera health samples only
 visible movement, warning after a two-second window with p95 frame gaps over
 50 ms; idle and hidden-tab frame rates are not treated as failures. Request,
 verification, renderer, imagery, terrain and filter failures have localized
@@ -1122,7 +1127,7 @@ raster layers during that transition and hides the inactive provider.
 Street and satellite keep more previously viewed tiles in RAM for zoom-outs,
 within the per-source tile limit.
 World preview opacity
-defaults to 35%.
+defaults to 100%.
 
 A bundled Natural Earth v5.1.2 1:110m land outline renders beneath raster tiles.
 This small public-domain reference asset contains no facility or personal data;
@@ -1140,14 +1145,17 @@ map credit toggle.
 
 World bundles use a separate content-addressed cache with a 30-day lifetime.
 Background warming begins after the map is ready and idle: desktop defaults
-to zoom 5 within 24 MiB; mobile defaults to zoom 4 within 12 MiB. Data Saver
+to zoom 5 within 24 MiB; mobile preloads streets through zoom 4 and satellite
+through zoom 5 (about 7.51 MiB combined) within the same 12 MiB budget. Data Saver
 skips automatic warming. Navigation, deactivation and settings changes cancel
 pending warming; private/device-camera views do not initiate it. Demand tile
 requests can read small local byte ranges before a whole bundle is ready.
 Street overview layers stop at zoom 6. Satellite imagery stays underneath
 detail at higher camera zooms while its source remains capped at zoom 5,
 providing a coarse image during detailed-tile gaps in both flat and terrain
-views. Opening a detailed map uses small demand byte ranges rather than
+views. A separate zoom-0 satellite underlay keeps global imagery beneath zoom-5
+requests too. Basemap sources retain adaptive distance-based tile detail at
+pitched angles; only facility symbols use a fixed camera-zoom hierarchy. Opening a detailed map uses small demand byte ranges rather than
 downloading complete world bundles. Missing storage still permits normal
 map loading. Cache settings and diagnostics stay aggregate and coordinate-free.
 
@@ -1250,20 +1258,25 @@ rendering; animation frame and freeze limits remain explicit.
 Freeze checks compare the last painted overlay's camera pose with the current
 camera, and include a deliberately stale overlay as a negative control.
 If a new zoom starts during a short playing cue, finish that cue without resetting
-its progress. A continuing zoom-out holds the result of its early merge, then
-merges once into the final layout after the camera settles and the 800 ms pause
-has elapsed. A zoom-out that starts during the pause also gets one settled merge.
+its progress. Both directions hold their starting arrangement through camera
+movement and pair once against the final hierarchy after 150 ms of quiet.
+The 800 ms pause between cues delays the next transition without exposing
+intermediate clusters. New gestures and direction reversals discard stale
+worker replies. Readiness waits only for the location source and native placement,
+so unrelated imagery requests cannot delay the batch.
 Newly visible, unrelated marks still paint natively. Debug controls
 tune the pause from 0–2,000 ms. Cluster-click zoom and cluster animations
 both default to 300 ms, with at most 1,200 animated marks in total. Debug
 controls tune animation duration from 0–400 ms (0 disables it), the mark cap from
-50–2,000, and camera idle delay from 0–500 ms (default 0). The bounded worker
+50–2,000, and camera idle delay from 0–500 ms (default 150). The bounded worker
 fallback returns at most the selected number of identity pairs.
 Both directions share the 500 ms native-paint
 deadline so a busy browser frame does not incorrectly classify a fast reply
 as a stalled worker. Allow up to two seconds for source tile readiness after
 rapid zoom reversals, retaining the visible scene while input stays live.
-Neither wait blocks input. Data, index and style changes cancel stale lookups.
+Neither wait blocks input. Dense destination scenes skip decorative motion
+after camera settling. Slow-loading warning thresholds include the configured
+margin (35% by default); errors remain immediate. Data, index and style changes cancel stale lookups.
 Local pin artwork loads in parallel. Pan and
 bearing-only rotation remain native. Reduced motion, views beyond the selected
 mark limit, slow lookups and camera/style/data changes may skip or cancel a

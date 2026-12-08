@@ -89,10 +89,10 @@ describe('explicit map diagnostic export', () => {
 
   it('copies only measured world-cache aggregates and known states', () => {
     const snapshot = safeDiagnosticSnapshot({ ...input,
-      worldCache: { enabled: true, maxZoom: 5, maxMiB: 24 },
+      worldCache: { enabled: true, maxZoom: 4, satelliteMaxZoom: 5, maxMiB: 12 },
       worldCacheMetrics: { status: 'ready', bytes: 12000, hits: 3, requests: 12, readyChunks: 12, totalChunks: 12,
         tileUrls: ['https://private-sentinel.test/'] } } as DiagnosticInput);
-    expect(snapshot.worldCache).toEqual({ enabled: true, maxZoom: 5, maxMiB: 24,
+    expect(snapshot.worldCache).toEqual({ enabled: true, maxZoom: 4, satelliteMaxZoom: 5, maxMiB: 12,
       status: 'ready', bytes: 12000, hits: 3, requests: 12, readyChunks: 12, totalChunks: 12 });
     expect(JSON.stringify(snapshot)).not.toContain('sentinel');
     expect(safeDiagnosticSnapshot({ ...input, worldCacheMetrics: { status: 'raw-error-sentinel', bytes: NaN,

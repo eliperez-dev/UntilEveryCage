@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { webcrypto } from 'node:crypto';
 import streetsRaw from '../../src/map/assets/worldStreetsManifest.json?raw';
 import satelliteRaw from '../../src/map/assets/worldSatelliteManifest.json?raw';
-import { getWorldBaselineSettings, updateWorldBaselineSettings, worldTileId } from '../../src/map/worldBaseline';
+import { getWorldBaselineSettings, updateWorldBaselineSettings, worldBaselinePlan, worldTileId } from '../../src/map/worldBaseline';
 
 describe('self-hosted low-zoom world baseline', () => {
   afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -30,6 +30,14 @@ describe('self-hosted low-zoom world baseline', () => {
     }
     expect(total).toBe(16899100); expect(through4).toBe(6716971);
     expect(total).toBeLessThan(24 * 1048576);
+  });
+  it('preloads sharper satellite coverage inside the mobile budget', () => {
+    const planned = worldBaselinePlan({ enabled: true, maxZoom: 4, satelliteMaxZoom: 5, maxBytes: 12 * 1048576 });
+    const streets = JSON.parse(streetsRaw).assets, satellite = JSON.parse(satelliteRaw).assets;
+    expect(planned.map(asset => asset.file)).toContain(satellite[5].file);
+    expect(planned.map(asset => asset.file)).not.toContain(streets[5].file);
+    expect(planned).toHaveLength(11);
+    expect(planned.reduce((sum, asset) => sum + asset.bytes, 0)).toBeLessThan(12 * 1048576);
   });
   it('bounds every advertised warm-up level and budget', () => {
     for (let maxZoom = 0; maxZoom <= 5; maxZoom++) expect(updateWorldBaselineSettings({ maxZoom }).maxZoom).toBe(maxZoom);
@@ -63,7 +71,7 @@ describe('self-hosted low-zoom world baseline', () => {
     });
     vi.stubGlobal('fetch', fetcher);
     const baseline = await import('../../src/map/worldBaseline');
-    baseline.updateWorldBaselineSettings({ enabled: true, maxZoom: 0 });
+    baseline.updateWorldBaselineSettings({ enabled: true, maxZoom: 0, satelliteMaxZoom: 0 });
     const older = baseline.warmWorldBaseline();
     await Promise.race([firstPut, older.then(() => { throw new Error(`Warm-up ended before persisting: ${JSON.stringify(baseline.getWorldBaselineDiagnostics())}; requests=${fetcher.mock.calls.length}`); })]);
     baseline.cancelWorldBaselineWarmup();

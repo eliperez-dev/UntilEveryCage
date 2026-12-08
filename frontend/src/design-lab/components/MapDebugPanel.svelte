@@ -74,8 +74,10 @@
     <fieldset>
       <legend>{tr('World baseline', $language)}</legend>
       <label class="checkbox" for="debug-world-enabled"><input id="debug-world-enabled" type="checkbox" checked={worldTuning.enabled} onchange={e => onworld({ ...worldTuning, enabled: e.currentTarget.checked })} />{tr('Preload world map', $language)}</label>
-      <label for="debug-world-zoom">{tr('World detail', $language)}<output>{worldTuning.maxZoom}</output></label>
+      <label for="debug-world-zoom">{tr('World detail', $language)} · {tr('Street', $language)}<output>{worldTuning.maxZoom}</output></label>
       <input id="debug-world-zoom" type="range" min="0" max="5" step="1" disabled={!worldTuning.enabled} value={worldTuning.maxZoom} oninput={e => onworld({ ...worldTuning, maxZoom: Number(e.currentTarget.value) })} />
+      <label for="debug-world-satellite-zoom">{tr('World detail', $language)} · {tr('Satellite', $language)}<output>{worldTuning.satelliteMaxZoom}</output></label>
+      <input id="debug-world-satellite-zoom" type="range" min="0" max="5" step="1" disabled={!worldTuning.enabled} value={worldTuning.satelliteMaxZoom} oninput={e => onworld({ ...worldTuning, satelliteMaxZoom: Number(e.currentTarget.value) })} />
       <label for="debug-world-budget">{tr('World budget', $language)}<output>{worldTuning.maxMiB} MiB</output></label>
       <input id="debug-world-budget" type="range" min="8" max="40" step="1" disabled={!worldTuning.enabled} value={worldTuning.maxMiB} oninput={e => onworld({ ...worldTuning, maxMiB: Number(e.currentTarget.value) })} />
       <button type="button" onclick={onclearworld}>{tr('Clear world map cache', $language)}</button>

@@ -11,6 +11,7 @@ test.use({ video: { mode: 'on', size: { width: 1280, height: 720 } }, viewport: 
 test.setTimeout(60_000);
 
 async function fixture(page: Page, focusedCount?: number, stableNeighbor = false, worldwide: boolean | 'spread' = false, samplePixels = false, terrain = false) {
+  await page.addInitScript(() => performance.setResourceTimingBufferSize(2000));
   const requests = { feeds: 0, manifests: 0 };
   const hubs = [[-122, 37], [-75, 40], [-47, -15], [12, 48], [38, 9], [80, 21], [120, 35], [136, -25], [-171, -13], [174, -37]];
   const features = Array.from({ length: 3200 }, (_, i) => ({
@@ -99,7 +100,7 @@ for (const pitch of [0, 60]) test(`zoom-out checkpoints retain actual painted pi
     (window as any).__UEC_LOCAL_PREVIEW_MAP__.once('moveend', () => { sample.settledAt = performance.now(); });
     NativeClusterMotionController.prototype.draw = function () {
       const map = this.options.getMap(), motion = this.motion;
-      const finishing = motion?.direction === 'merge' && this.queued && motion.startedAt !== undefined && performance.now() - motion.startedAt >= this.options.duration();
+      const finishing = motion?.direction === 'merge' && motion.startedAt !== undefined && performance.now() - motion.startedAt >= this.options.duration();
       const visibleParent = finishing && motion.parents.some((parent: any) => {
         const point = map.project(parent.coordinates), canvas = map.getCanvas();
         return point.x > 40 && point.y > 40 && point.x < canvas.clientWidth - 40 && point.y < canvas.clientHeight - 40;
@@ -125,10 +126,9 @@ for (const pitch of [0, 60]) test(`zoom-out checkpoints retain actual painted pi
   await testInfo.attach('merge-checkpoint-pixels', { body: JSON.stringify({ checkpoints, cues, settledAt }), contentType: 'application/json' });
   expect(checkpoints).toContain(true);
   expect(checkpoints).not.toContain(false);
-  expect(cues).toHaveLength(2);
-  expect(cues[0].moving).toBe(true);
-  expect(cues[1].moving).toBe(false);
-  expect(cues[1].startedAt).toBeGreaterThanOrEqual(Math.max(settledAt, cues[0].completedAt + 800));
+  expect(cues).toHaveLength(1);
+  expect(cues[0].moving).toBe(false);
+  expect(cues[0].startedAt).toBeGreaterThanOrEqual(settledAt + 140);
 });
 
 test('world-scale splits and merges draw every visible copy of masked cluster identities', async ({ page }, testInfo) => {
@@ -387,7 +387,7 @@ for (const pitch of [0, 60]) test(`newly revealed regions join subsequent animat
   expect(sample.movedFromOrigin).toBeGreaterThan(3);
 });
 
-for (const population of [500, 1000]) test(`zoom-out retires the ${population}-pin dense cohort while the camera is still moving`, async ({ page }, testInfo) => {
+for (const population of [500, 1000]) test(`zoom-out holds the ${population}-pin dense cohort until the camera settles`, async ({ page }, testInfo) => {
   await fixture(page, population);
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.jumpTo({ zoom: 10, pitch: 60 }));
@@ -417,14 +417,8 @@ for (const population of [500, 1000]) test(`zoom-out retires the ${population}-p
   const sample = await page.evaluate(() => ({ ...(window as any).__movingMerge, events: (window as any).__motionLifecycle }));
   await writeFile(testInfo.outputPath('moving-merge-timing.json'), JSON.stringify(sample));
   await testInfo.attach('moving-merge-timing', { body: JSON.stringify(sample), contentType: 'application/json' });
-  if (population === 500) expect(sample.movingMerges).toBeGreaterThan(0);
-  else if (!sample.movingMerges) {
-    // A software renderer may exhaust the existing animation budget at 1,000
-    // pins. Its explicit fallback must retire the snapshot during the zoom,
-    // without increasing the budget or leaving the old dense island on screen.
-    expect(sample.events.some((event: any) => ['pairing-timeout', 'density-limit'].includes(event.cancel))).toBe(true);
-  }
-  expect(sample.lastOriginalPaint).toBeLessThan(sample.moveend - 200);
+  expect(sample.movingMerges).toBe(0);
+  expect(sample.lastOriginalPaint).toBeGreaterThanOrEqual(sample.moveend + 100);
   expect(errors).toEqual([]);
   expect(await page.evaluate(key => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
@@ -809,7 +803,7 @@ test('camera idle delay controls expansion timing and dense scenes remain bounde
   await page.locator('#shared-tools-menu .debug-tools > summary').click();
   const interaction = page.locator('#map-diagnostics details').filter({ has: page.locator('#cluster-motion-idle-delay') });
   await interaction.locator('summary').click();
-  await expect(page.locator('#cluster-motion-idle-delay')).toHaveValue('0');
+  await expect(page.locator('#cluster-motion-idle-delay')).toHaveValue('150');
   await page.locator('#cluster-motion-idle-delay').press('End');
   await expect(page.locator('#cluster-motion-idle-delay')).toHaveValue('500');
   await page.getByRole('button', { name: 'Close debug menu', exact: true }).click();

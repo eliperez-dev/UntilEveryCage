@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { clusterIndexKey, publicIndexIdentity } from '../../src/map/clusterIndexCache';
+import { clusterIndexKey, publicIndexIdentity, keepIndexSlots } from '../../src/map/clusterIndexCache';
 
 const identity = { profile: 'official' as const, releaseId: 'synthetic-release', manifestSha256: 'a'.repeat(64), suppressionGeneration: 4, session: 'synthetic-session', maxMiB: 64 };
 const features = [{ type: 'Feature', id: 'synthetic-point', geometry: { type: 'Point', coordinates: [1, 2] }, properties: { weight: 1, category_key: 'slaughter' } }];
@@ -8,6 +8,14 @@ const options = { cluster: true, clusterOptions: { radius: 50, maxZoom: 8 } };
 const properties = { representedCount: ['+', ['get', 'weight']] };
 
 describe('persistent index identity', () => {
+  it('protects the default under repeated filtered writes and a reduced total budget', () => {
+    const baseline = { key: 'base', bytes: 16, scope: 'current', slot: 'default' as const };
+    let slots = [baseline];
+    for (let i = 0; i < 10; i++) slots = keepIndexSlots([{ key: String(i), bytes: 12, scope: 'current' }, ...slots], 48) as typeof slots;
+    expect(slots.map(slot => slot.key)).toEqual(['9', '8', 'base']);
+    expect(keepIndexSlots(slots, 20)).toEqual([baseline]);
+    expect(keepIndexSlots([{ ...baseline, key: 'new-base' }, ...slots], 48).map(slot => slot.key)).toEqual(['new-base', '9', '8']);
+  });
   it('reuses identical content across sessions without storing the raw cache inputs in its key', async () => {
     const first = await clusterIndexKey(identity, features, options, properties);
     expect(await clusterIndexKey(identity, features, options, properties, JSON.stringify(features))).toBe(first);

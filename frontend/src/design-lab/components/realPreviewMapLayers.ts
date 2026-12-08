@@ -95,14 +95,9 @@ export function referenceRadiusExpression(radiusKm: number): unknown[] {
     20, ['case', cityReference, ['*', 1048576, pixelsAtZoomZero], 18]];
 }
 
-/** The real-preview feed and its references share one native Supercluster index. */
-export function addRealPreviewMapLayers(
-  map: MapLibreMap,
-  data: JsonMapCollection,
-  settings: RealPreviewClusterSettings = { enabled: true, radius: DEFAULT_CLUSTER_RADIUS, maxZoom: DEFAULT_CLUSTER_MAX_ZOOM },
-): void {
-  if (map.getSource('locations')) return;
-  map.addSource('locations', {
+/** Shared settings keep the background default and visible index interchangeable. */
+export function realPreviewClusterSource(data: JsonMapCollection, settings: RealPreviewClusterSettings) {
+  return {
     type: 'geojson',
     promoteId: 'key',
     data,
@@ -119,7 +114,17 @@ export function addRealPreviewMapLayers(
       representedCount: ['+', ['get', 'weight']],
       approximateCount: ['+', ['case', ['any', ['==', ['get', 'precision'], 'approximate'], ['==', ['get', 'precision'], 'city'], ['==', ['get', 'precision'], 'locality_reference_coarse']], ['get', 'weight'], 0]],
     },
-  } as any);
+  } as any;
+}
+
+/** The real-preview feed and its references share one native Supercluster index. */
+export function addRealPreviewMapLayers(
+  map: MapLibreMap,
+  data: JsonMapCollection,
+  settings: RealPreviewClusterSettings = { enabled: true, radius: DEFAULT_CLUSTER_RADIUS, maxZoom: DEFAULT_CLUSTER_MAX_ZOOM },
+): void {
+  if (map.getSource('locations')) return;
+  map.addSource('locations', realPreviewClusterSource(data, settings));
   map.addSource('approximate-reference-area', {
     type: 'geojson',
     data: { type: 'FeatureCollection', features: [] },

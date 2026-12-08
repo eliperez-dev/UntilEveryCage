@@ -13,7 +13,7 @@ export type CacheTuning = Readonly<{
   tileFadeMs: number;
   basemapFadeMs: number;
 }>;
-export type WorldCacheTuning = Readonly<{ enabled: boolean; maxZoom: number; maxMiB: number }>;
+export type WorldCacheTuning = Readonly<{ enabled: boolean; maxZoom: number; satelliteMaxZoom: number; maxMiB: number }>;
 export type SearchDiagnostics = Readonly<{ total: number | null; shown: number; listStatus: string; matchesStatus: string; matchingMappedCount: number | null; scope: string | null }>;
 export type DebugMetric = Readonly<{ label: string; value: string }>;
 
@@ -108,7 +108,7 @@ export function safeDiagnosticSnapshot(input: DiagnosticInput) {
     },
     worldCache: {
       enabled: typeof input.worldCache?.enabled === 'boolean' ? input.worldCache.enabled : null,
-      maxZoom: finite(input.worldCache?.maxZoom ?? null), maxMiB: finite(input.worldCache?.maxMiB ?? null),
+      maxZoom: finite(input.worldCache?.maxZoom ?? null), satelliteMaxZoom: finite(input.worldCache?.satelliteMaxZoom ?? null), maxMiB: finite(input.worldCache?.maxMiB ?? null),
       status: ['idle', 'warming', 'ready', 'partial', 'paused', 'unavailable'].includes(input.worldCacheMetrics?.status ?? '') ? input.worldCacheMetrics!.status : null,
       bytes: finite(input.worldCacheMetrics?.bytes ?? null), hits: finite(input.worldCacheMetrics?.hits ?? null),
       requests: finite(input.worldCacheMetrics?.requests ?? null), readyChunks: finite(input.worldCacheMetrics?.readyChunks ?? null),

@@ -93,9 +93,10 @@ export function createMapStatus(options: { now?: () => number; autoTick?: boolea
       let issue = entry.issue;
       if (!issue && entry.state === 'loading' && !entry.suppressSlow) {
         const age = now() - entry.started;
-        if (entry.kind === 'pins' || entry.kind === 'restore') { if (age >= MAP_STATUS_TIMING.pins) issue = 'slow-pins'; }
-        else if (entry.kind === 'tiles' || entry.kind === 'terrain') { if (now() - entry.progressed >= MAP_STATUS_TIMING.tiles) issue = 'slow-tiles'; }
-        else if (age >= MAP_STATUS_TIMING.data) issue = entry.kind === 'dataset' ? 'slow-dataset' : entry.kind === 'details' ? 'slow-details'
+        const margin = 1 + settings.marginPercent / 100;
+        if (entry.kind === 'pins' || entry.kind === 'restore') { if (age >= Math.round(MAP_STATUS_TIMING.pins * margin)) issue = 'slow-pins'; }
+        else if (entry.kind === 'tiles' || entry.kind === 'terrain') { if (now() - entry.progressed >= Math.round(MAP_STATUS_TIMING.tiles * margin)) issue = 'slow-tiles'; }
+        else if (age >= Math.round(MAP_STATUS_TIMING.data * margin)) issue = entry.kind === 'dataset' ? 'slow-dataset' : entry.kind === 'details' ? 'slow-details'
           : entry.kind === 'results' ? 'slow-results' : entry.kind === 'filters' ? 'slow-filters' : 'slow-data';
       }
       if (issue) warnings.push({ id, issue, entry });

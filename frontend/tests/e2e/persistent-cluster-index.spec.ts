@@ -258,6 +258,40 @@ test('cache controls disable writes and clear persisted indexes without clearing
   expect((await clusterSnapshot(page, pointCount))?.leaves).toHaveLength(pointCount);
 });
 
+test('filtered writes cannot evict the protected default index', async ({ page }) => {
+  test.setTimeout(90_000);
+  await fixture(page); await page.goto(mapUrl()); await ready(page, 'stored');
+  const base = (await storedSummary(page)).key;
+  for (let index = 0; index < 5; index++) {
+    const before = await page.evaluate(() => (window as any).__indexEvents.filter((event: any) => event.state === 'stored').length);
+    await page.evaluate(async count => {
+      const source = (window as any).__UEC_LOCAL_PREVIEW_MAP__.getSource('locations');
+      const data = await source.getData();
+      await source.setData({ ...data, features: data.features.slice(0, count) });
+    }, 3100 - index * 50);
+    await expect.poll(() => page.evaluate(() => (window as any).__indexEvents.filter((event: any) => event.state === 'stored').length)).toBeGreaterThan(before);
+  }
+  const catalog = await storedSummary(page);
+  expect(catalog.entries).toHaveLength(4);
+  expect(catalog.entries.map(entry => entry.key)).toContain(base);
+  await page.reload(); await ready(page, 'restored', '0 / 1');
+  expect((await storedSummary(page)).key).toBe(base);
+  expect(await page.evaluate(() => (window as any).__indexEvents.some((event: any) => event.state === 'building'))).toBe(false);
+});
+
+test('a filtered first visit warms the unfiltered index without replacing visible results', async ({ page }) => {
+  test.setTimeout(60_000);
+  await fixture(page); await page.goto(mapUrl() + '&q=' + encodeURIComponent(QUERY));
+  await ready(page, 'stored');
+  await expect.poll(() => clusterSnapshot(page, 3000)).not.toBeNull();
+  await expect.poll(() => page.evaluate(() => (window as any).__indexEvents.some((event: any) => event.background && event.slot === 'default' && event.state === 'stored')), { timeout: 20_000 }).toBe(true);
+  await expect.poll(() => page.evaluate(() => Boolean((window as any).__UEC_LOCAL_PREVIEW_MAP__.getSource('locations-default-cache')))).toBe(false);
+  expect((await storedSummary(page)).entries).toHaveLength(2);
+  expect((await clusterSnapshot(page, 3000))?.leaves).toHaveLength(3000);
+  await page.goto(mapUrl()); await page.reload(); await ready(page, 'restored', '0 / 1');
+  expect((await clusterSnapshot(page, pointCount))?.leaves).toHaveLength(pointCount);
+});
+
 test('rapid native membership updates keep the latest hierarchy when a cached restore is queued', async ({ page }) => {
   test.setTimeout(45_000);
   await fixture(page);

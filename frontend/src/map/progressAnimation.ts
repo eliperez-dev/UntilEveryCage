@@ -5,7 +5,7 @@ export type ProgressSettings = Readonly<{
   expectedMs: Readonly<Record<MapTask, number>>;
 }>;
 export const DEFAULT_PROGRESS_SETTINGS: ProgressSettings = {
-  enabled: true, tickHz: 200, renderHz: 30, holdMs: 50, ceiling: 90, marginPercent: 15,
+  enabled: true, tickHz: 200, renderHz: 30, holdMs: 50, ceiling: 90, marginPercent: 35,
   // Live cold/warm browser sample; rounded upward to 50 ms before the margin.
   // Module/restore and unmeasured tile fallback share related measured stages.
   expectedMs: { map: 550, dataset: 550, locations: 1050, results: 300, details: 150, filters: 150, pins: 5250, restore: 5250, tiles: 1200, terrain: 1200 },

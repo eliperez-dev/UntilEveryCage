@@ -272,7 +272,7 @@ describe('selective native visibility and stacking', () => {
     vi.useFakeTimers();
     try {
       const map = { getZoom: () => 8, isZooming: () => false, isMoving: () => false, isSourceLoaded: () => false, getSource: () => ({}) };
-      const controller = new NativeClusterMotionController({ getMap: () => map as any, reducedMotion: () => false, enabled: () => true, duration: () => 210, limit: () => 1200 }) as any;
+      const controller = new NativeClusterMotionController({ getMap: () => map as any, reducedMotion: () => false, enabled: () => true, duration: () => 210, limit: () => 1200, idleDelay: () => 0 }) as any;
       controller.before = new Map([['c:1', { key: 'c:1', id: 1 }]]);
       controller.capture = () => controller.before;
       controller.applyMask = vi.fn(); controller.draw = vi.fn();
@@ -350,7 +350,7 @@ describe('newly exposed regions', () => {
     const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
     try {
       const map = { getZoom: () => 5.5, isZooming: () => zooming, isMoving: () => moving, isSourceLoaded: () => true, getSource: () => ({}), triggerRepaint: vi.fn() };
-      const controller = new NativeClusterMotionController({ getMap: () => map as any, reducedMotion: () => false, enabled: () => true, duration: () => 210, limit: () => 1200 }) as any;
+      const controller = new NativeClusterMotionController({ getMap: () => map as any, reducedMotion: () => false, enabled: () => true, duration: () => 210, limit: () => 1200, idleDelay: () => 0 }) as any;
       const original = { key: 'c:old', id: 1, coordinates: [-120, 35], properties: {} };
       const arrival = { key: 'c:new', id: 2, coordinates: [-75, 40], properties: {} };
       controller.before = new Map([[original.key, original]]);
@@ -373,37 +373,41 @@ describe('newly exposed regions', () => {
       expect(cancel).not.toHaveBeenCalled(); expect(controller.armed).toBe(true);
     } finally { clock.mockRestore(); }
   });
-  it('keeps tracking when a new region arrives before any existing branch merges', async () => {
-    let zoom = 5.2;
-    const map = { getZoom: () => zoom, isZooming: () => true, getSource: () => ({}), triggerRepaint: vi.fn(),
-      getBounds: () => ({ getWest: () => -130, getSouth: () => 20, getEast: () => -60, getNorth: () => 50 }) };
-    const controller = new NativeClusterMotionController({ getMap: () => map as any, reducedMotion: () => false, enabled: () => true, duration: () => 210, limit: () => 1200 }) as any;
-    const original = { key: 'c:old', id: 1, coordinates: [-120, 35], properties: {} };
-    const arrival = { key: 'c:new', id: 2, coordinates: [-75, 40], properties: {} };
-    controller.before = new Map([[original.key, original]]);
-    controller.footprint = [-125, 30, -115, 42];
-    controller.capture = () => new Map([[arrival.key, arrival]]);
-    controller.draw = vi.fn(); controller.applyMask = vi.fn(); controller.mask = vi.fn();
-    controller.findPairs = vi.fn(async () => []);
-    controller.armed = true; controller.zoom = 6; controller.lastCameraZoom = 6;
-    const cancel = vi.spyOn(controller, 'cancel');
-    controller.onRender('before'); await Promise.resolve();
-    expect(cancel).not.toHaveBeenCalled(); expect(controller.armed).toBe(true);
-    expect([...controller.before.keys()]).toEqual(['c:old', 'c:new']);
-    controller.onRender('before'); await Promise.resolve();
-    expect(controller.findPairs).toHaveBeenCalledTimes(1);
-    controller.capture = () => new Map([['c:next', { ...arrival, key: 'c:next', id: 3 }]]);
-    zoom = 5.1; controller.onRender('before'); await Promise.resolve();
-    expect(controller.findPairs).toHaveBeenCalledTimes(2);
-    expect(controller.motion.appearing.map(node => node.key)).toEqual(['c:next']);
-    zoom = 5.05; controller.onRender('before'); await Promise.resolve();
-    expect(controller.findPairs).toHaveBeenCalledTimes(2);
+  it('coalesces rapid direction changes into one settled batch and discards stale pairing', async () => {
+    let now = 0, zoom = 5.2, moving = true;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    try {
+      const map = { getZoom: () => zoom, isZooming: () => moving, isMoving: () => moving,
+        isSourceLoaded: () => true, getSource: () => ({}), triggerRepaint: vi.fn() };
+      const onState = vi.fn();
+      const controller = new NativeClusterMotionController({ getMap: () => map as any, reducedMotion: () => false,
+        enabled: () => true, duration: () => 210, limit: () => 1200, onState }) as any;
+      const child = { key: 'p:child', id: 1, coordinates: [0, 0], properties: {}, ancestors: ['c:parent'] };
+      const parent = { key: 'c:parent', id: 2, coordinates: [0, 0], properties: {}, ancestors: [] };
+      controller.before = new Map([[child.key, child]]); controller.capture = () => new Map([[parent.key, parent]]);
+      controller.draw = vi.fn(); controller.applyMask = vi.fn(); controller.mask = vi.fn();
+      let reply!: (pairs: unknown[]) => void;
+      controller.findPairs = vi.fn(() => new Promise(resolve => { reply = resolve; }));
+      controller.armed = true; controller.zoom = 6; controller.lastCameraZoom = 6;
+      controller.onRender('before'); zoom = 5.5; controller.onRender('before'); zoom = 4.8; controller.onRender('before');
+      expect(controller.findPairs).not.toHaveBeenCalled(); expect(controller.before.has(child.key)).toBe(true);
+      moving = false; now = 100; controller.onRender('before'); now = 249; controller.onRender('before');
+      expect(controller.findPairs).not.toHaveBeenCalled();
+      now = 250; controller.onRender('before'); controller.onRender('before');
+      expect(controller.findPairs).toHaveBeenCalledTimes(1);
+      moving = true; controller.onZoomStart(); reply([{ parent, child }]); await Promise.resolve();
+      expect(controller.motion).toBeUndefined(); expect(controller.armed).toBe(true);
+      moving = false; now = 500; controller.onRender('before'); now = 650; controller.onRender('before'); controller.onRender('before');
+      reply([{ parent, child }]); await Promise.resolve();
+      expect(controller.findPairs).toHaveBeenCalledTimes(2); expect(controller.motion.pairs).toEqual([{ parent, child }]);
+      expect(onState.mock.calls.flat()).not.toContain('interrupted'); controller.cancel(true);
+    } finally { clock.mockRestore(); }
   });
   it('adopts new branches during a playing cue and pairs their next merge outside the original viewport', async () => {
     const node = (key: string, lon: number) => ({ key, id: key, coordinates: [lon, 35], properties: {}, layer: 'clusters' });
     const original = node('c:old', -120), arrival = node('c:arrival', -75), parent = node('c:parent', -74);
-    let scene = new Map([[arrival.key, arrival]]), zoom = 5.5;
-    const map = { getZoom: () => zoom, isZooming: () => true, getSource: () => ({}), triggerRepaint: vi.fn(),
+    let scene = new Map([[arrival.key, arrival]]), zoom = 5.5, moving = true;
+    const map = { getZoom: () => zoom, isZooming: () => moving, isMoving: () => moving, isSourceLoaded: () => true, getSource: () => ({}), triggerRepaint: vi.fn(),
       getBounds: () => ({ getWest: () => -130, getSouth: () => 20, getEast: () => -60, getNorth: () => 50 }),
       setFeatureState: vi.fn(), removeFeatureState: vi.fn() };
     const controller = new NativeClusterMotionController({ getMap: () => map as any, reducedMotion: () => false, enabled: () => true, duration: () => 210, limit: () => 1200 }) as any;
@@ -422,11 +426,11 @@ describe('newly exposed regions', () => {
       expect(children.get(arrival.key)).toBe(arrival);
       return [{ parent, child: arrival }];
     });
-    controller.onRender('before'); await Promise.resolve();
+    moving = false; controller.settledAt = performance.now() - 200;
+    controller.onRender('before'); controller.onRender('before'); await Promise.resolve();
     expect(controller.hidden.has(parent.key)).toBe(true);
     expect(controller.motion.pairs).toEqual([{ parent, child: arrival }]);
-    expect(controller.before.has(arrival.key)).toBe(false);
-    expect(controller.before.get(parent.key)).toBe(parent);
+    expect(controller.after.get(parent.key)).toBe(parent);
     expect(controller.before.get(original.key)).toBe(original);
   });
   it('never blanket-hides marks outside the original viewport', () => {
@@ -464,7 +468,7 @@ describe('newly exposed regions', () => {
     const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
     try {
       let zoom = 8;
-      const map = { getCenter: () => ({ lng: 0 }), getZoom: () => zoom, getSource: () => undefined,
+      const map = { getCenter: () => ({ lng: 0 }), getZoom: () => zoom, isZooming: () => true, isMoving: () => true, getSource: () => undefined,
         getBounds: () => ({ getWest: () => -1, getEast: () => 1, getSouth: () => -1, getNorth: () => 1 }) };
       const onState = vi.fn();
       let cooldown = 800;
@@ -483,8 +487,8 @@ describe('newly exposed regions', () => {
       controller.onZoomStart();
       zoom = 8.2;
       controller.onRender('before');
-      expect(onState).toHaveBeenLastCalledWith('cooldown');
-      expect(controller.armed).toBe(false);
+      expect(onState).toHaveBeenLastCalledWith('holding');
+      expect(controller.armed).toBe(true);
       cooldown = 500;
       controller.onZoomStart();
       expect(controller.armed).toBe(true);

@@ -246,7 +246,7 @@ export function createViewedTileCache(environment: CacheEnvironment = {}) {
             }
           }
           entries.delete(key);
-          await cache.delete(key);
+          if (hit) await cache.delete(key);
         } catch (error) { if (signal.aborted) throw error; }
       }
       signal.throwIfAborted();

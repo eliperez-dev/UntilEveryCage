@@ -6,9 +6,12 @@ export const INDEX_CACHE_ENGINE = 'maplibre-6.11.0/geojson-vt-6.1.1/kdbush-4.1.0
 export const INDEX_CACHE_DB = 'uec-public-cluster-index-v1';
 export const INDEX_CACHE_CHANNEL = 'uec-public-cluster-index-diagnostics-v1';
 export const INDEX_CACHE_FIELD = 'uec_public_index';
-export type IndexCacheIdentity = PublicReleaseIdentity & { profile: 'official'; session: string; maxMiB: number };
+export type IndexCacheIdentity = PublicReleaseIdentity & { profile: 'official'; session: string; maxMiB: number; slot?: 'default'; defaultFeatureCount?: number; background?: boolean };
 export type IndexCacheDiagnostic = {
   session: string;
+  slot?: 'default';
+  background?: boolean;
+  identity?: PublicReleaseIdentity;
   state: 'lookup' | 'building' | 'stored' | 'restored' | 'unavailable';
   builds: number;
   restores: number;
@@ -33,7 +36,9 @@ export function publicIndexIdentity(value: unknown): IndexCacheIdentity | null {
     || typeof item.session !== 'string' || !/^[a-zA-Z0-9-]{1,80}$/.test(item.session)) return null;
   return { profile: 'official', releaseId: item.releaseId, manifestSha256: item.manifestSha256,
     suppressionGeneration: Number(item.suppressionGeneration), session: item.session,
-    maxMiB: typeof item.maxMiB === 'number' && Number.isFinite(item.maxMiB) ? Math.max(8, Math.min(64, item.maxMiB)) : 64 };
+    maxMiB: typeof item.maxMiB === 'number' && Number.isFinite(item.maxMiB) ? Math.max(8, Math.min(64, item.maxMiB)) : 64,
+    ...(item.slot === 'default' && Number.isSafeInteger(item.defaultFeatureCount) && Number(item.defaultFeatureCount) > 0
+      ? { slot: 'default' as const, defaultFeatureCount: Number(item.defaultFeatureCount) } : {}), ...(item.background === true ? { background: true } : {}) };
 }
 
 /** No query text, scopes or device camera are part of the persisted identity. */
@@ -49,7 +54,7 @@ export async function clusterIndexKey(identity: IndexCacheIdentity, features: un
 }
 
 type StoredIndex = { key: string; engine: string; snapshot: unknown; bytes: number };
-type IndexSlot = Pick<StoredIndex, 'key' | 'bytes'> & { scope: string };
+export type IndexSlot = Pick<StoredIndex, 'key' | 'bytes'> & { scope: string; slot?: 'default' };
 const STORE = 'index';
 const LEGACY_SLOT = 'active';
 const CATALOG = 'catalog';
@@ -67,12 +72,17 @@ function knownSlots(value: unknown): IndexSlot[] {
 }
 
 // Metadata is most-recent-first. Eviction reads no large snapshots.
-function keepSlots(slots: IndexSlot[], budget: number): IndexSlot[] {
+export function keepIndexSlots(slots: IndexSlot[], budget: number): IndexSlot[] {
   let bytes = 0;
-  return slots.filter(slot => {
-    bytes += slot.bytes;
-    return bytes <= budget;
-  }).slice(0, MAX_INDEX_SLOTS);
+  const retained = new Set<string>();
+  // Reserve the default before considering LRU filtered entries. There is one
+  // protected index in the current release scope, within the same total budget.
+  const baseline = slots.find(slot => slot.slot === 'default');
+  for (const slot of [baseline, ...slots.filter(slot => slot.slot !== 'default')]) {
+    if (!slot || retained.size >= MAX_INDEX_SLOTS || bytes + slot.bytes > budget) continue;
+    bytes += slot.bytes; retained.add(slot.key);
+  }
+  return slots.filter(slot => retained.has(slot.key));
 }
 
 async function openIndexDatabase(): Promise<IDBDatabase> {
@@ -88,7 +98,7 @@ async function openIndexDatabase(): Promise<IDBDatabase> {
   });
 }
 
-export async function readClusterIndex(key: string, maxMiB = 64, currentInput?: readonly unknown[]): Promise<{ snapshot: unknown | null; epoch: number; storedBytes?: number; timings?: { databaseMs: number; inflateMs: number; parseMs: number } }> {
+export async function readClusterIndex(key: string, maxMiB = 64, currentInput?: readonly unknown[], identity?: IndexCacheIdentity): Promise<{ snapshot: unknown | null; epoch: number; storedBytes?: number; timings?: { databaseMs: number; inflateMs: number; parseMs: number } }> {
   const started = performance.now();
   const db = await openIndexDatabase();
   try {
@@ -105,7 +115,10 @@ export async function readClusterIndex(key: string, maxMiB = 64, currentInput?: 
         const slot = slots.find(entry => entry.key === key);
         if (slot && item?.key === key && item.engine === INDEX_CACHE_ENGINE && item.bytes === slot.bytes
           && item.bytes <= maxMiB * 1048576) {
-          if (slots[0] !== slot) store.put([slot, ...slots.filter(entry => entry.key !== key)], CATALOG);
+          if (slots[0] !== slot || identity?.slot === 'default') store.put([
+            { ...slot, ...(identity?.slot ? { slot: identity.slot } : {}) },
+            ...slots.filter(entry => entry.key !== key).map(entry => identity?.slot && entry.slot ? { key: entry.key, bytes: entry.bytes, scope: entry.scope } : entry),
+          ], CATALOG);
         } else if (!item && !slots.length) {
           // Preserve warm reloads from browsers that still have the old single snapshot.
           const legacy = store.get(LEGACY_SLOT);
@@ -146,20 +159,23 @@ export async function writeClusterIndex(key: string, snapshot: ClusterIndexSnaps
       const catalog = store.get(CATALOG);
       const current = store.get('epoch');
       let stored = false;
+      let limited = false;
       current.onsuccess = () => {
         if (canStore() && (current.result ?? 0) === epoch) {
           const scope = cacheScope(identity);
           const previous = knownSlots(catalog.result);
-          const slots = keepSlots([{ key, bytes, scope }, ...previous.filter(slot => slot.key !== key && slot.scope === scope)], budget);
+          const slots = keepIndexSlots([{ key, bytes, scope, ...(identity.slot ? { slot: identity.slot } : {}) }, ...previous.filter(slot => slot.key !== key && slot.scope === scope)], budget);
           const retained = new Set(slots.map(slot => slot.key));
           for (const slot of previous) if (!retained.has(slot.key)) store.delete(slot.key);
           store.delete(LEGACY_SLOT);
           store.put(slots, CATALOG);
-          store.put({ key, engine: INDEX_CACHE_ENGINE, snapshot: packed, bytes } satisfies StoredIndex, key);
-          stored = true;
+          if (retained.has(key)) {
+            store.put({ key, engine: INDEX_CACHE_ENGINE, snapshot: packed, bytes } satisfies StoredIndex, key);
+            stored = true;
+          } else limited = true;
         }
       };
-      transaction.oncomplete = () => resolve(stored);
+      transaction.oncomplete = () => limited ? reject(new PackedIndexError('cache-limit')) : resolve(stored);
       transaction.onerror = () => reject(transaction.error);
       transaction.onabort = () => reject(transaction.error);
     });
@@ -194,7 +210,7 @@ export async function trimClusterIndexCache(maxMiB: number): Promise<void> {
         const budget = maxMiB * 1048576;
         if (entry && (!Number.isFinite(entry.bytes) || entry.bytes < 1 || entry.bytes > budget)) store.delete(LEGACY_SLOT);
         const previous = knownSlots(catalog.result);
-        const kept = keepSlots(previous, budget);
+        const kept = keepIndexSlots(previous, budget);
         const retained = new Set(kept.map(slot => slot.key));
         for (const slot of previous) if (!retained.has(slot.key)) store.delete(slot.key);
         if (previous.length !== kept.length) store.put(kept, CATALOG);

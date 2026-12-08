@@ -38,6 +38,7 @@ export function createBaseStyle(basemap: BasemapKind, options: { includeTranspor
     'world-land': { type: 'geojson', data: worldLand, maxzoom: 4, attribution: 'Natural Earth' },
     'world-streets': { type: 'vector', tiles: ['uec-world://streets/{z}/{x}/{y}'], maxzoom: 5, attribution: '<a href="https://openstreetmap.org/copyright">© OpenStreetMap</a> · Protomaps' },
     'world-satellite': { type: 'raster', tiles: ['uec-world://satellite/{z}/{x}/{y}'], tileSize: 256, maxzoom: 5, attribution: 'NASA Blue Marble (2004)' },
+    'world-satellite-overview': { type: 'raster', tiles: ['uec-world://satellite/{z}/{x}/{y}'], tileSize: 256, maxzoom: 0 },
     base: baseRasterSource(basemap),
     ...(options.alternateRaster ? { 'alternate-base': baseRasterSource(satellite ? 'vector' : 'satellite') } : {}),
     ...(includeTransport ? { transport: { type: 'raster', tiles: [tileCacheUrl('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}')], tileSize: 256, attribution: 'Transportation © Esri' } } : {}),
@@ -48,6 +49,7 @@ export function createBaseStyle(basemap: BasemapKind, options: { includeTranspor
     layers: [
       { id: 'world-ocean', type: 'background', paint: { 'background-color': satellite ? '#9daaa8' : '#aad3df' } },
       { id: 'world-land', type: 'fill', source: 'world-land', paint: { 'fill-color': satellite ? '#93947e' : '#f2efe9', 'fill-antialias': false } },
+      { id: 'world-satellite-overview', type: 'raster', source: 'world-satellite-overview', layout: { visibility: satellite ? 'visible' : 'none' }, paint: { 'raster-fade-duration': 0 } },
       { id: 'world-streets-land', maxzoom: 6, type: 'fill', source: 'world-streets', 'source-layer': 'earth', layout: { visibility: satellite ? 'none' : 'visible' }, paint: { 'fill-color': '#f2efe9' } },
       { id: 'world-streets-forest', maxzoom: 6, type: 'fill', source: 'world-streets', 'source-layer': 'landcover', filter: ['==', ['get', 'kind'], 'forest'], layout: { visibility: satellite ? 'none' : 'visible' }, paint: { 'fill-color': '#d8e8cf' } },
       { id: 'world-streets-water', maxzoom: 6, type: 'fill', source: 'world-streets', 'source-layer': 'water', layout: { visibility: satellite ? 'none' : 'visible' }, paint: { 'fill-color': '#aad3df' } },

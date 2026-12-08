@@ -15,6 +15,7 @@ type Source = {
   getClusterChildren(parameters: { clusterId: number; uecMotionLineage?: NativeLineageRequest }): unknown;
   _createGeoJSONIndex(data: unknown, parameters: Parameters): Index;
   loadAndProcessGeoJSON(parameters: Parameters, controller: AbortController): Promise<unknown>;
+  removeSource(parameters: unknown): Promise<void>;
 };
 type WorkerPrototype = {
   self?: { addEventListener(type: 'message', listener: (event: MessageEvent) => void): void };
@@ -45,7 +46,7 @@ if (channel) channel.onmessage = event => {
 if (typeof originalGetSource === 'function') {
   prototype._getWorkerSource = function(mapId, type, sourceId) {
     const source = originalGetSource.call(this, mapId, type, sourceId);
-    if (type !== 'geojson' || sourceId !== 'locations' || installed.has(source)
+    if (type !== 'geojson' || !['locations', 'locations-default-cache'].includes(sourceId) || installed.has(source)
       || typeof source.loadAndProcessGeoJSON !== 'function' || typeof source._createGeoJSONIndex !== 'function') return source;
     installed.add(source);
     if (this.self?.addEventListener && !lineagePorts.has(this)) {
@@ -80,6 +81,11 @@ if (typeof originalGetSource === 'function') {
     let publicData: Parameters['data'];
     let loadGeneration = 0;
     let saveTimer: ReturnType<typeof setTimeout> | undefined;
+    const originalRemove = source.removeSource;
+    source.removeSource = function(parameters) {
+      loadGeneration++; clearTimeout(saveTimer); saveTimer = undefined;
+      return originalRemove.call(this, parameters);
+    };
     source.loadAndProcessGeoJSON = async function(parameters, controller) {
       const generation = ++loadGeneration;
       clearTimeout(saveTimer);
@@ -91,17 +97,23 @@ if (typeof originalGetSource === 'function') {
       const input = parameters.updateCluster && !parameters.data && publicData ? { ...parameters, data: publicData } : parameters;
       parameters = input;
       const identity = publicIndexIdentity(parameters.data?.[INDEX_CACHE_FIELD]);
+      // setClusterOptions can reuse the original data metadata. A changed
+      // hierarchy must never replace its protected default snapshot.
+      if (identity && (parameters.updateCluster || identity.defaultFeatureCount !== parameters.data?.features?.length)) delete identity.slot;
       const settings = identity ? tuning.get(identity.session) : undefined;
       if (!identity || settings?.enabled === false || (parameters.data?.[INDEX_CACHE_FIELD] as { enabled?: boolean })?.enabled === false
         || !parameters.geojsonVtOptions?.cluster || !parameters.data?.features?.length) return originalLoad.call(this, parameters, controller);
       if (settings) identity.maxMiB = settings.maxMiB;
-      const counter = counts.get(identity.session) ?? { builds: 0, restores: 0 };
-      counts.set(identity.session, counter);
+      const counterKey = identity.session + (identity.background ? '/background' : '');
+      const counter = counts.get(counterKey) ?? { builds: 0, restores: 0 };
+      counts.set(counterKey, counter);
       const timings: IndexCacheTimings = { transportEncodeMs: transport.encodeMs, transportParseMs: transport.parseMs,
         hashMs: 0, databaseMs: 0, inflateMs: 0, parseMs: 0, validationMs: 0, reconstructionMs: 0, nativeLoadMs: 0, totalMs: 0 };
       const report = (state: IndexCacheDiagnostic['state'], reason?: IndexCacheFailureReason, storedBytes?: number) => {
         timings.totalMs = performance.now() - started;
         try { channel?.postMessage({ session: identity.session, state, ...counter, ...(reason ? { reason } : {}), ...(storedBytes !== undefined ? { storedBytes } : {}), timings,
+          ...(identity.slot ? { slot: identity.slot } : {}), ...(identity.background ? { background: true } : {}),
+          identity: { releaseId: identity.releaseId, manifestSha256: identity.manifestSha256, suppressionGeneration: identity.suppressionGeneration },
           startedAtEpochMs: performance.timeOrigin + started, reportedAtEpochMs: performance.timeOrigin + performance.now() } satisfies IndexCacheDiagnostic); } catch { /* Metrics never prevent rendering. */ }
       };
       report('lookup');
@@ -113,7 +125,7 @@ if (typeof originalGetSource === 'function') {
       try {
         key = await clusterIndexKey(identity, parameters.data.features, [parameters.geojsonVtOptions, parameters.filter ?? null], parameters.clusterProperties, transport.featuresJson);
         timings.hashMs = performance.now() - started - transport.parseMs;
-        const cached = await readClusterIndex(key, identity.maxMiB, parameters.data.features);
+        const cached = await readClusterIndex(key, identity.maxMiB, parameters.data.features, identity);
         if (cached.timings) Object.assign(timings, cached.timings);
         epoch = cached.epoch; writable = true;
         storedBytes = cached.storedBytes;

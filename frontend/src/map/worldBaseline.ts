@@ -10,9 +10,9 @@ const assets = [...manifests.streets.assets, ...manifests.satellite.assets];
 export const WORLD_BASELINE_CACHE_NAME = 'uec-world-baseline-v1';
 const TTL = 30 * 86400_000;
 const mobile = typeof matchMedia !== 'undefined' && matchMedia('(max-width: 700px)').matches;
-export type WorldBaselineSettings = { enabled: boolean; maxZoom: number; maxBytes: number };
+export type WorldBaselineSettings = { enabled: boolean; maxZoom: number; satelliteMaxZoom: number; maxBytes: number };
 export type WorldBaselineDiagnostics = { status: 'idle' | 'warming' | 'ready' | 'partial' | 'paused' | 'unavailable'; bytes: number; hits: number; requests: number; readyChunks: number; totalChunks: number; maxZoom: number };
-const defaults: Readonly<WorldBaselineSettings> = Object.freeze({ enabled: true, maxZoom: mobile ? 4 : 5, maxBytes: (mobile ? 12 : 24) * 1048576 });
+const defaults: Readonly<WorldBaselineSettings> = Object.freeze({ enabled: true, maxZoom: mobile ? 4 : 5, satelliteMaxZoom: 5, maxBytes: (mobile ? 12 : 24) * 1048576 });
 let settings = { ...defaults };
 let diagnostic: WorldBaselineDiagnostics = { status: 'idle', bytes: 0, hits: 0, requests: 0, readyChunks: 0, totalChunks: 12, maxZoom: settings.maxZoom };
 const listeners = new Set<(value: WorldBaselineDiagnostics) => void>();
@@ -23,13 +23,15 @@ let warmer: AbortController | undefined;
 let registered = false;
 const urlFor = (asset: Asset) => new URL(`${import.meta.env.BASE_URL}world-baseline/${asset.file}`, location.href).href;
 const eligible = () => settings.enabled && getTileCacheDiagnostics().persistenceAllowed;
-function plan() {
+export function worldBaselinePlan(value: WorldBaselineSettings = settings) {
   let bytes = 0;
   return [...assets].sort((a, b) => a.zoom - b.zoom).filter(asset => {
-    if (asset.zoom > settings.maxZoom || bytes + asset.bytes > settings.maxBytes) return false;
+    const limit = manifests.satellite.assets.includes(asset) ? value.satelliteMaxZoom : value.maxZoom;
+    if (asset.zoom > limit || bytes + asset.bytes > value.maxBytes) return false;
     bytes += asset.bytes; return true;
   });
 }
+const plan = () => worldBaselinePlan();
 function emit(status = diagnostic.status) {
   const desired = plan();
   diagnostic = { ...diagnostic, status, bytes: [...loaded.values()].reduce((sum, value) => sum + value.byteLength, 0),
@@ -44,7 +46,7 @@ export function subscribeWorldBaselineDiagnostics(listener: (value: WorldBaselin
 export function updateWorldBaselineSettings(patch: Partial<WorldBaselineSettings>): WorldBaselineSettings {
   cancelWorldBaselineWarmup();
   const bounded = (value: number | undefined, previous: number, low: number, high: number) => value !== undefined && Number.isFinite(value) ? Math.round(Math.min(high, Math.max(low, value))) : previous;
-  settings = { enabled: patch.enabled ?? settings.enabled, maxZoom: bounded(patch.maxZoom, settings.maxZoom, 0, 5), maxBytes: bounded(patch.maxBytes, settings.maxBytes, 8 * 1048576, 40 * 1048576) };
+  settings = { enabled: patch.enabled ?? settings.enabled, maxZoom: bounded(patch.maxZoom, settings.maxZoom, 0, 5), satelliteMaxZoom: bounded(patch.satelliteMaxZoom, settings.satelliteMaxZoom, 0, 5), maxBytes: bounded(patch.maxBytes, settings.maxBytes, 8 * 1048576, 40 * 1048576) };
   void trim(); emit('idle'); return getWorldBaselineSettings();
 }
 export function resetWorldBaselineSettings(): WorldBaselineSettings { return updateWorldBaselineSettings(defaults); }
@@ -173,12 +175,12 @@ export const WORLD_STREETS_LAYERS = ['world-streets-land', 'world-streets-forest
 export function applyWorldBaselineBasemap(map: unknown, basemap: 'vector' | 'muted' | 'satellite'): void {
   const instance = map as StyleMap;
   for (const id of WORLD_STREETS_LAYERS) if (instance.getLayer(id)) instance.setLayoutProperty(id, 'visibility', basemap === 'satellite' ? 'none' : 'visible');
-  if (instance.getLayer('world-satellite')) instance.setLayoutProperty('world-satellite', 'visibility', basemap === 'satellite' ? 'visible' : 'none');
+  for (const id of ['world-satellite-overview', 'world-satellite']) if (instance.getLayer(id)) instance.setLayoutProperty(id, 'visibility', basemap === 'satellite' ? 'visible' : 'none');
 }
 export function applyWorldBaselineOpacity(map: unknown, opacity: number): void {
   const instance = map as StyleMap, value = Math.min(1, Math.max(0, opacity));
-  for (const id of ['world-land', ...WORLD_STREETS_LAYERS, 'world-satellite']) if (instance.getLayer(id)) {
-    const property = id === 'world-satellite' ? 'raster-opacity' : id === 'world-streets-roads' || id === 'world-streets-borders' ? 'line-opacity' : id === 'world-streets-labels' ? 'text-opacity' : 'fill-opacity';
+  for (const id of ['world-land', ...WORLD_STREETS_LAYERS, 'world-satellite-overview', 'world-satellite']) if (instance.getLayer(id)) {
+    const property = id.startsWith('world-satellite') ? 'raster-opacity' : id === 'world-streets-roads' || id === 'world-streets-borders' ? 'line-opacity' : id === 'world-streets-labels' ? 'text-opacity' : 'fill-opacity';
     instance.setPaintProperty(id, property, value);
   }
 }

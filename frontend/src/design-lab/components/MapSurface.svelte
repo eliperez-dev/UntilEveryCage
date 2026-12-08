@@ -65,7 +65,7 @@
     setMvtClusterCutoff,
   } from "./mapSurfaceLayers";
   import {
-    addRealPreviewMapLayers,
+    addRealPreviewMapLayers, realPreviewClusterSource,
     APPROX_MARKER_SCALE,
     applyRealPreviewVisualSettings,
     DEFAULT_CLUSTER_MAX_ZOOM,
@@ -569,8 +569,6 @@
   // These are milestones, not a guessed byte or worker percentage.
   let startupStage = $state<"initializing" | "fetching" | "indexing" | "rendering" | "ready">("initializing");
   let mapFeedFailure = $state<MapIssue>('map-data-failed');
-  let initialForegroundComplete = $state(false);
-  let foregroundDetailsPending = $state(true);
   const statusTracker = getContext<MapStatus | undefined>(MAP_STATUS_CONTEXT);
   $effect(() => {
     const enabled = active && mode === 'public-release';
@@ -609,13 +607,15 @@
   const defaultCacheTuning: CacheTuning = { indexEnabled: true, indexMaxMiB: 64,
     tileEnabled: initialTileCache.enabled, tileMaxMiB: initialTileCache.maxBytes / 1048576,
     tileMaxEntries: initialTileCache.maxEntries, tileTtlHours: initialTileCache.maxTtlMs / 3600000,
-    ramTiles: 128, baselineOpacity: 0.35, tileFadeMs: BASE_RASTER_FADE_MS, basemapFadeMs: 800 };
+    ramTiles: 128, baselineOpacity: 1, tileFadeMs: BASE_RASTER_FADE_MS, basemapFadeMs: 800 };
   let cacheTuning = $state<CacheTuning>({ ...defaultCacheTuning });
+  let defaultIndexReadySignature = $state<string | null>(null);
+  let warmingDefaultSignature: string | null = null;
   let indexCacheDiagnostic = $state<IndexCacheDiagnostic | null>(null);
   let tileCacheDiagnostic = $state(getTileCacheDiagnostics());
   let ramTileCaches = $state<RamTileCacheDiagnostic[]>([]);
   const initialWorldCache = getWorldBaselineSettings();
-  let worldTuning = $state<WorldCacheTuning>({ enabled: initialWorldCache.enabled, maxZoom: initialWorldCache.maxZoom, maxMiB: initialWorldCache.maxBytes / 1048576 });
+  let worldTuning = $state<WorldCacheTuning>({ enabled: initialWorldCache.enabled, maxZoom: initialWorldCache.maxZoom, satelliteMaxZoom: initialWorldCache.satelliteMaxZoom, maxMiB: initialWorldCache.maxBytes / 1048576 });
   let worldCacheDiagnostic = $state(getWorldBaselineDiagnostics());
   let indexCacheChannel: BroadcastChannel | undefined;
   let nativeRebuildMs = $state<number | null>(null);
@@ -954,7 +954,6 @@
         instance.setLayoutProperty(stagedRaster, 'visibility', 'visible');
       } else {
         instance.addSource(stagedRaster, baseRasterSource(basemap));
-        useCameraZoomLod(instance.getSource(stagedRaster) as CameraLodSource);
         updateMapTileMemoryCache(instance, cacheTuning.ramTiles);
         instance.addLayer(
           { id: stagedRaster, type: "raster", source: stagedRaster, paint: {
@@ -1376,13 +1375,47 @@
     updateVisualSettings();
     if (replaceSource) void updatePinMode();
   }
-  function withPersistentIndexIdentity(data: JsonMapCollection): JsonMapCollection {
+  function withPersistentIndexIdentity(data: JsonMapCollection, background = false): JsonMapCollection {
     if (mode !== 'public-release') return data;
     const prepared = withSharedPointKeys(data, data === visibleNativeCollection ? currentOverlapIndex() : undefined);
     if (!publicReleaseManifestIdentity) return prepared;
     return { ...prepared, [INDEX_CACHE_FIELD]: { ...publicReleaseManifestIdentity, profile: 'official',
-      session: indexCacheSession, maxMiB: cacheTuning.indexMaxMiB, enabled: cacheTuning.indexEnabled && !municipalityData?.candidate } } as JsonMapCollection;
+      session: indexCacheSession, maxMiB: cacheTuning.indexMaxMiB,
+      ...(background || (clusterRadius === DEFAULT_CLUSTER_RADIUS && clusterMaxZoom === DEFAULT_CLUSTER_MAX_ZOOM && sameVisibleMapFeatures(defaultPublicCollection(), data)) ? { slot: 'default', defaultFeatureCount: data.features.length } : {}),
+      ...(background ? { background: true } : {}), enabled: cacheTuning.indexEnabled && !municipalityData?.candidate } } as JsonMapCollection;
   }
+  function defaultPublicCollection(): JsonMapCollection {
+    return mergeMunicipalityReferences(nativeFullCollection ?? { type: 'FeatureCollection', features: [] },
+      municipalityData && municipalityReleaseMatches(municipalityData, publicReleaseManifestIdentity) ? municipalityData.municipalities : []);
+  }
+  function defaultIndexSignature(): string {
+    return JSON.stringify([publicReleaseManifestIdentity, DEFAULT_CLUSTER_RADIUS, nativeClusterMaxZoom(DEFAULT_CLUSTER_MAX_ZOOM), municipalityData?.artifactSha256]);
+  }
+  // A shared filtered URL should also leave the default view warm. Build it
+  // after the visible source is ready, reuse the verified feed, then release
+  // the extra native source as soon as its snapshot is saved/restored.
+  $effect(() => {
+    const instance = map, signature = defaultIndexSignature();
+    const needed = active && mode === 'public-release' && feedStatus === 'ready' && nativeFullCollection
+      && publicReleaseManifestIdentity && cacheTuning.indexEnabled && !municipalityData?.candidate
+      && defaultIndexReadySignature !== signature;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const sourceId = 'locations-default-cache';
+    const warm = () => {
+      if (!instance || !needed || instance.getSource(sourceId)) return;
+      if (instance.isMoving() || !instance.isSourceLoaded('locations')) { timer = setTimeout(warm, 1000); return; }
+      // Foreground default builds get the first chance to populate their slot.
+      if (clusterRadius === DEFAULT_CLUSTER_RADIUS && clusterMaxZoom === DEFAULT_CLUSTER_MAX_ZOOM && sameVisibleMapFeatures(visibleNativeCollection, defaultPublicCollection())) return;
+      warmingDefaultSignature = signature;
+      instance.addSource(sourceId, realPreviewClusterSource(withPersistentIndexIdentity(defaultPublicCollection(), true),
+        { enabled: true, radius: DEFAULT_CLUSTER_RADIUS, maxZoom: DEFAULT_CLUSTER_MAX_ZOOM }));
+    };
+    if (needed) timer = setTimeout(warm, 1000);
+    return () => {
+      clearTimeout(timer); warmingDefaultSignature = null;
+      if (instance?.getSource(sourceId)) instance.removeSource(sourceId);
+    };
+  });
   function applyTileFades(instance: MapLibreMap) {
     for (const layer of ['base', 'alternate-base', 'world-satellite', 'transport'])
       if (instance.getLayer(layer)) instance.setPaintProperty(layer, 'raster-fade-duration', cacheTuning.tileFadeMs);
@@ -1409,13 +1442,13 @@
     }
   }
   function updateWorldTuning(value: WorldCacheTuning) {
-    const settings = updateWorldBaselineSettings({ enabled: value.enabled, maxZoom: value.maxZoom, maxBytes: value.maxMiB * 1048576 });
-    worldTuning = { enabled: settings.enabled, maxZoom: settings.maxZoom, maxMiB: settings.maxBytes / 1048576 };
+    const settings = updateWorldBaselineSettings({ enabled: value.enabled, maxZoom: value.maxZoom, satelliteMaxZoom: value.satelliteMaxZoom, maxBytes: value.maxMiB * 1048576 });
+    worldTuning = { enabled: settings.enabled, maxZoom: settings.maxZoom, satelliteMaxZoom: settings.satelliteMaxZoom, maxMiB: settings.maxBytes / 1048576 };
   }
   function resetCacheTuning() {
     resetTileCacheSettings(); updateCacheTuning({ ...defaultCacheTuning });
     const settings = resetWorldBaselineSettings();
-    worldTuning = { enabled: settings.enabled, maxZoom: settings.maxZoom, maxMiB: settings.maxBytes / 1048576 };
+    worldTuning = { enabled: settings.enabled, maxZoom: settings.maxZoom, satelliteMaxZoom: settings.satelliteMaxZoom, maxMiB: settings.maxBytes / 1048576 };
   }
   async function clearWorldCache() {
     try { await clearWorldBaselineCache(); cacheClearStatus = 'World map cache cleared.'; }
@@ -1477,7 +1510,6 @@
     const styleGeneration = nativeStyleGeneration;
     feedStatus = "loading";
     startupStage = "fetching";
-    initialForegroundComplete = false;
     nativeCacheStatus = 'unavailable';
     indexCacheDiagnostic = null;
     nativeFeedRequests++;
@@ -2243,7 +2275,12 @@
         const value = event.data as IndexCacheDiagnostic;
         if (value?.session !== indexCacheSession || !['lookup', 'building', 'stored', 'restored', 'unavailable'].includes(value.state)
           || !Number.isSafeInteger(value.builds) || !Number.isSafeInteger(value.restores)) return;
-        indexCacheDiagnostic = value;
+        if (value.slot === 'default' && ['stored', 'restored'].includes(value.state)
+          && value.identity?.releaseId === publicReleaseManifestIdentity?.releaseId
+          && value.identity?.manifestSha256 === publicReleaseManifestIdentity?.manifestSha256
+          && value.identity?.suppressionGeneration === publicReleaseManifestIdentity?.suppressionGeneration)
+          defaultIndexReadySignature = value.background ? warmingDefaultSignature : defaultIndexSignature();
+        if (!value.background) indexCacheDiagnostic = value;
       };
     }
     mvtInitialStartedAt = performance.now();
@@ -2308,7 +2345,7 @@
         if (!active || !width || !height || (width === previousWidth && height === previousHeight)) return;
         previousWidth = width; previousHeight = height;
         refreshOverlapLayout();
-        nativeMotionController?.cancel();
+        nativeMotionController?.onMoveStart();
         if (resumePending) { instance.resize(); return; }
         resizeWorkspaceMap(instance, selectionFocus?.id === mapState.selectedId ? selectionFocus.center : null, activeFlight);
         if (diagnosticsOpen) sampleDebugDimensions();
@@ -2333,15 +2370,11 @@
       onMapControlsReady?.(false);
       nativeMotionController?.cancel(true);
     });
-    for (const event of ['rotatestart', 'pitchstart'] as const) instance.on(event, () => nativeMotionController?.cancel());
+    for (const event of ['rotatestart', 'pitchstart'] as const) instance.on(event, () => nativeMotionController?.onMoveStart());
     instance.on("style.load", () => {
       applyTileFades(instance);
       nativeMotionController?.cancel(true);
       if (!instance.getSource(activeRaster)) activeRaster = 'base';
-      for (const sourceId of ["base", "alternate-base", "transport", "world-streets", "world-satellite"]) {
-        const source = instance.getSource(sourceId);
-        if (source) useCameraZoomLod(source as CameraLodSource);
-      }
       updateMapTileMemoryCache(instance, cacheTuning.ramTiles);
       if (instance.getLayer(activeRaster)) instance.setPaintProperty(activeRaster, 'raster-fade-duration', cacheTuning.tileFadeMs);
       if (instance.getLayer('world-land')) instance.setPaintProperty('world-land', 'fill-opacity', cacheTuning.baselineOpacity);
@@ -2462,10 +2495,6 @@
       if (restoreOverlapId && !overlapList) restoreOverlapList();
       if (isNativeMap() && startupStage === "rendering" &&
           instance.isSourceLoaded("locations")) startupStage = "ready";
-      if (!initialForegroundComplete) {
-        foregroundDetailsPending = Boolean(instance.getSource(activeRaster)) && !instance.isSourceLoaded(activeRaster);
-        if (startupStage === 'ready' && !foregroundDetailsPending) initialForegroundComplete = true;
-      }
     });
     instance.on("idle", () => {
       lastStatusSample = -Infinity; sampleMapStatus();
@@ -2552,9 +2581,9 @@
   });
   $effect(() => {
     const enabled = active && mode === 'public-release' && worldTuning.enabled;
-    worldTuning.maxZoom; worldTuning.maxMiB;
+    worldTuning.maxZoom; worldTuning.satelliteMaxZoom; worldTuning.maxMiB;
     const instance = map;
-    if (!enabled || !instance || !nativeStyleReady || startupStage !== 'ready' || !initialForegroundComplete) return;
+    if (!enabled || !instance || !nativeStyleReady || startupStage !== 'ready') return;
     if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
     let cancelled = false;
     let idleHandle: number | undefined;

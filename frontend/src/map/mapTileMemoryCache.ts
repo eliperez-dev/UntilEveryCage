@@ -3,7 +3,7 @@
  * TileManager.updateCacheSize immediately evicts excess out-of-view tiles;
  * no source is reloaded and the current viewport remains intact.
  */
-export const RAM_TILE_SOURCE_IDS = ['base', 'alternate-base', 'transport', 'world-streets', 'world-satellite', 'locations', 'mapterhorn-terrain'] as const;
+export const RAM_TILE_SOURCE_IDS = ['base', 'alternate-base', 'transport', 'world-streets', 'world-satellite', 'world-satellite-overview', 'locations', 'mapterhorn-terrain'] as const;
 const BASEMAP_RETAINED_ZOOM_LEVELS = 8;
 export type RamTileCacheDiagnostic = Readonly<{ source: string; cachedTiles: number; capacity: number }>;
 

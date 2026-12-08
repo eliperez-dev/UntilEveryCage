@@ -5,7 +5,7 @@ export type CameraLodSource = { calculateTileZoom?: (requestedCenterZoom: number
 /** Keep source detail tied to camera zoom, independent of bearing or pitch. */
 export function useCameraZoomLod(source: CameraLodSource): void {
   // Public Source.calculateTileZoom is also used by MapLibre's LOD setter.
-  // Apply to facility and basemap sources; DEM retains adaptive terrain detail.
+  // Only facility symbols use this override. Imagery and DEM retain adaptive LOD.
   source.calculateTileZoom = requestedCenterZoom => requestedCenterZoom;
 }
 

@@ -74,10 +74,16 @@ for (const pitch of [0,55]) test(`satellite imagery stays backed by bounded loca
     const layer = style.layers.find((layer: any) => layer.id === 'world-satellite');
     const manager = map.style.tileManagers['world-satellite'];
     return { maxzoom: style.sources['world-satellite'].maxzoom, layerMaxzoom: layer.maxzoom ?? null,
+      opacity: map.getPaintProperty('world-satellite', 'raster-opacity'),
+      overviewMaxzoom: style.sources['world-satellite-overview'].maxzoom,
+      overviewOpacity: map.getPaintProperty('world-satellite-overview', 'raster-opacity'),
+      adaptiveImagery: !map.getSource('world-satellite').calculateTileZoom && !map.getSource('base').calculateTileZoom,
+      fixedFacilityZoom: Boolean(map.getSource('locations').calculateTileZoom),
       visible: layer.layout.visibility, tiles: manager.getRenderableIds().length,
       zooms: manager.getRenderableIds().map((id: string) => manager.getTileByID(id)?.tileID?.canonical?.z).filter((z: unknown) => typeof z === 'number') };
   });
-  expect(fallback).toMatchObject({ maxzoom: 5, layerMaxzoom: null, visible: 'visible' });
+  expect(fallback).toMatchObject({ maxzoom: 5, layerMaxzoom: null, visible: 'visible', opacity: 1,
+    overviewMaxzoom: 0, overviewOpacity: 1, adaptiveImagery: true, fixedFacilityZoom: true });
   expect(fallback.tiles).toBeGreaterThan(0);
   expect(fallback.zooms.every((zoom: number) => zoom <= 5)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath(`satellite-fallback-${pitch ? '3d' : '2d'}.png`) });
@@ -123,7 +129,9 @@ test('real local world streets and satellite warm through z5 and survive a full 
   });
   await expect.poll(cacheStats, { timeout: 30_000 }).toEqual({ entries: 12, bytes: 16899100, local: true });
   await page.screenshot({ path: testInfo.outputPath('world-streets.png') });
-  await page.locator('.map-navigation').getByRole('switch', { name: 'Map style: Street', exact: true }).click();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Map layer behavior', exact: true }).selectOption('satellite');
+  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
   await expect.poll(() => page.evaluate(() => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
     return map.getLayoutProperty('world-satellite', 'visibility') === 'visible' && map.getLayoutProperty('world-streets-roads', 'visibility') === 'none';
@@ -140,8 +148,10 @@ test('real local world streets and satellite warm through z5 and survive a full 
   const debug = page.getByRole('complementary', { name: 'Debug menu', exact: true });
   await debug.locator('details.cache-controls > summary').click();
   await debug.locator('#debug-world-zoom').press('Home');
+  await debug.locator('#debug-world-satellite-zoom').press('Home');
   await expect.poll(cacheStats).toEqual({ entries: 2, bytes: 72567, local: true });
   await debug.locator('#debug-world-budget').press('Home');
+  await debug.locator('#debug-world-satellite-zoom').press('End');
   await debug.locator('#debug-world-zoom').press('End');
   await expect.poll(cacheStats, { timeout: 15_000 }).toEqual({ entries: 11, bytes: 7877453, local: true });
   await debug.getByLabel('Preload world map', { exact: true }).uncheck();
@@ -168,6 +178,7 @@ test('world warm-up does not wait for unrelated raster requests', async ({ page 
     const debug = page.getByRole('complementary', { name: 'Debug menu', exact: true });
     await debug.locator('details.cache-controls > summary').click();
     await debug.locator('#debug-world-zoom').press('Home');
+    await debug.locator('#debug-world-satellite-zoom').press('Home');
     await expect.poll(() => pending.length).toBeGreaterThan(0);
     await expect.poll(() => page.evaluate(async () => {
       const cache = await caches.open('uec-world-baseline-v1');
@@ -177,7 +188,7 @@ test('world warm-up does not wait for unrelated raster requests', async ({ page 
   } finally { await Promise.allSettled(pending.map(route => route.abort())); }
 });
 
-test('fresh mobile world warm-up stops at the exact z4 tier', async ({ page }) => {
+test('fresh mobile world warm-up caches streets through z4 and satellite through z5', async ({ page }) => {
   test.setTimeout(45_000);
   await page.setViewportSize({ width: 375, height: 844 });
   await installWorldFixture(page);
@@ -188,9 +199,10 @@ test('fresh mobile world warm-up stops at the exact z4 tier', async ({ page }) =
     const cache = await caches.open('uec-world-baseline-v1'), keys = await cache.keys();
     const values = await Promise.all(keys.map(async key => (await cache.match(key))?.arrayBuffer()));
     return { entries: keys.length, bytes: values.reduce((sum, value) => sum + (value?.byteLength ?? 0), 0) };
-  }), { timeout: 30_000 }).toEqual({ entries: 10, bytes: 6716971 });
-  expect(wholeRequests).toHaveLength(10);
-  expect(wholeRequests.some(url => /-z5\./.test(url))).toBe(false);
+  }), { timeout: 30_000 }).toEqual({ entries: 11, bytes: 7877453 });
+  expect(wholeRequests).toHaveLength(11);
+  expect(wholeRequests.filter(url => /-z5\./.test(url))).toHaveLength(1);
+  expect(wholeRequests.find(url => /-z5\./.test(url))).toContain('satellite');
 });
 
 test('Save-Data skips background world downloads after the map becomes idle', async ({ page }) => {
