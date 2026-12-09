@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MapControlIcon from '../../../map/MapControlIcon.svelte';
   import MapStatusStack from '../../../map/MapStatusStack.svelte';
   import MapTip from '../../../map/MapTip.svelte';
   import { completeMapTip, mapTipsStorageKey, readMapTips, resetMapTips, type MapTipId } from '../../../map/mapTips';
@@ -1304,7 +1305,7 @@
       {tr('Back to results', $language)}
     {:else}
       {tr('Filters', $language)}{#if retainedFilterCount} <span>{retainedFilterCount}</span>{/if}
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h7m5 0h4M4 17h3m5 0h8M11 4v6M7 14v6" /></svg>
+      <MapControlIcon kind="filters" />
     {/if}
   </button>
 {/snippet}
@@ -1339,7 +1340,17 @@
           <form class="search" role="search" autocomplete="off" onsubmit={(event) => { event.preventDefault(); applyParsedSearch(); }}>
             <div class="query-box">
             <label for="field-search">{tr(mode === "public-release" ? 'Search across public release records' : 'Search across preview records', $language)}</label>
-            {#if publicMap || !$mobileLayout}<button class="search-toggle" class:search-submit={publicMap && searchExpanded && pendingTextSearch && !composingSearch} bind:this={$searchToggle} type={publicMap && searchExpanded ? 'submit' : 'button'} aria-label={tr($detailMapPreview ? 'View facility details' : 'Search map', $language)} aria-controls={phoneSearchOpen ? 'phone-record-list' : 'field-record-list'} onclick={publicMap ? (searchExpanded ? undefined : () => searchInputElement()?.focus()) : openMobileSearch}>{#if publicMap && searchExpanded && pendingTextSearch && !composingSearch}{tr('Search', $language)}{:else}<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>{/if}</button>{:else}<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>{/if}
+            {#if publicMap || !$mobileLayout}
+              <button class="search-toggle" class:search-submit={publicMap && searchExpanded && pendingTextSearch && !composingSearch}
+                bind:this={$searchToggle} type={publicMap && searchExpanded ? 'submit' : 'button'}
+                aria-label={tr($detailMapPreview ? 'View facility details' : 'Search map', $language)}
+                aria-controls={phoneSearchOpen ? 'phone-record-list' : 'field-record-list'}
+                onclick={publicMap ? (searchExpanded ? undefined : () => searchInputElement()?.focus()) : openMobileSearch}>
+                {#if publicMap && searchExpanded && pendingTextSearch && !composingSearch}
+                  {tr('Search', $language)}
+                {:else}<RecordActionIcon kind="preview" />{/if}
+              </button>
+            {:else}<RecordActionIcon kind="preview" />{/if}
             <input id="field-search" type={publicMap ? 'text' : 'search'} inputmode={publicMap ? 'search' : undefined} role="combobox" autocomplete="off" spellcheck="false" aria-autocomplete="list" aria-haspopup="listbox" maxlength="120" enterkeyhint="search" placeholder={tr(publicMap ? searchDockWidth < 240 ? 'Search map' : 'Name, place, or ID' : !workspaceOpen ? 'Search map' : 'Name, activity, source, or place', $language)}
               value={publicMap ? searchDraft : mapState.query} aria-invalid={shortQuery || undefined} aria-describedby={shortQuery && !$mobileFiltersOpen ? 'search-query-hint' : undefined} aria-activedescendant={showSearchSuggestions && suggestions[$suggestionIndex] ? `field-suggestion-${$suggestionIndex}` : undefined} aria-expanded={showSearchSuggestions} aria-controls={showSearchSuggestions ? 'search-suggestions' : undefined} onfocus={focusSearch} onblur={blurSearch} oninput={(event) => editSearch(event.currentTarget.value)} oncompositionstart={() => { composingSearch = true; }} oncompositionend={() => { composingSearch = false; }} onkeydown={(event) => {
                 if (event.isComposing) return;
@@ -1546,7 +1557,7 @@
           </aside>
         {/if}
         <button bind:this={legendTrigger} class="legend-trigger" type="button" aria-label={tr('Pin legend', $language)} title={tr('Pin legend', $language)} aria-expanded={legendOpen} aria-controls={legendOpen ? 'map-pin-legend' : undefined} onclick={toggleLegend}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 1.5-2.5 2-2.5 3.5m0 3.5h.01" /></svg>
+          <MapControlIcon kind="legend" />
         </button>
       </div>
     {/if}
@@ -1804,20 +1815,20 @@
   .map-legend button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; }
   .map-legend button:hover { background: var(--panel-hover); }
   .map-legend .legend-trigger { border: 1px solid var(--line); background: var(--panel); color: var(--ink); box-shadow: 0 3px 14px #0002; }
-  .legend-trigger svg { width: 1.35rem; height: 1.35rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+  .legend-trigger { --map-control-icon-size: 1.35rem; }
   .map-legend-content { padding: .65rem .8rem; --pin-legend-row-height: 2.25rem; --pin-legend-row-padding: .2rem .4rem; --pin-legend-font-size: .75rem; }
   .search-island { display: flex; flex: 1; min-width: 0; }
   .public-map .map-toolbar { z-index: 7; gap: 0; border: 0; background: transparent; box-shadow: none; }
   .public-map .search-island { border: 1px solid var(--line); border-radius: 999px; overflow: hidden; background: var(--panel); box-shadow: 0 3px 14px #0002; pointer-events: auto; }
   .search-island :is(.search-toggle, .public-search-close):focus-visible { outline-offset: -3px; }
   .public-map .desktop-search .search-toggle:focus { outline: none; box-shadow: none; }
-  .public-map .desktop-search .search-toggle:focus-visible svg { color: var(--focus); stroke-width: 2.4; }
+  .public-map .desktop-search .search-toggle:focus-visible :global(svg) { color: var(--focus); stroke-width: 2.4; }
   .public-map .desktop-search .search-toggle.search-submit { width: auto; padding-inline: .7rem; color: var(--ink); font-size: .8125rem; font-weight: 650; }
   .public-map .desktop-search .search-toggle.search-submit:focus-visible { outline: 2px solid var(--focus); }
   .public-map .desktop-search { position: relative; }
   .public-map .desktop-search .search { margin: 0; padding: 0; outline: none; }
   .public-map .desktop-search .search:has(input:focus-visible) { background: var(--panel-selected); }
-  .public-map .desktop-search .search:has(input:focus-visible) .search-toggle svg { color: var(--ink); stroke-width: 2.4; }
+  .public-map .desktop-search .search:has(input:focus-visible) .search-toggle :global(svg) { color: var(--ink); stroke-width: 2.4; }
   .public-map .desktop-search .query-box { display: flex; align-items: center; width: 100%; min-width: 0; padding: 0; border: 0; outline: 0; }
   .public-map .desktop-search .query-box input { flex: 1; min-width: 0; padding-inline: .25rem; outline: 0; }
   .clear-query { flex: none; min-width: 44px; min-height: 44px; padding: 0 .5rem; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: .75rem; cursor: pointer; }
@@ -1828,6 +1839,7 @@
   .public-filter-button:hover, .public-filter-button[aria-expanded="true"], .public-search-close:hover, .results-expand:hover, .clear-query:hover { background: var(--panel-hover); }
   .public-filter-button { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; min-width: 5.5rem; }
   .public-filter-button span { color: var(--muted); }
+  .public-filter-button { --map-control-icon-size: 15px; }
   .public-filter-button svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
   .public-filter-panel { display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0; }
   .workspace.public-map .map-tool-shell .results {
@@ -1950,7 +1962,8 @@
   .workspace .map-stage :global(.map-diagnostics) { left:auto;right:.65rem;width:min(25rem,calc(100% - 1.3rem)); }
   .search { display: flex; align-items: center; gap: .65rem; min-width: 0; height: 3.25rem; padding: 0 3.25rem 0 1rem; outline: 1px solid var(--ink); outline-offset: -1px; }
   .search label, .results > header strong, .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
-  .search svg, .search-toggle svg { width: 1.1rem; height: 1.1rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; color: var(--muted); }
+  .search { --record-action-icon-size: 1.1rem; }
+  .search :global(svg) { stroke-width: 1.6; color: var(--muted); }
   .search input { width: 100%; min-width: 0; height: 100%; padding: 0; border: 0; color: var(--ink); background: transparent; font: inherit; font-size: .875rem; }
   .search input::placeholder { color: var(--muted); opacity: 1; }
   .search input:focus-visible { outline: 0; }

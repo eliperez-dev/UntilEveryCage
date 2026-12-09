@@ -291,13 +291,14 @@ API schemas own supported fields. They are not additional roadmaps.
   The browser saves map layer behavior, the satellite transition zoom,
   clustering, pin size, and terrain preferences. Reset settings restores their
   defaults and retains the current view, release, filters, and Debug-only tuning.
-  The pin legend opens from the question-mark button near the map attribution.
+  The pin legend opens from the bulleted-list button near the map attribution.
   The public map shows one contextual tip at a time for search, filters,
   individual pins, the two result actions, the full-record link in a pin summary,
   and the legend. The legend tip comes first. Opening the legend or dismissing
   its tip unlocks the other tips. Opening search retires the search tip before
   any typing. Using a control or closing its tip remembers completion in this
-  browser. The map keeps focus where it was when a tip appears. Use an inline
+  browser. Each tip includes the icon for its action. The map keeps focus where
+  it was when a tip appears. Use an inline
   tip for phone results. A facility tip follows the same visible pin while
   panning and picks a new pin only after the camera settles. Settings → Debug
   menu → Reset map tips clears the saved tip completions so onboarding can replay.

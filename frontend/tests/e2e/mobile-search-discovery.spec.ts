@@ -92,11 +92,13 @@ test('map tips start with the legend, follow a panned pin, and support a debug r
   const tip = (id: string) => page.locator('[data-map-tip="' + id + '"]');
   const completed = () => page.evaluate(() => JSON.parse(localStorage.getItem('uec.mapTips.completed') ?? '[]'));
   await expect(tip('legend')).toBeVisible({ timeout: 20_000 });
+  await expect(tip('legend').locator('#map-tip-legend svg')).toBeVisible();
   await expect(tip('search')).toHaveCount(0);
   await page.getByRole('button', { name: 'Pin legend', exact: true }).click();
   await expect.poll(completed).toContain('legend');
   await page.locator('#map-pin-legend').getByRole('button', { name: 'Close', exact: true }).click();
   await expect(tip('search')).toBeVisible({ timeout: 20_000 });
+  await expect(tip('search').locator('#map-tip-search svg')).toBeVisible();
   await page.getByRole('combobox', { name: 'Search across public release records' }).click();
   await expect(tip('search')).toHaveCount(0);
   await expect.poll(completed).toContain('search');
@@ -124,6 +126,7 @@ test('map tips start with the legend, follow a panned pin, and support a debug r
   const summary = page.locator('.map-summary');
   await expect(summary.getByRole('link', { name: 'Open full record' })).toBeVisible();
   await expect(summary.locator('[data-map-tip="full-record"]')).toContainText('Open the full record for sources and details.');
+  await expect(summary.locator('#map-tip-full-record svg')).toBeVisible();
   await expect(page.getByRole('complementary', { name: 'Map tip', exact: true })).toHaveCount(1);
   await expect.poll(completed).toContain('pin');
   await summary.getByRole('link', { name: 'Open full record' }).click();
@@ -158,6 +161,7 @@ test('phone search teaches Filters and retires the two result actions independen
   await tip('legend').getByRole('button', { name: 'Dismiss tip' }).click();
   await query.fill('Synthetic facility 00');
   await expect(phone.locator('[data-map-tip="filters"]')).toBeVisible();
+  await expect(phone.locator('#map-tip-filters svg')).toBeVisible();
   await expect(query).toBeFocused();
   await phone.getByRole('button', { name: /^Filters\b/ }).click();
   await expect.poll(completed).toContain('filters');
