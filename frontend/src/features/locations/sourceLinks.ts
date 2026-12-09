@@ -1,5 +1,9 @@
 /** Presentation only: retained acquisition URLs and source facts stay unchanged. */
 const sourcePages: Readonly<Record<string, { from: string; to: string }>> = {
+  'eu.eea.intensive-livestock': {
+    from: 'https://air.discomap.eea.europa.eu/arcgis/rest/services/Air/IED_SiteMap/MapServer/0',
+    to: 'https://data.europa.eu/data/datasets/657ac3cb-affa-4295-a4a9-27b4f539adab',
+  },
   'au.sa.epa.licensed-activities': {
     from: 'https://data.sa.gov.au/data/dataset/8fdb86ff-d3d1-4f9e-85a5-bed4080d5ee1',
     to: 'https://data.gov.au/data/dataset/https-www-waterconnect-sa-gov-au-content-downloads-dewnr-topo-epa-activities-sag-shp-zip',
