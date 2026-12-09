@@ -435,7 +435,7 @@ test('APHIS source records load both report lists automatically and retry indepe
   expect(kinds).toEqual(['inspections', 'annual_reports']);
   await annual.getByRole('button', { name: 'Retry' }).click();
   await expect(annual.getByText('Annual report · FY2025', { exact: true })).toBeVisible();
-  await expect(annual.getByRole('link', { name: 'Open report', exact: true })).toBeVisible();
+  await expect(annual.getByRole('link', { name: 'Download report (PDF)', exact: true })).toBeVisible();
   await expect(page.locator('[data-facility-facts]')).toContainText('Annual reports are available for 2025');
   expect(kinds).toEqual(['inspections', 'annual_reports', 'annual_reports']);
   const reports = page.getByRole('tab', { name: 'Reports', exact: true });
@@ -492,4 +492,25 @@ for (const [certificateClass, kinds] of [
     await expect(search).toHaveAttribute('href', 'https://aphis.my.site.com/PublicSearchTool/s/inspection-reports');
     expect(requests).toEqual(kinds.map(kind => `${kind}:5`));
   }
+});
+
+for (const [url, label] of [
+  ['https://example.test/source.xlsx?version=2', 'Download source (XLSX)'],
+  ['https://www.nvwa.nl/site/binaries/content/assets/site-content/webapp-data/lijsten-erkende-bedrijven/stuurbestand-lijsten-erkende-bedrijven', 'Download source (XML)'],
+] as const) test('file source actions disclose the download: ' + label, async ({ page }) => {
+  await page.setViewportSize({ width: url.includes('.xlsx') ? 375 : 1280, height: 900 });
+  await mockPublicRecord(page, { provenance_source_url: url });
+  await page.goto(`./#/records/${id}?profile=official&release_id=${release}`);
+  await page.getByRole('tab', { name: 'Source', exact: true }).click();
+  const action = page.locator('[role=tabpanel]').filter({ has: page.getByRole('heading', { name: 'Source and review', exact: true }) }).getByRole('link', { name: label, exact: true });
+  await expect(action).toHaveAttribute('href', url);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await expect(page.locator('[role=tabpanel]').filter({ has: page.getByRole('heading', { name: 'Source and review', exact: true }) }).getByRole('link', { name: 'Open source', exact: true })).toHaveCount(0);
+});
+
+test('API source actions open the matching official source page', async ({ page }) => {
+  await mockPublicRecord(page, { provenance_source_id: 'fr.georisques.icpe.animal', provenance_source_url: 'https://www.georisques.gouv.fr/api/v1/installations_classees' });
+  await page.goto(`./#/records/${id}?profile=official&release_id=${release}`);
+  await page.getByRole('tab', { name: 'Source', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Open source', exact: true })).toHaveAttribute('href', 'https://www.georisques.gouv.fr/risques/installations/donnees');
 });

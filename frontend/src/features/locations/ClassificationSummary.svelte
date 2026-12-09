@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sourceFileType, sourceLinkLabel } from './sourceLinks';
   import { language, tr } from '../../app/language';
   import { classificationSummary, type ClassificationRecord } from './classificationSummary';
   import { classificationExplanation } from './classificationExplanation';
@@ -19,7 +20,7 @@
     {#if inlineDetails || classification.categories.length > 1}<div><dt>{tr(classification.categories.length === 1 ? 'Category' : 'Categories', $language)}</dt><dd>{classification.categories.join(', ')}</dd></div>{/if}
     {#if classification.supportingActivities.length}<div><dt>{tr('Activity classification', $language)}</dt><dd>{classification.supportingActivities.join(', ')}</dd></div>{/if}
     {#if classification.sourceLabels.length}<div><dt>{tr('Source classification', $language)}</dt><dd>{classification.sourceLabels.join(' · ')}</dd></div>{/if}
-    {#if showReferences}<div><dt>{tr('Category definitions', $language)}</dt><dd class="references">{#each explanation.references as reference}<a href={reference.href} target={reference.href.startsWith('https:') ? '_blank' : undefined} rel={reference.href.startsWith('https:') ? 'noopener noreferrer' : undefined}>{tr(reference.label, $language)}</a>{/each}</dd></div>{/if}
+    {#if showReferences}<div><dt>{tr('Category definitions', $language)}</dt><dd class="references">{#each explanation.references as reference}<a href={reference.href} target={reference.href.startsWith('https:') ? '_blank' : undefined} rel={reference.href.startsWith('https:') ? 'noopener noreferrer' : undefined}>{tr(reference.label, $language)}{#if sourceFileType(reference.href)} · {sourceLinkLabel(reference.href, '', tr('Download source', $language))}{/if}</a>{/each}</dd></div>{/if}
   </dl>
 {/snippet}
 

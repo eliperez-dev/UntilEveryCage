@@ -450,6 +450,14 @@ API schemas own supported fields. They are not additional roadmaps.
   Report details within APHIS reports.
   Source and review shows the source and its origin. The source name links to
   the validated HTTPS source URL when available. Missing links stay plain text.
+  Source files use explicit download labels with their format (including the
+  extensionless NVWA XML feed). The same labels apply in map summaries, source
+  facts, classification references, reports, codebooks and community post links.
+  Known general endpoints may open their verified, source-specific official
+  browsing page: Géorisques installations, the BVL portal's BLtU data, South
+  Australia's matching Data.gov.au catalog, and the current APHIS inspection
+  search. Record-specific evidence links and retained acquisition provenance are preserved. Links are not probed from visitors'
+  browsers; an upstream outage is not evidence that a dataset moved.
   The facility heading shows the name.
 - Public source-reported and exact facility points also offer `Get directions`
   in the full record's Location tab. It sends only the public destination to the external map, never

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sourceLinkLabel } from '../features/locations/sourceLinks';
   import { untrack, type Snippet } from 'svelte';
   import { language, tr } from './language';
   import { APHIS_INSPECTION_SEARCH_URL, AphisReportsRepository, canHaveAphisAnnualReports, isAphisRelevant, type AphisReportKind } from '../api/AphisReportsRepository';
@@ -104,8 +105,8 @@
             {#each visible as reference (reference.reference_id)}
               <li>
                 <span>{reference.evidence_type === 'annual_reports' ? `${tr('Annual report', $language)} · FY${reference.event_period}` : `${tr('Inspection', $language)} · ${reference.event_date}`}</span>
-                {#if reference.report_url}<a href={reference.report_url} target="_blank" rel="noopener noreferrer">{tr('Open report', $language)}</a>{/if}
-                {#if reference.column_e_url}<a href={reference.column_e_url} target="_blank" rel="noopener noreferrer">{tr('Column E narrative', $language)}</a>{/if}
+                {#if reference.report_url}<a href={reference.report_url} target="_blank" rel="noopener noreferrer">{sourceLinkLabel(reference.report_url, tr('Open report', $language), tr('Download report', $language))}</a>{/if}
+                {#if reference.column_e_url}<a href={reference.column_e_url} target="_blank" rel="noopener noreferrer">{sourceLinkLabel(reference.column_e_url, tr('Column E narrative', $language), tr('Download Column E narrative', $language))}</a>{/if}
                 {#if group.kind === 'annual_reports' && !reference.report_url && !reference.column_e_url}<a href={reference.source_url} target="_blank" rel="noopener noreferrer">{tr('Open APHIS source page', $language)}</a>{/if}
               </li>
             {/each}

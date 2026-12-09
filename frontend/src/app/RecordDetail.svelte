@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import { language, tr, languageShareHref } from './language';
+  import { sourceFileType, sourceLinkLabel, sourcePageUrl } from '../features/locations/sourceLinks';
   import AphisReports from './AphisReports.svelte';
   import RecordConnections from './RecordConnections.svelte';
   import LocationPreview from './LocationPreview.svelte';
@@ -144,12 +145,12 @@
     ),
   );
   const sourceUrl = $derived(
-    safeHttps(
+    sourcePageUrl(safeHttps(
       value(
         'sourceUrl' in record ? record.sourceUrl : null,
         'source_url' in record ? record.source_url : null,
       ),
-    ),
+    ), sourceId),
   );
   const sourceRecordUrl = $derived(
     safeHttps(
@@ -160,7 +161,9 @@
     ),
   );
   const directSourceUrl = $derived(sourceRecordUrl ?? sourceUrl);
-  const directSourceLabel = $derived(sourceName ?? tr(sourceRecordUrl ? 'Source record' : 'Source', $language));
+  const directSourceLabel = $derived(sourceFileType(directSourceUrl)
+    ? `${sourceName ? `${sourceName} · ` : ''}${sourceLinkLabel(directSourceUrl, '', tr('Download source', $language))}`
+    : sourceName ?? tr(sourceRecordUrl ? 'Source record' : 'Source', $language));
   const precision = $derived(
     value(
       record.precision,
@@ -362,7 +365,7 @@
     <h2 id="taxonomy-heading" class="sr-only">{tr('Activities and classification', $language)}</h2>
     <div class="record-category"><CategoryBadge record={classificationRecord} onfilter={oncategoryfilter} /></div>
     <ClassificationSummary record={classificationRecord} presentation={presentation === 'rail' ? 'summary' : 'all'} />
-    {#if slaughterRangeText}<section class="slaughter-estimate" aria-label={tr('Estimated animals slaughtered (last 360 days)', $language)}><p>{tr('Estimated animals slaughtered (last 360 days)', $language)}</p><strong>{slaughterRangeText}</strong>{#each slaughterCodebooks as href}<a href={href} target="_blank" rel="noopener noreferrer">{tr('Source codebook', $language)}</a>{/each}</section>{/if}
+    {#if slaughterRangeText}<section class="slaughter-estimate" aria-label={tr('Estimated animals slaughtered (last 360 days)', $language)}><p>{tr('Estimated animals slaughtered (last 360 days)', $language)}</p><strong>{slaughterRangeText}</strong>{#each slaughterCodebooks as href}<a href={href} target="_blank" rel="noopener noreferrer">{sourceLinkLabel(href, tr('Source codebook', $language), tr('Download codebook', $language))}</a>{/each}</section>{/if}
   </section>
   {#if sourceName || directSourceUrl || observed || retrieved}<p class="compact-source">{#if directSourceUrl}<a class="direct-source" href={directSourceUrl} target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"><span>{directSourceLabel}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6m0-6L10 14M10 4H4v16h16v-6"/></svg><span class="sr-only"> ({tr('opens in a new tab', $language)})</span></a>{:else if sourceName}<span>{sourceName}</span>{/if}{#if observed || retrieved}<span>{sourceName || directSourceUrl ? ' · ' : ''}{tr(observed ? 'Observed' : 'Retrieved', $language)} <time datetime={observed ?? retrieved ?? undefined} title={observed ?? retrieved ?? undefined}>{shortDate(observed ?? retrieved ?? '')}</time></span>{/if}</p>{/if}
   {#if presentation === 'page' && import.meta.env.VITE_COMMUNITY_PILOT === 'true' && id}
@@ -419,8 +422,8 @@
         {#if sourceFacts.establishmentId}<div><dt>{tr('Establishment ID', $language)}</dt><dd>{sourceFacts.establishmentId}</dd></div>{/if}
         {#if sourceFacts.establishmentNumber}<div><dt>{tr('Establishment number', $language)}</dt><dd>{sourceFacts.establishmentNumber}</dd></div>{/if}
         {#if sourceFacts.grantDate}<div><dt>{tr('Grant date', $language)}</dt><dd>{sourceFacts.grantDate}</dd></div>{/if}
-        {#if sourceFacts.aphisAnnualReports?.length}{#each sourceFacts.aphisAnnualReports as report (report.fiscalYear)}<div><dt>{tr('FY ', $language)}{report.fiscalYear} {tr('reported animals', $language)}</dt><dd><ul>{#each report.speciesCounts as species (species.species)}<li>{sourceFactLabel(species.species)}: {annualSpeciesCount(species.count)}</li>{/each}</ul>{#if safeHttps(report.sourceUrl)}<a href={safeHttps(report.sourceUrl) ?? ''} target="_blank" rel="noopener noreferrer">{tr('Source report', $language)}</a>{/if}</dd></div>{/each}{/if}
-        {#if sourceFacts.aphisDatedInspections?.length}{#each sourceFacts.aphisDatedInspections as inspection (inspection.inspectionDate)}<div><dt>{tr('APHIS inspection', $language)}</dt><dd>{inspection.inspectionDate}{#if safeHttps(inspection.sourceUrl)} <a href={safeHttps(inspection.sourceUrl) ?? ''} target="_blank" rel="noopener noreferrer">{tr('Source record', $language)}</a>{/if}</dd></div>{/each}{/if}
+        {#if sourceFacts.aphisAnnualReports?.length}{#each sourceFacts.aphisAnnualReports as report (report.fiscalYear)}<div><dt>{tr('FY ', $language)}{report.fiscalYear} {tr('reported animals', $language)}</dt><dd><ul>{#each report.speciesCounts as species (species.species)}<li>{sourceFactLabel(species.species)}: {annualSpeciesCount(species.count)}</li>{/each}</ul>{#if safeHttps(report.sourceUrl)}<a href={safeHttps(report.sourceUrl) ?? ''} target="_blank" rel="noopener noreferrer">{sourceLinkLabel(report.sourceUrl, tr('Source report', $language), tr('Download report', $language))}</a>{/if}</dd></div>{/each}{/if}
+        {#if sourceFacts.aphisDatedInspections?.length}{#each sourceFacts.aphisDatedInspections as inspection (inspection.inspectionDate)}<div><dt>{tr('APHIS inspection', $language)}</dt><dd>{inspection.inspectionDate}{#if sourcePageUrl(safeHttps(inspection.sourceUrl))} <a href={sourcePageUrl(safeHttps(inspection.sourceUrl)) ?? ''} target="_blank" rel="noopener noreferrer">{sourceLinkLabel(inspection.sourceUrl, tr('Source record', $language), tr('Download source', $language))}</a>{/if}</dd></div>{/each}{/if}
       </dl>
     </svelte:element>
   {/if}
@@ -428,10 +431,10 @@
   <svelte:element this={presentation === 'rail' ? 'details' : 'section'} class="evidence-section" aria-labelledby="evidence-heading">
       {#if presentation === 'rail'}<summary id="evidence-heading">{tr('Source and review', $language)}</summary>{:else}<h2 id="evidence-heading">{tr('Source and review', $language)}</h2>{/if}
     <dl>
-      {#if sourceName}<div><dt>{tr('Source', $language)}</dt><dd>{#if onsourcefilter && sourceId}<button class="filter-fact" type="button" onclick={() => onsourcefilter?.(sourceId)}>{sourceName}</button>{#if sourceUrl} <a class="source-reference" href={sourceUrl} target="_blank" rel="noopener noreferrer" aria-label={`${sourceName} (${tr('opens in a new tab', $language)})`}>↗</a>{/if}{:else if sourceUrl}<a href={sourceUrl} target="_blank" rel="noopener noreferrer">{sourceName}<span class="sr-only"> ({tr('opens in a new tab', $language)})</span></a>{:else}{sourceName}{/if}</dd></div>
+      {#if sourceName}<div><dt>{tr('Source', $language)}</dt><dd>{#if onsourcefilter && sourceId}<button class="filter-fact" type="button" onclick={() => onsourcefilter?.(sourceId)}>{sourceName}</button>{#if sourceUrl} <a class="source-reference" href={sourceUrl} target="_blank" rel="noopener noreferrer" aria-label={`${sourceLinkLabel(sourceUrl, sourceName, tr('Download source', $language))} (${tr('opens in a new tab', $language)})`}>{sourceFileType(sourceUrl) ? sourceLinkLabel(sourceUrl, sourceName, tr('Download source', $language)) : '↗'}</a>{/if}{:else if sourceUrl}<a href={sourceUrl} target="_blank" rel="noopener noreferrer">{sourceName}{#if sourceFileType(sourceUrl)} · {sourceLinkLabel(sourceUrl, '', tr('Download source', $language))}{/if}<span class="sr-only"> ({tr('opens in a new tab', $language)})</span></a>{:else}{sourceName}{/if}</dd></div>
       {:else if sourceId}<div><dt>{tr('Source ID', $language)}</dt><dd>{sourceId}</dd></div>{/if}
       {#if sourceRecordId}<div><dt>{tr('Source record', $language)}</dt><dd>{sourceRecordId}</dd></div>{/if}
-      {#if sourceRecordUrl}<div><dt>{tr('Source record link', $language)}</dt><dd><a href={sourceRecordUrl} target="_blank" rel="noopener noreferrer">{tr('Open source record', $language)}<span class="sr-only"> ({tr('opens in a new tab', $language)})</span></a></dd></div>{/if}
+      {#if sourceRecordUrl}<div><dt>{tr('Source record link', $language)}</dt><dd><a href={sourceRecordUrl} target="_blank" rel="noopener noreferrer">{sourceLinkLabel(sourceRecordUrl, tr('Open source record', $language), tr('Download source', $language))}<span class="sr-only"> ({tr('opens in a new tab', $language)})</span></a></dd></div>{/if}
       {#if observed}<div><dt>{tr('Observed', $language)}</dt><dd><time datetime={observed}>{observed}</time></dd></div>{/if}
       {#if retrieved}<div><dt>{tr('Retrieved', $language)}</dt><dd><time datetime={retrieved}>{retrieved}</time></dd></div>{/if}
       {#if publicationStatus}<div><dt>{tr('Publication', $language)}</dt><dd>{displayGeneratedValue(publicationStatus)}</dd></div>{/if}

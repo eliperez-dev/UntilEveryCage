@@ -1633,6 +1633,10 @@ export const es = {
   "Commercial farming controls animals’ breeding, feeding and housing to produce living animals or products for sale.": "La ganadería comercial controla la reproducción, la alimentación y el alojamiento de los animales para obtener animales vivos o productos para la venta.",
   "Animal production manages animals from breeding and birth through growth, with their bodies or products destined for sale.": "La producción animal gestiona a los animales desde la reproducción y el nacimiento hasta su crecimiento, con sus cuerpos o productos destinados a la venta.",
   "Production systems make animals’ reproduction, feeding and housing part of a business supplying animals or their products.": "Los sistemas de producción convierten la reproducción, la alimentación y el alojamiento de los animales en parte de un negocio que suministra animales o sus productos.",
+  "Download source": "Descargar fuente",
+  "Download report": "Descargar informe",
+  "Download codebook": "Descargar manual de códigos",
+  "Download Column E narrative": "Descargar narración de la columna E",
 } satisfies Record<string, string>;
 export type TranslationKey = keyof typeof es;
 export type LocaleMessages = Record<TranslationKey, string>;

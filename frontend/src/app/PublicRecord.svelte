@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick, untrack, type Snippet } from 'svelte';
   import { language, tr } from './language';
+  import { sourceLinkLabel, sourcePageUrl } from '../features/locations/sourceLinks';
   import { LocalLocationRepository, type LocalProfile } from '../api/LocalLocationRepository';
   import { isAphisRelevant } from '../api/AphisReportsRepository';
   import type { DerivedSourceVolumeRange, Location } from '../domain/location';
@@ -350,7 +351,7 @@
     document.getElementById(tabId(tab.id))?.focus();
   }
   const precision = $derived(precisionPresentation(record?.evidence?.displayPrecision));
-  const directSourceUrl = $derived(safeHttps(record?.evidence?.sourceUrl));
+  const directSourceUrl = $derived(sourcePageUrl(safeHttps(record?.evidence?.sourceUrl), record?.evidence?.sourceId));
   const humanLabel = (value: string) => value.replaceAll(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/\b(nrte|rte)\b/gi, acronym => acronym.toUpperCase()).replace(/^./, letter => letter.toLocaleUpperCase());
   const translatedGenerated = (value: string) => tr(humanLabel(value), $language);
   const geocodingConfidence = (location: Location) => {
@@ -531,11 +532,11 @@
                   <dl>
                     {#each sourceFacts.aphisAnnualReports ?? [] as report (report.fiscalYear)}
                       {@const href = safeHttps(report.sourceUrl)}
-                      <div><dt>{tr('FY', $language)}{report.fiscalYear} {tr('reported animals', $language)}</dt><dd><ul>{#each report.speciesCounts as species (species.species)}<li>{sourceFlagLabel(species.species)}: {annualSpeciesCount(species.count)}</li>{/each}</ul>{#if href}<a href={href} target="_blank" rel="noopener noreferrer">{tr('Source report', $language)}</a>{/if}</dd></div>
+                      <div><dt>{tr('FY', $language)}{report.fiscalYear} {tr('reported animals', $language)}</dt><dd><ul>{#each report.speciesCounts as species (species.species)}<li>{sourceFlagLabel(species.species)}: {annualSpeciesCount(species.count)}</li>{/each}</ul>{#if href}<a href={href} target="_blank" rel="noopener noreferrer">{sourceLinkLabel(href, tr('Source report', $language), tr('Download report', $language))}</a>{/if}</dd></div>
                     {/each}
                     {#each sourceFacts.aphisDatedInspections ?? [] as inspection (inspection.inspectionDate)}
-                      {@const href = safeHttps(inspection.sourceUrl)}
-                      <div><dt>{tr('APHIS inspection', $language)}</dt><dd>{inspection.inspectionDate}{#if href} <a href={href} target="_blank" rel="noopener noreferrer">{tr('Source record', $language)}</a>{/if}</dd></div>
+                      {@const href = sourcePageUrl(safeHttps(inspection.sourceUrl))}
+                      <div><dt>{tr('APHIS inspection', $language)}</dt><dd>{inspection.inspectionDate}{#if href} <a href={href} target="_blank" rel="noopener noreferrer">{sourceLinkLabel(href, tr('Source record', $language), tr('Download source', $language))}</a>{/if}</dd></div>
                     {/each}
                   </dl>
                 </section>
@@ -581,7 +582,7 @@
                 </dl>
               {/if}
               {#if volumeCodebooks.length}
-                <p class="codebook-links">{#each volumeCodebooks as href, index (href)}<a {href} target="_blank" rel="noopener noreferrer">{tr('Source codebook', $language)}{volumeCodebooks.length > 1 ? ` ${index + 1}` : ''}</a>{/each}</p>
+                <p class="codebook-links">{#each volumeCodebooks as href, index (href)}<a {href} target="_blank" rel="noopener noreferrer">{sourceLinkLabel(href, tr('Source codebook', $language), tr('Download codebook', $language))}{volumeCodebooks.length > 1 ? ` ${index + 1}` : ''}</a>{/each}</p>
               {/if}
             </section>
           {/if}
@@ -597,7 +598,7 @@
             </dl>
             {#if directSourceUrl}
               <a class="record-action tab-action" href={directSourceUrl} target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">
-                {tr('Open source', $language)}
+                {sourceLinkLabel(directSourceUrl, tr('Open source', $language), tr('Download source', $language))}
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10" /></svg>
               </a>
             {/if}
