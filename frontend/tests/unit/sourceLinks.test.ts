@@ -9,6 +9,7 @@ describe('source links', () => {
     expect(sourcePageUrl('https://direct.aphis.usda.gov/awa/search/inspection-reports')).toBe('https://aphis.my.site.com/PublicSearchTool/s/inspection-reports');
     expect(sourcePageUrl('https://data.sa.gov.au/data/dataset/8fdb86ff-d3d1-4f9e-85a5-bed4080d5ee1', 'au.sa.epa.licensed-activities')).toBe('https://data.gov.au/data/dataset/https-www-waterconnect-sa-gov-au-content-downloads-dewnr-topo-epa-activities-sag-shp-zip');
     expect(sourcePageUrl('https://air.discomap.eea.europa.eu/arcgis/rest/services/Air/IED_SiteMap/MapServer/0', 'eu.eea.intensive-livestock')).toBe('https://data.europa.eu/data/datasets/657ac3cb-affa-4295-a4a9-27b4f539adab');
+    expect(sourcePageUrl('https://www.inegi.org.mx/app/api/denue/v1/consulta/', 'mx.locations')).toBe('https://www.inegi.org.mx/servicios/api-denue/');
     const detail = 'https://www.georisques.gouv.fr/risques/installations/donnees?code_aiot=synthetic';
     expect(sourcePageUrl(detail, 'fr.georisques.icpe.animal')).toBe(detail);
     expect(sourcePageUrl('https://example.test/evidence', 'fr.georisques.icpe.animal')).toBe('https://example.test/evidence');

@@ -1,5 +1,9 @@
 /** Presentation only: retained acquisition URLs and source facts stay unchanged. */
 const sourcePages: Readonly<Record<string, { from: string; to: string }>> = {
+  'mx.locations': {
+    from: 'https://www.inegi.org.mx/app/api/denue/v1/consulta/',
+    to: 'https://www.inegi.org.mx/servicios/api-denue/',
+  },
   'eu.eea.intensive-livestock': {
     from: 'https://air.discomap.eea.europa.eu/arcgis/rest/services/Air/IED_SiteMap/MapServer/0',
     to: 'https://data.europa.eu/data/datasets/657ac3cb-affa-4295-a4a9-27b4f539adab',

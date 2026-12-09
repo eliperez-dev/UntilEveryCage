@@ -456,7 +456,7 @@ API schemas own supported fields. They are not additional roadmaps.
   Known general endpoints may open their verified, source-specific official
   browsing page: Géorisques installations, the BVL portal's BLtU data, South
   Australia's matching Data.gov.au catalog, EEA version 16 in the EU data
-  catalog, and the current APHIS inspection search. Record-specific evidence links and retained acquisition provenance are preserved. Links are not probed from visitors'
+  catalog, the INEGI DENUE documentation, and the current APHIS inspection search. Record-specific evidence links and retained acquisition provenance are preserved. Links are not probed from visitors'
   browsers; an upstream outage is not evidence that a dataset moved.
   The facility heading shows the name.
 - Public source-reported and exact facility points also offer `Get directions`
