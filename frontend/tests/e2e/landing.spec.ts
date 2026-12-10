@@ -73,7 +73,7 @@ test('landing shows a source-backed satellite example without loading the intera
   const apiRequests: string[] = [];
   page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) apiRequests.push(request.url()); });
   await page.goto('./');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('See where animals are used.Follow the evidence.');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('See the animal agriculture industry for yourself.');
   await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link')).toHaveText(['Map', 'Community', 'About', 'Data']);
   await expect(page.locator('.masthead nav [aria-current]')).toHaveCount(0);
   await expect(page.locator('.hero-photo')).toHaveCount(0);
@@ -93,6 +93,7 @@ test('landing shows a source-backed satellite example without loading the intera
   await expect(heroExample).not.toContainText('Source-provided coordinates');
   await expect(page.getByRole('heading', { name: 'What the map covers', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Why we built this', exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Why we built this' })).toContainText('We put them on one open-source map so anyone can see where the industry operates.');
   await expect(page.getByRole('heading', { name: 'Community evidence', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'What a record shows', exact: true })).toHaveCount(0);
   await expect(page.locator('.record-showcase, .scale-section, .scale-story')).toHaveCount(0);
@@ -103,7 +104,7 @@ test('landing shows a source-backed satellite example without loading the intera
   await expect.poll(() => new URL(page.url()).hash.split('?')[0]).toBe('#/map');
   await expect(page.locator('.landing-page')).toHaveCount(0);
   await page.goBack();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('See where animals are used.Follow the evidence.');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('See the animal agriculture industry for yourself.');
 });
 
 test('landing supports narrow screens, keyboard entry and reduced motion', async ({ page, browserName }) => {
@@ -163,7 +164,7 @@ test('saved Spanish choice applies to the landing and shared header', async ({ p
   await page.addInitScript(() => localStorage.setItem('uec-language', 'es'));
   await page.setViewportSize({ width: 320, height: 760 });
   await page.goto('./#/');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Descubre dónde se usan animales.Sigue la evidencia.');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Descubre por ti mismo la industria de la producción animal.');
   await expect(page.getByRole('link', { name: 'Abrir el mapa', exact: true }).first()).toBeVisible();
   const nav = page.getByRole('navigation', { name: 'Navegación principal' });
   await expect(nav.getByRole('link')).toHaveText(['Mapa', 'Comunidad', 'Acerca de', 'Datos']);
