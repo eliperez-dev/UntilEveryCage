@@ -2,38 +2,34 @@
   import { onMount } from 'svelte';
   import { language, tr } from './language';
   import { categoryPresentation } from '../features/locations/categoryPresentation';
-  import { classificationSummary, recordCategoryKey } from '../features/locations/classificationSummary';
-  import { recordActivityLabel } from '../features/locations/classificationExplanation';
-  import { externalMapLink } from '../features/locations/externalMapLink';
-  import { locationPreviewZoom } from '../features/locations/locationPreview';
-  import { isAphisRelevant } from '../api/AphisReportsRepository';
-  import { LocalLocationRepository } from '../api/LocalLocationRepository';
-  import type { Location } from '../domain/location';
-  import { mapHrefFromParams, serializeRoute } from './routeState';
+  import { locationPreviewMode, locationPreviewZoom } from '../features/locations/locationPreview';
+  import { locationTileWindow } from '../map/satelliteTiles';
+  import { createPreviewTileCache, type PreviewTileImage } from '../map/previewTileImages';
+  import type { FeaturedFacility } from './featuredFacilities';
+  import { serializeRoute } from './routeState';
   import MapCoverage from './MapCoverage.svelte';
   import LocationPreview from './LocationPreview.svelte';
   import PreviewMasthead from './PreviewMasthead.svelte';
   import PublicRecord from './PublicRecord.svelte';
   import ScaleStory from './scale-story/ScaleStory.svelte';
-  import mapPreview from '../assets/landing/map-preview.jpg';
+  import mapPreview from '../assets/landing/map-pin-coverage.webp';
 
   // Keep both sections available in the source while we find a better home for them.
   const showRecordShowcase = false;
   const showScaleStory = false;
 
-  let { mapHref = '#/map' }: { mapHref?: string } = $props();
+  let { mapHref = '#/map', featuredFacilities = [] }: {
+    mapHref?: string;
+    featuredFacilities?: readonly FeaturedFacility[];
+  } = $props();
   const databaseHref = $derived.by(() => {
     const query = mapHref.split('?')[1];
     return query ? `#/database?${query}` : '#/database';
   });
   const requestedRelease = $derived(new URLSearchParams(mapHref.split('?')[1] ?? '').get('release_id') ?? undefined);
-  const locations = new LocalLocationRepository();
-  let examples = $state<Location[]>([]);
-  let exampleRelease = $state('');
+  const previewTiles = createPreviewTileCache();
+  let preparedExamples = $state.raw(new Map<string, readonly PreviewTileImage[]>());
   let exampleIndex = $state(0);
-  let exampleLoading = $state(true);
-  let exampleFailed = $state(false);
-  let exampleRetry = $state(0);
   let heroFigure = $state<HTMLElement>();
   let reducedMotion = $state(true);
   let previewInView = $state(false);
@@ -41,48 +37,14 @@
   let pointerOver = $state(false);
   let focusWithin = $state(false);
   let paused = $state(false);
-  const example = $derived(examples[exampleIndex]);
-  const recordExample = $derived(examples.find(record => isAphisRelevant(record.sourceId, record.sourceFacts)) ?? examples[1] ?? examples[0]);
+  const example = $derived(featuredFacilities[exampleIndex] ?? featuredFacilities[0]);
+  const recordExample = $derived(featuredFacilities.find(record => record.category === 'research_and_animal_use') ?? featuredFacilities[0]);
   let showRecordExample = $state(false);
-  const exampleLinks = $derived.by(() => {
-    const location = example;
-    if (!location || location.lat === null || location.lon === null) return null;
-    const releaseId = exampleRelease;
-    const precision = location.evidence?.displayPrecision ?? 'unmapped';
-    const params = new URLSearchParams({
-      lat: String(location.lat),
-      lon: String(location.lon),
-      z: String(locationPreviewZoom(precision)),
-    });
-    const map = mapHrefFromParams(params, releaseId, location.id);
-    return { map, record: serializeRoute({ kind: 'record', facilityId: location.id, profile: 'official', releaseId, returnMapHref: map }) };
-  });
-  function selectExamples(records: readonly Location[]) {
-    const eligible = records.filter(record => record.nameProvided && externalMapLink({
-      latitude: record.lat,
-      longitude: record.lon,
-      precision: record.evidence?.displayPrecision,
-      coordinatePrecision: record.evidence?.geometryProvenance?.source_precision,
-      sourceLocationRole: record.evidence?.sourceLocationRole,
-    }));
-    // Shuffle one small page, then favor different countries when the page offers them.
-    for (let i = eligible.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [eligible[i], eligible[j]] = [eligible[j]!, eligible[i]!];
-    }
-    const countries = new Set<string>();
-    const diverse = eligible.filter(record => {
-      const country = record.countryCode ?? '';
-      if (countries.has(country)) return false;
-      countries.add(country);
-      return true;
-    });
-    return [...diverse, ...eligible.filter(record => !diverse.includes(record))].slice(0, 6);
+  function nextExample() {
+    if (featuredFacilities.length > 1) exampleIndex = (exampleIndex + 1) % featuredFacilities.length;
   }
 
-  function nextExample() {
-    if (examples.length > 1) exampleIndex = (exampleIndex + 1) % examples.length;
-  }
+  const imageryKey = (record: FeaturedFacility) => `${record.releaseId}:${record.id}`;
 
   function revealRecordExample(node: HTMLElement) {
     const observer = new IntersectionObserver(([entry]) => {
@@ -119,28 +81,25 @@
   });
 
   $effect(() => {
-    if (reducedMotion || !previewInView || !pageVisible || pointerOver || focusWithin || paused || examples.length < 2) return;
+    if (reducedMotion || !previewInView || !pageVisible || pointerOver || focusWithin || paused || featuredFacilities.length < 2) return;
     const timer = window.setInterval(nextExample, 5000);
     return () => window.clearInterval(timer);
   });
 
   $effect(() => {
-    void exampleRetry;
-    const release = requestedRelease;
-    examples = [];
-    exampleIndex = 0;
+    if (!previewInView || !pageVisible || featuredFacilities.length < 2) return;
+    const upcoming = featuredFacilities[(exampleIndex + 1) % featuredFacilities.length];
+    if (!upcoming?.location || locationPreviewMode(upcoming.location.precision) !== 'satellite') return;
+    const key = imageryKey(upcoming);
+    if (preparedExamples.has(key)) return;
+    const { lat, lon, precision } = upcoming.location;
+    const imagery = locationTileWindow(lat, lon, locationPreviewZoom(precision, true), 'satellite');
     const controller = new AbortController();
-    exampleLoading = true;
-    exampleFailed = false;
-    void locations.list('official', { display_precision: 'source_reported', limit: 32 }, controller.signal, release).then(result => {
-      if (!controller.signal.aborted) {
-        exampleRelease = result.releaseId;
-        examples = selectExamples(result.locations);
+    previewTiles.useScope(upcoming.releaseId);
+    void previewTiles.prepare(imagery.tiles, true, controller.signal).then(images => {
+      if (!controller.signal.aborted && images.every(Boolean)) {
+        preparedExamples = new Map(preparedExamples).set(key, images);
       }
-    }).catch(() => {
-      if (!controller.signal.aborted) exampleFailed = true;
-    }).finally(() => {
-      if (!controller.signal.aborted) exampleLoading = false;
     });
     return () => controller.abort();
   });
@@ -157,8 +116,8 @@
   <main id="landing-content" tabindex="-1">
     <section class="hero" aria-labelledby="landing-title">
       <div class="hero-copy">
-        <h1 id="landing-title">{tr('Find facilities.', $language)}<br />{tr('Check the evidence.', $language)}</h1>
-        <p>{tr('Search public records on slaughterhouses, farms, and animal research facilities. Check the original sources and download the records for your own research.', $language)}</p>
+        <h1 id="landing-title">{tr('See where animals are used.', $language)}<br />{tr('Follow the evidence.', $language)}</h1>
+        <p>{tr('Explore public records on farms, slaughterhouses, processing plants, and animal research facilities.', $language)}</p>
         <div class="hero-actions">
           <a class="action" href={mapHref}>{tr('Open the map', $language)} {@render arrow()}</a>
           <a class="data-action" href={serializeRoute({ kind: 'downloads', returnMapHref: mapHref })}>{tr('Download data', $language)} {@render arrow()}</a>
@@ -168,25 +127,23 @@
         onpointerenter={() => pointerOver = true} onpointerleave={() => pointerOver = false}
         onfocusin={() => focusWithin = true}
         onfocusout={event => focusWithin = event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)}>
-        {#if example && exampleLinks}
-          {@const location = example}
-          {@const category = recordCategoryKey(location)}
-          {@const precision = location.evidence?.displayPrecision}
-          {@const activity = recordActivityLabel(location)}
-          {@const activitySummary = classificationSummary(location, label => tr(label, $language)).summary}
-          {#if location.lat !== null && location.lon !== null}
+        {#if example}
+          {#if example.location}
+            {@const location = example.location}
+            {@const satellite = locationPreviewMode(location.precision) === 'satellite'}
             <div class="example-imagery">
-              <LocationPreview latitude={location.lat} longitude={location.lon} precision={precision ?? 'unmapped'} {category} href={exampleLinks.map} satellite />
-              <span class="example-reticle" aria-hidden="true"></span>
+              <LocationPreview latitude={location.lat} longitude={location.lon} precision={location.precision}
+                category={example.category} href={location.mapHref} {satellite} compactPin preparedTiles={preparedExamples.get(imageryKey(example))} />
+              {#if satellite}<span class="example-reticle" aria-hidden="true"></span>{/if}
             </div>
           {/if}
           <figcaption class="paper-surface">
-            <h2>{location.name}</h2>
-            <p>{tr(activity ?? categoryPresentation(category).label, $language)}{location.region ? ` · ${location.region}` : ''}</p>
-            {#if activitySummary && (!activity || activitySummary !== tr('Recorded activities', $language) + ': ' + tr(activity, $language) + '.')}<p class="example-summary">{activitySummary}</p>{/if}
+            <h2>{example.label}</h2>
+            <p>{tr(categoryPresentation(example.category).label, $language)}{example.locality ? ` · ${example.locality}` : ''}</p>
+            <p class="example-summary">{example.context.text} <a class="example-citation" href={example.context.href} target="_blank" rel="noreferrer">{example.context.publisher}</a></p>
             <div class="example-actions">
-              <a href={exampleLinks.record}>{tr('View example record', $language)} {@render arrow()}</a>
-              {#if examples.length > 1}
+              <a href={example.recordHref}>{tr('View example record', $language)} {@render arrow()}</a>
+              {#if featuredFacilities.length > 1}
                 <div class="example-controls">
                   {#if !reducedMotion}<button type="button" onclick={() => paused = !paused}>{tr(paused ? 'Resume' : 'Pause', $language)}</button>{/if}
                   <button type="button" onclick={nextExample}>{tr('Next facility', $language)} <span aria-hidden="true">→</span></button>
@@ -195,13 +152,11 @@
             </div>
           </figcaption>
         {:else}
-          <div class="example-placeholder" role="status">{tr(exampleLoading ? 'Loading example record…' : 'Example record unavailable.', $language)}</div>
           <figcaption class="paper-surface">
             <h2>{tr('See what’s behind a pin', $language)}</h2>
             <p>{tr('Open a facility to check its source and location.', $language)}</p>
             <div class="example-actions">
               <a href={mapHref}>{tr('Browse the map', $language)} {@render arrow()}</a>
-              {#if exampleFailed}<button type="button" onclick={() => exampleRetry += 1}>{tr('Retry example', $language)}</button>{/if}
             </div>
           </figcaption>
         {/if}
@@ -212,9 +167,9 @@
         <h2 id="record-showcase-title">{tr('What a record shows', $language)}</h2>
         <div class="record-showcase-grid">
           {#if showRecordExample && recordExample}
-            <PublicRecord id={recordExample.id} releaseId={exampleRelease} returnMapHref={mapHref} example />
+            <PublicRecord id={recordExample.id} releaseId={recordExample.releaseId} returnMapHref={mapHref} example />
           {:else}
-            <p class="record-placeholder paper-surface" role="status">{tr(exampleLoading || recordExample ? 'Loading example record…' : 'Example record unavailable.', $language)}</p>
+            <p class="record-placeholder paper-surface" role="status">{tr(recordExample ? 'Loading example record…' : 'Example record unavailable.', $language)}</p>
           {/if}
           <dl class="record-guide">
             <div><dt>{tr('Source', $language)}</dt><dd>{tr('See who published the record and open the original source.', $language)}</dd></div>
@@ -225,15 +180,24 @@
         </div>
       </section>
     {/if}
+    <section class="landing-about" aria-labelledby="landing-about-title">
+      <h2 id="landing-about-title">{tr('Why we built this', $language)}</h2>
+      <p>{tr('Until Every Cage is Empty is an open-source map for activists and researchers. We want people to see how the animal-use industry works and have the tools to investigate it for themselves.', $language)}</p>
+      <div class="about-actions">
+        <p>{tr('Find facilities by place, check the evidence behind a record, and contribute what you find. We link to sources wherever we can and show where the evidence has gaps.', $language)}</p>
+        <a href="https://github.com/eliperez-dev/UntilEveryCage" target="_blank" rel="noreferrer">{tr('Source code', $language)} {@render arrow()}</a>
+      </div>
+    </section>
     <section class="discovery" aria-labelledby="discovery-title">
       <h2 id="discovery-title">{tr('What the map covers', $language)}</h2>
       <MapCoverage {mapHref} {requestedRelease} />
       <div class="preview-frame">
         <a class="preview" href={mapHref} aria-label={tr('Open the map', $language)}>
-          <img src={mapPreview} alt={tr('Preview of the Until Every Cage map, showing clusters across Europe and North America', $language)} width="1280" height="720" loading="lazy" />
+          <img src={mapPreview} alt={tr('Individual facility pins across North America, Europe, and Oceania, and municipality references in South America.', $language)} width="1446" height="978" loading="lazy" decoding="async" />
           <span class="preview-action">{tr('Open the map', $language)} {@render arrow()}</span>
         </a>
-        <small class="map-attribution"><a href="https://www.esri.com/" target="_blank" rel="noreferrer">Transportation © Esri</a> | <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a></small>
+        <p class="collage-note">{tr('The South America panel shows municipality references.', $language)}</p>
+        <small class="map-attribution"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a> · <a href="https://protomaps.com/legal" target="_blank" rel="noreferrer">Protomaps</a> · <a href="https://www.naturalearthdata.com/about/terms-of-use/" target="_blank" rel="noreferrer">Natural Earth</a> · IBGE · MAPA/DIPOA</small>
       </div>
     </section>
     <section class="community-evidence" aria-labelledby="community-heading">
@@ -301,21 +265,21 @@
     min-width: 0;
     margin: 0;
   }
-  .hero-example :global(.location-preview), .example-placeholder { height: var(--example-height); margin: 0; }
+  .hero-example :global(.location-preview) { height: var(--example-height); margin: 0; }
   .hero-example :global(.satellite-pin) { width: 36px; }
   .example-imagery { position: relative; }
   .example-reticle { position: absolute; pointer-events: none; inset: .5rem; border-block: 1px solid #b7d5d425; }
   .example-reticle::before, .example-reticle::after { content: ''; position: absolute; bottom: 0; width: .65rem; height: .65rem; border-bottom: 1px solid #b7d5d4aa; }
   .example-reticle::before { left: 0; border-left: 1px solid #b7d5d4aa; }
   .example-reticle::after { right: 0; border-right: 1px solid #b7d5d4aa; }
-  .example-placeholder { display: grid; place-items: center; padding: .75rem; text-align: center; background: #202421; color: var(--landing-muted); }
   .hero-example figcaption { padding: .65rem .85rem .2rem; }
   .hero-example h2 { margin: 0 0 .2rem; font-size: 1rem; line-height: 1.25; overflow-wrap: anywhere; }
   .hero-example p { margin: 0; color: var(--ink-secondary); overflow-wrap: anywhere; }
-  .hero-example .example-summary { margin-top: .2rem; }
+  .hero-example .example-summary { margin-top: .4rem; }
+  .example-citation { font-weight: 600; text-decoration: underline; text-underline-offset: .18em; }
   .example-actions, .example-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .65rem; }
   .example-actions { justify-content: space-between; }
-  .example-actions button, .hero-example figcaption a { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; padding: 0; color: var(--ink-secondary); background: none; border: 0; font: 550 .8125rem/1.35 var(--ui-font); text-decoration: underline; text-underline-offset: .22em; }
+  .example-actions button, .example-actions > a { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; padding: 0; color: var(--ink-secondary); background: none; border: 0; font: 550 .8125rem/1.35 var(--ui-font); text-decoration: underline; text-underline-offset: .22em; }
   .example-actions button { min-width: 44px; cursor: pointer; }
 
   .record-showcase-grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: var(--landing-gap); align-items: start; }
@@ -325,12 +289,18 @@
   .record-guide dt { font-size: .875rem; font-weight: 650; }
   .record-guide dd { margin: .2rem 0 0; color: var(--landing-muted); }
 
-  .preview-frame { position: relative; margin-top: 1rem; }
-  .preview { position: relative; display: block; overflow: hidden; height: clamp(10rem, 20vw, 14rem); border: 1px solid var(--line); background: #a8d3df; }
-  .preview > img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 45%; }
-  .preview-action { position: absolute; right: .65rem; bottom: .75rem; display: flex; align-items: center; gap: .6rem; padding: .45rem .65rem; min-height: 44px; background: var(--landing-paper); color: var(--landing-paper-ink); font-weight: 600; }
+  .landing-about { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .6rem var(--landing-gap); align-items: start; }
+  .landing-about h2 { grid-column: 1 / -1; margin: 0; }
+  .landing-about p { max-width: 53ch; margin: 0; color: var(--landing-muted); }
+  .about-actions a { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; text-decoration: underline; text-underline-offset: .22em; }
+
+  .preview-frame { max-width: 57rem; margin: 1rem auto 0; }
+  .preview { display: block; border: 1px solid var(--line); }
+  .preview > img { display: block; width: 100%; height: auto; background: var(--panel); }
+  .preview-action { display: flex; justify-content: flex-end; align-items: center; gap: .6rem; padding: .4rem .75rem; min-height: 44px; border-top: 1px solid var(--line); font-weight: 600; }
   .preview:hover .preview-action, .preview:focus-visible .preview-action { text-decoration: underline; text-underline-offset: .22em; }
-  .map-attribution { position: absolute; bottom: 1px; left: 1px; max-width: calc(100% - 2px); padding: 1px 4px; background: #f2f0e8ed; color: #263529; font-size: .625rem; line-height: 1.3; }
+  .collage-note { margin: .5rem 0 0; color: var(--landing-muted); font-size: .8125rem; }
+  .map-attribution { display: block; margin-top: .35rem; color: var(--landing-muted); font-size: .6875rem; line-height: 1.35; }
 
   .community-evidence { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: .2rem 1rem; }
   .community-evidence h2 { margin-bottom: .35rem; }
@@ -344,9 +314,9 @@
   .landing-footer a { display: flex; align-items: center; min-height: 44px; }
 
   @media (max-width: 700px) {
-    .hero, .record-showcase-grid { grid-template-columns: minmax(0, 1fr); }
+    .hero, .landing-about, .record-showcase-grid { grid-template-columns: minmax(0, 1fr); }
     .hero-example { --example-height: clamp(7.9rem, 36vw, 12.5rem); }
-    .preview-action { bottom: 1.05rem; }
+    .preview-action { justify-content: flex-start; }
     .landing-footer { align-items: flex-start; flex-direction: column; }
   }
 </style>

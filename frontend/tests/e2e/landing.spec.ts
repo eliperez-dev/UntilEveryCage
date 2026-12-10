@@ -13,15 +13,19 @@ const example = { facility_id: exampleId, canonical_name: 'Synthetic facility', 
   provenance_source_name: 'Synthetic source', provenance_source_url: 'https://example.test/source', provenance_retrieved_at: observed,
   source_rights_status: 'cleared', release_id: syntheticRelease, release_ruleset_version: 'synthetic-rules' };
 async function installLandingSummary(page: Page) {
-  await page.route('**/api/v2/locations?**', route => {
-    const params = new URL(route.request().url()).searchParams;
-    if (params.get('display_precision') !== 'source_reported') return route.fallback();
-    const release = params.get('release_id') ?? syntheticRelease;
-    return route.fulfill({ json: { api_version: 'v2', data: [
-      { ...example, release_id: release },
-      { ...example, release_id: release, facility_id: anotherId, canonical_name: 'Another synthetic facility', latitude: 46, provenance_source_id: 'synthetic-source' },
-      { ...example, release_id: release, facility_id: '550e8400-e29b-41d4-a716-446655440014', canonical_name: 'Synthetic approximate facility', display_precision: 'approximate' },
-    ], meta: { ...detailMeta, release_id: release, total_count: 3, next_cursor: null, coverage_note: 'Synthetic examples.' } } });
+  await page.route(url => url.pathname === '/' || url.pathname === '/v2-preview/', async route => {
+    if (!route.request().isNavigationRequest()) return route.fallback();
+    const response = await route.fetch();
+    const html = await response.text();
+    const bootstrap = {
+      releaseId: syntheticRelease,
+      facilities: [
+        { id: exampleId, name: 'Synthetic facility', category: 'slaughter', city: 'Example city', country: 'US', latitude: 45, longitude: 5, precision: 'source_reported' },
+        { id: anotherId, name: 'Another synthetic facility', category: 'research_and_animal_use', city: 'Example town', country: 'US', latitude: 46, longitude: 6, precision: 'approximate' },
+      ],
+    };
+    const data = '<script type="application/json" id="uec-featured-facilities">' + JSON.stringify(bootstrap) + '</script>';
+    return route.fulfill({ response, body: html.replace('<!-- uec-featured-facilities -->', data) });
   });
   await page.route(`**/api/v2/locations/${exampleId}?**`, route => {
     const release_id = new URL(route.request().url()).searchParams.get('release_id') ?? syntheticRelease;
@@ -62,17 +66,14 @@ async function installLandingSummary(page: Page) {
   });
 }
 test.beforeEach(async ({ page }) => installLandingSummary(page));
-const onlyLandingRequests = (requests: readonly string[]) => requests.every(url => {
-  const { pathname, searchParams } = new URL(url);
-  return ['/api/v2/releases/manifest', '/api/v2/discovery/facets'].includes(pathname)
-    || (pathname === '/api/v2/locations' && searchParams.get('display_precision') === 'source_reported' && Number(searchParams.get('limit')) <= 32);
-});
+const onlyLandingRequests = (requests: readonly string[]) => requests.every(url =>
+  ['/api/v2/releases/manifest', '/api/v2/discovery/facets'].includes(new URL(url).pathname));
 
 test('landing shows a source-backed satellite example without loading the interactive map', async ({ page }) => {
   const apiRequests: string[] = [];
   page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) apiRequests.push(request.url()); });
   await page.goto('./');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Find facilities.Check the evidence.');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('See where animals are used.Follow the evidence.');
   await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link')).toHaveText(['Map', 'Community', 'About', 'Data']);
   await expect(page.locator('.masthead nav [aria-current]')).toHaveCount(0);
   await expect(page.locator('.hero-photo')).toHaveCount(0);
@@ -82,12 +83,16 @@ test('landing shows a source-backed satellite example without loading the intera
   await expect(heroExample.locator('figcaption')).toHaveCSS('color-scheme', 'light');
   const record = heroExample.getByRole('link', { name: 'View example record', exact: true });
   await expect(record).toBeVisible();
+  await expect(heroExample.getByRole('link', { name: 'NC Department of Environmental Quality' })).toBeVisible();
   const firstRecord = await record.getAttribute('href');
+  expect(firstRecord).toContain('release_id=' + syntheticRelease);
   await heroExample.getByRole('button', { name: 'Next facility', exact: true }).click();
   await expect(record).not.toHaveAttribute('href', firstRecord!);
-  await expect(heroExample).not.toContainText('Synthetic approximate facility');
+  await expect(heroExample.getByText('Approximate location', { exact: true })).toBeVisible();
+  await expect(heroExample.getByLabel('Approximate road map preview')).toBeVisible();
   await expect(heroExample).not.toContainText('Source-provided coordinates');
   await expect(page.getByRole('heading', { name: 'What the map covers', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Why we built this', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Community evidence', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'What a record shows', exact: true })).toHaveCount(0);
   await expect(page.locator('.record-showcase, .scale-section, .scale-story')).toHaveCount(0);
@@ -98,7 +103,7 @@ test('landing shows a source-backed satellite example without loading the intera
   await expect.poll(() => new URL(page.url()).hash.split('?')[0]).toBe('#/map');
   await expect(page.locator('.landing-page')).toHaveCount(0);
   await page.goBack();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Find facilities.Check the evidence.');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('See where animals are used.Follow the evidence.');
 });
 
 test('landing supports narrow screens, keyboard entry and reduced motion', async ({ page, browserName }) => {
@@ -158,7 +163,7 @@ test('saved Spanish choice applies to the landing and shared header', async ({ p
   await page.addInitScript(() => localStorage.setItem('uec-language', 'es'));
   await page.setViewportSize({ width: 320, height: 760 });
   await page.goto('./#/');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Encuentra instalaciones.Consulta la evidencia.');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Descubre dónde se usan animales.Sigue la evidencia.');
   await expect(page.getByRole('link', { name: 'Abrir el mapa', exact: true }).first()).toBeVisible();
   const nav = page.getByRole('navigation', { name: 'Navegación principal' });
   await expect(nav.getByRole('link')).toHaveText(['Mapa', 'Comunidad', 'Acerca de', 'Datos']);

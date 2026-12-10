@@ -34,7 +34,7 @@ async function chinese(page:Page){
 test('Chinese persists across pages and reload, with readable phone forms',async({page},info)=>{
   await page.setViewportSize({width:320,height:760});
   const submissions=await setup(page);await page.goto('./');await chinese(page);
-  await expect(page.locator('.hero h1')).toContainText(zh['Find facilities.']);
+  await expect(page.locator('.hero h1')).toContainText(zh['See where animals are used.']);
   await page.reload();await expect(page.locator('html')).toHaveAttribute('lang','zh-Hans');
   await page.locator('.masthead nav').getByRole('link',{name:zh.About,exact:true}).click();
   await page.locator('.about-tabs').getByRole('link',{name:zh.FAQ,exact:true}).click();
@@ -66,7 +66,7 @@ test('Chinese switching preserves map camera, release, query and selected source
   await expect(page.locator('.map-record-panel')).toContainText(row.canonical_name);
   await page.locator('.map-record-panel').getByRole('tab',{name:zh.Source,exact:true}).click();
   await expect(page.locator('.map-record-panel')).toContainText(row.provenance_source_name);
-  await expect(page.locator('.map-record-panel')).toContainText('来源列出了猪肉和鸡肉的加工活动。');
+  await expect(page.locator('.map-record-panel')).toContainText('加工猪肉和鸡肉');
   await expect(page.locator('.map-record-panel .record-id')).toContainText(zh['Record ID']);
   await page.getByRole('button',{name:zh['Close Record'],exact:true}).click();
   await page.locator('#field-search').fill('Synthetic');

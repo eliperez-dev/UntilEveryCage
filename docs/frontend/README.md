@@ -58,13 +58,21 @@ API schemas own supported fields. They are not additional roadmaps.
   Application semver comes from the backend Rust crate, not a frontend constant.
   Debug expands inline in map Settings. Opening Debug from another page goes
   to the map and expands it in Settings.
-- The default landing page leads with the map and data downloads. A rotating
-  compact example shows satellite imagery for a published facility with source-provided
-  facility coordinates, its activity and locality, and links to the map and full
-  record. The carousel provides Pause and Next, suspends rotation while offscreen
-  or in use, and starts static with reduced motion. Location precision stays in
-  the full record. The landing page leaves the four shared destinations inactive.
-  Compact coverage totals sit above links to the map's activity filters.
+- The default landing page leads with the map and data downloads. Four curated
+  examples cover slaughter, animal keeping, research, and processing. Each
+  includes a dated, attributed fact, locality, and links to the map and full record.
+  Source-reported points can show satellite imagery. An approximate research
+  record shows a street map with its location marked approximate.
+  The document embeds only the featured records still eligible in the current
+  official release. The server caches the selection by release manifest and
+  suppression generation. The browser keeps the cards in memory and makes no
+  facility requests until the visitor opens a record. The carousel provides
+  Pause and Next, pauses offscreen or during interaction, and respects reduced
+  motion. The landing page leaves the four shared destinations inactive.
+  A short section describes who the map is for, what visitors can do, and how
+  the project keeps its evidence traceable. Compact coverage totals and activity
+  filters lead into an uncropped collage of individual pins in North America,
+  Europe, and Oceania and municipality references in South America.
   Use the shared system sans-serif across the public site.
 - The “What a record shows” and “Scale of Animal Use” sections are disabled on
   the landing page. Keep their code for future placement. The retained record

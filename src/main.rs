@@ -34,6 +34,7 @@ use tower_http::services::{ServeDir, ServeFile};
 
 mod private_environment;
 mod database_tls;
+mod landing;
 
 // This belongs to the API process's pool only.  It is deliberately not a
 // database-role setting: importers, migrations, and maintenance connections
@@ -249,7 +250,10 @@ pub fn app(state: uec_api::ApiState, proxy: private_environment::ProxyConfig) ->
             get(uec_api::get_private_graph_traverse_handler),
         )
     };
+    let landing = landing::route();
     router
+        .route("/", landing.clone())
+        .route("/index.html", landing)
         // A missing build asset or API reference file must stay a plain 404.
         .nest_service("/assets", ServeDir::new("static/assets"))
         .nest_service("/reference", ServeDir::new("static/reference"))
@@ -293,10 +297,10 @@ async fn revalidate_html(
         .is_some_and(|value| value.split(';').next() == Some("text/html"))
         || (is_document_path && response.status() == StatusCode::NOT_MODIFIED)
     {
-        response.headers_mut().insert(
-            axum::http::header::CACHE_CONTROL,
-            HeaderValue::from_static("no-cache"),
-        );
+        let headers = response.headers_mut();
+        if !headers.get(header::CACHE_CONTROL).is_some_and(|value| value == "no-store") {
+            headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+        }
     }
     response
 }
@@ -1213,10 +1217,13 @@ mod config_tests {
     async fn html_entry_point_revalidates_without_changing_asset_cache() {
         let router = axum::Router::new()
             .route("/", axum::routing::get(|| async { axum::response::Html("<html></html>") }))
+            .route("/featured", axum::routing::get(|| async {
+                ([(axum::http::header::CACHE_CONTROL, "no-store")], axum::response::Html("<html></html>"))
+            }))
             .route("/records/sample", axum::routing::get(|| async { StatusCode::NOT_MODIFIED }))
             .route("/assets/app.js", axum::routing::get(|| async { StatusCode::NOT_MODIFIED }))
             .layer(axum::middleware::from_fn(super::revalidate_html));
-        for (path, expected) in [("/", Some("no-cache")), ("/records/sample", Some("no-cache")), ("/assets/app.js", None)] {
+        for (path, expected) in [("/", Some("no-cache")), ("/featured", Some("no-store")), ("/records/sample", Some("no-cache")), ("/assets/app.js", None)] {
             let response = router.clone().oneshot(
                 axum::http::Request::builder().uri(path).body(Body::empty()).unwrap()
             ).await.unwrap();

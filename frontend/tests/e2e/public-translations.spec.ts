@@ -40,7 +40,7 @@ test('all six languages render localized About, FAQ and landing pages',async({pa
     await page.locator('#contributions summary').first().click();
     await expect(page.locator('#contributions details').first().getByText(text(locale,contributions),{exact:true})).toBeVisible();
     await page.goto('./#/');
-    await expect(page.getByRole('heading', { level: 1 })).toContainText(text(locale,'Find facilities.'));
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(text(locale,'See where animals are used.'));
     await expect(page.getByRole('heading', { name: text(locale,'What the map covers') })).toBeVisible();
   }
 });

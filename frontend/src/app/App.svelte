@@ -7,6 +7,7 @@
   import { clearMapBuildRecovery, recoverMapBuild } from './mapBuildRecovery';
   import { canonicalRouteHref, legacyMapBookmark, mapHrefFromHash, parseRoute, safeMapHref, type RouteState } from './routeState';
   import LandingPage from './LandingPage.svelte';
+  import { featuredFacilities } from './featuredFacilities';
   import AboutPage from './AboutPage.svelte';
   import ContributePage from './ContributePage.svelte';
   import type { createIntakeDrafts } from './contributions/contributionForm';
@@ -188,7 +189,7 @@
 {/if}
 
 {#if route.kind === 'landing'}
-  <LandingPage mapHref={returnMapHref} />
+  <LandingPage mapHref={returnMapHref} featuredFacilities={featuredFacilities($language)} />
 {:else if route.kind === 'map' && DesignLab}
   {#if reviewMode}<DesignLab />{/if}
 {:else if reviewMode && route.kind === 'database' && DatabaseResearch}
