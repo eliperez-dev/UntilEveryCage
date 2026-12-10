@@ -65,8 +65,7 @@ test.beforeEach(async ({ page }) => installLandingSummary(page));
 const onlyLandingRequests = (requests: readonly string[]) => requests.every(url => {
   const { pathname, searchParams } = new URL(url);
   return ['/api/v2/releases/manifest', '/api/v2/discovery/facets'].includes(pathname)
-    || (pathname === '/api/v2/locations' && searchParams.get('display_precision') === 'source_reported' && Number(searchParams.get('limit')) <= 32)
-    || [`/api/v2/locations/${exampleId}`, `/api/v2/locations/${exampleId}/aphis-report-links`, '/api/v2/graph/connections'].includes(pathname);
+    || (pathname === '/api/v2/locations' && searchParams.get('display_precision') === 'source_reported' && Number(searchParams.get('limit')) <= 32);
 });
 
 test('landing shows a source-backed satellite example without loading the interactive map', async ({ page }) => {
@@ -88,7 +87,10 @@ test('landing shows a source-backed satellite example without loading the intera
   await expect(record).not.toHaveAttribute('href', firstRecord!);
   await expect(heroExample).not.toContainText('Synthetic approximate facility');
   await expect(heroExample).not.toContainText('Source-provided coordinates');
-  await expect(page.locator('.scale-story')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'What the map covers', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Community evidence', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'What a record shows', exact: true })).toHaveCount(0);
+  await expect(page.locator('.record-showcase, .scale-section, .scale-story')).toHaveCount(0);
   await expect(page.locator('.maplibregl-map:not(.hero-example .maplibregl-map)')).toHaveCount(0);
   expect(onlyLandingRequests(apiRequests)).toBe(true);
   await expect(page.locator('.motion-toggle')).toHaveCount(0);
@@ -119,7 +121,8 @@ test('landing supports narrow screens, keyboard entry and reduced motion', async
   for (const link of ['Map', 'Data', 'Community', 'About']) await expect(page.getByRole('navigation').getByRole('link', { name: link, exact: true })).toBeVisible();
 });
 
-test('landing showcases a stable public record with working evidence tabs and no record navigation', async ({ page }) => {
+// Retain the browser test for when the record showcase has a public home again.
+test.skip('landing showcases a stable public record with working evidence tabs and no record navigation', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 760 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const details: string[] = [];

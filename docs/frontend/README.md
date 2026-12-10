@@ -64,14 +64,12 @@ API schemas own supported fields. They are not additional roadmaps.
   record. The carousel provides Pause and Next, suspends rotation while offscreen
   or in use, and starts static with reduced motion. Location precision stays in
   the full record. The landing page leaves the four shared destinations inactive.
-  Below the hero, one release-pinned public record stays fixed as the hero rotates.
-  Its tabs work inline without the record navigation, with Source selected first.
-  The adjacent guide explains Location, Classification, and when APHIS reports
-  and Connections appear. Compact coverage totals sit above links to the map's
-  activity filters.
-  The scale visualizations are visible below the Scale of Animal Use heading.
-  Use the shared system sans-serif across the public site. The comparison opens
-  with the U.S. slaughter-line claim and two bold running totals.
+  Compact coverage totals sit above links to the map's activity filters.
+  Use the shared system sans-serif across the public site.
+- The “What a record shows” and “Scale of Animal Use” sections are disabled on
+  the landing page. Keep their code for future placement. The retained record
+  showcase includes a release-pinned example and its evidence tabs. The retained
+  scale comparison opens with the U.S. slaughter-line claim and two bold running totals.
   Every counter shows its total, a label saying what was counted since opening
   the page, and a smaller per-second estimate written with “about.” The dots
   illustrate worldwide all-cause human mortality
@@ -125,7 +123,7 @@ API schemas own supported fields. They are not additional roadmaps.
   This locally implemented story uses a private-validated statistics edition;
   publication approval remains governed by the
   [aggregate statistics specification](../statistics/aggregate-statistics-spec.md).
-  Keep the Open the map action primary.
+- Keep the Open the map action primary.
   The discovery section shows current release totals, mapped records and public
   source counts from validated public aggregates, with activity links into map
   results. Discovery copy names documented source-country coverage; initial

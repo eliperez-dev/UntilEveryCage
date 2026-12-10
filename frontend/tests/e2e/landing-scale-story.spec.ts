@@ -2,6 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { englishStoryMessages, type StoryMessages } from '../../src/app/scale-story/messages';
 import { storyTranslations } from '../../src/app/scale-story/translations';
 
+test.skip(() => true, 'The scale visualizations are disabled on the landing page until they have a new home.');
+
 async function installAggregates(page: Page) {
   await page.route('**/api/v2/**', route => {
     const url = new URL(route.request().url()), precision = url.searchParams.get('display_precision');

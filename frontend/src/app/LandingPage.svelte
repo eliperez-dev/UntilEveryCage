@@ -17,6 +17,10 @@
   import ScaleStory from './scale-story/ScaleStory.svelte';
   import mapPreview from '../assets/landing/map-preview.jpg';
 
+  // Keep both sections available in the source while we find a better home for them.
+  const showRecordShowcase = false;
+  const showScaleStory = false;
+
   let { mapHref = '#/map' }: { mapHref?: string } = $props();
   const databaseHref = $derived.by(() => {
     const query = mapHref.split('?')[1];
@@ -203,22 +207,24 @@
         {/if}
       </figure>
     </section>
-    <section class="record-showcase" aria-labelledby="record-showcase-title" use:revealRecordExample>
-      <h2 id="record-showcase-title">{tr('What a record shows', $language)}</h2>
-      <div class="record-showcase-grid">
-        {#if showRecordExample && recordExample}
-          <PublicRecord id={recordExample.id} releaseId={exampleRelease} returnMapHref={mapHref} example />
-        {:else}
-          <p class="record-placeholder paper-surface" role="status">{tr(exampleLoading || recordExample ? 'Loading example record…' : 'Example record unavailable.', $language)}</p>
-        {/if}
-        <dl class="record-guide">
-          <div><dt>{tr('Source', $language)}</dt><dd>{tr('See who published the record and open the original source.', $language)}</dd></div>
-          <div><dt>{tr('Location and classification', $language)}</dt><dd>{tr('Check where the site is mapped, how precise the location is, and what activity is recorded.', $language)}</dd></div>
-          <div><dt>{tr('APHIS reports', $language)}</dt><dd>{tr('Open inspection and annual reports for U.S. facilities where available.', $language)}</dd></div>
-          <div><dt>{tr('Connections', $language)}</dt><dd>{tr('Explore links to other records when the evidence supports them.', $language)}</dd></div>
-        </dl>
-      </div>
-    </section>
+    {#if showRecordShowcase}
+      <section class="record-showcase" aria-labelledby="record-showcase-title" use:revealRecordExample>
+        <h2 id="record-showcase-title">{tr('What a record shows', $language)}</h2>
+        <div class="record-showcase-grid">
+          {#if showRecordExample && recordExample}
+            <PublicRecord id={recordExample.id} releaseId={exampleRelease} returnMapHref={mapHref} example />
+          {:else}
+            <p class="record-placeholder paper-surface" role="status">{tr(exampleLoading || recordExample ? 'Loading example record…' : 'Example record unavailable.', $language)}</p>
+          {/if}
+          <dl class="record-guide">
+            <div><dt>{tr('Source', $language)}</dt><dd>{tr('See who published the record and open the original source.', $language)}</dd></div>
+            <div><dt>{tr('Location and classification', $language)}</dt><dd>{tr('Check where the site is mapped, how precise the location is, and what activity is recorded.', $language)}</dd></div>
+            <div><dt>{tr('APHIS reports', $language)}</dt><dd>{tr('Open inspection and annual reports for U.S. facilities where available.', $language)}</dd></div>
+            <div><dt>{tr('Connections', $language)}</dt><dd>{tr('Explore links to other records when the evidence supports them.', $language)}</dd></div>
+          </dl>
+        </div>
+      </section>
+    {/if}
     <section class="discovery" aria-labelledby="discovery-title">
       <h2 id="discovery-title">{tr('What the map covers', $language)}</h2>
       <MapCoverage {mapHref} {requestedRelease} />
@@ -240,10 +246,12 @@
         <a href={serializeRoute({ kind: 'about', section: 'contributions', returnMapHref: mapHref })}>{tr('How public evidence works', $language)}</a>
       </div>
     </section>
-    <section class="scale-section" aria-labelledby="scale-heading">
-      <h2 id="scale-heading">{tr('Scale of Animal Use', $language)}</h2>
-      <ScaleStory {mapHref} />
-    </section>
+    {#if showScaleStory}
+      <section class="scale-section" aria-labelledby="scale-heading">
+        <h2 id="scale-heading">{tr('Scale of Animal Use', $language)}</h2>
+        <ScaleStory {mapHref} />
+      </section>
+    {/if}
   </main>
   <footer class="landing-footer">
     <span>{tr('Until every cage is empty.', $language)}</span>
