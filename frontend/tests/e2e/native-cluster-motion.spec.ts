@@ -11,7 +11,7 @@ test.use({ video: { mode: 'on', size: { width: 1280, height: 720 } }, viewport: 
 test.setTimeout(60_000);
 
 async function fixture(page: Page, focusedCount?: number, stableNeighbor = false, worldwide: boolean | 'spread' = false, samplePixels = false, terrain = false) {
-  await page.addInitScript(() => performance.setResourceTimingBufferSize(2000));
+  await page.addInitScript(() => { performance.setResourceTimingBufferSize(2000); localStorage.setItem('uec-map-display-settings', JSON.stringify({ clusterViewportCount: 0 })); });
   const requests = { feeds: 0, manifests: 0 };
   const hubs = [[-122, 37], [-75, 40], [-47, -15], [12, 48], [38, 9], [80, 21], [120, 35], [136, -25], [-171, -13], [174, -37]];
   const features = Array.from({ length: 3200 }, (_, i) => ({

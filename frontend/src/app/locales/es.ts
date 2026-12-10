@@ -1649,6 +1649,9 @@ export const es = {
   "Download report": "Descargar informe",
   "Download codebook": "Descargar manual de códigos",
   "Download Column E narrative": "Descargar narración de la columna E",
+  "Total matching facilities": "Instalaciones coincidentes en total",
+  "Pins in current view": "Marcadores en la vista actual",
+  "Show individual pins at or below this count. 0 disables this rule.": "Mostrar marcadores individuales hasta este número. 0 desactiva esta regla.",
 } satisfies Record<string, string>;
 export type TranslationKey = keyof typeof es;
 export type LocaleMessages = Record<TranslationKey, string>;

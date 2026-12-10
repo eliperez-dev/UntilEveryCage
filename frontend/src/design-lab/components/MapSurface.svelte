@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ViewportClusteringController } from '../../map/viewportClustering';
   import { getContext } from 'svelte';
   import { createCollapsedAttributionControl } from '../../map/attributionControl';
   import { MAP_STATUS_CONTEXT, MapFrameHealth, classifyMapFailure, type MapIssue, type MapStatus } from '../../map/status';
@@ -530,7 +531,7 @@
       }, () => {});
       return;
     }
-    const minzoom = appliedNativeClustering
+    const minzoom = appliedNativeClustering && !viewportPinsExpanded
       ? Math.ceil(clusterMaxZoom) - (useRoundedClusterTiles(clusterMaxZoom) && roundedClusterTilesAvailable ? .5 : 0) : 0;
     const signature = String(minzoom);
     if (!instance.getSource(OVERLAP_BADGE_SOURCE)) {
@@ -589,7 +590,7 @@
   function refreshOverlapKeyboardMarkers(instance: MapLibreMap, index: PublicOverlapIndex) {
     const markers = new Map<string, { id: string; count: number; point: ScreenPoint }>();
     const cutoff = Math.ceil(clusterMaxZoom) - (useRoundedClusterTiles(clusterMaxZoom) && roundedClusterTilesAvailable ? .5 : 0);
-    const layers = appliedNativeClustering && instance.getZoom() < cutoff ? ['clusters'] : [OVERLAP_BADGE_LAYER];
+    const layers = appliedNativeClustering && !viewportPinsExpanded && instance.getZoom() < cutoff ? ['clusters'] : [OVERLAP_BADGE_LAYER];
     for (const feature of instance.queryRenderedFeatures({ layers })) {
       const id = feature.properties.sharedPointKey || feature.properties.key;
       if (typeof id !== 'string' || markers.has(id)) continue;
@@ -712,6 +713,11 @@
   let clusterEnabledOverride = $state<boolean | null>(initialDisplaySettings.clusterMode === 'auto' ? null : initialDisplaySettings.clusterMode === 'on');
   let filteredMappedCount = $state(0);
   let clusterStartCount = $state(initialDisplaySettings.clusterStartCount);
+  let clusterViewportCount = $state(initialDisplaySettings.clusterViewportCount);
+  let viewportPinsExpanded = $state(false);
+  let viewportBadgesPending = false;
+  let viewportPinCount = $state<number | null>(null);
+  let viewportClustering: ViewportClusteringController | undefined;
   let referenceRadiusKm = $state<number>(DEFAULT_REFERENCE_RADIUS_KM);
   let referenceOpacity = $state(0.22);
   let visibleApproximateCount = $state(0);
@@ -1253,7 +1259,24 @@
   const clusteringEnabled = $derived(clusterEnabledOverride ?? (mode === 'public-release' && (mapMatchesStatus === 'loading' || mapMatchesStatus === 'error')
     ? (appliedNativeClustering ?? false)
     : clusterFilteredPopulation(filteredMappedCount, null, clusterStartCount)));
-  const currentDisplaySettings: MapDisplaySettings = $derived({ clusterMode: debugClusterMode, clusterMaxZoom, clusterStartCount, pinScale });
+  $effect(() => {
+    if (!active || !nativeStyleReady || mode !== 'public-release') return;
+    const instance = map;
+    if (!instance) return;
+    const controller = new ViewportClusteringController(instance, {
+      enabled: () => active && debugClusterMode === 'auto' && clusteringEnabled && mapMatchesStatus !== 'loading' && mapMatchesStatus !== 'error',
+      threshold: () => clusterViewportCount, cutoff: () => clusterMaxZoom,
+      beforeChange: expanding => nativeMotionController?.onDisplayChange(expanding),
+      onChange: (expanded, count) => { if (viewportPinsExpanded !== expanded) { viewportBadgesPending = true; overlapBadgeSignature = ''; } viewportPinsExpanded = expanded; viewportPinCount = count; },
+    });
+    viewportClustering = controller;
+    return () => { controller.dispose(); if (viewportClustering === controller) viewportClustering = undefined; };
+  });
+  $effect(() => {
+    clusterViewportCount; clusterStartCount; clusterEnabledOverride; clusterMaxZoom; mapMatchesStatus; filteredMappedCount;
+    untrack(() => viewportClustering?.refresh(true));
+  });
+  const currentDisplaySettings: MapDisplaySettings = $derived({ clusterMode: debugClusterMode, clusterMaxZoom, clusterStartCount, clusterViewportCount, pinScale });
   let handledDisplaySettingsId = 0;
   $effect(() => { onDisplaySettingsChange?.(currentDisplaySettings); });
   $effect(() => {
@@ -1266,6 +1289,7 @@
     clusterEnabledOverride = next.clusterMode === 'auto' ? null : next.clusterMode === 'on';
     clusterMaxZoom = next.clusterMaxZoom;
     clusterStartCount = next.clusterStartCount;
+    clusterViewportCount = next.clusterViewportCount;
     pinScale = next.pinScale;
     if (cutoffChanged || wasClustering !== clusteringEnabled) scheduleClusterSettings();
     updateVisualSettings();
@@ -1279,6 +1303,8 @@
     { label: 'Matching mapped IDs', value: `${searchDiagnostics?.matchesStatus ?? mapMatchesStatus} · ${searchDiagnostics?.matchingMappedCount ?? mapMatchingIds?.length ?? 'No mask'}` },
     { label: 'Spatial scope', value: searchDiagnostics?.scope ?? searchScope?.kind ?? 'None' },
     { label: 'Filtered / loaded mapped', value: `${filteredMappedCount.toLocaleString()} / ${nativeRepresentedCount.toLocaleString()}` },
+    { label: 'Pins in current view', value: viewportPinCount === null ? 'Not sampled' : viewportPinCount > clusterViewportCount ? `More than ${clusterViewportCount}` : String(viewportPinCount) },
+    { label: 'Viewport expansion', value: viewportPinsExpanded ? 'Individual pins' : clusterViewportCount === 0 ? 'Disabled' : 'Clustered or zoom cutoff' },
     { label: 'Clustering', value: `${debugClusterMode} · ${clusteringEnabled ? 'on' : 'off'} · threshold ${clusterStartCount.toLocaleString($language)}` },
     { label: 'Map container / canvas', value: `${debugDimensions.width} × ${debugDimensions.height} / ${debugDimensions.canvasWidth} × ${debugDimensions.canvasHeight}` },
     { label: 'Zoom / bearing / pitch', value: `${mapState.viewport.zoom.toFixed(2)} / ${(mapState.viewport.bearing ?? 0).toFixed(1)}° / ${cameraPitch.toFixed(1)}°` },
@@ -1343,7 +1369,7 @@
   function resetTemporarySettings() {
     statusTracker?.resetAnimation();
     clusterRadius = DEFAULT_CLUSTER_RADIUS; clusterMaxZoom = DEFAULT_CLUSTER_MAX_ZOOM;
-    clusterStartCount = CLUSTERING_POPULATION_THRESHOLD; clusterEnabledOverride = null;
+    clusterStartCount = CLUSTERING_POPULATION_THRESHOLD; clusterViewportCount = 1000; clusterEnabledOverride = null;
     referenceRadiusKm = DEFAULT_REFERENCE_RADIUS_KM; referenceOpacity = 0.22; coordinateRadius = 6.5;
     pinScale = DEFAULT_FACILITY_PIN_SCALE; showReferenceLabels = false; useV1Pins = true; clusterZoomDuration = defaultClusterZoomDuration; clusterRebuildDebounce = 150;
     clusterMotionDuration = DEFAULT_CLUSTER_MOTION_MS; clusterMotionLimit = DEFAULT_CLUSTER_MOTION_LIMIT; clusterMotionIdleDelay = DEFAULT_CLUSTER_IDLE_MS;
@@ -1402,6 +1428,7 @@
     }
   }
   function restoreNativeProjection(instance: MapLibreMap, data: JsonMapCollection): void {
+    viewportClustering?.invalidate();
     nativeMotionController?.invalidate();
     invalidateOverlap(); visibleNativeCollection = data;
     filteredMappedCount = representedMappedCount(data);
@@ -2493,6 +2520,7 @@
     });
     instance.on("sourcedata", (event: any) => {
       if (event?.sourceId === 'locations' || event?.sourceId === OVERLAP_BADGE_SOURCE) nativeMotionController?.onSourceReady();
+      if (viewportBadgesPending && event?.sourceId === 'locations' && instance.isSourceLoaded('locations')) { viewportBadgesPending = false; refreshOverlapBadges(instance); }
       if (event?.sourceId === OVERLAP_BADGE_SOURCE || event?.sourceId === 'locations') overlapKeyboardNeedsRefresh = true;
       if (event?.sourceId === TERRAIN_SOURCE_ID) settlePendingSelectionFocus();
       if (isNativeMap() && event?.sourceId === "locations" &&
@@ -2795,13 +2823,13 @@
   <MapDebugPanel
       session={debugSession} renderer={debugRenderer}
       errors={[mapError && 'Map request failed', mapMatchesError && 'Matching pins request failed', basemapError && 'Basemap request failed', terrainError && 'Terrain unavailable', clusterSettingsError, pinModeError, mvtError && 'Tile request failed'].filter(Boolean)}
-      clusterMode={debugClusterMode} {clusterRadius} {clusterMaxZoom} clusterDuration={clusterZoomDuration} {clusterMotionDuration} {clusterMotionLimit} {clusterMotionIdleDelay} {clusterMotionCooldown} rebuildDelay={clusterRebuildDebounce}
+      clusterMode={debugClusterMode} {clusterStartCount} {clusterViewportCount} {clusterRadius} {clusterMaxZoom} clusterDuration={clusterZoomDuration} {clusterMotionDuration} {clusterMotionLimit} {clusterMotionIdleDelay} {clusterMotionCooldown} rebuildDelay={clusterRebuildDebounce}
       {pinScale} usePins={useV1Pins} {coordinateRadius} privateReferences={isRealPreview() && !usingMvt}
       referenceRadius={referenceRadiusKm} {referenceOpacity} referenceLabels={showReferenceLabels}
       layout={layoutTuning} publicMap={mode === "public-release"} snapshot={diagnosticSnapshot} onclose={close}
       {cacheTuning} tileFadeUnavailable={terrainEnabled} oncache={updateCacheTuning} onresetcaches={resetCacheTuning} onclearindex={clearBuiltIndex} oncleartiles={clearViewedTiles}
       {worldTuning} onworld={updateWorldTuning} onclearworld={clearWorldCache}
-      oncluster={(key, value) => { if (key === 'mode') clusterEnabledOverride = value === 'auto' ? null : value === 'on'; else if (key === 'radius') clusterRadius = Number(value); else clusterMaxZoom = Number(value); scheduleClusterSettings(); }}
+      oncluster={(key, value) => { if (key === 'mode') clusterEnabledOverride = value === 'auto' ? null : value === 'on'; else if (key === 'radius') clusterRadius = Number(value); else if (key === 'start') clusterStartCount = Number(value); else if (key === 'viewport') { clusterViewportCount = Number(value); viewportClustering?.refresh(true); return; } else clusterMaxZoom = Number(value); scheduleClusterSettings(); }}
       onvisual={(key, value) => { if (key === 'pinScale') pinScale = Number(value); else if (key === 'coordinateRadius') coordinateRadius = Number(value); else if (key === 'referenceRadius') referenceRadiusKm = Number(value); else if (key === 'referenceOpacity') referenceOpacity = Number(value); else showReferenceLabels = Boolean(value); updateVisualSettings(); }}
       oninteraction={(key, value) => { nativeMotionController?.cancel(); if (key === 'duration') clusterZoomDuration = value; else if (key === 'motionDuration') clusterMotionDuration = value; else if (key === 'motionLimit') clusterMotionLimit = value; else if (key === 'motionIdleDelay') clusterMotionIdleDelay = value; else if (key === 'motionCooldown') clusterMotionCooldown = value; else clusterRebuildDebounce = value; }}
       onlayout={value => onLayoutTuningChange?.(value)} onreset={resetTemporarySettings} onclearcache={clearProjectionCache}

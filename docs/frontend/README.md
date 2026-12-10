@@ -264,9 +264,19 @@ API schemas own supported fields. They are not additional roadmaps.
   results and facility panels. Preserve all other category colors, category
   meanings and precision cues.
 - Default cluster radius is 50 px and the camera-zoom cutoff is 9.0. Preserve
-  explicit debug overrides. Start clustering at sets the minimum number of
-  matching mapped facilities in Automatic mode and defaults to 3,000. Panning does not
-  toggle clustering or rebuild the index. Clusters group geographically, not into a
+  explicit debug overrides. **Total matching facilities** sets the minimum
+  matching mapped population for Automatic clustering (default 3,000).
+  **Pins in current view** additionally expands sparse views (default 1,000;
+  range 0–3,000, with 0 disabling this rule). Count coordinate points projected
+  inside the map canvas; pin artwork extending past an edge does not affect it.
+  A shared-location badge or weighted approximate reference counts once, and
+  each visible wrapped-world copy counts separately. Manual On/Off takes
+  priority; the zoom cutoff still expands pins independently.
+  Panning can change viewport expansion without resetting the zoom quiet timer.
+  Bounded worker queries reuse the original leaf KD tree, with a small buffered
+  display index in the same source. Camera movement never rebuilds or replaces
+  the complete hierarchy or its protected persistent snapshot. Incomplete dense
+  queries retain clustering. Clusters group geographically, not into a
   visible square grid. Exact and approximate records participate in clustering;
   do not make areas disappear between zoom levels or clear valid markers while
   replacement data/index work settles.

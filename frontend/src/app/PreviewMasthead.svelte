@@ -190,12 +190,15 @@
       {@render mapTools?.()}
       {#if mapSettingsAvailable}
       {#if mapDisplaySettings && onmapdisplaychange}
-      {@const startCount = tr('{count} visible pins', $language).replace('{count}', mapDisplaySettings.clusterStartCount.toLocaleString($language))}
+      {@const startCount = mapDisplaySettings.clusterStartCount.toLocaleString($language)}
       <section class="map-display-tools" role="group" aria-label={tr('Map display', $language)}>
         <label for="map-clustering-choice">{tr('Clustering', $language)}</label>
         <select id="map-clustering-choice" disabled={!mapControlsReady} value={mapDisplaySettings.clusterMode} onchange={event => onmapdisplaychange?.({ clusterMode: event.currentTarget.value as MapDisplaySettings['clusterMode'] })}><option value="auto">{tr('Automatic', $language)}</option><option value="on">{tr('On', $language)}</option><option value="off">{tr('Off', $language)}</option></select>
-        <label class="size-label" for="map-cluster-start"><span>{tr('Start clustering at', $language)}</span><output for="map-cluster-start">{startCount}</output></label>
-        <input id="map-cluster-start" type="range" aria-label={tr('Start clustering at', $language)} aria-valuetext={startCount} disabled={!mapControlsReady || mapDisplaySettings.clusterMode !== 'auto'} min="1" max={MAX_CLUSTER_START_COUNT} step="1" value={mapDisplaySettings.clusterStartCount} oninput={event => onmapdisplaychange?.({ clusterStartCount: event.currentTarget.valueAsNumber })} />
+        <label class="size-label" for="map-cluster-start"><span>{tr('Total matching facilities', $language)}</span><output for="map-cluster-start">{startCount}</output></label>
+        <input id="map-cluster-start" type="range" aria-label={tr('Total matching facilities', $language)} aria-valuetext={startCount} disabled={!mapControlsReady || mapDisplaySettings.clusterMode !== 'auto'} min="1" max={MAX_CLUSTER_START_COUNT} step="1" value={mapDisplaySettings.clusterStartCount} oninput={event => onmapdisplaychange?.({ clusterStartCount: event.currentTarget.valueAsNumber })} />
+        <label class="size-label" for="map-cluster-viewport"><span>{tr('Pins in current view', $language)}</span><output for="map-cluster-viewport">{mapDisplaySettings.clusterViewportCount === 0 ? tr('Off', $language) : mapDisplaySettings.clusterViewportCount.toLocaleString($language)}</output></label>
+        <input id="map-cluster-viewport" type="range" aria-label={tr('Pins in current view', $language)} aria-describedby="map-cluster-viewport-help" disabled={!mapControlsReady || mapDisplaySettings.clusterMode !== 'auto'} min="0" max="3000" step="100" value={mapDisplaySettings.clusterViewportCount} oninput={event => onmapdisplaychange?.({ clusterViewportCount: event.currentTarget.valueAsNumber })} />
+        <p id="map-cluster-viewport-help">{tr('Show individual pins at or below this count. 0 disables this rule.', $language)}</p>
         <label class="size-label" for="map-cluster-cutoff"><span>{tr('Expand clusters at zoom', $language)}</span><output for="map-cluster-cutoff">{mapDisplaySettings.clusterMaxZoom}</output></label>
         <input id="map-cluster-cutoff" type="range" aria-label={tr('Expand clusters at zoom', $language)} disabled={!mapControlsReady || mapDisplaySettings.clusterMode === 'off'} min="4" max="14" step="0.5" value={mapDisplaySettings.clusterMaxZoom} oninput={event => onmapdisplaychange?.({ clusterMaxZoom: event.currentTarget.valueAsNumber })} />
       </section>{/if}

@@ -1967,5 +1967,8 @@
   "Download source": "Pobierz źródło",
   "Download report": "Pobierz raport",
   "Download codebook": "Pobierz słownik kodów",
-  "Download Column E narrative": "Pobierz opis z kolumny E"
+  "Download Column E narrative": "Pobierz opis z kolumny E",
+  "Total matching facilities": "Łączna liczba pasujących obiektów",
+  "Pins in current view": "Znaczniki w bieżącym widoku",
+  "Show individual pins at or below this count. 0 disables this rule.": "Pokazuj pojedyncze znaczniki do tej liczby włącznie. 0 wyłącza tę regułę."
 }

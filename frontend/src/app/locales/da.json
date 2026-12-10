@@ -1967,5 +1967,8 @@
   "Download source": "Download kilde",
   "Download report": "Download rapport",
   "Download codebook": "Download kodebog",
-  "Download Column E narrative": "Download redegørelse fra kolonne E"
+  "Download Column E narrative": "Download redegørelse fra kolonne E",
+  "Total matching facilities": "Matchende anlæg i alt",
+  "Pins in current view": "Markører i det aktuelle kortudsnit",
+  "Show individual pins at or below this count. 0 disables this rule.": "Vis enkelte markører op til dette antal. 0 deaktiverer denne regel."
 }

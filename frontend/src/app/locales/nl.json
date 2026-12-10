@@ -1967,5 +1967,8 @@
   "Download source": "Bron downloaden",
   "Download report": "Rapport downloaden",
   "Download codebook": "Codeboek downloaden",
-  "Download Column E narrative": "Toelichting bij kolom E downloaden"
+  "Download Column E narrative": "Toelichting bij kolom E downloaden",
+  "Total matching facilities": "Totaal aantal overeenkomende locaties",
+  "Pins in current view": "Pins in de huidige kaartweergave",
+  "Show individual pins at or below this count. 0 disables this rule.": "Toon afzonderlijke pins tot en met dit aantal. 0 schakelt deze regel uit."
 }

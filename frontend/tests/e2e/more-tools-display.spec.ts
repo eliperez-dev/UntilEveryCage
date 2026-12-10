@@ -24,7 +24,7 @@ test('Settings updates the renderer and keeps the inline debug controls in sync'
   const icons = menu.locator('.map-tool-settings').getByRole('slider', { name: 'Icon size', exact: true });
   const mode = menu.getByLabel('Clustering', { exact: true });
   const cutoff = menu.getByRole('slider', { name: 'Expand clusters at zoom' });
-  const start = menu.getByRole('slider', { name: 'Start clustering at', exact: true });
+  const start = menu.getByRole('slider', { name: 'Total matching facilities', exact: true });
   await expect(icons).toHaveValue(String(DEFAULT_FACILITY_PIN_SCALE));
   await expect(cutoff).toHaveValue('9');
   await start.fill('1500');

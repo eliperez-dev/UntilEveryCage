@@ -1967,5 +1967,8 @@
   "Download source": "Télécharger la source",
   "Download report": "Télécharger le rapport",
   "Download codebook": "Télécharger le dictionnaire des codes",
-  "Download Column E narrative": "Télécharger le récit de la colonne E"
+  "Download Column E narrative": "Télécharger le récit de la colonne E",
+  "Total matching facilities": "Nombre total d’établissements correspondants",
+  "Pins in current view": "Repères dans la vue actuelle",
+  "Show individual pins at or below this count. 0 disables this rule.": "Afficher les repères individuels jusqu’à ce nombre. 0 désactive cette règle."
 }

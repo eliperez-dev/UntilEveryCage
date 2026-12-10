@@ -4,17 +4,17 @@
   import { MAP_STATUS_CONTEXT, type MapStatus } from '../../map/status';
   import { language, tr } from '../../app/language';
   import type { CacheTuning, DebugMetric, LayoutTuning, WorldCacheTuning } from './mapDebug';
-  let { session, renderer, errors = [], clusterMode, clusterRadius, clusterMaxZoom, clusterDuration, clusterMotionDuration, clusterMotionLimit, clusterMotionIdleDelay, clusterMotionCooldown, rebuildDelay,
+  let { session, renderer, errors = [], clusterMode, clusterStartCount, clusterViewportCount, clusterRadius, clusterMaxZoom, clusterDuration, clusterMotionDuration, clusterMotionLimit, clusterMotionIdleDelay, clusterMotionCooldown, rebuildDelay,
     pinScale, usePins, coordinateRadius, privateReferences = false, referenceRadius, referenceOpacity, referenceLabels,
     layout, publicMap = false, snapshot, onclose, oncluster, onvisual, oninteraction, onlayout, onreset, onclearcache,
     cacheTuning, tileFadeUnavailable = false, oncache, onresetcaches, onclearindex, oncleartiles, worldTuning, onworld, onclearworld
   }: {
     session: readonly DebugMetric[]; renderer: readonly DebugMetric[]; errors?: readonly string[];
-    clusterMode: 'auto' | 'on' | 'off'; clusterRadius: number; clusterMaxZoom: number; clusterDuration: number; clusterMotionDuration: number; clusterMotionLimit: number; clusterMotionIdleDelay: number; clusterMotionCooldown: number; rebuildDelay: number;
+    clusterMode: 'auto' | 'on' | 'off'; clusterStartCount: number; clusterViewportCount: number; clusterRadius: number; clusterMaxZoom: number; clusterDuration: number; clusterMotionDuration: number; clusterMotionLimit: number; clusterMotionIdleDelay: number; clusterMotionCooldown: number; rebuildDelay: number;
     pinScale: number; usePins: boolean; coordinateRadius: number; privateReferences?: boolean;
     referenceRadius: number; referenceOpacity: number; referenceLabels: boolean;
     layout: LayoutTuning; publicMap?: boolean; snapshot: unknown; onclose(): void;
-    oncluster(key: 'mode' | 'radius' | 'cutoff', value: string | number): void;
+    oncluster(key: 'mode' | 'radius' | 'cutoff' | 'start' | 'viewport', value: string | number): void;
     onvisual(key: 'pinScale' | 'coordinateRadius' | 'referenceRadius' | 'referenceOpacity' | 'referenceLabels', value: number | boolean): void;
     oninteraction(key: 'duration' | 'debounce' | 'motionDuration' | 'motionLimit' | 'motionIdleDelay' | 'motionCooldown', value: number): void;
     onlayout(value: LayoutTuning): void; onreset(): void; onclearcache(): void;
@@ -98,6 +98,8 @@
   <details><summary>{tr('Map tuning', $language)}</summary>
     <fieldset><legend>Clustering</legend>
       <label for="cluster-mode">Mode<select id="cluster-mode" value={clusterMode} onchange={e => oncluster('mode', e.currentTarget.value)}><option value="auto">{tr('Automatic', $language)}</option><option value="on">{tr('On', $language)}</option><option value="off">{tr('Off', $language)}</option></select></label>
+      <label for="cluster-start">{tr('Total matching facilities', $language)}<output>{clusterStartCount}</output></label><input id="cluster-start" type="range" min="1" max="10000" step="1" disabled={clusterMode !== 'auto'} value={clusterStartCount} oninput={e => oncluster('start', e.currentTarget.valueAsNumber)} />
+      <label for="cluster-viewport">{tr('Pins in current view', $language)}<output>{clusterViewportCount === 0 ? tr('Off', $language) : clusterViewportCount}</output></label><input id="cluster-viewport" type="range" min="0" max="3000" step="100" disabled={clusterMode !== 'auto'} value={clusterViewportCount} oninput={e => oncluster('viewport', e.currentTarget.valueAsNumber)} />
       <label for="cluster-radius">Radius<output>{clusterRadius} px</output></label><input id="cluster-radius" type="range" min="15" max="100" step="5" value={clusterRadius} oninput={e => oncluster('radius', Number(e.currentTarget.value))} />
       <label for="cluster-max-zoom">Cutoff<output>{clusterMaxZoom.toFixed(1)} zoom</output></label><input id="cluster-max-zoom" type="range" min="4" max="14" step="0.5" value={clusterMaxZoom} oninput={e => oncluster('cutoff', Number(e.currentTarget.value))} />
     </fieldset>

@@ -49,9 +49,9 @@ for (const width of [320, 1440]) test(`Settings controls the basemap at ${width}
   const switchZoom = page.getByRole('slider', { name: 'Switch to satellite at zoom level', exact: true });
   await expect(style).toHaveValue('automatic');
   await expect(switchZoom).toHaveValue('9');
-  const start = page.getByRole('slider', { name: 'Start clustering at', exact: true });
+  const start = page.getByRole('slider', { name: 'Total matching facilities', exact: true });
   await expect(start).toHaveValue('3000');
-  await expect(start).toHaveAttribute('aria-valuetext', '3,000 visible pins');
+  await expect(start).toHaveAttribute('aria-valuetext', '3,000');
   if (width === 1440) {
     const isClustering = () => page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getSource('locations').getClusterOptions().cluster);
     await start.fill('2');

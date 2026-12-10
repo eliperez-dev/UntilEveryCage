@@ -1967,5 +1967,8 @@
   "Download source": "下载来源文件",
   "Download report": "下载报告",
   "Download codebook": "下载代码说明",
-  "Download Column E narrative": "下载 E 栏说明"
+  "Download Column E narrative": "下载 E 栏说明",
+  "Total matching facilities": "匹配设施总数",
+  "Pins in current view": "当前视图中的标记",
+  "Show individual pins at or below this count. 0 disables this rule.": "不超过此数量时显示单独标记。设为 0 可禁用此规则。"
 }

@@ -1,3 +1,4 @@
+import { installNativeViewportIndex, queryNativeViewport, setNativeViewport, validViewportRequest, NATIVE_VIEWPORT_PORT, type ViewportRequest } from './nativeViewportIndex';
 import NativeWorker from 'maplibre-gl/dist/maplibre-gl-worker.mjs';
 import { decodePublicMapTransport } from './publicMapSourceTransport';
 import { exportClusterIndex, restoreClusterIndex } from './clusterIndexCodec';
@@ -13,7 +14,8 @@ type Parameters = {
 };
 type Source = {
   _geoJSONIndex: Index;
-  getClusterChildren(parameters: { clusterId: number; uecMotionLineage?: NativeLineageRequest; uecMotionCheckpoint?: CheckpointRequest }): unknown;
+  tileState?: { clearLoaded(): void };
+  getClusterChildren(parameters: { clusterId: number; uecMotionLineage?: NativeLineageRequest; uecMotionCheckpoint?: CheckpointRequest; uecViewport?: ViewportRequest }): unknown;
   _createGeoJSONIndex(data: unknown, parameters: Parameters): Index;
   loadAndProcessGeoJSON(parameters: Parameters, controller: AbortController): Promise<unknown>;
   removeSource(parameters: unknown): Promise<void>;
@@ -54,6 +56,17 @@ if (typeof originalGetSource === 'function') {
       lineagePorts.add(this);
       this.self.addEventListener('message', event => {
         const value = event.data, port = event.ports[0];
+        const viewport = value?.command === NATIVE_VIEWPORT_PORT;
+        if (viewport && port) {
+          try {
+            const target = this.workerSources?.[String(value.mapId)]?.geojson?.locations;
+            if (!target || !validViewportRequest(value.request)) { port.postMessage(null); return; }
+            const result = value.request.action === 'query' ? queryNativeViewport(target._geoJSONIndex, value.request) : setNativeViewport(target._geoJSONIndex, value.request);
+            if (value.request.action === 'display' && result === true) target.tileState?.clearLoaded();
+            port.postMessage(result);
+          } catch { port.postMessage(null); } finally { port.close(); }
+          return;
+        }
         const checkpoint = value?.command === NATIVE_CHECKPOINT_PORT;
         if ((!checkpoint && value?.command !== NATIVE_LINEAGE_PORT) || !port) return;
         try {
@@ -68,6 +81,11 @@ if (typeof originalGetSource === 'function') {
     }
     const originalChildren = source.getClusterChildren;
     source.getClusterChildren = function(parameters) {
+      if (parameters.uecViewport) {
+        const result = parameters.uecViewport.action === 'query' ? queryNativeViewport(this._geoJSONIndex, parameters.uecViewport) : setNativeViewport(this._geoJSONIndex, parameters.uecViewport);
+        if (parameters.uecViewport.action === 'display' && result === true) this.tileState?.clearLoaded();
+        return result;
+      }
       if (parameters.uecMotionCheckpoint) return nativeCheckpointScene(this._geoJSONIndex, parameters.uecMotionCheckpoint);
       if (parameters.uecMotionLineage) return matchNativeClusterLineage(this._geoJSONIndex, parameters.uecMotionLineage);
       return originalChildren.call(this, parameters);
@@ -79,9 +97,9 @@ if (typeof originalGetSource === 'function') {
       if (restorations.has(parameters)) {
         const restored = restorations.get(parameters)!;
         restorations.delete(parameters);
-        return installNativeClusterMetadata(restored);
+        return installNativeClusterMetadata(installNativeViewportIndex(restored));
       }
-      return installNativeClusterMetadata(originalFactory.call(this, data, parameters));
+      return installNativeClusterMetadata(installNativeViewportIndex(originalFactory.call(this, data, parameters)));
     };
     let publicData: Parameters['data'];
     let loadGeneration = 0;

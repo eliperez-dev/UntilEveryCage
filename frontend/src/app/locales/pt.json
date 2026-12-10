@@ -1967,5 +1967,8 @@
   "Download source": "Baixar fonte",
   "Download report": "Baixar relatório",
   "Download codebook": "Baixar dicionário de códigos",
-  "Download Column E narrative": "Baixar descrição da coluna E"
+  "Download Column E narrative": "Baixar descrição da coluna E",
+  "Total matching facilities": "Total de instalações correspondentes",
+  "Pins in current view": "Marcadores na visualização atual",
+  "Show individual pins at or below this count. 0 disables this rule.": "Mostrar marcadores individuais até esta quantidade. 0 desativa esta regra."
 }

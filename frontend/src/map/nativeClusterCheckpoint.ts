@@ -1,5 +1,6 @@
 import type { GeoJSONSource } from 'maplibre-gl';
 import { nativeClusterNodeParents } from './nativeClusterMetadata';
+import { nativeViewportExpanded } from './nativeViewportIndex';
 
 export const NATIVE_CHECKPOINT_PORT = 'uec-native-checkpoint-v1';
 export type CheckpointRequest = { bounds: [number, number, number, number]; zoom: number; limit: number };
@@ -36,7 +37,8 @@ export function nativeCheckpointScene(index: unknown, request: CheckpointRequest
   const fields = (index as { tileIndex?: Fields } | undefined)?.tileIndex;
   if (!fields || !fields.options || ![6, 7].includes(fields.stride) || !Array.isArray(fields.points)
     || !Array.isArray(fields.trees) || !Array.isArray(fields.clusterProps)) return null;
-  const zoom = Math.max(fields.options.minZoom, Math.min(Math.floor(request.zoom), fields.options.maxZoom + 1));
+  const zoom = nativeViewportExpanded(index) ? fields.options.maxZoom + 1
+    : Math.max(fields.options.minZoom, Math.min(Math.floor(request.zoom), fields.options.maxZoom + 1));
   const tree = fields.trees[zoom]; if (!tree || typeof tree.range !== 'function') return null;
   const [west, south, east, north] = request.bounds;
   const left = longitude(west), right = east === 180 ? 180 : longitude(east);

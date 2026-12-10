@@ -1967,5 +1967,8 @@
   "Download source": "Quelle herunterladen",
   "Download report": "Bericht herunterladen",
   "Download codebook": "Schlüsselverzeichnis herunterladen",
-  "Download Column E narrative": "Beschreibung in Spalte E herunterladen"
+  "Download Column E narrative": "Beschreibung in Spalte E herunterladen",
+  "Total matching facilities": "Passende Einrichtungen insgesamt",
+  "Pins in current view": "Pins im aktuellen Kartenausschnitt",
+  "Show individual pins at or below this count. 0 disables this rule.": "Bis zu dieser Anzahl einzelne Pins anzeigen. 0 deaktiviert diese Regel."
 }

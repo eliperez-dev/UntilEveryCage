@@ -122,6 +122,7 @@ export class NativeClusterMotionController {
   private zoom = 0;
   private lastCameraZoom = 0;
   private direction: number | undefined;
+  private displayDirection: 'split' | 'merge' | undefined;
   private images = new Map<string, { canvas: HTMLCanvasElement; pixelRatio: number }>();
   private pinSprites = new Map<string, { canvas: HTMLCanvasElement; left: number; top: number; width: number; height: number }>();
   private projected = new Map<string, { x: number; y: number }>();
@@ -186,7 +187,16 @@ export class NativeClusterMotionController {
     this.report(this.motion ? 'playing' : 'holding'); this.canvas?.setAttribute('data-phase', this.motion ? 'moving' : 'holding');
   }
 
+  onDisplayChange(expanding: boolean): void {
+    this.onZoomStart();
+    if (this.armed) {
+      this.zoom = this.options.getMap()?.getZoom() ?? this.zoom;
+      this.displayDirection = expanding ? 'split' : 'merge';
+    }
+  }
+
   onZoomStart(): void {
+    this.displayDirection = undefined;
     this.projected.clear(); this.frameScales.clear();
     this.handoff?.finish();
     if (this.motion && this.after && this.allowed()) {
@@ -305,7 +315,7 @@ export class NativeClusterMotionController {
       if (this.idleTimer === undefined) this.idleTimer = setTimeout(() => { this.idleTimer = undefined; this.onRender('timer'); }, remaining);
       return;
     }
-    if (map.isMoving()) {
+    if (map.isMoving() && !this.displayDirection) {
       // A pan may keep loading new native tiles. Read the existing hierarchy
       // directly so that source placement cannot turn pan motion into a wait.
       this.beginTransition(after, map.getZoom(), false, true); return;
@@ -324,7 +334,7 @@ export class NativeClusterMotionController {
       return;
     }
     clearTimeout(this.settleTimeout); this.settleTimeout = undefined;
-    if (Math.abs(map.getZoom() - this.zoom) < 0.01) {
+    if (!this.displayDirection && Math.abs(map.getZoom() - this.zoom) < 0.01) {
       if (!map.isZooming()) this.revealSnapshot();
       return;
     }
@@ -349,7 +359,8 @@ export class NativeClusterMotionController {
   private beginTransition(after: Map<string, Node>, sceneZoom: number, checkpoint = false, queryIndex = false): void {
     const before = this.before; if (!before) return;
     if (before.size > this.markLimit() || after.size > this.markLimit()) { this.cancel(false, 'density-limit'); return; }
-    const direction = sceneZoom > this.zoom ? 'split' : 'merge';
+    const direction = this.displayDirection ?? (sceneZoom > this.zoom ? 'split' : 'merge');
+    this.displayDirection = undefined;
     this.pending = true;
     this.checkpointTarget = checkpoint ? sceneZoom : undefined;
     this.report('pairing');
@@ -440,7 +451,7 @@ export class NativeClusterMotionController {
     clearTimeout(this.settleTimeout); this.settleTimeout = undefined; this.after = undefined;
     clearTimeout(this.idleTimer); this.idleTimer = undefined; this.settledAt = undefined;
     this.placementStartedAt = undefined; this.placementSignature = undefined;
-    this.direction = undefined; this.footprint = undefined;
+    this.direction = undefined; this.displayDirection = undefined; this.footprint = undefined;
     this.heldAncestors.clear();
     this.projected.clear(); this.frameScales.clear();
     this.motion = undefined;

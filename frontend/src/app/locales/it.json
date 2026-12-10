@@ -1967,5 +1967,8 @@
   "Download source": "Scarica la fonte",
   "Download report": "Scarica il rapporto",
   "Download codebook": "Scarica il manuale dei codici",
-  "Download Column E narrative": "Scarica la descrizione della colonna E"
+  "Download Column E narrative": "Scarica la descrizione della colonna E",
+  "Total matching facilities": "Totale degli stabilimenti corrispondenti",
+  "Pins in current view": "Segnaposto nella vista attuale",
+  "Show individual pins at or below this count. 0 disables this rule.": "Mostra segnaposto singoli fino a questo numero. 0 disattiva questa regola."
 }
