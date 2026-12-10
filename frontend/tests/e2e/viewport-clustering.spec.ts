@@ -72,7 +72,7 @@ test('a shared-location badge remains one pin below the zoom cutoff and remains 
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
     return map.queryRenderedFeatures({ layers: ['public-pin-stack-count'] }).some((f: any) => f.properties.count === 900);
   })).toBe(true);
-  expect(await scene(page)).toMatchObject({ clusters: 0, pins: 1, clusteredIndex: true });
+  await expect.poll(() => scene(page)).toMatchObject({ clusters: 0, pins: 1, clusteredIndex: true });
   await page.evaluate(() => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__, point = map.project([5, 45]);
     map.fire('click', { point: { x: point.x, y: point.y - 13 }, lngLat: map.getCenter(), originalEvent: new MouseEvent('click') });
