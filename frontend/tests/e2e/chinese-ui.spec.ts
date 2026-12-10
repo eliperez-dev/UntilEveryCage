@@ -34,7 +34,7 @@ async function chinese(page:Page){
 test('Chinese persists across pages and reload, with readable phone forms',async({page},info)=>{
   await page.setViewportSize({width:320,height:760});
   const submissions=await setup(page);await page.goto('./');await chinese(page);
-  await expect(page.locator('.hero h1')).toContainText(zh['See where animals are used.']);
+  await expect(page.locator('.hero h1')).toContainText(zh['See the animal agriculture industry for yourself.']);
   await page.reload();await expect(page.locator('html')).toHaveAttribute('lang','zh-Hans');
   await page.locator('.masthead nav').getByRole('link',{name:zh.About,exact:true}).click();
   await page.locator('.about-tabs').getByRole('link',{name:zh.FAQ,exact:true}).click();

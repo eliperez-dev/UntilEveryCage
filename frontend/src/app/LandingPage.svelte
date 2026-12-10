@@ -116,8 +116,8 @@
   <main id="landing-content" tabindex="-1">
     <section class="hero" aria-labelledby="landing-title">
       <div class="hero-copy">
-        <h1 id="landing-title">{tr('See where animals are used.', $language)}<br />{tr('Follow the evidence.', $language)}</h1>
-        <p>{tr('Explore public records on farms, slaughterhouses, processing plants, and animal research facilities.', $language)}</p>
+        <h1 id="landing-title">{tr('See the animal agriculture industry for yourself.', $language)}</h1>
+        <p>{tr('Find farms, slaughterhouses, processing plants, and animal research facilities. See what the public records say.', $language)}</p>
         <div class="hero-actions">
           <a class="action" href={mapHref}>{tr('Open the map', $language)} {@render arrow()}</a>
           <a class="data-action" href={serializeRoute({ kind: 'downloads', returnMapHref: mapHref })}>{tr('Download data', $language)} {@render arrow()}</a>
@@ -182,9 +182,9 @@
     {/if}
     <section class="landing-about" aria-labelledby="landing-about-title">
       <h2 id="landing-about-title">{tr('Why we built this', $language)}</h2>
-      <p>{tr('Until Every Cage is Empty is an open-source map for activists and researchers. We want people to see how the animal-use industry works and have the tools to investigate it for themselves.', $language)}</p>
+      <p>{tr('Government records on animal agriculture are often scattered across agencies and hard to find. We put them on one open-source map so anyone can see where the industry operates.', $language)}</p>
       <div class="about-actions">
-        <p>{tr('Find facilities by place, check the evidence behind a record, and contribute what you find. We link to sources wherever we can and show where the evidence has gaps.', $language)}</p>
+        <p>{tr('Built for activists and researchers, open to everyone. Find facilities near you, check the original sources, and contribute what you uncover.', $language)}</p>
         <a href="https://github.com/eliperez-dev/UntilEveryCage" target="_blank" rel="noreferrer">{tr('Source code', $language)} {@render arrow()}</a>
       </div>
     </section>

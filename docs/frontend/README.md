@@ -69,8 +69,9 @@ API schemas own supported fields. They are not additional roadmaps.
   facility requests until the visitor opens a record. The carousel provides
   Pause and Next, pauses offscreen or during interaction, and respects reduced
   motion. The landing page leaves the four shared destinations inactive.
-  A short section describes who the map is for, what visitors can do, and how
-  the project keeps its evidence traceable. Compact coverage totals and activity
+  The headline is “See the animal agriculture industry for yourself.” A short
+  section explains how an open-source map makes scattered government records
+  easier to find, investigate, and build on. Compact coverage totals and activity
   filters lead into an uncropped collage of individual pins in North America,
   Europe, and Oceania and municipality references in South America.
   Use the shared system sans-serif across the public site.
