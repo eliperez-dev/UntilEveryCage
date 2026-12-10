@@ -417,6 +417,27 @@ describe('newly exposed regions', () => {
     expect(controller.motion).toBeUndefined(); expect(controller.before.get(parent.key)).toBe(parent); expect(controller.armed).toBe(true);
     controller.cancel(true);
   });
+  it.each([true, false])('animates a viewport display change during a pan without consulting a different hierarchy (%s)', async expanding => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(200);
+    try {
+      const map = { getZoom: () => 6, isZooming: () => false, isMoving: () => true, isSourceLoaded: () => true,
+        getSource: () => ({}), triggerRepaint: vi.fn() };
+      const controller = new NativeClusterMotionController({ getMap: () => map as any, reducedMotion: () => false,
+        enabled: () => true, duration: () => 300, limit: () => 1200 }) as any;
+      const parent = { key: 'c:parent', id: 1, coordinates: [0, 0], properties: { cluster_id: 1 }, ancestors: [] };
+      const child = { key: 'p:child', id: 'child', coordinates: [0, 0], properties: {}, ancestors: [parent.key] };
+      controller.before = new Map([[expanding ? parent.key : child.key, expanding ? parent : child]]);
+      controller.capture = () => new Map([[expanding ? child.key : parent.key, expanding ? child : parent]]);
+      controller.onZoomStart = () => { controller.armed = true; };
+      controller.draw = vi.fn(); controller.mask = vi.fn(); controller.applyMask = vi.fn(); controller.readScene = vi.fn();
+      controller.heldAncestors = new Set([parent.key]);
+      controller.onDisplayChange(expanding); controller.settledAt = 0;
+      controller.onRender('before'); controller.onRender('before');
+      await Promise.resolve(); await Promise.resolve();
+      expect(controller.readScene).not.toHaveBeenCalled();
+      expect(controller.motion.direction).toBe(expanding ? 'split' : 'merge');
+    } finally { clock.mockRestore(); }
+  });
   it('keeps the zoom quiet timer and a pending scene read alive through continued panning', async () => {
     let now = 0, zoom = 9;
     const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);

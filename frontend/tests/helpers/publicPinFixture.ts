@@ -35,6 +35,6 @@ export async function installPublicPinFixture(page: Page, count: number, labelDe
   });
   await page.goto(`./#/map?release_id=${release}&lat=45&lon=5&z=12`);
   await page.waitForFunction(() => { const m = (window as any).__UEC_LOCAL_PREVIEW_MAP__; return m?.getLayer('v1-source-pins') && m.isSourceLoaded('locations') && !m.isMoving(); }, undefined, { timeout: 30000 }).catch(async error => { console.log('Synthetic map startup:', await page.locator('body').innerText(), await page.evaluate(() => ({ map: !!(window as any).__UEC_LOCAL_PREVIEW_MAP__, href: location.href }))); throw error; });
-  await expect.poll(() => page.evaluate(() => { const m = (window as any).__UEC_LOCAL_PREVIEW_MAP__; return m.queryRenderedFeatures({ layers: ['v1-source-pins', 'approx-reference-pins', 'public-pin-stack-count'].filter(id => m.getLayer(id)) }).length; })).toBeGreaterThan(0);
+  await expect.poll(() => page.evaluate(() => { const m = (window as any).__UEC_LOCAL_PREVIEW_MAP__; return m.queryRenderedFeatures({ layers: ['v1-source-pins', 'approx-reference-pins', 'public-pin-stack-count'].filter(id => m.getLayer(id)) }).length; }), { timeout: 15000 }).toBeGreaterThan(0);
   return state;
 }

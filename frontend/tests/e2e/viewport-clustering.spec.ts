@@ -1,7 +1,10 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect as baseExpect, test, type Page } from '@playwright/test';
 import { installPublicPinFixture } from '../helpers/publicPinFixture';
 
-test.setTimeout(60000);
+// Software-rendered WebKit needs additional native placement time. Exact counts
+// and the no-rebuild assertions remain the same across browsers.
+const expect = baseExpect.configure({ timeout: 15000 });
+test.setTimeout(90000);
 async function scene(page: Page) {
   return page.evaluate(() => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
