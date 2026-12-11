@@ -2,7 +2,7 @@
   import MapControlIcon from '../../../map/MapControlIcon.svelte';
   import MapStatusStack from '../../../map/MapStatusStack.svelte';
   import MapTip from '../../../map/MapTip.svelte';
-  import { completeMapTip, mapTipsStorageKey, readMapTips, resetMapTips, type MapTipId } from '../../../map/mapTips';
+  import { completeMapTip, MAP_TIPS_ENABLED, mapTipsStorageKey, readMapTips, resetMapTips, type MapTipId } from '../../../map/mapTips';
   import { MAP_STATUS_CONTEXT, MAP_STATUS_HOSTED, type MapStatus } from '../../../map/status';
   import { getContext } from 'svelte';
   import { tick, untrack, type Snippet } from "svelte";
@@ -236,11 +236,11 @@
   let recordDrawer = $state<(NonNullable<ReturnType<typeof resultBrowseContext>> & { id: string; searchKey: string }) | null>(null);
   let legendOpen = $state(false);
   let headerMenuOpen = $state(false);
-  let completedTips = $state.raw(readMapTips());
+  let completedTips = $state.raw(MAP_TIPS_ENABLED ? readMapTips() : new Set<MapTipId>());
   let tipPinAnchor = $state<{ x: number; y: number } | null>(null);
   let offeredTip = $state<MapTipId | null>(null);
   function finishTip(tip: MapTipId) {
-    if (publicMap && !completedTips.has(tip)) completedTips = completeMapTip(tip, completedTips);
+    if (MAP_TIPS_ENABLED && publicMap && !completedTips.has(tip)) completedTips = completeMapTip(tip, completedTips);
   }
   function syncTipPreference(event: StorageEvent) {
     if (event.key === mapTipsStorageKey) completedTips = readMapTips();
@@ -872,7 +872,7 @@
   let phoneRecordLimit = $state(PUBLIC_SEARCH_PAGE_SIZE);
   $effect(() => { void browseSearchKey; phoneRecordLimit = PUBLIC_SEARCH_PAGE_SIZE; });
   const phoneRecords = $derived(records.slice(0, phoneRecordLimit));
-  const canOfferTips = $derived(active && publicMap && !!publicReleaseIdentity && !headerMenuOpen &&
+  const canOfferTips = $derived(MAP_TIPS_ENABLED && active && publicMap && !!publicReleaseIdentity && !headerMenuOpen &&
     !legendOpen && !recordDrawer && !overlapOpen && !aggregateOpen && !shortQuery);
   const canFindTipPin = $derived(canOfferTips && $mapControlsReady && !searchExpanded && !popupId
     && completedTips.has('legend') && completedTips.has('search') && !completedTips.has('pin'));
@@ -1272,7 +1272,7 @@
 
 </script>
 
-<svelte:window onkeydown={onKeydown} onstorage={syncTipPreference} />
+<svelte:window onkeydown={onKeydown} onstorage={MAP_TIPS_ENABLED ? syncTipPreference : undefined} />
 {#snippet publicFilterChips()}
   {#if retainedFilterCount}
     <section class="active-search-filters" aria-label={tr('Currently Active', $language)}>
@@ -1432,7 +1432,7 @@
   {/if}
 {/snippet}
 <section class="field-view" bind:this={fieldElement}>
-  {#if active}<div class="field-masthead" inert={phoneSearchOpen}><PreviewMasthead privateTools={mode === "real-preview" || mode === "candidate-preview"} publicReleaseLabel={mode === "candidate-preview" ? $candidatePreviewLabel : publicReleaseLabel(publicMapMeta?.releaseId, publicMapMeta?.releaseLabel)} releaseDescription={mode === "candidate-preview" && $candidatePreviewLabel ? 'Configured private candidate release.' : null} {releaseOptions} selectedReleaseId={mode === "public-release" ? selectedPublicReleaseId : null} {...(onreleasechange ? { onreleasechange } : {})} current="map" {mapHref} {databaseHref} {copyMapHref} {debugPanel} ondebugchange={(open) => debugOpen.set(open)} onmenuopenchange={open => headerMenuOpen = open} mapControlsReady={$mapControlsReady} mapDisplaySettings={$mapDisplaySettings} onmapdisplaychange={changeMapDisplay} onresetmapsettings={resetMapSettings} onresetmaptips={publicMap ? resetTips : undefined} {mapTools} /></div>{/if}
+  {#if active}<div class="field-masthead" inert={phoneSearchOpen}><PreviewMasthead privateTools={mode === "real-preview" || mode === "candidate-preview"} publicReleaseLabel={mode === "candidate-preview" ? $candidatePreviewLabel : publicReleaseLabel(publicMapMeta?.releaseId, publicMapMeta?.releaseLabel)} releaseDescription={mode === "candidate-preview" && $candidatePreviewLabel ? 'Configured private candidate release.' : null} {releaseOptions} selectedReleaseId={mode === "public-release" ? selectedPublicReleaseId : null} {...(onreleasechange ? { onreleasechange } : {})} current="map" {mapHref} {databaseHref} {copyMapHref} {debugPanel} ondebugchange={(open) => debugOpen.set(open)} onmenuopenchange={open => headerMenuOpen = open} mapControlsReady={$mapControlsReady} mapDisplaySettings={$mapDisplaySettings} onmapdisplaychange={changeMapDisplay} onresetmapsettings={resetMapSettings} onresetmaptips={MAP_TIPS_ENABLED && publicMap ? resetTips : undefined} {mapTools} /></div>{/if}
   <div class="workspace" use:measureWorkspace class:public-map={publicMap} class:workspace-open={workspaceOpen && !detailCollapsed} class:stacked-popup={publicMap && stackSearchPopup && Boolean(mapState.selectedId)} class:detail-active={showingDetail} class:mobile-discovery={$mobileLayout&&mode==='public-release'} class:keyboard-map-held={Boolean(searchMapViewport)} style:--mobile-sheet-height={`${$sheetHeight}px`} style:--visual-workspace-height={`${$workspaceHeight}px`} style:--workspace-width={$railWidth === null ? `${searchWidthPercent}vw` : `${$railWidth}px`} style:--search-dock-width={`${searchDockWidth}px`} style:--result-row-padding={`${$layoutTuning.rowPadding}px`} style:--result-type-scale={$layoutTuning.typeScale}>
     {#if active && !hostedStatus}<MapStatusStack loading={$loadingNotice} warning={$warningNotice} />{/if}
     <main class="map-stage" inert={phoneSearchOpen} aria-label={tr('Investigative map field', $language)}>

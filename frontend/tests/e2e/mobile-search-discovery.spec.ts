@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
+import { MAP_TIPS_ENABLED, mapTipsStorageKey } from '../../src/map/mapTips';
 
 const release = 'synthetic-mobile-discovery';
 const stamp = '2026-10-18T00:00:00Z';
@@ -83,7 +84,26 @@ async function open(page: Page) {
 }
 
 
+test('map controls work with tips disabled', async ({ page }) => {
+  test.skip(MAP_TIPS_ENABLED, 'This check is for the disabled configuration.');
+  await install(page);
+  await open(page);
+  const legend = page.getByRole('button', { name: 'Pin legend', exact: true });
+  await legend.click();
+  await expect(legend).toHaveAttribute('aria-expanded', 'true');
+  await page.locator('#map-pin-legend').getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Search across public release records' }).click();
+  await expect(page.getByRole('button', { name: 'Close workspace' })).toBeVisible();
+  await page.getByRole('button', { name: 'Close workspace' }).click();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByText('Debug menu', { exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Reset map tips', exact: true })).toHaveCount(0);
+  await expect(page.locator('[data-map-tip]')).toHaveCount(0);
+  expect(await page.evaluate(key => localStorage.getItem(key), mapTipsStorageKey)).toBeNull();
+});
+
 test('map tips start with the legend, follow a panned pin, and support a debug reset', async ({ page }) => {
+  test.skip(!MAP_TIPS_ENABLED, 'Map tips are disabled.');
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 1280, height: 850 });
   await install(page);
@@ -145,6 +165,7 @@ test('map tips start with the legend, follow a panned pin, and support a debug r
 });
 
 test('phone search teaches Filters and retires the two result actions independently', async ({ page }) => {
+  test.skip(!MAP_TIPS_ENABLED, 'Map tips are disabled.');
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 390, height: 844 });
   await install(page);

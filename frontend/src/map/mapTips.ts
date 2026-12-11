@@ -1,3 +1,6 @@
+// Disabled while we reconsider map onboarding. Keep the implementation for later.
+export const MAP_TIPS_ENABLED = false;
+
 export const mapTips = {
   search: 'Try searching for “slaughterhouses in Ohio”.',
   pin: 'Select a pin for a quick summary.',
