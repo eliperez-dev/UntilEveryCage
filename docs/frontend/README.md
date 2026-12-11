@@ -58,22 +58,37 @@ API schemas own supported fields. They are not additional roadmaps.
   Application semver comes from the backend Rust crate, not a frontend constant.
   Debug expands inline in map Settings. Opening Debug from another page goes
   to the map and expands it in Settings.
-- The default landing page leads with the map and data downloads. Four curated
-  examples cover slaughter, animal keeping, research, and processing. Each
+- The default landing page leads with the map and data downloads. Three curated
+  examples show Rembrandt's 2022 bird-flu cull, the 2023 gas-stunning investigation
+  at the former Diamond Valley Pork plant, and Sobeval's 2020 slaughter suspension. Each
   includes a dated, attributed fact, locality, and links to the map and full record.
-  Source-reported points can show satellite imagery. An approximate research
-  record shows a street map with its location marked approximate.
+  Source-reported points can show satellite imagery; approximate points use a
+  street map marked approximate. Editorial stories bind to reviewed facility IDs,
+  never categories. Unknown identities receive no editorial claim.
+  The selection manifest holds only public IDs and classifications; names and
+  coordinates remain release-resolved. The maintainer requested these replacement
+  stories and the stronger mission copy. Identity checks connect the Rembrandt
+  FSIS record to its egg-production campus and the Laverton NPI record to the
+  former Diamond Valley Pork plant; company-wide stories must not be attached
+  to another site. Linked reporting and the court decision support the Rembrandt
+  cull; the French ministry and contemporary reporting support Sobeval's dated
+  suspension and throughput; the investigation and ABC reporting distinguish
+  Australia's legal gas-stunning practice from an allegation of illegality.
   The document embeds only the featured records still eligible in the current
   official release. The server caches the selection by release manifest and
   suppression generation. The browser keeps the cards in memory and makes no
   facility requests until the visitor opens a record. The carousel provides
   Pause and Next, pauses offscreen or during interaction, and respects reduced
   motion. The landing page leaves the four shared destinations inactive.
-  The headline is “See the animal agriculture industry for yourself.” A short
-  section explains how an open-source map makes scattered government records
-  easier to find, investigate, and build on. Compact coverage totals and activity
-  filters lead into an uncropped collage of individual pins in North America,
-  Europe, and Oceania and municipality references in South America.
+  The headline is “Make animal exploitation visible. Follow the evidence.” The
+  short manifesto states the project's moral position explicitly as a belief,
+  welcomes learners, researchers and activists, and explains traceable evidence
+  and visible location limits without claiming independent verification of every
+  record. Community copy invites documents, corrections and local context.
+  An uncropped collage of individual
+  pins in North America, Europe, and Oceania and municipality references in
+  South America appears above “What the map covers,” which lists compact
+  coverage totals and activity filters.
   Use the shared system sans-serif across the public site.
 - The “What a record shows” and “Scale of Animal Use” sections are disabled on
   the landing page. Keep their code for future placement. The retained record

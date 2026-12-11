@@ -11,7 +11,7 @@ export type FeaturedFacility = Readonly<{
   category: FeaturedCategory;
   locality: string;
   recordHref: string;
-  context: { text: string; href: string; publisher: string };
+  context: { text: string; href: string; publisher: string; corroboration?: { href: string; publisher: string } } | null;
   location?: { lat: number; lon: number; precision: string; mapHref: string };
 }>;
 
@@ -33,32 +33,40 @@ function readBootstrap(): Bootstrap | null {
   }
 }
 
-function editorialContext(category: FeaturedCategory, locale: Language): FeaturedFacility['context'] {
-  switch (category) {
-    case 'slaughter':
+export function editorialContext(id: string, locale: Language): FeaturedFacility['context'] {
+  // A story belongs to one reviewed facility identity, never to an activity category.
+  switch (id) {
+    case '3e02a966-29da-5b7b-995a-2c993f602c1d':
       return {
-        text: tr('In 2021, North Carolina regulators described this slaughterhouse as the world’s largest packing plant.', locale),
-        href: 'https://files.nc.gov/ncdeq/Air%20Quality/permits/2021_public_notice_documents/draft_reviews/20210325_SmithfieldMeats_rev.pdf#page=2',
-        publisher: 'NC Department of Environmental Quality',
+        text: tr('In 2022, 5.3 million hens were killed here after bird flu was detected. The cull used ventilation shutdown with added heat.', locale),
+        href: 'https://www.agriculture.com/news/business/usda-pays-146-million-in-bird-flu-indemnities',
+        publisher: 'Successful Farming',
+        corroboration: {
+          href: 'https://law.justia.com/cases/federal/district-courts/minnesota/mndce/0%3A2022cv01540/201351/74/',
+          publisher: 'U.S. District Court',
+        },
       };
-    case 'animal_keeping_and_production':
+    case '48f2f42c-e736-5601-81bf-0b030d96df45':
       return {
-        text: tr('In 2026, a French court ordered a fuller environmental assessment of this pig farm’s expansion.', locale),
-        href: 'https://rennes.tribunal-administratif.fr/decisions-de-justice/dernieres-decisions/elevage-porcin-a-landunvez',
-        publisher: 'Tribunal administratif de Rennes',
+        text: tr('In 2023, hidden cameras documented pigs being lowered into CO₂ gas here, when the plant was called Diamond Valley Pork. This stunning method is legal in Australia.', locale),
+        href: 'https://www.farmtransparency.org/videos/1eluggu1m6',
+        publisher: 'Farm Transparency Project',
+        corroboration: {
+          href: 'https://www.abc.net.au/news/2023-03-27/pork-industry-carbon-dioxide-stunning-hidden-cameras-730/102094548',
+          publisher: 'ABC News',
+        },
       };
-    case 'research_and_animal_use':
+    case 'a5b6ab1f-df28-54f0-8781-3e8cbd397b9d':
       return {
-        text: tr('In July 2026, the university approved a plan to reduce its research primate colony and invest in alternatives to animal research.', locale),
-        href: 'https://www.opb.org/article/2026/07/27/ohsu-board-greenlights-plan-for-fewer-monkeys-in-research-investments-in-alternatives/',
-        publisher: 'Oregon Public Broadcasting',
+        text: tr('Around 3,400 calves were slaughtered here each week, according to 2020 reporting. That February, France ordered the plant’s approval suspended over failures in slaughter practices.', locale),
+        href: 'https://agriculture.gouv.fr/telecharger/108547',
+        publisher: 'Ministère de l’Agriculture',
+        corroboration: {
+          href: 'https://www.leparisien.fr/societe/sobeval-pointe-du-doigt-par-l214-l-abattoir-suspendu-apres-une-enquete-veterinaire-28-02-2020-8268888.php',
+          publisher: 'Le Parisien',
+        },
       };
-    case 'processing_and_preparation':
-      return {
-        text: tr('Cadbury reported that its Burnie plant processed an average of 300,000 litres of milk a day in 2022 for its chocolate supply chain.', locale),
-        href: 'https://www.cadbury.com.au/milk-sourcing/index.html',
-        publisher: 'Cadbury',
-      };
+    default: return null;
   }
 }
 
@@ -78,7 +86,7 @@ export function featuredFacilities(locale: Language): readonly FeaturedFacility[
       id, releaseId, label: name, category,
       locality: [city, countryName].filter(Boolean).join(', '),
       recordHref: serializeRoute({ kind: 'record', facilityId: id, profile: 'official', releaseId, returnMapHref: mapHref }),
-      context: editorialContext(category, locale),
+      context: editorialContext(id, locale),
       location: { lat, lon, precision, mapHref },
     };
   });

@@ -73,7 +73,7 @@ test('landing shows a source-backed satellite example without loading the intera
   const apiRequests: string[] = [];
   page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) apiRequests.push(request.url()); });
   await page.goto('./');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('See the animal agriculture industry for yourself.');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Make animal exploitation visible.Follow the evidence.');
   await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link')).toHaveText(['Map', 'Community', 'About', 'Data']);
   await expect(page.locator('.masthead nav [aria-current]')).toHaveCount(0);
   await expect(page.locator('.hero-photo')).toHaveCount(0);
@@ -83,7 +83,8 @@ test('landing shows a source-backed satellite example without loading the intera
   await expect(heroExample.locator('figcaption')).toHaveCSS('color-scheme', 'light');
   const record = heroExample.getByRole('link', { name: 'View example record', exact: true });
   await expect(record).toBeVisible();
-  await expect(heroExample.getByRole('link', { name: 'NC Department of Environmental Quality' })).toBeVisible();
+  // Synthetic/unknown identities must never inherit a real facility's story.
+  await expect(heroExample.locator('.example-summary')).toHaveCount(0);
   const firstRecord = await record.getAttribute('href');
   expect(firstRecord).toContain('release_id=' + syntheticRelease);
   await heroExample.getByRole('button', { name: 'Next facility', exact: true }).click();
@@ -92,9 +93,15 @@ test('landing shows a source-backed satellite example without loading the intera
   await expect(heroExample.getByLabel('Approximate road map preview')).toBeVisible();
   await expect(heroExample).not.toContainText('Source-provided coordinates');
   await expect(page.getByRole('heading', { name: 'What the map covers', exact: true })).toBeVisible();
+  const collage = page.getByRole('img', { name: /^Individual facility pins/ });
+  await expect(collage).toBeVisible();
+  expect(await collage.evaluate(el => Boolean(
+    el.compareDocumentPosition(document.querySelector('#discovery-title')!) & Node.DOCUMENT_POSITION_FOLLOWING
+  ))).toBe(true);
   await expect(page.getByRole('heading', { name: 'Why we built this', exact: true })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Why we built this' })).toContainText('We put them on one open-source map so anyone can see where the industry operates.');
-  await expect(page.getByRole('heading', { name: 'Community evidence', exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Why we built this' })).toContainText('We believe this accepted suffering is one of the deepest moral failures of our time.');
+  await expect(page.getByRole('heading', { name: 'Public records. Traceable evidence. Clear limits.', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Help make the picture clearer.', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'What a record shows', exact: true })).toHaveCount(0);
   await expect(page.locator('.record-showcase, .scale-section, .scale-story')).toHaveCount(0);
   await expect(page.locator('.maplibregl-map:not(.hero-example .maplibregl-map)')).toHaveCount(0);
@@ -104,7 +111,7 @@ test('landing shows a source-backed satellite example without loading the intera
   await expect.poll(() => new URL(page.url()).hash.split('?')[0]).toBe('#/map');
   await expect(page.locator('.landing-page')).toHaveCount(0);
   await page.goBack();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('See the animal agriculture industry for yourself.');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Make animal exploitation visible.Follow the evidence.');
 });
 
 test('landing supports narrow screens, keyboard entry and reduced motion', async ({ page, browserName }) => {
@@ -164,7 +171,7 @@ test('saved Spanish choice applies to the landing and shared header', async ({ p
   await page.addInitScript(() => localStorage.setItem('uec-language', 'es'));
   await page.setViewportSize({ width: 320, height: 760 });
   await page.goto('./#/');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Descubre por ti mismo la industria de la producción animal.');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Hagamos visible la explotación animal.Sigue las pruebas.');
   await expect(page.getByRole('link', { name: 'Abrir el mapa', exact: true }).first()).toBeVisible();
   const nav = page.getByRole('navigation', { name: 'Navegación principal' });
   await expect(nav.getByRole('link')).toHaveText(['Mapa', 'Comunidad', 'Acerca de', 'Datos']);
