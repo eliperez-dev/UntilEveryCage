@@ -71,9 +71,10 @@ API schemas own supported fields. They are not additional roadmaps.
   motion. The landing page leaves the four shared destinations inactive.
   The headline is “See the animal agriculture industry for yourself.” A short
   section explains how an open-source map makes scattered government records
-  easier to find, investigate, and build on. Compact coverage totals and activity
-  filters lead into an uncropped collage of individual pins in North America,
-  Europe, and Oceania and municipality references in South America.
+  easier to find, investigate, and build on. An uncropped collage of individual
+  pins in North America, Europe, and Oceania and municipality references in
+  South America appears above “What the map covers,” which lists compact
+  coverage totals and activity filters.
   Use the shared system sans-serif across the public site.
 - The “What a record shows” and “Scale of Animal Use” sections are disabled on
   the landing page. Keep their code for future placement. The retained record
