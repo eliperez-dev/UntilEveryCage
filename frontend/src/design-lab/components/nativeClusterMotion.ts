@@ -123,6 +123,7 @@ export class NativeClusterMotionController {
   private lastCameraZoom = 0;
   private direction: number | undefined;
   private displayDirection: 'split' | 'merge' | undefined;
+  private displayPending = false;
   private images = new Map<string, { canvas: HTMLCanvasElement; pixelRatio: number }>();
   private pinSprites = new Map<string, { canvas: HTMLCanvasElement; left: number; top: number; width: number; height: number }>();
   private projected = new Map<string, { x: number; y: number }>();
@@ -188,11 +189,13 @@ export class NativeClusterMotionController {
   }
 
   onDisplayChange(expanding: boolean): void {
-    this.onZoomStart();
-    if (this.armed) {
-      this.zoom = this.options.getMap()?.getZoom() ?? this.zoom;
-      this.displayDirection = expanding ? 'split' : 'merge';
-    }
+    if (!this.armed || this.motion) this.onZoomStart();
+    if (this.armed) this.displayDirection = expanding ? 'split' : 'merge';
+  }
+
+  onDisplayPending(pending: boolean): void {
+    this.displayPending = pending;
+    if (!pending) this.options.getMap()?.triggerRepaint();
   }
 
   onZoomStart(): void {
@@ -301,6 +304,9 @@ export class NativeClusterMotionController {
       this.beginTransition(after, this.zoom + Math.sign(difference) * CLUSTER_CHECKPOINT_ZOOMS, true, true);
       return;
     }
+    // Density policy and native zoom placement share one held scene. Do not
+    // animate an intermediate cluster level just before viewport expansion.
+    if (this.displayPending && !map.isZooming()) { this.report('settling'); return; }
     // Both directions wait for zoom quiet and the location source only.
     // Imagery and terrain may continue loading independently.
     const idleDelay = Math.max(0, Math.min(500, this.options.idleDelay?.() ?? DEFAULT_CLUSTER_IDLE_MS));
@@ -315,7 +321,7 @@ export class NativeClusterMotionController {
       if (this.idleTimer === undefined) this.idleTimer = setTimeout(() => { this.idleTimer = undefined; this.onRender('timer'); }, remaining);
       return;
     }
-    if (map.isMoving() && !this.displayDirection) {
+    if (map.isMoving()) {
       // A pan may keep loading new native tiles. Read the existing hierarchy
       // directly so that source placement cannot turn pan motion into a wait.
       this.beginTransition(after, map.getZoom(), false, true); return;

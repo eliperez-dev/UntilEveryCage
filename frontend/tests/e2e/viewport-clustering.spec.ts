@@ -5,6 +5,7 @@ import { installPublicPinFixture } from '../helpers/publicPinFixture';
 // and the no-rebuild assertions remain the same across browsers.
 const expect = baseExpect.configure({ timeout: 15000 });
 test.setTimeout(90000);
+if (process.env.UEC_VIEWPORT_VIDEO === '1') test.use({ video: { mode: 'on', size: { width: 1280, height: 844 } } });
 async function scene(page: Page) {
   return page.evaluate(() => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
@@ -15,10 +16,11 @@ async function scene(page: Page) {
       clusteredIndex: map.getSource('locations').getClusterOptions().cluster };
   });
 }
-async function install(page: Page, width = 1280, shared = false) {
+async function install(page: Page, width = 1280, shared = false, spread = false) {
   await page.setViewportSize({ width, height: 844 });
   const requests = await installPublicPinFixture(page, 3200, 0, i => {
-    if (i < 900) return shared ? [5, 45] : [4.985 + i % 30 * .001, 44.985 + Math.floor(i / 30) * .001];
+    if (i < 900) return shared ? [5, 45] : spread ? [3.5 + i % 30 * .1, 43.5 + Math.floor(i / 30) * .1]
+      : [4.985 + i % 30 * .001, 44.985 + Math.floor(i / 30) * .001];
     if (i < 2300) return [24.98 + i % 35 * .001, 44.98 + Math.floor((i - 900) / 35) * .001];
     return [100 + i % 30 * .001, 30 + Math.floor(i / 30) * .001];
   }, 1000);
@@ -87,4 +89,87 @@ test('new filter membership replaces a viewport scene without retaining old pins
   await page.getByRole('combobox', { name: 'Search across public release records' }).fill('Synthetic facility 1');
   await expect.poll(async () => (await scene(page)).clusteredIndex).toBe(false);
   await expect.poll(async () => (await scene(page)).pins).toBe(1);
+});
+
+test.describe('viewport motion continuity', () => {
+  for (const shared of [false, true]) test(`sparse panning keeps the same pin scene without intermediate reclustering (${shared ? 'shared' : 'individual'})`, async ({ page }) => {
+    await install(page, 1280, shared);
+    await expect.poll(async () => (await scene(page)).pins).toBe(shared ? 1 : 900);
+    await page.evaluate(async () => {
+      const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__, actor = await map.getSource('locations').actorPromise;
+      const send = actor.target.postMessage.bind(actor.target);
+      (window as any).__viewportMotionAudit = { restores: 0, changes: 0, clusterFrames: 0, emptyPinFrames: 0 };
+      actor.target.postMessage = (message: any, options: any) => {
+        if (message.command === 'uec-native-viewport-v1' && message.request?.action === 'display') {
+          (window as any).__viewportMotionAudit.changes++;
+          if (message.request.ordinals === null) (window as any).__viewportMotionAudit.restores++;
+        }
+        return send(message, options);
+      };
+      map.on('render', () => {
+        const visible = map.queryRenderedFeatures({ layers: ['clusters'] }).filter((f: any) => !map.getFeatureState({ source: f.source, id: f.id }).__uecClusterMotionHidden);
+        if (visible.length) (window as any).__viewportMotionAudit.clusterFrames++;
+        const pins = map.queryRenderedFeatures({ layers: ['v1-source-pins', 'approx-reference-pins', 'public-pin-stack-count'] })
+          .filter((f: any) => !map.getFeatureState({ source: f.source, id: f.id }).__uecClusterMotionHidden);
+        if (!pins.length) (window as any).__viewportMotionAudit.emptyPinFrames++;
+      });
+      map.panTo([9, 45], { duration: 1800 });
+    });
+    await page.waitForFunction(() => !(window as any).__UEC_LOCAL_PREVIEW_MAP__.isMoving());
+    await expect.poll(async () => (await scene(page)).pins).toBe(shared ? 1 : 900);
+    const audit = await page.evaluate(() => (window as any).__viewportMotionAudit);
+    expect(audit.restores, 'a sparse pan must never temporarily restore the clustered hierarchy').toBe(0);
+    expect(audit.clusterFrames, 'no cluster may flash in place of pins while the viewport remains sparse').toBe(0);
+    expect(audit.emptyPinFrames, 'the retained pins must remain painted throughout a sparse pan').toBe(0);
+  });
+
+  test('crossing the native zoom cutoff does not invent a viewport merge', async ({ page }) => {
+    await install(page, 1280, false, true);
+    await expect.poll(async () => (await scene(page)).pins).toBe(900);
+    await page.evaluate(() => {
+      const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
+      (window as any).__viewportCutoffAudit = { mergeFrames: 0, clusterFrames: 0 };
+      map.on('render', () => {
+        const audit = (window as any).__viewportCutoffAudit;
+        if (document.querySelector('.native-cluster-motion')?.getAttribute('data-direction') === 'merge') audit.mergeFrames++;
+        if (map.queryRenderedFeatures({ layers: ['clusters'] }).some((f: any) => !map.getFeatureState({ source: f.source, id: f.id }).__uecClusterMotionHidden)) audit.clusterFrames++;
+      });
+      map.easeTo({ zoom: 9.2, duration: 1400 });
+    });
+    await page.waitForFunction(() => !(window as any).__UEC_LOCAL_PREVIEW_MAP__.isMoving());
+    await expect.poll(async () => (await scene(page)).pins).toBeGreaterThan(0);
+    await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.easeTo({ zoom: 8.8, duration: 700 }));
+    await page.waitForFunction(() => !(window as any).__UEC_LOCAL_PREVIEW_MAP__.isMoving());
+    await expect.poll(async () => (await scene(page)).pins).toBeGreaterThan(0);
+    expect(await page.evaluate(() => (window as any).__viewportCutoffAudit)).toEqual({ mergeFrames: 0, clusterFrames: 0 });
+  });
+
+  test('a reversed zoom settles directly into sparse pins while panning continues', async ({ page }) => {
+    await install(page);
+    await expect.poll(async () => (await scene(page)).pins).toBe(900);
+    await page.evaluate(() => {
+      const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
+      map.easeTo({ zoom: 3.5, duration: 1100 });
+      setTimeout(() => map.easeTo({ zoom: 8, center: [6, 45], duration: 900 }), 400);
+    });
+    await page.waitForFunction(() => !(window as any).__UEC_LOCAL_PREVIEW_MAP__.isZooming());
+    await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.panTo([6.4, 45], { duration: 10000 }));
+    await expect.poll(async () => (await scene(page)).pins).toBe(900);
+    await expect(page.locator('.native-cluster-motion')).not.toHaveAttribute('data-phase', 'holding');
+    expect(await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.isMoving()), 'continued panning must not postpone the zoom handoff').toBe(true);
+  });
+
+  test('changing the zoom cutoff preserves an already sparse display', async ({ page }) => {
+    await install(page, 1280, false, true);
+    await expect.poll(async () => (await scene(page)).pins).toBe(900);
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('slider', { name: 'Expand clusters at zoom', exact: true }).fill('10');
+    await expect.poll(async () => (await scene(page)).pins).toBe(900);
+    await page.waitForFunction(() => {
+      const m = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
+      return m.getSource('locations').getClusterOptions().clusterMaxZoom === 9 && m.isSourceLoaded('locations');
+    });
+    await expect.poll(async () => (await scene(page)).pins).toBe(900);
+    expect((await scene(page)).clusters).toBe(0);
+  });
 });

@@ -8,11 +8,11 @@ import { viewportCoordinateCount, ViewportClusteringController } from '../../src
 import { exportClusterIndex } from '../../src/map/clusterIndexCodec';
 import { nativeCheckpointScene } from '../../src/map/nativeClusterCheckpoint';
 
-function index(count = 100) {
+function index(count = 100, previous?: unknown) {
   return installNativeClusterMetadata(installNativeViewportIndex(new GeoJSONVT({ type: 'FeatureCollection', features: Array.from({ length: count }, (_, i) => ({
     type: 'Feature', id: `synthetic-${i}`, properties: { key: `synthetic-${i}`, kind: 'source-coordinate', weight: 1, category_key: 'slaughter', privateExtra: 'private-sentinel' },
     geometry: { type: 'Point', coordinates: [5 + (i % 100) * .0001, 45 + Math.floor(i / 100) * .0001] },
-  })) }, { cluster: true, extent: 8192, updateable: true, clusterOptions: { maxZoom: 8, radius: 50 } })));
+  })) }, { cluster: true, extent: 8192, updateable: true, clusterOptions: { maxZoom: 8, radius: 50 } }), previous));
 }
 const bounds: [number, number, number, number] = [4, 44, 6, 46];
 
@@ -40,6 +40,17 @@ describe('coordinate-only viewport expansion', () => {
     expect(exportClusterIndex(native)).toEqual(original);
     expect(setNativeViewport(native, { action: 'display', token: query.token, serial: 2, ordinals: null })).toBe(true);
     expect(native.getTile(0, 0, 0)!.features.some(p => p.tags?.cluster)).toBe(true);
+  });
+
+  it('retains a validated raw display during a settings-only rebuild while preserving the complete cache', () => {
+    const previous = index(), query = queryNativeViewport(previous, { action: 'query', bounds })!;
+    setNativeViewport(previous, { action: 'display', token: query.token, serial: 1, ordinals: query.points.slice(0, 10).map(p => p.ordinal) });
+    const rebuilt = index(100, previous), next = queryNativeViewport(rebuilt, { action: 'query', bounds })!;
+    expect(next.expanded).toBe(true); expect(next.token).not.toBe(query.token);
+    expect(rebuilt.getTile(0, 0, 0)!.features).toHaveLength(10);
+    expect(exportClusterIndex(rebuilt)).toEqual(exportClusterIndex(previous));
+    expect(queryNativeViewport(index(99, previous), { action: 'query', bounds })!.expanded).toBe(false);
+    expect(setNativeViewport(rebuilt, { action: 'display', token: query.token, serial: 2, ordinals: null })).toBe(false);
   });
 
   it('rejects old generations and out-of-order changes', () => {
@@ -82,7 +93,7 @@ describe('coordinate-only viewport expansion', () => {
     expect(queryNativeViewport(native, { action: 'query', bounds: [170, -10, 190, 10] })!.points).toHaveLength(2);
   });
 
-  it('restores the complete scene when a pending expansion is invalidated by a settings change', async () => {
+  it.each(['settings', 'data'])('discards a pending expansion after a %s change without publishing stale tiles', async change => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     let enabled = true, apply: ((value: boolean) => void) | undefined;
     const events = vi.fn(), source = { fire: events }, beforeChange = vi.fn(), onChange = vi.fn();
@@ -101,12 +112,47 @@ describe('coordinate-only viewport expansion', () => {
     try {
       await vi.advanceTimersByTimeAsync(360);
       expect(apply).toBeTypeOf('function');
-      enabled = false; controller.refresh(true); apply!(true);
+      if (change === 'settings') { enabled = false; controller.refresh(true); } else controller.invalidate();
+      apply!(true);
       await vi.advanceTimersByTimeAsync(120);
-      expect(request.mock.calls.at(-1)?.[1]).toMatchObject({ action: 'display', ordinals: null });
+      if (change === 'settings') expect(request.mock.calls.at(-1)?.[1]).toMatchObject({ action: 'display', ordinals: null });
+      else expect(request.mock.calls.filter(([, message]) => message.action === 'display' && message.ordinals === null)).toHaveLength(0);
       expect(onChange.mock.calls.some(([expanded]) => expanded)).toBe(false);
-      expect(beforeChange).not.toHaveBeenCalledWith(true);
-      expect(events).toHaveBeenCalled();
+      expect(beforeChange).toHaveBeenCalledWith(true);
+      const applying = request.mock.calls.findIndex(([, message]) => message.action === 'display' && message.ordinals !== null);
+      expect(beforeChange.mock.invocationCallOrder[0]).toBeLessThan(request.mock.invocationCallOrder[applying]!);
+      if (change === 'settings') expect(events).toHaveBeenCalled(); else expect(events).not.toHaveBeenCalled();
+    } finally { controller.dispose(); request.mockRestore(); vi.useRealTimers(); }
+  });
+
+  it('keeps a pending display change when only the camera moves, and does not invent a merge at the native cutoff', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    let center = 5, zoom = 6, apply: ((value: boolean) => void) | undefined;
+    const source = { fire: vi.fn() }, beforeChange = vi.fn(), onChange = vi.fn();
+    const request = vi.spyOn(viewportWorker, 'nativeViewportRequest').mockImplementation(async (_source, message) => {
+      if (message.action === 'query') return { token: 1, complete: true, points: [{ ordinal: 0, key: 'synthetic', coordinates: [5, 45] }] };
+      if (message.ordinals === null) return true;
+      return new Promise<boolean>(resolve => { apply = resolve; });
+    });
+    const map = { on() {}, off() {}, triggerRepaint() {}, isZooming: () => false, getZoom: () => zoom,
+      getPitch: () => 0, getBearing: () => 0, getCenter: () => ({ lng: center, lat: 45 }),
+      getCanvas: () => ({ clientWidth: 390, clientHeight: 844 }), getSource: () => source,
+      getBounds: () => ({ getWest: () => center - 1, getEast: () => center + 1, getSouth: () => 44, getNorth: () => 46 }),
+      project: ([lon]: [number, number]) => ({ x: (lon - center + 1) * 100, y: 100 }) } as unknown as MapLibreMap;
+    const controller = new ViewportClusteringController(map, { enabled: () => true, threshold: () => 1000,
+      cutoff: () => 9, beforeChange, onChange });
+    try {
+      await vi.advanceTimersByTimeAsync(360);
+      expect(apply).toBeTypeOf('function');
+      center += .1; controller.refresh(); apply!(true);
+      await vi.advanceTimersByTimeAsync(240);
+      expect(onChange).toHaveBeenCalledWith(true, 1);
+      expect(request.mock.calls.filter(([, message]) => message.action === 'display' && message.ordinals === null)).toHaveLength(0);
+      expect(beforeChange).toHaveBeenCalledTimes(1);
+      zoom = 9.1; controller.refresh();
+      await vi.advanceTimersByTimeAsync(120);
+      expect(request.mock.calls.filter(([, message]) => message.action === 'display' && message.ordinals === null)).toHaveLength(0);
+      expect(beforeChange).not.toHaveBeenCalledWith(false);
     } finally { controller.dispose(); request.mockRestore(); vi.useRealTimers(); }
   });
 });

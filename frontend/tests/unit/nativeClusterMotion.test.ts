@@ -417,7 +417,7 @@ describe('newly exposed regions', () => {
     expect(controller.motion).toBeUndefined(); expect(controller.before.get(parent.key)).toBe(parent); expect(controller.armed).toBe(true);
     controller.cancel(true);
   });
-  it.each([true, false])('animates a viewport display change during a pan without consulting a different hierarchy (%s)', async expanding => {
+  it.each([true, false])('reads the active display hierarchy for a viewport change while panning (%s)', async expanding => {
     const clock = vi.spyOn(performance, 'now').mockReturnValue(200);
     try {
       const map = { getZoom: () => 6, isZooming: () => false, isMoving: () => true, isSourceLoaded: () => true,
@@ -428,13 +428,14 @@ describe('newly exposed regions', () => {
       const child = { key: 'p:child', id: 'child', coordinates: [0, 0], properties: {}, ancestors: [parent.key] };
       controller.before = new Map([[expanding ? parent.key : child.key, expanding ? parent : child]]);
       controller.capture = () => new Map([[expanding ? child.key : parent.key, expanding ? child : parent]]);
-      controller.onZoomStart = () => { controller.armed = true; };
-      controller.draw = vi.fn(); controller.mask = vi.fn(); controller.applyMask = vi.fn(); controller.readScene = vi.fn();
+      controller.onZoomStart = () => { controller.armed = true; controller.zoom = 6; };
+      controller.draw = vi.fn(); controller.mask = vi.fn(); controller.applyMask = vi.fn();
+      controller.readScene = vi.fn(async () => controller.capture());
       controller.heldAncestors = new Set([parent.key]);
       controller.onDisplayChange(expanding); controller.settledAt = 0;
       controller.onRender('before'); controller.onRender('before');
       await Promise.resolve(); await Promise.resolve();
-      expect(controller.readScene).not.toHaveBeenCalled();
+      expect(controller.readScene).toHaveBeenCalledWith(6);
       expect(controller.motion.direction).toBe(expanding ? 'split' : 'merge');
     } finally { clock.mockRestore(); }
   });
@@ -463,6 +464,29 @@ describe('newly exposed regions', () => {
       await Promise.resolve(); await Promise.resolve();
       expect(controller.motion?.direction).toBe('split');
       controller.cancel(true);
+    } finally { clock.mockRestore(); }
+  });
+  it('keeps the original zoom scene while viewport density is pending, without restarting its quiet clock', async () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(200);
+    try {
+      const map = { getZoom: () => 6, isZooming: () => false, isMoving: () => true, isSourceLoaded: () => true,
+        getSource: () => ({}), triggerRepaint: vi.fn() };
+      const controller = new NativeClusterMotionController({ getMap: () => map as any, reducedMotion: () => false,
+        enabled: () => true, duration: () => 300, limit: () => 1200 }) as any;
+      const parent = { key: 'c:parent', id: 1, coordinates: [0, 0], properties: { cluster_id: 1 }, ancestors: [] };
+      const child = { key: 'p:child', id: 'child', coordinates: [0, 0], properties: {}, ancestors: [parent.key] };
+      controller.before = new Map([[parent.key, parent]]); controller.capture = () => new Map([[child.key, child]]);
+      controller.armed = true; controller.zoom = 5; controller.lastCameraZoom = 6; controller.settledAt = 0;
+      controller.draw = vi.fn(); controller.mask = vi.fn(); controller.applyMask = vi.fn();
+      controller.readScene = vi.fn(async () => controller.capture());
+      const restart = vi.spyOn(controller, 'onZoomStart');
+      controller.onDisplayPending(true); controller.onRender('before');
+      expect(controller.readScene).not.toHaveBeenCalled();
+      controller.onDisplayChange(true);
+      expect(restart).not.toHaveBeenCalled(); expect(controller.zoom).toBe(5); expect(controller.settledAt).toBe(0);
+      controller.onDisplayPending(false); controller.onRender('before');
+      await Promise.resolve(); await Promise.resolve();
+      expect(controller.motion.direction).toBe('split');
     } finally { clock.mockRestore(); }
   });
   it('coalesces rapid direction changes into one settled batch and discards stale pairing', async () => {

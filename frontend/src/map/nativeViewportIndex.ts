@@ -7,14 +7,14 @@ type Properties = Record<string, unknown>;
 type Point = { id?: string | number; geometry: number[]; tags?: Properties | null };
 type Tree = { ids: ArrayLike<number>; coords: ArrayLike<number>; nodeSize: number; flatData: ArrayLike<number> };
 type Index = { options: Record<string, unknown>; tileIndex: { options: { maxZoom: number }; stride: number; points: Point[]; trees: Tree[] }; getTile(z: number, x: number, y: number): unknown };
-type State = { token: number; serial: number; display: GeoJSONVT | null };
+type State = { token: number; serial: number; display: GeoJSONVT | null; ordinals: number[] | null };
 const states = new WeakMap<object, State>();
 let nextToken = 0;
 export function nativeViewportExpanded(index: unknown): boolean {
   return !!index && typeof index === 'object' && states.get(index)?.display != null;
 }
 export type ViewportPoint = { ordinal: number; key: string; coordinates: [number, number] };
-export type ViewportResult = { token: number; complete: boolean; points: ViewportPoint[] };
+export type ViewportResult = { token: number; complete: boolean; points: ViewportPoint[]; expanded?: boolean };
 export type ViewportRequest = { action: 'query'; bounds: [number, number, number, number] }
   | { action: 'display'; token: number; serial: number; ordinals: number[] | null };
 const renderProperties = ['key', 'id', 'facility_id', 'source_id', 'country_code', 'category_key', 'category_keys', 'kind',
@@ -32,11 +32,23 @@ export function validViewportRequest(value: unknown): value is ViewportRequest {
 
 /** A small display index shares the original source/layers, while the complete
  * native cluster hierarchy and its persisted snapshot remain untouched. */
-export function installNativeViewportIndex<T>(value: T): T {
+export function installNativeViewportIndex<T>(value: T, previous?: unknown): T {
   if (!value || typeof value !== 'object' || states.has(value)) return value;
   const index = value as unknown as Index;
   if (typeof index.getTile !== 'function') return value;
-  const state: State = { token: ++nextToken, serial: 0, display: null };
+  const prior = previous && typeof previous === 'object' ? states.get(previous) : undefined;
+  const oldPoints = (previous as Index | undefined)?.tileIndex?.points;
+  const newPoints = index.tileIndex?.points;
+  // The caller supplies a predecessor only for a settings-only rebuild of
+  // the exact same source input. Validate selected render fields as well.
+  const reusable = prior?.display && prior.ordinals && oldPoints && newPoints && oldPoints.length === newPoints.length
+    && prior.ordinals.every(id => {
+      const a = oldPoints[id], b = newPoints[id];
+      return a && b && a.id === b.id && a.geometry[0] === b.geometry[0] && a.geometry[1] === b.geometry[1]
+        && renderProperties.every(key => JSON.stringify(a.tags?.[key]) === JSON.stringify(b.tags?.[key]));
+    });
+  const state: State = { token: ++nextToken, serial: 0, display: reusable ? prior.display : null,
+    ordinals: reusable ? prior.ordinals : null };
   states.set(value, state);
   const original = index.getTile;
   index.getTile = function(z, x, y) { return state.display ? state.display.getTile(z, x, y) : original.call(this, z, x, y); };
@@ -94,7 +106,7 @@ export function queryNativeViewport(value: unknown, request: ViewportRequest): V
     }
     if (!complete) break;
   }
-  return { token: state.token, points, complete };
+  return { token: state.token, points, complete, expanded: state.display !== null };
 }
 
 export function setNativeViewport(value: unknown, request: ViewportRequest): boolean {
@@ -110,6 +122,7 @@ export function setNativeViewport(value: unknown, request: ViewportRequest): boo
       geometry: { type: 'Point', coordinates: [point.geometry[0]! * 360 - 180,
         Math.atan(Math.sinh(Math.PI * (1 - 2 * point.geometry[1]!))) * 180 / Math.PI] } };
   }) } as GeoJSON.FeatureCollection, { ...index.options, cluster: false, updateable: false });
+  state.ordinals = ordinals?.slice() ?? null;
   return true;
 }
 

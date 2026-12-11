@@ -93,13 +93,18 @@ if (typeof originalGetSource === 'function') {
     const originalLoad = source.loadAndProcessGeoJSON;
     const originalFactory = source._createGeoJSONIndex;
     const restorations = new WeakMap<Parameters, Index>();
+    const indexInputs = new WeakMap<object, Parameters['data']>();
     source._createGeoJSONIndex = function(data, parameters) {
+      const previous = this._geoJSONIndex;
+      const predecessor = parameters.updateCluster && previous && typeof previous === 'object'
+        && indexInputs.get(previous) === parameters.data ? previous : undefined;
+      let index: Index;
       if (restorations.has(parameters)) {
-        const restored = restorations.get(parameters)!;
+        index = restorations.get(parameters)!;
         restorations.delete(parameters);
-        return installNativeClusterMetadata(installNativeViewportIndex(restored));
-      }
-      return installNativeClusterMetadata(installNativeViewportIndex(originalFactory.call(this, data, parameters)));
+      } else index = originalFactory.call(this, data, parameters);
+      if (index && typeof index === 'object') indexInputs.set(index, parameters.data);
+      return installNativeClusterMetadata(installNativeViewportIndex(index, predecessor));
     };
     let publicData: Parameters['data'];
     let loadGeneration = 0;

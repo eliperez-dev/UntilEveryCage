@@ -274,6 +274,15 @@ API schemas own supported fields. They are not additional roadmaps.
   each visible wrapped-world copy counts separately. Manual On/Off takes
   priority; the zoom cutoff still expands pins independently.
   Panning can change viewport expansion without resetting the zoom quiet timer.
+  Require a density decision to remain consistent for 180 ms before switching.
+  Refresh a sparse view's drawing buffer directly; leaving the old buffer or
+  moving during a worker reply must never cause an intermediate recluster.
+  Arm the animation mask before changing the worker's display, and hold the
+  original zoom scene until the viewport decision is ready. Crossing the native
+  cutoff keeps the raw display and does not shrink its valid buffer. Settings-only
+  index rebuilds retain that display only for the same source input and validated
+  render fields. Dataset/filter
+  invalidation drops old display state without reloading the previous data.
   Bounded worker queries reuse the original leaf KD tree, with a small buffered
   display index in the same source. Camera movement never rebuilds or replaces
   the complete hierarchy or its protected persistent snapshot. Incomplete dense

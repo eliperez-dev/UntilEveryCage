@@ -1267,6 +1267,7 @@
       enabled: () => active && debugClusterMode === 'auto' && clusteringEnabled && mapMatchesStatus !== 'loading' && mapMatchesStatus !== 'error',
       threshold: () => clusterViewportCount, cutoff: () => clusterMaxZoom,
       beforeChange: expanding => nativeMotionController?.onDisplayChange(expanding),
+      onPending: pending => nativeMotionController?.onDisplayPending(pending),
       onChange: (expanded, count) => { if (viewportPinsExpanded !== expanded) { viewportBadgesPending = true; overlapBadgeSignature = ''; } viewportPinsExpanded = expanded; viewportPinCount = count; },
     });
     viewportClustering = controller;
