@@ -116,8 +116,8 @@
   <main id="landing-content" tabindex="-1">
     <section class="hero" aria-labelledby="landing-title">
       <div class="hero-copy">
-        <h1 id="landing-title">{tr('See the animal agriculture industry for yourself.', $language)}</h1>
-        <p>{tr('Find farms, slaughterhouses, processing plants, and animal research facilities. See what the public records say.', $language)}</p>
+        <h1 id="landing-title">{tr('Make animal exploitation visible.', $language)}<br />{tr('Follow the evidence.', $language)}</h1>
+        <p>{tr('Explore public records on farms, slaughterhouses and laboratories. Understand the system. Use the evidence to investigate and challenge it.', $language)}</p>
         <div class="hero-actions">
           <a class="action" href={mapHref}>{tr('Open the map', $language)} {@render arrow()}</a>
           <a class="data-action" href={serializeRoute({ kind: 'downloads', returnMapHref: mapHref })}>{tr('Download data', $language)} {@render arrow()}</a>
@@ -140,7 +140,9 @@
           <figcaption class="paper-surface">
             <h2>{example.label}</h2>
             <p>{tr(categoryPresentation(example.category).label, $language)}{example.locality ? ` · ${example.locality}` : ''}</p>
-            <p class="example-summary">{example.context.text} <a class="example-citation" href={example.context.href} target="_blank" rel="noreferrer">{example.context.publisher}</a></p>
+            {#if example.context}
+              <p class="example-summary">{example.context.text} <a class="example-citation" href={example.context.href} target="_blank" rel="noreferrer">{example.context.publisher}</a>{#if example.context.corroboration} · <a class="example-citation" href={example.context.corroboration.href} target="_blank" rel="noreferrer">{example.context.corroboration.publisher}</a>{/if}</p>
+            {/if}
             <div class="example-actions">
               <a href={example.recordHref}>{tr('View example record', $language)} {@render arrow()}</a>
               {#if featuredFacilities.length > 1}
@@ -182,10 +184,17 @@
     {/if}
     <section class="landing-about" aria-labelledby="landing-about-title">
       <h2 id="landing-about-title">{tr('Why we built this', $language)}</h2>
-      <p>{tr('Government records on animal agriculture are often scattered across agencies and hard to find. We put them on one open-source map so anyone can see where the industry operates.', $language)}</p>
-      <div class="about-actions">
-        <p>{tr('Built for activists and researchers, open to everyone. Find facilities near you, check the original sources, and contribute what you uncover.', $language)}</p>
+      <div class="about-copy">
+        <p>{tr('Our culture has made the confinement, use and killing of animals ordinary. Most of us encounter the products. Far fewer encounter the places, or the animals whose lives are spent there.', $language)}</p>
+        <p>{tr('We believe this accepted suffering is one of the deepest moral failures of our time. Familiarity has made it easier to overlook.', $language)}</p>
+      </div>
+      <div class="about-actions about-copy">
+        <p>{tr('Until Every Cage is Empty brings public records together so people can understand this system, researchers can investigate it, and activists can challenge it with evidence.', $language)}</p>
         <a href="https://github.com/eliperez-dev/UntilEveryCage" target="_blank" rel="noreferrer">{tr('Source code', $language)} {@render arrow()}</a>
+      </div>
+      <div class="evidence-principles about-copy">
+        <h3>{tr('Public records. Traceable evidence. Clear limits.', $language)}</h3>
+        <p>{tr('Check the available sources behind a record, distinguish exact locations from approximate ones, and see where information is missing.', $language)}</p>
       </div>
     </section>
     <section class="discovery" aria-labelledby="discovery-title">
@@ -202,8 +211,8 @@
     </section>
     <section class="community-evidence" aria-labelledby="community-heading">
       <div>
-        <h2 id="community-heading">{tr('Community evidence', $language)}</h2>
-        <p>{tr('Share sources and context about a facility. Reviewed posts can be published with your permission and linked to the record.', $language)}</p>
+        <h2 id="community-heading">{tr('Help make the picture clearer.', $language)}</h2>
+        <p>{tr('Share documents, corrections and local context. Contributions are reviewed before publication.', $language)}</p>
       </div>
       <div class="data-links">
         <a href="#/contribute/evidence">{tr('Add evidence', $language)} {@render arrow()}</a>
@@ -292,6 +301,10 @@
   .landing-about { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .6rem var(--landing-gap); align-items: start; }
   .landing-about h2 { grid-column: 1 / -1; margin: 0; }
   .landing-about p { max-width: 53ch; margin: 0; color: var(--landing-muted); }
+  .about-copy { display: grid; gap: .65rem; }
+  .evidence-principles { grid-column: 1 / -1; margin-top: .35rem; }
+  .evidence-principles h3 { margin: 0; font-size: 1rem; line-height: 1.4; }
+  .evidence-principles p { max-width: 80ch; }
   .about-actions a { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; text-decoration: underline; text-underline-offset: .22em; }
 
   .preview-frame { max-width: 57rem; margin: 1rem auto 0; }

@@ -1651,6 +1651,19 @@ export const es = {
   "Total matching facilities": "Instalaciones coincidentes en total",
   "Pins in current view": "Marcadores en la vista actual",
   "Show individual pins at or below this count. 0 disables this rule.": "Mostrar marcadores individuales hasta este número. 0 desactiva esta regla.",
+  "Make animal exploitation visible.": "Hagamos visible la explotación animal.",
+  "Follow the evidence.": "Sigue las pruebas.",
+  "Explore public records on farms, slaughterhouses and laboratories. Understand the system. Use the evidence to investigate and challenge it.": "Explora registros públicos de granjas, mataderos y laboratorios. Comprende el sistema. Usa las pruebas para investigarlo y cuestionarlo.",
+  "Our culture has made the confinement, use and killing of animals ordinary. Most of us encounter the products. Far fewer encounter the places, or the animals whose lives are spent there.": "Nuestra cultura ha normalizado el encierro, el uso y la matanza de animales. La mayoría conocemos los productos. Muchos menos conocemos los lugares o a los animales que pasan allí sus vidas.",
+  "We believe this accepted suffering is one of the deepest moral failures of our time. Familiarity has made it easier to overlook.": "Creemos que este sufrimiento aceptado es uno de los mayores fracasos morales de nuestro tiempo. La costumbre ha hecho que sea más fácil ignorarlo.",
+  "Until Every Cage is Empty brings public records together so people can understand this system, researchers can investigate it, and activists can challenge it with evidence.": "Until Every Cage is Empty reúne registros públicos para que cualquiera pueda comprender este sistema, los investigadores puedan estudiarlo y los activistas puedan cuestionarlo con pruebas.",
+  "Public records. Traceable evidence. Clear limits.": "Registros públicos. Pruebas rastreables. Límites claros.",
+  "Check the available sources behind a record, distinguish exact locations from approximate ones, and see where information is missing.": "Consulta las fuentes disponibles de cada registro, distingue las ubicaciones exactas de las aproximadas y comprueba dónde falta información.",
+  "Help make the picture clearer.": "Ayuda a completar la imagen.",
+  "Share documents, corrections and local context. Contributions are reviewed before publication.": "Comparte documentos, correcciones y contexto local. Las contribuciones se revisan antes de publicarse.",
+  "In 2022, 5.3 million hens were killed here after bird flu was detected. The cull used ventilation shutdown with added heat.": "En 2022 se mató aquí a 5,3 millones de gallinas tras detectarse gripe aviar. Para ello se cerró la ventilación y se añadió calor.",
+  "In 2023, hidden cameras documented pigs being lowered into CO₂ gas here, when the plant was called Diamond Valley Pork. This stunning method is legal in Australia.": "En 2023, cámaras ocultas documentaron cómo se bajaba a cerdos a cámaras de CO₂ en esta planta, entonces llamada Diamond Valley Pork. Este método de aturdimiento es legal en Australia.",
+  "Around 3,400 calves were slaughtered here each week, according to 2020 reporting. That February, France ordered the plant’s approval suspended over failures in slaughter practices.": "Según noticias de 2020, aquí se sacrificaban unos 3400 terneros por semana. Ese febrero, Francia ordenó suspender la autorización de la planta por fallos en las prácticas de sacrificio.",
 } satisfies Record<string, string>;
 export type TranslationKey = keyof typeof es;
 export type LocaleMessages = Record<TranslationKey, string>;
