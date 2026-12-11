@@ -85,9 +85,10 @@ API schemas own supported fields. They are not additional roadmaps.
   welcomes learners, researchers and activists, and explains traceable evidence
   and visible location limits without claiming independent verification of every
   record. Community copy invites documents, corrections and local context.
-  Compact coverage totals and activity
-  filters lead into an uncropped collage of individual pins in North America,
-  Europe, and Oceania and municipality references in South America.
+  An uncropped collage of individual
+  pins in North America, Europe, and Oceania and municipality references in
+  South America appears above “What the map covers,” which lists compact
+  coverage totals and activity filters.
   Use the shared system sans-serif across the public site.
 - The “What a record shows” and “Scale of Animal Use” sections are disabled on
   the landing page. Keep their code for future placement. The retained record

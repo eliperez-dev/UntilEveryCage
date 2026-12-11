@@ -197,17 +197,17 @@
         <p>{tr('Check the available sources behind a record, distinguish exact locations from approximate ones, and see where information is missing.', $language)}</p>
       </div>
     </section>
+    <div class="preview-frame">
+      <a class="preview" href={mapHref} aria-label={tr('Open the map', $language)}>
+        <img src={mapPreview} alt={tr('Individual facility pins across North America, Europe, and Oceania, and municipality references in South America.', $language)} width="1446" height="978" loading="lazy" decoding="async" />
+        <span class="preview-action">{tr('Open the map', $language)} {@render arrow()}</span>
+      </a>
+      <p class="collage-note">{tr('The South America panel shows municipality references.', $language)}</p>
+      <small class="map-attribution"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a> · <a href="https://protomaps.com/legal" target="_blank" rel="noreferrer">Protomaps</a> · <a href="https://www.naturalearthdata.com/about/terms-of-use/" target="_blank" rel="noreferrer">Natural Earth</a> · IBGE · MAPA/DIPOA</small>
+    </div>
     <section class="discovery" aria-labelledby="discovery-title">
       <h2 id="discovery-title">{tr('What the map covers', $language)}</h2>
       <MapCoverage {mapHref} {requestedRelease} />
-      <div class="preview-frame">
-        <a class="preview" href={mapHref} aria-label={tr('Open the map', $language)}>
-          <img src={mapPreview} alt={tr('Individual facility pins across North America, Europe, and Oceania, and municipality references in South America.', $language)} width="1446" height="978" loading="lazy" decoding="async" />
-          <span class="preview-action">{tr('Open the map', $language)} {@render arrow()}</span>
-        </a>
-        <p class="collage-note">{tr('The South America panel shows municipality references.', $language)}</p>
-        <small class="map-attribution"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a> · <a href="https://protomaps.com/legal" target="_blank" rel="noreferrer">Protomaps</a> · <a href="https://www.naturalearthdata.com/about/terms-of-use/" target="_blank" rel="noreferrer">Natural Earth</a> · IBGE · MAPA/DIPOA</small>
-      </div>
     </section>
     <section class="community-evidence" aria-labelledby="community-heading">
       <div>
@@ -307,7 +307,7 @@
   .evidence-principles p { max-width: 80ch; }
   .about-actions a { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; text-decoration: underline; text-underline-offset: .22em; }
 
-  .preview-frame { max-width: 57rem; margin: 1rem auto 0; }
+  .preview-frame { max-width: 57rem; margin: var(--landing-section-space) auto 0; }
   .preview { display: block; border: 1px solid var(--line); }
   .preview > img { display: block; width: 100%; height: auto; background: var(--panel); }
   .preview-action { display: flex; justify-content: flex-end; align-items: center; gap: .6rem; padding: .4rem .75rem; min-height: 44px; border-top: 1px solid var(--line); font-weight: 600; }

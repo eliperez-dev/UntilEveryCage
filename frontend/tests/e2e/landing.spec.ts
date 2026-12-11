@@ -93,6 +93,11 @@ test('landing shows a source-backed satellite example without loading the intera
   await expect(heroExample.getByLabel('Approximate road map preview')).toBeVisible();
   await expect(heroExample).not.toContainText('Source-provided coordinates');
   await expect(page.getByRole('heading', { name: 'What the map covers', exact: true })).toBeVisible();
+  const collage = page.getByRole('img', { name: /^Individual facility pins/ });
+  await expect(collage).toBeVisible();
+  expect(await collage.evaluate(el => Boolean(
+    el.compareDocumentPosition(document.querySelector('#discovery-title')!) & Node.DOCUMENT_POSITION_FOLLOWING
+  ))).toBe(true);
   await expect(page.getByRole('heading', { name: 'Why we built this', exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Why we built this' })).toContainText('We believe this accepted suffering is one of the deepest moral failures of our time.');
   await expect(page.getByRole('heading', { name: 'Public records. Traceable evidence. Clear limits.', exact: true })).toBeVisible();
