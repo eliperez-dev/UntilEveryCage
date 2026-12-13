@@ -173,7 +173,7 @@ test('translated tabs and expanded answers survive a language change without los
   const first = page.locator('.faq-page details').first();
   await first.locator('summary').click();
   await page.locator('.language-action').click();
-  await expect(page.locator('#shared-language-menu')).toContainText('Shared links keep your selected language.');
+  await expect(page.locator('#shared-language-menu')).not.toContainText('Shared links keep your selected language.');
   await page.locator('#shared-language-menu').getByRole('button', { name: 'Français', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
   await expect(page.locator('.about-tabs').getByRole('link')).toHaveText([fr['How to use']!, fr.Reports!, fr.Connections!, fr.Contribute!, fr.FAQ!]);
