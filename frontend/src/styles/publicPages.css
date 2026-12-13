@@ -55,10 +55,13 @@
 
 /* Content tabs retain native links/buttons, focus and every translated label. */
 .shell-content.public-pages-ui .about-tabs {
-  flex-wrap: nowrap;
-  gap: 0 .35rem;
-  overflow-x: auto;
-  scroll-padding-inline: .35rem;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .35rem;
+  padding: .35rem;
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+  background: var(--panel);
 }
 .shell-content.public-pages-ui :is(.about-tabs, .data-tabs, .task-nav, .update-nav) a {
   min-height: 2.75rem;
@@ -67,14 +70,23 @@
   line-height: 1.35;
 }
 .shell-content.public-pages-ui .about-tabs a {
-  flex: 0 0 auto;
+  justify-content: center;
   padding: .5rem .7rem;
-  white-space: nowrap;
-  border-bottom-width: 2px;
+  text-align: center;
+  border: 1px solid var(--line);
+  border-radius: var(--public-control-radius);
+  background: var(--page);
 }
 .shell-content.public-pages-ui :is(.about-tabs, .data-tabs, .task-nav) a[aria-current="page"] {
   color: var(--public-accent);
   border-bottom-color: currentColor;
+}
+.shell-content.public-pages-ui .about-tabs a[aria-current="page"] {
+  border-color: var(--public-accent);
+  background: color-mix(in srgb, var(--public-accent) 15%, var(--page));
+}
+@media (max-width: 32rem) {
+  .shell-content.public-pages-ui .about-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 /* Shared control geometry; surface, primary and error states stay component-owned. */

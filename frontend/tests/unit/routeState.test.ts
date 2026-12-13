@@ -68,11 +68,12 @@ describe('routeState', () => {
   });
 
   it('shares About tabs without repurposing legacy sections or retaining unsafe context', () => {
-    for (const tab of ['how-to-use', 'reports', 'connections', 'contribute', 'faq'] as const) {
+    for (const tab of ['how-to-use', 'reports', 'contribute', 'faq'] as const) {
       const route = { kind: 'about' as const, section: 'overview' as const, tab, returnMapHref: '#/map?country=FR&release_id=synthetic' };
       expect(parseRoute(serializeRoute(route))).toEqual(route);
     }
     expect(parseRoute('#/about?tab=unknown')).toEqual({ kind: 'about', section: 'overview' });
+    expect(canonicalRouteHref('#/about?tab=connections&map=' + encodeURIComponent('#/map?country=FR'))).toBe('#/about?tab=how-to-use&map=' + encodeURIComponent('#/map?country=FR'));
     expect(parseRoute('#/about?tab=records&section=help&map=' + encodeURIComponent('#/map?country=FR&q=private'))).toEqual({ kind: 'about', section: 'help', tab: 'reports', returnMapHref: '#/map?country=FR' });
     expect(canonicalRouteHref('#/about?tab=records&map=' + encodeURIComponent('#/map?country=FR&q=private'))).toBe('#/about?tab=reports&map=' + encodeURIComponent('#/map?country=FR'));
     expect(canonicalRouteHref('#/about/manifesto?tab=records')).toBe('#/about?tab=reports');

@@ -69,10 +69,10 @@
     <MapCoverage mapHref={returnMapHref} compact onrelease={releaseId => latestReleaseId = releaseId} />
   </section>
 
+  <p class="about-tabs-label">{tr('Choose a section', $language)}</p>
   <nav class="about-tabs" aria-label={tr('About sections', $language)}>
     <a href={tabHref('how-to-use')} aria-current={activeTab === 'how-to-use' ? 'page' : undefined}>{tr('How to use', $language)}</a>
     <a href={tabHref('reports')} aria-current={activeTab === 'reports' ? 'page' : undefined}>{tr('Reports', $language)}</a>
-    <a href={tabHref('connections')} aria-current={activeTab === 'connections' ? 'page' : undefined}>{tr('Connections', $language)}</a>
     <a href={tabHref('contribute')} aria-current={activeTab === 'contribute' ? 'page' : undefined}>{tr('Contribute', $language)}</a>
     <a href={tabHref('faq')} aria-current={activeTab === 'faq' ? 'page' : undefined}>{tr('FAQ', $language)}</a>
   </nav>
@@ -141,30 +141,6 @@
     </section>
   </div>
 
-  {:else if activeTab === 'connections'}
-  <div class="about-guide" aria-label={tr('Connections', $language)}>
-    <section aria-labelledby="about-connections">
-      <h2 id="about-connections">{tr('Connections in a record', $language)}</h2>
-      <p>{tr('Open a record’s Connections tab to see related facilities and organizations. Select a facility to open its record. The tab appears when connections are available.', $language)}</p>
-      <figure class="guide-figure">
-        <div class="guide-placeholder" role="img" aria-label={tr('Placeholder for a connection list illustration. No real records or relationships are shown.', $language)}><span>{tr('Placeholder: connection list', $language)}</span></div>
-        <figcaption>{tr('Connection list illustration to be added', $language)}</figcaption>
-      </figure>
-    </section>
-    <section aria-labelledby="about-read-connection">
-      <h2 id="about-read-connection">{tr('Read a connection', $language)}</h2>
-      <p>{tr('Each row names the relationship and labels it Exact source or Inferred. Exact source means the source states the relationship or supplies an explicit identifier. Inferred means records were matched using fixed rules.', $language)}</p>
-      <p>{tr('The inference score reflects the matching rules and signals used to link records. Check Method and evidence for the basis of each match.', $language)}</p>
-    </section>
-    <section aria-labelledby="about-connection-evidence">
-      <h2 id="about-connection-evidence">{tr('Check the evidence', $language)}</h2>
-      <p>{tr('On the full record, read Method and evidence for the method, source IDs, observed date, matching signals and contradiction count. Check the record’s Source tab for available source links.', $language)}</p>
-      <figure class="guide-figure">
-        <div class="guide-placeholder" role="img" aria-label={tr('Placeholder for a connection evidence illustration. No real source evidence is shown.', $language)}><span>{tr('Placeholder: method and evidence', $language)}</span></div>
-        <figcaption>{tr('Evidence illustration to be added', $language)}</figcaption>
-      </figure>
-    </section>
-  </div>
   {:else if activeTab === 'contribute'}
   <div class="about-guide" aria-label={tr('Contribute', $language)}>
     <section aria-labelledby="about-contribute-public">
@@ -183,6 +159,11 @@
       <h2 id="about-contribute-next">{tr('After you submit', $language)}</h2>
       <p>{tr('Save your private tracking link to check the review status. Updates to the map go through a separate review.', $language)}</p>
       <p><a href={guideHref('contribution-status')}>{tr('Track a submission', $language)}</a></p>
+    </section>
+    <section aria-labelledby="about-goals">
+      <h2 id="about-goals">{tr('Where we’re heading', $language)}</h2>
+      <p>{tr('We want to cover more countries, make evidence easier to follow, and build better tools for research, education and activism.', $language)}</p>
+      <p>{tr('Help by finding public sources, correcting records, testing the site or contributing code.', $language)}</p>
     </section>
   </div>
   {:else}
@@ -208,6 +189,7 @@
   p { margin: 0; }
   .about-intro .about-principles { margin-top: .45rem; }
   .about-principles strong { color: var(--ink); font-weight: 650; }
+  .about-tabs-label { margin: 0 0 .45rem; font-size: .8125rem; font-weight: 600; }
   a { color: var(--link); text-underline-offset: .2em; overflow-wrap: anywhere; }
   .about-tabs { display: flex; flex-wrap: wrap; gap: 0 .8rem; border-bottom: 1px solid var(--line); }
   .about-tabs a { display: inline-flex; align-items: center; min-height: 3.25rem; max-width: 100%; box-sizing: border-box; padding: .45rem .6rem; font-size: 1.125rem; font-weight: 600; color: var(--ink-secondary); text-decoration: none; border-bottom: 3px solid transparent; }
@@ -226,7 +208,6 @@
   dt { font-weight: 600; }
   dd { margin: .15rem 0 0; }
   .guide-figure { margin: 0; }
-  .guide-placeholder { display: grid; place-items: center; box-sizing: border-box; aspect-ratio: 16 / 9; padding: 1.5rem; border: 1px dashed var(--line-strong); border-radius: .45rem; background: var(--page-raised); color: var(--ink-secondary); text-align: center; }
   .screenshot { position: relative; display: block; overflow: hidden; border: 1px solid var(--line); border-radius: .45rem; cursor: zoom-in; }
   .screenshot img { position: absolute; display: block; max-width: none; height: auto; }
   .screenshot-focus { position: absolute; box-sizing: border-box; border: 2px solid #ffdc80; border-radius: .25rem; box-shadow: 0 0 0 1px #29200b; pointer-events: none; }

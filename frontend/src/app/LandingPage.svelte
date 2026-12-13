@@ -116,12 +116,13 @@
   <main id="landing-content" tabindex="-1">
     <section class="hero" aria-labelledby="landing-title">
       <div class="hero-copy">
-        <h1 id="landing-title">{tr('Make animal exploitation visible.', $language)}<br />{tr('Follow the evidence.', $language)}</h1>
+        <h1 id="landing-title">{tr('See the system animals live and die in.', $language)}<br />{tr('Follow the evidence.', $language)}</h1>
         <p>{tr('Explore public records on farms, slaughterhouses and laboratories. Understand the system. Use the evidence to investigate and challenge it.', $language)}</p>
         <div class="hero-actions">
           <a class="action" href={mapHref}>{tr('Open the map', $language)} {@render arrow()}</a>
           <a class="data-action" href={serializeRoute({ kind: 'downloads', returnMapHref: mapHref })}>{tr('Download data', $language)} {@render arrow()}</a>
         </div>
+        <p class="hero-guide"><a href={serializeRoute({ kind: 'about', section: 'overview', tab: 'how-to-use', returnMapHref: mapHref })}>{tr('New here? Learn how to use the site.', $language)} {@render arrow()}</a></p>
       </div>
       <figure class="hero-example" aria-label={tr('Example facility records', $language)} bind:this={heroFigure}
         onpointerenter={() => pointerOver = true} onpointerleave={() => pointerOver = false}
@@ -213,10 +214,11 @@
       <div>
         <h2 id="community-heading">{tr('Help make the picture clearer.', $language)}</h2>
         <p>{tr('Share documents, corrections and local context. Contributions are reviewed before publication.', $language)}</p>
+        <p class="project-ambition">{tr('Our goal is wider coverage, stronger evidence and better tools for research and activism.', $language)}</p>
       </div>
       <div class="data-links">
         <a href="#/contribute/evidence">{tr('Add evidence', $language)} {@render arrow()}</a>
-        <a href={serializeRoute({ kind: 'about', section: 'contributions', returnMapHref: mapHref })}>{tr('How public evidence works', $language)}</a>
+        <a href={serializeRoute({ kind: 'about', section: 'overview', tab: 'contribute', returnMapHref: mapHref })}>{tr('How to contribute', $language)}</a>
       </div>
     </section>
     {#if showScaleStory}
@@ -258,8 +260,10 @@
 
   .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, min(42%, 31rem)); align-items: start; gap: var(--landing-gap); }
   .hero-copy { min-width: 0; }
-  h1 { margin: 0 0 .75rem; font-size: clamp(2rem, 4vw, 3.1rem); font-weight: 550; line-height: 1.05; letter-spacing: -.045em; overflow-wrap: anywhere; }
+  h1 { margin: 0 0 .75rem; font-size: clamp(2rem, 4vw, 3.1rem); font-weight: 550; line-height: 1.05; letter-spacing: -.045em; overflow-wrap: anywhere; text-wrap: balance; }
   .hero-copy p { max-width: 45ch; margin: 0 0 .85rem; color: var(--landing-muted); }
+  .hero-copy .hero-guide { margin: .65rem 0 0; font-size: .8125rem; }
+  .hero-guide a { display: inline-flex; align-items: center; gap: .35rem; min-height: 44px; text-decoration: underline; text-underline-offset: .22em; }
   .hero-actions, .data-links { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; }
   .action, .data-action, .data-links a { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; font-weight: 600; }
   .action { padding: .5rem .75rem; background: var(--landing-paper); color: var(--landing-paper-ink); }
@@ -318,6 +322,7 @@
   .community-evidence { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: .2rem 1rem; }
   .community-evidence h2 { margin-bottom: .35rem; }
   .community-evidence p { max-width: 55ch; margin: 0; color: var(--landing-muted); }
+  .community-evidence .project-ambition { margin-top: .55rem; }
   .scale-section :global(.scale-story) { padding: 0; }
   .scale-section :global(.scale-story h3) { font-size: clamp(1rem, 1.85vw, 1.25rem); }
   .scale-section :global(.story-chapter) { margin-top: var(--landing-section-space); }

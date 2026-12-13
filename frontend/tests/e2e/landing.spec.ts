@@ -73,7 +73,7 @@ test('landing shows a source-backed satellite example without loading the intera
   const apiRequests: string[] = [];
   page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) apiRequests.push(request.url()); });
   await page.goto('./');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Make animal exploitation visible.Follow the evidence.');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('See the system animals live and die in.Follow the evidence.');
   await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link')).toHaveText(['Map', 'Community', 'About', 'Data']);
   await expect(page.locator('.masthead nav [aria-current]')).toHaveCount(0);
   await expect(page.locator('.hero-photo')).toHaveCount(0);
@@ -111,7 +111,7 @@ test('landing shows a source-backed satellite example without loading the intera
   await expect.poll(() => new URL(page.url()).hash.split('?')[0]).toBe('#/map');
   await expect(page.locator('.landing-page')).toHaveCount(0);
   await page.goBack();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Make animal exploitation visible.Follow the evidence.');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('See the system animals live and die in.Follow the evidence.');
 });
 
 test('landing supports narrow screens, keyboard entry and reduced motion', async ({ page, browserName }) => {
@@ -171,7 +171,7 @@ test('saved Spanish choice applies to the landing and shared header', async ({ p
   await page.addInitScript(() => localStorage.setItem('uec-language', 'es'));
   await page.setViewportSize({ width: 320, height: 760 });
   await page.goto('./#/');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Hagamos visible la explotación animal.Sigue las pruebas.');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Conoce el sistema en el que los animales viven y mueren.Sigue las pruebas.');
   await expect(page.getByRole('link', { name: 'Abrir el mapa', exact: true }).first()).toBeVisible();
   const nav = page.getByRole('navigation', { name: 'Navegación principal' });
   await expect(nav.getByRole('link')).toHaveText(['Mapa', 'Comunidad', 'Acerca de', 'Datos']);
@@ -199,9 +199,22 @@ test('landing shared navigation preserves map context without loading map data',
   await expect(nav.getByRole('link', { name: 'Map', exact: true })).toHaveAttribute('href', mapHref);
   await expect(nav.getByRole('link', { name: 'Data', exact: true })).toHaveAttribute('href', `#/database/downloads?map=${encodeURIComponent(mapHref)}`);
   await expect(nav.getByRole('link', { name: 'Community', exact: true })).toHaveAttribute('href', `#/community?map=${encodeURIComponent(mapHref)}`);
+  await expect(page.locator('.hero-guide').getByRole('link')).toHaveAttribute('href', `#/about?tab=how-to-use&map=${encodeURIComponent(mapHref)}`);
+  await expect(page.getByRole('link', { name: 'How to contribute', exact: true })).toHaveAttribute('href', `#/about?tab=contribute&map=${encodeURIComponent(mapHref)}`);
   await expect(page.getByRole('link', { name: 'Open the map', exact: true }).first()).toHaveAttribute('href', mapHref);
   await expect(page.locator('.maplibregl-map:not(.hero-example .maplibregl-map)')).toHaveCount(0);
   expect(onlyLandingRequests(apiRequests)).toBe(true);
+});
+
+test('landing guide links open the matching About sections', async ({ page }) => {
+  await page.goto('./?lang=en#/');
+  await page.locator('.hero-guide').getByRole('link').click();
+  await expect(page.locator('.about-tabs [aria-current="page"]')).toHaveText('How to use');
+  await expect(page.getByRole('heading', { name: 'How to use the map', exact: true })).toBeVisible();
+  await page.goBack();
+  await page.getByRole('link', { name: 'How to contribute', exact: true }).click();
+  await expect(page.locator('.about-tabs [aria-current="page"]')).toHaveText('Contribute');
+  await expect(page.getByRole('heading', { name: 'Where we’re heading', exact: true })).toBeAttached();
 });
 
 test('landing shows release-scoped totals and category shortcuts without fetching the full facility list or requesting device location', async ({ page }) => {

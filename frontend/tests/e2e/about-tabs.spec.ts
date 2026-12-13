@@ -15,7 +15,9 @@ for (const width of [320, 390, 1280]) test(`About tabs organize the existing gui
   await page.setViewportSize({ width, height: 900 });
   await page.goto('./?lang=en#/about?map=' + encodeURIComponent(map));
   const tabs = page.getByRole('navigation', { name: 'About sections' });
-  await expect(tabs.getByRole('link')).toHaveText(['How to use', 'Reports', 'Connections', 'Contribute', 'FAQ']);
+  await expect(tabs.getByRole('link')).toHaveText(['How to use', 'Reports', 'Contribute', 'FAQ']);
+  await expect(page.getByText('Choose a section', { exact: true })).toBeVisible();
+  await expect(tabs.getByRole('link', { name: 'Connections', exact: true })).toHaveCount(0);
   await expect(tabs.getByRole('link', { name: 'How to use', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('heading', { name: 'How to use the map', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'What the pins mean', exact: true })).toBeVisible();
@@ -28,6 +30,7 @@ for (const width of [320, 390, 1280]) test(`About tabs organize the existing gui
   const navigation = (await tabs.boundingBox())!;
   expect(navigation.y).toBeGreaterThanOrEqual(coverage.y + coverage.height);
   for (const link of await tabs.getByRole('link').all()) {
+    await expect(link).toBeInViewport();
     expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await expect(link).toHaveCSS('font-size', '14px');
     await expect(link).toHaveCSS('font-weight', '600');
@@ -42,15 +45,8 @@ for (const width of [320, 390, 1280]) test(`About tabs organize the existing gui
   expect(new URLSearchParams(new URL(page.url()).hash.split('?')[1]).get('map')).toBe(map);
   expect(new URL(page.url()).searchParams.get('lang')).toBe('en');
 
-  await tabs.getByRole('link', { name: 'Connections', exact: true }).click();
-  await expect(page.locator('.about-guide h2')).toHaveText(['Connections in a record', 'Read a connection', 'Check the evidence']);
-  await expect(page.locator('.about-guide img')).toHaveCount(0);
-  await expect(page.locator('.guide-placeholder[role="img"]')).toHaveCount(2);
-  for (const placeholder of await page.locator('.guide-placeholder').all()) await expect(placeholder).toContainText('Placeholder:');
-  await expect(page.getByText('The inference score reflects', { exact: false })).toContainText('matching rules and signals');
-  await expect(page.getByRole('heading', { name: 'APHIS research reports', exact: true })).toHaveCount(0);
   await tabs.getByRole('link', { name: 'Contribute', exact: true }).click();
-  await expect(page.locator('.about-guide h2')).toHaveText(['Choose what’s public', 'What you can share', 'After you submit']);
+  await expect(page.locator('.about-guide h2')).toHaveText(['Choose what’s public', 'What you can share', 'After you submit', 'Where we’re heading']);
   const privacy = page.locator('section[aria-labelledby="about-contribute-public"]');
   await expect(privacy.locator('p').first()).toHaveText('You can submit evidence anonymously or use a public username. If you add an email for follow-up, it stays private and is used only by the project team.');
   await expect(page.getByRole('heading', { name: 'Your name and email', exact: true })).toHaveCount(0);
@@ -165,6 +161,9 @@ test('legacy FAQ sections keep their meaning while the old Records tab becomes R
   expect(new URLSearchParams(new URL(page.url()).hash.split('?')[1]).has('section')).toBe(false);
   await page.reload();
   await expect(page.getByRole('heading', { name: 'APHIS research reports', exact: true })).toBeVisible();
+  await page.goto('./?lang=en#/about?tab=connections&map=' + encodeURIComponent(map));
+  await expect(page.locator('.about-tabs [aria-current="page"]')).toHaveText('How to use');
+  await expect(page.locator('.guide-placeholder, #about-connections')).toHaveCount(0);
 });
 
 test('translated tabs and expanded answers survive a language change without losing context', async ({ page }) => {
@@ -176,7 +175,7 @@ test('translated tabs and expanded answers survive a language change without los
   await expect(page.locator('#shared-language-menu')).toContainText('Shared links keep your selected language.');
   await page.locator('#shared-language-menu').getByRole('button', { name: 'Français', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
-  await expect(page.locator('.about-tabs').getByRole('link')).toHaveText([fr['How to use']!, fr.Reports!, fr.Connections!, fr.Contribute!, fr.FAQ!]);
+  await expect(page.locator('.about-tabs').getByRole('link')).toHaveText([fr['How to use']!, fr.Reports!, fr.Contribute!, fr.FAQ!]);
   await expect(first).toHaveAttribute('open', '');
   await expect(first.locator('summary')).toHaveText(fr['Does the map include every facility?']!);
   expect(new URLSearchParams(new URL(page.url()).hash.split('?')[1]).get('map')).toBe(map);

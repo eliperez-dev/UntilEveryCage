@@ -3,7 +3,7 @@ import { parseMapStyle } from '../map/mapStyle';
 import { readFsisFilters, writeFsisFilters } from '../features/search/fsisFilters';
 
 export type AboutSection = 'overview' | 'sources' | 'questions' | 'technology' | 'records' | 'contributions' | 'help';
-export type AboutTab = 'how-to-use' | 'reports' | 'connections' | 'contribute' | 'faq';
+export type AboutTab = 'how-to-use' | 'reports' | 'contribute' | 'faq';
 export type ContributionType = 'facility' | 'evidence' | 'general' | 'correction' | 'duplicate' | 'privacy_removal' | 'bug';
 export type RouteState =
   | Readonly<{ kind: 'landing' }>
@@ -127,7 +127,7 @@ export function databaseMapHref(hash: string): string {
 export function canonicalRouteHref(hash: string, allowPrivateDatabase = false): string | undefined {
   const path = (hash.startsWith('#') ? hash.slice(1) : hash).split('?')[0];
   if (path === '/database' && !allowPrivateDatabase) return databaseMapHref(hash);
-  if ((path === '/about' || path === '/about/manifesto') && new URLSearchParams(hash.split('?')[1] ?? '').get('tab') === 'records') {
+  if ((path === '/about' || path === '/about/manifesto') && ['records', 'connections'].includes(new URLSearchParams(hash.split('?')[1] ?? '').get('tab') ?? '')) {
     const route = parseRoute(hash);
     if (route.kind === 'about') return serializeRoute(route);
   }
@@ -160,8 +160,8 @@ export function parseRoute(hash: string, allowPrivateDatabase = false, allowLoca
   }
   if (path === '/methodology' || path === '/about/sources') return { kind: 'about', section: 'technology', ...(returnMapHref ? { returnMapHref } : {}) };
   if (path === '/about' || path === '/about/manifesto') {
-    const tab = params.get('tab') === 'records' ? 'reports' : params.get('tab');
-    return { kind: 'about', section: ['sources', 'questions', 'technology', 'records', 'contributions', 'help'].includes(params.get('section') ?? '') ? params.get('section') as AboutSection : 'overview', ...(tab && ['how-to-use', 'reports', 'connections', 'contribute', 'faq'].includes(tab) ? { tab: tab as AboutTab } : {}), ...(returnMapHref ? { returnMapHref } : {}) };
+    const tab = params.get('tab') === 'records' ? 'reports' : params.get('tab') === 'connections' ? 'how-to-use' : params.get('tab');
+    return { kind: 'about', section: ['sources', 'questions', 'technology', 'records', 'contributions', 'help'].includes(params.get('section') ?? '') ? params.get('section') as AboutSection : 'overview', ...(tab && ['how-to-use', 'reports', 'contribute', 'faq'].includes(tab) ? { tab: tab as AboutTab } : {}), ...(returnMapHref ? { returnMapHref } : {}) };
   }
   if (path === '/database/downloads') return { kind: 'downloads', ...(params.get('focus') === 'terms' ? { focusTerms: true } : {}), ...(returnMapHref ? { returnMapHref } : {}) };
   if (path === '/faq') { const section = params.get('section'); return { kind: 'about', section: section && ['technology', 'records', 'contributions', 'help'].includes(section) ? section as AboutSection : 'questions', ...(returnMapHref ? { returnMapHref } : {}) }; }

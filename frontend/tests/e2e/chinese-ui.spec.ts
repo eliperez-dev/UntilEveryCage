@@ -34,7 +34,7 @@ async function chinese(page:Page){
 test('Chinese persists across pages and reload, with readable phone forms',async({page},info)=>{
   await page.setViewportSize({width:320,height:760});
   const submissions=await setup(page);await page.goto('./');await chinese(page);
-  await expect(page.locator('.hero h1')).toContainText(zh['Make animal exploitation visible.']);
+  await expect(page.locator('.hero h1')).toContainText(zh['See the system animals live and die in.']);
   await page.reload();await expect(page.locator('html')).toHaveAttribute('lang','zh-Hans');
   await page.locator('.masthead nav').getByRole('link',{name:zh.About,exact:true}).click();
   await page.locator('.about-tabs').getByRole('link',{name:zh.FAQ,exact:true}).click();
@@ -56,6 +56,9 @@ test('Chinese switching preserves map camera, release, query and selected source
   await page.getByRole('complementary',{name:'Search, filters, and results',exact:true}).getByRole('link',{name:'Preview record: '+row.canonical_name,exact:true}).click();
   await expect(page.locator('.map-record-panel').getByRole('heading',{name:row.canonical_name,exact:false})).toBeVisible();
   await page.waitForFunction(()=>{const map=(window as any).__UEC_LOCAL_PREVIEW_MAP__;return map&&!map.isMoving();});
+  // Selection publishes its focused viewport after the record panel opens.
+  // Capture the baseline only once that navigation has reached the URL too.
+  await expect.poll(() => new URLSearchParams(new URL(page.url()).hash.split('?')[1]).get('z')).toBe('16');
   const route=page.url(),before=await page.evaluate(()=>{const m=(window as any).__UEC_LOCAL_PREVIEW_MAP__;return[m.getCenter().toArray(),m.getZoom(),m.getPitch(),m.getBearing()];});
   await chinese(page);
   const localizedRoute = new URL(route); localizedRoute.searchParams.set('lang', 'zh-Hans');

@@ -1664,6 +1664,14 @@ export const es = {
   "In 2022, 5.3 million hens were killed here after bird flu was detected. The cull used ventilation shutdown with added heat.": "En 2022 se mató aquí a 5,3 millones de gallinas tras detectarse gripe aviar. Para ello se cerró la ventilación y se añadió calor.",
   "In 2023, hidden cameras documented pigs being lowered into CO₂ gas here, when the plant was called Diamond Valley Pork. This stunning method is legal in Australia.": "En 2023, cámaras ocultas documentaron cómo se bajaba a cerdos a cámaras de CO₂ en esta planta, entonces llamada Diamond Valley Pork. Este método de aturdimiento es legal en Australia.",
   "Around 3,400 calves were slaughtered here each week, according to 2020 reporting. That February, France ordered the plant’s approval suspended over failures in slaughter practices.": "Según noticias de 2020, aquí se sacrificaban unos 3400 terneros por semana. Ese febrero, Francia ordenó suspender la autorización de la planta por fallos en las prácticas de sacrificio.",
+  "See the system animals live and die in.": "Conoce el sistema en el que los animales viven y mueren.",
+  "New here? Learn how to use the site.": "¿Es tu primera visita? Aprende a usar el sitio.",
+  "Our goal is wider coverage, stronger evidence and better tools for research and activism.": "Nuestro objetivo es ampliar la cobertura, reforzar las pruebas y mejorar las herramientas para la investigación y el activismo.",
+  "How to contribute": "Cómo contribuir",
+  "Choose a section": "Elige una sección",
+  "Where we’re heading": "Hacia dónde vamos",
+  "We want to cover more countries, make evidence easier to follow, and build better tools for research, education and activism.": "Queremos abarcar más países, facilitar el seguimiento de las pruebas y crear mejores herramientas para la investigación, la educación y el activismo.",
+  "Help by finding public sources, correcting records, testing the site or contributing code.": "Ayuda a encontrar fuentes públicas, corregir registros, probar el sitio o aportar código.",
 } satisfies Record<string, string>;
 export type TranslationKey = keyof typeof es;
 export type LocaleMessages = Record<TranslationKey, string>;

@@ -40,7 +40,7 @@ API schemas own supported fields. They are not additional roadmaps.
   32px (about 27px on phones), section headings 20px, reading text 15px,
   controls and form help 14px, and secondary metadata 13px. Mobile native form
   inputs remain at least 16px and interactive controls retain 44px targets.
-  About and full-record tabs use compact, horizontally accessible strips;
+  About uses a compact section chooser; full-record tabs use horizontally accessible strips;
   record keyboard navigation and labels/counts remain available.
   Muted teal is reserved for selected content tabs, dataset context, evidence
   links and successful copy/confirmation feedback. Swagger uses neutral
@@ -80,11 +80,14 @@ API schemas own supported fields. They are not additional roadmaps.
   facility requests until the visitor opens a record. The carousel provides
   Pause and Next, pauses offscreen or during interaction, and respects reduced
   motion. The landing page leaves the four shared destinations inactive.
-  The headline is “Make animal exploitation visible. Follow the evidence.” The
+  The headline is “See the system animals live and die in. Follow the evidence.” The
   short manifesto states the project's moral position explicitly as a belief,
   welcomes learners, researchers and activists, and explains traceable evidence
   and visible location limits without claiming independent verification of every
   record. Community copy invites documents, corrections and local context.
+  A small hero link opens About's How to use guide. The contribution invitation
+  links to About's Contribute guide and briefly states wider coverage, stronger
+  evidence and better research/activism tools as ambitions, not shipped features.
   An uncropped collage of individual
   pins in North America, Europe, and Oceania and municipality references in
   South America appears above “What the map covers,” which lists compact
@@ -914,15 +917,17 @@ and required public unreviewed-community context.
   Credit `Counter Adapted from ADAPTT.`, linking ADAPTT to
   `https://www.adaptt.org/`. Retain project/support/code links and distinct
   software/data licences; do not restore obsolete country/version claims.
-- About uses the Data page's linked-tab styling directly beneath its coverage
-  statistics, with larger, semibold labels, padded touch targets and a visible
-  hover state. Keep its prose short and direct; retain specific source, review
+- About places a labeled “Choose a section” navigation directly beneath coverage.
+  Four bordered controls show How to use, Reports, Contribute and FAQ, with a
+  filled teal active state, 14px semibold labels and 44px touch targets. On phones
+  they form two rows so every section is visible without horizontal scrolling.
+  Keep its prose short and direct; retain specific source, review
   and technology details where they explain credibility or how the site works.
   How to use starts with the pin legend, followed by map search and opening or
   sharing a record. The focused screenshots open at full size and the search
   examples link to the corresponding map views. Reports holds the APHIS annual, inspection and Column E
-  guidance. Connections explains record relationships and their evidence with
-  explicitly labeled image placeholders. Contribute explains Community posting,
+  guidance. There is no Connections guide or placeholder content on About.
+  Contribute explains Community posting,
   public visibility, optional anonymous display, private follow-up and tracking.
   Lead Choose what’s public with anonymous posting, a public username and an
   optional email used privately by the project team for follow-up. Keep these
@@ -937,7 +942,9 @@ and required public unreviewed-community context.
   records/data, contributions and help. Keep the release explanation and runtime
   newest release date, project links and existing report examples.
   Only the selected panel is mounted. An explicit `tab` URL parameter selects
-  How to use, Reports, Connections, Contribute or FAQ. The old `tab=records`
+  How to use, Reports, Contribute or FAQ. Its short “Where we’re heading” section
+  describes goals and invites public-source research, corrections, testing and code.
+  The old `tab=connections` opens How to use; `tab=records`
   opens Reports; existing `section` links retain their earlier FAQ
   meanings, including the legacy `records` alias for Technology. Tab links retain
   language and safe return-map context and support native Back/Forward.
