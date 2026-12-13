@@ -21,14 +21,26 @@ async function setup(page: Page, pitch = 0, bearing = 0, width = 1000) {
   await page.waitForFunction(() => { const m = (window as any).__UEC_LOCAL_PREVIEW_MAP__; return m.getSource('locations').getClusterOptions().clusterMaxZoom === 3 && m.isSourceLoaded('locations') && !m.isMoving(); });
   await page.evaluate(({ pitch, bearing }) => (window as any).__UEC_LOCAL_PREVIEW_MAP__.jumpTo({ center: [5, 45.2], pitch, bearing }), { pitch, bearing });
   await page.waitForFunction(() => { const m = (window as any).__UEC_LOCAL_PREVIEW_MAP__; return m.isSourceLoaded('locations') && !m.isMoving(); });
-  await page.waitForTimeout(500);
+  await expect(page.locator('.native-cluster-motion')).not.toHaveAttribute('data-phase', /holding|moving/, { timeout: 15000 });
+  await page.waitForFunction(() => {
+    const m = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
+    return m.queryRenderedFeatures({ layers: ['v1-source-pins', 'approx-reference-pins', 'public-pin-stack-count'] }).length >= 20;
+  });
+  await paint(page);
+}
+async function paint(page: Page) {
+  await page.evaluate(() => new Promise<void>(resolve => {
+    const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
+    map.once('render', () => { map.once('render', () => resolve()); map.triggerRepaint(); }); map.triggerRepaint();
+  }));
+  await page.waitForTimeout(200);
 }
 async function capture(page: Page) {
   const clip = await page.evaluate(() => {
     const m = (window as any).__UEC_LOCAL_PREVIEW_MAP__, p = m.project([5, 45]), r = m.getCanvas().getBoundingClientRect();
     return { x: Math.round(r.x + p.x - 60), y: Math.round(r.y + p.y - 100), width: 140, height: 140 };
   });
-  return page.screenshot({ clip });
+  return page.screenshot({ clip, scale: 'css' });
 }
 async function difference(page: Page, a: Buffer, b: Buffer, allowEdgeSampling = false) {
   return page.evaluate(async ({ a, b, allowEdgeSampling }) => {
@@ -61,6 +73,7 @@ test('viewport expansion preserves the native pin pixels and tie order', async (
     return m.queryRenderedFeatures({ layers: ['v1-source-pins'] }).map((f: any) => f.properties.key);
   });
   const beforeOrder = await order();
+  expect(beforeOrder.length).toBeGreaterThan(8);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('slider', { name: 'Pins in current view', exact: true }).fill('1000');
   await page.getByRole('slider', { name: 'Expand clusters at zoom', exact: true }).fill('9');
@@ -111,7 +124,7 @@ for (const [pitch, bearing] of [[0, 0], [55, 40]]) test(`a held pin matches nati
     c.composited.clear(); c.prepareComposite = () => true; c.applyMask(); c.draw();
     (window as any).__UEC_LOCAL_PREVIEW_MAP__.triggerRepaint();
   });
-  await page.waitForTimeout(100);
+  await paint(page);
   expect(await difference(page, before, await capture(page), true)).toBeGreaterThan(50);
   await page.evaluate(() => {
     const c = (window as any).__pinParityController;
@@ -119,6 +132,6 @@ for (const [pitch, bearing] of [[0, 0], [55, 40]]) test(`a held pin matches nati
     (window as any).__UEC_LOCAL_PREVIEW_MAP__.triggerRepaint();
   });
   await expect(page.locator('.native-cluster-motion')).not.toHaveAttribute('data-phase', /holding|moving/);
-  await page.waitForTimeout(100);
+  await paint(page);
   expect(await difference(page, before, await capture(page))).toBe(0);
 });
