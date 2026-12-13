@@ -569,7 +569,7 @@ test('a direct approximate pin animates and only shows its popup above the visib
   await install(page);
   await page.goto(`./#/map?release_id=${release}&list=closed&lat=39.29&lon=-94.495&z=14`);
   const target = rows[9]!;
-  const layers = ['approx-reference-pins', 'approx-reference-points'];
+  const layers = ['v1-source-pins', 'v1-source-pins'];
   await page.waitForFunction(({ id, layers }) => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
     return map?.getLayer(layers[0]) && map.queryRenderedFeatures({ layers }).some((feature: any) => feature.properties.key === id);

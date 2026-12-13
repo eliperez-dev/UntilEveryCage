@@ -5,11 +5,45 @@ import { installPublicPinFixture } from '../helpers/publicPinFixture';
 // and the no-rebuild assertions remain the same across browsers.
 const expect = baseExpect.configure({ timeout: 15000 });
 test.setTimeout(90000);
+test('fast zoom-out never reveals distant shared locations as unclustered pins', async ({ page }) => {
+  await page.addInitScript(() => performance.setResourceTimingBufferSize(3000));
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await installPublicPinFixture(page, 3200, 0, i => i < 200
+    ? [5 + Math.floor(i / 2) % 20 * .005, 45 + Math.floor(i / 40) * .005]
+    : [100 + Math.floor((i - 200) / 2) % 20 * .005, 30 + Math.floor((i - 200) / 40) * .005], 200);
+  await page.evaluate(() => {
+    const m = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
+    m.setTerrain(null); m.jumpTo({ center: [5, 45], zoom: 8, pitch: 0, bearing: 0 });
+  });
+  await expect.poll(async () => (await scene(page)).pins).toBe(100);
+  expect(await page.evaluate(() => !!(window as any).__UEC_LOCAL_PREVIEW_MAP__.getSource('public-pin-stacks'))).toBe(false);
+  await page.evaluate(async () => {
+    const m = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
+    const url = performance.getEntriesByType('resource').find(e => e.name.includes('/nativeClusterMotion.ts'))!.name;
+    const { NativeClusterMotionController } = await import(url);
+    const audit = { frames: 0, nativeDistant: 0, overlayDistant: 0 }; (window as any).__distantSharedAudit = audit;
+    const draw = NativeClusterMotionController.prototype.drawNode;
+    NativeClusterMotionController.prototype.drawNode = function (...args: any[]) {
+      if (args[6] === 'icon' && args[1].properties.sharedPointKey && args[1].coordinates[0] > 60 && args[5] > .01) audit.overlayDistant++;
+      return draw.apply(this, args);
+    };
+    m.on('render', () => {
+      audit.frames++;
+      audit.nativeDistant += m.queryRenderedFeatures({ layers: ['v1-source-pins', 'public-pin-stack-count'].filter(id => m.getLayer(id)) }).filter((f: any) => f.properties.sharedPointKey && f.geometry.coordinates[0] > 60
+        && !m.getFeatureState({ source: f.source, id: f.id }).__uecClusterMotionHidden).length;
+    });
+    m.easeTo({ zoom: 2, duration: 250, easing: (t: number) => t });
+  });
+  await page.waitForFunction(() => !(window as any).__UEC_LOCAL_PREVIEW_MAP__.isMoving() && !document.querySelector('.native-cluster-motion')?.hasAttribute('data-phase'));
+  await expect.poll(async () => (await scene(page)).clusters).toBeGreaterThan(0);
+  const audit = await page.evaluate(() => (window as any).__distantSharedAudit);
+  expect(audit.frames).toBeGreaterThan(2); expect(audit.nativeDistant).toBe(0); expect(audit.overlayDistant).toBe(0);
+});
 if (process.env.UEC_VIEWPORT_VIDEO === '1') test.use({ video: { mode: 'on', size: { width: 1280, height: 844 } } });
 async function scene(page: Page) {
   return page.evaluate(() => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
-    const features = map.queryRenderedFeatures({ layers: ['clusters', 'v1-source-pins', 'approx-reference-pins', 'public-pin-stack-count'].filter(id => map.getLayer(id)) })
+    const features = map.queryRenderedFeatures({ layers: ['clusters', 'v1-source-pins'].filter(id => map.getLayer(id)) })
       .filter((f: any) => f.id === undefined || !map.getFeatureState({ source: f.source, id: f.id }).__uecClusterMotionHidden);
     return { clusters: features.filter((f: any) => f.properties.cluster).length,
       pins: new Set(features.filter((f: any) => !f.properties.cluster).map((f: any) => f.properties.key)).size,
@@ -72,7 +106,7 @@ test('a shared-location badge remains one pin below the zoom cutoff and remains 
   await install(page, 390, true);
   await expect.poll(() => page.evaluate(() => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
-    return map.queryRenderedFeatures({ layers: ['public-pin-stack-count'] }).some((f: any) => f.properties.count === 900);
+    return map.queryRenderedFeatures({ layers: ['v1-source-pins'] }).some((f: any) => f.properties.count === 900);
   })).toBe(true);
   await expect.poll(() => scene(page)).toMatchObject({ clusters: 0, pins: 1, clusteredIndex: true });
   await page.evaluate(() => {
@@ -109,7 +143,7 @@ test.describe('viewport motion continuity', () => {
       map.on('render', () => {
         const visible = map.queryRenderedFeatures({ layers: ['clusters'] }).filter((f: any) => !map.getFeatureState({ source: f.source, id: f.id }).__uecClusterMotionHidden);
         if (visible.length) (window as any).__viewportMotionAudit.clusterFrames++;
-        const pins = map.queryRenderedFeatures({ layers: ['v1-source-pins', 'approx-reference-pins', 'public-pin-stack-count'] })
+        const pins = map.queryRenderedFeatures({ layers: ['v1-source-pins'] })
           .filter((f: any) => !map.getFeatureState({ source: f.source, id: f.id }).__uecClusterMotionHidden);
         if (!pins.length) (window as any).__viewportMotionAudit.emptyPinFrames++;
       });

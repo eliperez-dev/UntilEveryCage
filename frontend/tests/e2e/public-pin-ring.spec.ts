@@ -13,17 +13,33 @@ const overlap = (page: Page) => page.locator('.public-overlap-panel');
 const members = (page: Page) => page.locator('.overlap-member');
 const marker = (page: Page) => page.locator('.overlap-keyboard-marker');
 
+for (const sharedInFront of [false, true]) test(`shared and individual pins follow the same depth order (shared in front: ${sharedInFront})`, async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const back: [number, number] = [5, 45], front: [number, number] = [5, 44.99915];
+  await install(page, 3, 0, i => i < 2 ? sharedInFront ? front : back : sharedInFront ? back : front);
+  await expect(marker(page)).toHaveCount(1);
+  await expect.poll(() => page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.queryRenderedFeatures({ layers: ['v1-source-pins'] }).length)).toBe(2);
+  const clip = await page.evaluate(coordinates => {
+    const m = (window as any).__UEC_LOCAL_PREVIEW_MAP__, p = m.project(coordinates), r = m.getCanvas().getBoundingClientRect();
+    return { x: Math.round(r.x + p.x - 2), y: Math.round(r.y + p.y - 23), width: 4, height: 4 };
+  }, front);
+  const both = await page.screenshot({ clip, scale: 'css' });
+  await page.evaluate(key => (window as any).__UEC_LOCAL_PREVIEW_MAP__.setFilter('v1-source-pins', ['==', ['get', 'key'], key]), sharedInFront ? id(1) : id(3));
+  await page.waitForFunction(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.queryRenderedFeatures({ layers: ['v1-source-pins'] }).length === 1);
+  expect((await page.screenshot({ clip, scale: 'css' })).equals(both)).toBe(true);
+});
+
 async function waitForMarker(page: Page, count: number) {
   await expect.poll(() => page.evaluate(expected => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
     return map.hasImage('v1-pin-shared-point-' + expected)
-      && map.getLayer('public-pin-stack-count')
-      && map.queryRenderedFeatures({ layers: ['public-pin-stack-count'] }).some((feature: any) => feature.properties.count === expected);
+      && map.getLayer('v1-source-pins')
+      && map.queryRenderedFeatures({ layers: ['v1-source-pins'] }).some((feature: any) => feature.properties.count === expected);
   }, count)).toBe(true);
   await expect(marker(page)).toHaveCount(1);
   const originalPins = await page.evaluate(() => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
-    return map.queryRenderedFeatures({ layers: ['v1-source-pins', 'v1-source-shadows', 'approx-reference-pins', 'approx-reference-shadows', 'source-coordinate-points'] }).length;
+    return map.queryRenderedFeatures({ layers: ['v1-source-pins', 'v1-source-shadows', 'approx-reference-pins', 'approx-reference-shadows', 'source-coordinate-points'] }).filter((f: any) => !f.properties.sharedPointKey).length;
   });
   expect(originalPins).toBe(0);
 }
@@ -43,11 +59,11 @@ for (const width of [1440, 390]) test("a foreground pin covers the rear count at
   const occluded = await page.screenshot({ clip, scale: 'css' });
   await page.evaluate(front => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
-    map.setFilter('public-pin-stack-count', ['==', ['get', 'key'], front]);
+    map.setFilter('v1-source-pins', ['==', ['get', 'key'], front]);
   }, id(3));
   await expect.poll(() => page.evaluate(() => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
-    return [...new Set(map.queryRenderedFeatures({ layers: ['public-pin-stack-count'] }).map((feature: any) => feature.properties.key))];
+    return [...new Set(map.queryRenderedFeatures({ layers: ['v1-source-pins'] }).map((feature: any) => feature.properties.key))];
   })).toEqual([id(3)]);
   const frontOnly = await page.screenshot({ clip, scale: 'css' });
   expect(occluded.equals(frontOnly)).toBe(true);
@@ -157,19 +173,19 @@ test('single records stay direct', async ({ page }) => {
 test('shared locations keep the teal pin and shadow below the clustering cutoff', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await install(page, 18);
-  await expect.poll(() => page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getLayoutProperty('v1-source-pins', 'icon-size'))).toBeCloseTo(.48);
+  await expect.poll(() => page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getLayoutProperty('v1-source-pins', 'icon-size'))).toBeCloseTo(.41);
   const more = page.getByRole('button', { name: 'Settings', exact: true });
   await more.click();
   await page.locator('#map-clustering-choice').selectOption('on');
   await more.click();
   await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.jumpTo({ zoom: 4 }));
-  await expect.poll(() => page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.queryRenderedFeatures({ layers: ['clusters'] }).length)).toBeGreaterThan(0);
+  await expect.poll(() => page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.queryRenderedFeatures({ layers: ['v1-source-pins'] }).length)).toBeGreaterThan(0);
   await expect(marker(page)).toHaveCount(1);
   await expect.poll(() => page.evaluate(() => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
-    return map.queryRenderedFeatures({layers:['clusters']}).every((f: any) => Boolean(f.properties.sharedPointKey));
+    return map.queryRenderedFeatures({layers:['v1-source-pins']}).every((f: any) => Boolean(f.properties.sharedPointKey));
   })).toBe(true);
-  await expect.poll(() => page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.queryRenderedFeatures({layers:['shared-cluster-shadows']}).length)).toBeGreaterThan(0);
+  await expect.poll(() => page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.queryRenderedFeatures({layers:['v1-source-shadows']}).length)).toBeGreaterThan(0);
   const before = await camera(page);
   await clickPoint(page, 22);
   await expect(members(page)).toHaveCount(18);
@@ -190,7 +206,7 @@ test('new query membership clears the old overlap and count', async ({ page }) =
   await page.locator('#field-search').press('Enter');
   await expect(overlap(page)).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getSource('locations').getData().then((d: any) => d.features.length))).toBe(1);
-  await expect.poll(() => page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getSource('public-pin-stacks').getData().then((d: any) => d.features.length))).toBe(0);
+  await expect.poll(() => page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.queryRenderedFeatures({ layers: ['v1-source-pins'] }).filter((f: any) => f.properties.sharedPointKey).length)).toBe(0);
   await expect(marker(page)).toHaveCount(0);
   expect(state.privateRequests).toBe(0);
 });
@@ -251,7 +267,7 @@ for (const width of [1280, 390]) test('shared-location pins join the settled clu
     : i < 20 ? [5.02 + (i - 8) * .002, 45.008] : [100 + i % 80 * .01, 25 + Math.floor(i / 80) * .01]);
   await page.waitForFunction(() => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
-    return map.isSourceLoaded('public-pin-stacks') && map.queryRenderedFeatures({ layers: ['public-pin-stack-count'] }).some((f: any) => f.properties.count === 8);
+    return map.isSourceLoaded('locations') && map.queryRenderedFeatures({ layers: ['v1-source-pins'] }).some((f: any) => f.properties.count === 8);
   });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.jumpTo({ zoom: 8 }));
@@ -265,7 +281,7 @@ for (const width of [1280, 390]) test('shared-location pins join the settled clu
     const { NativeClusterMotionController } = await import(url);
     const original = NativeClusterMotionController.prototype.drawNode;
     NativeClusterMotionController.prototype.drawNode = function (...args: any[]) {
-      if (args[1].layer === 'public-pin-stack-count' && args[5] > .01) (window as any).__stackBatch.blueFrames++;
+      if (args[1].layer === 'v1-source-pins' && args[5] > .01) (window as any).__stackBatch.blueFrames++;
       return original.apply(this, args);
     };
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
@@ -286,7 +302,7 @@ for (const width of [1280, 390]) test('shared-location pins join the settled clu
   for (const zoom of [10, 8]) {
     await page.evaluate(zoom => {
       const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
-      const sample = { target: zoom === 10 ? 'public-pin-stack-count' : 'clusters', checks: 0, early: 0, blueFrames: 0, ended: 0, started: 0 };
+      const sample = { target: zoom === 10 ? 'v1-source-pins' : 'clusters', checks: 0, early: 0, blueFrames: 0, ended: 0, started: 0 };
       (window as any).__stackBatch = sample;
       map.once('moveend', () => { sample.ended = performance.now(); });
       map.easeTo({ zoom, duration: 650 });
@@ -304,7 +320,7 @@ for (const width of [1280, 390]) test('shared-location pins join the settled clu
   expect(state.feeds).toBe(1);
   expect(await page.evaluate(() => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
-    return map.getSource('public-pin-stacks').serialize().promoteId;
+    return map.getSource('locations').serialize().promoteId;
   })).toBe('key');
 });
 
@@ -317,7 +333,7 @@ test('shared-location pins also participate in an intermediate three-level check
   await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.jumpTo({ zoom: 8 }));
   await page.waitForFunction(() => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
-    return !map.isMoving() && map.isSourceLoaded('locations') && map.isSourceLoaded('public-pin-stacks');
+    return !map.isMoving() && map.isSourceLoaded('locations') && map.isSourceLoaded('locations');
   });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.evaluate(async () => {
@@ -329,7 +345,7 @@ test('shared-location pins also participate in an intermediate three-level check
     const report = NativeClusterMotionController.prototype.report;
     NativeClusterMotionController.prototype.report = function (state: string) {
       if (state === 'playing' && this.targetZoom === 11 && map.isZooming()
-        && this.motion.pairs.some((pair: any) => pair.child.layer === 'public-pin-stack-count' && pair.child.properties.count === 8)) sample.blueCheckpoint = true;
+        && this.motion.pairs.some((pair: any) => pair.child.layer === 'v1-source-pins' && pair.child.properties.count === 8)) sample.blueCheckpoint = true;
       return report.call(this, state);
     };
     map.once('zoomend', () => { sample.ended = true; });

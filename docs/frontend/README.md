@@ -269,7 +269,7 @@ API schemas own supported fields. They are not additional roadmaps.
   recently loaded summaries can render immediately. For a new record, the
   summary waits for the release-pinned detail response. The small in-memory
   display cache clears when the release, restrictions or search context changes.
-- Facility icons default to 96% size. Settings and Debug share clustering,
+- Facility icons default to 82% size. Settings and Debug share clustering,
   cluster cutoff and icon size controls. Changes retain camera, filters and
   selection for the current map session.
 - Use MapLibre, the existing V1 PNG pin family and V2 taxonomy mappings.
@@ -282,7 +282,7 @@ API schemas own supported fields. They are not additional roadmaps.
 - Default cluster radius is 50 px and the camera-zoom cutoff is 9.0. Preserve
   explicit debug overrides. **Total matching facilities** sets the minimum
   matching mapped population for Automatic clustering (default 3,000).
-  **Pins in current view** additionally expands sparse views (default 1,000;
+  **Pins in current view** additionally expands sparse views (default 200;
   range 0–3,000, with 0 disabling this rule). Count coordinate points projected
   inside the map canvas; pin artwork extending past an edge does not affect it.
   A shared-location badge or weighted approximate reference counts once, and
@@ -315,8 +315,13 @@ API schemas own supported fields. They are not additional roadmaps.
   area 1.5 kilometres across (750-metre radius) for the approximate point.
   Use supported source extent where available. No permanent approximation legend.
 - Shared public points use the standard pin shape in teal with a count in its head.
-  This pin sits behind nearby individual pins and replaces the individual pins
-  at its own point. It opens an anchored member list on desktop and a bottom
+  Shared, approximate and individual pins use one native symbol layer and the
+  same front-to-back order by screen position. Teal pins follow the icon-size
+  control too. Collapse shared members only in the tile's display projection;
+  retain every member and its ancestry in the full native/persisted hierarchy.
+  There is no separate unclustered badge source. Animation checkpoints in an
+  expanded viewport must use only its buffered selection, including during a
+  rapid zoom-out to wider bounds. It opens an anchored member list on desktop and a bottom
   list on mobile without moving the camera.
   Each row opens the full record. Back to map restores the view and member list.
   Visible rows load names from the verified public detail projection using
@@ -1316,9 +1321,9 @@ scenes retain their existing 2,000-mark allowance during checkpoint reads. Apply
 camera-distance size adjustment at pitch and refresh stacking after camera paints.
 Reuse bounded count-label sprites so fractional pitched sizes do not rerasterize
 text on every frame; shadow, icon and label passes share each mark's projection.
-The separate shared-location badge and shadow participate in the same hold,
-settled animation and native-paint handoff as ordinary pins. Its stable source
-ID and representative leaf ancestry connect it to the existing cluster tree
+Shared-location pins and shadows participate in the same hold,
+settled animation and native-paint handoff as ordinary pins. Their native
+IDs and representative leaf ancestry connect them to the existing cluster tree
 across the cluster cutoff; neither the badge nor its parent may appear early.
 Use CPU-backed canvases for the short overlay and its small artwork so drawing
 them does not synchronize additional graphics contexts with the WebGL map.

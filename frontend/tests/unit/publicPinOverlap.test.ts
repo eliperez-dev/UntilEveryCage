@@ -52,7 +52,7 @@ describe('public pin overlaps', () => {
       expect(mixed.getClusterExpansionZoom(bubble.properties.cluster_id)).toBeGreaterThan(4);
     }
     expect(withSharedPointKeys(collection(first))).toEqual(collection(first));
-    expect(layers.find(l => l.id === 'shared-cluster-shadows').layout['icon-image']).toBe('v1-pin-shadow');
+    expect(layers.find(l => l.id === 'v1-source-shadows').layout['icon-image']).toBe('v1-pin-shadow');
     const shadow = layers.find(l => l.id === 'approx-reference-shadows');
     expect(JSON.stringify(shadow.filter)).toContain('locality_reference_coarse');
     expect(layers.indexOf(shadow)).toBeLessThan(layers.findIndex(l => l.id === 'approx-reference-points'));

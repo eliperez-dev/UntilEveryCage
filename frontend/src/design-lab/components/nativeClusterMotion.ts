@@ -6,7 +6,7 @@ import { readNativeClusterLineage } from '../../map/nativeClusterLineage';
 import { prepareMotionFeatureState } from '../../map/prepareMotionFeatureState';
 import { readNativeCheckpoint } from '../../map/nativeClusterCheckpoint';
 import { nativeClusterParents } from '../../map/nativeClusterMetadata';
-import { OVERLAP_BADGE_LAYER, OVERLAP_BADGE_SOURCE, OVERLAP_SHADOW_LAYER, SHARED_POINT_PIN_IMAGE_PREFIX, SHARED_POINT_PIN_SCALE } from './publicPinOverlap';
+import { SHARED_POINT_PIN_IMAGE_PREFIX } from './publicPinOverlap';
 import { resizeMotionCanvas } from './mapSurfaceMotion';
 
 export const DEFAULT_CLUSTER_MOTION_MS = 300;
@@ -19,8 +19,8 @@ const NATIVE_PAINT_DEADLINE_MS = 500;
 const SOURCE_READY_DEADLINE_MS = 2000;
 export const CLUSTER_MOTION_HIDDEN_STATE = '__uecClusterMotionHidden';
 export type ClusterMotionState = 'idle' | 'holding' | 'settling' | 'pairing' | 'playing' | 'complete' | 'unchanged' | 'density-limit' | 'missing-artwork' | 'source-timeout' | 'pairing-timeout' | 'no-lineage' | 'interrupted' | 'data-change' | 'disabled' | 'cooldown';
-const LAYERS = ['clusters', 'v1-source-pins', 'approx-reference-pins', 'approx-reference-points', OVERLAP_BADGE_LAYER] as const;
-const MASK_LAYERS = [...LAYERS, 'v1-source-shadows', 'approx-reference-shadows', 'shared-cluster-shadows', 'aggregate-count', OVERLAP_SHADOW_LAYER];
+const LAYERS = ['clusters', 'v1-source-pins', 'approx-reference-pins', 'approx-reference-points'] as const;
+const MASK_LAYERS = [...LAYERS, 'v1-source-shadows', 'approx-reference-shadows', 'aggregate-count'];
 const MASK_PREPARE_LAYER = 'uec-cluster-motion-state';
 type Properties = Record<string, unknown>;
 type Node = { key: string; id?: string | number; source?: string; coordinates: [number, number]; properties: Properties; layer: string; ancestors?: string[] | undefined };
@@ -257,7 +257,7 @@ export class NativeClusterMotionController {
     try { this.advanceRender(); } finally { this.preparing = false; }
     if (this.repaintQueued) {
       const map = this.options.getMap();
-      if (map) prepareMotionFeatureState(map, ['locations', OVERLAP_BADGE_SOURCE]);
+      if (map) prepareMotionFeatureState(map, ['locations']);
       this.repaintQueued = false; this.repaintPrepared = true;
     }
   }
@@ -450,12 +450,11 @@ export class NativeClusterMotionController {
     const scene = await readNativeCheckpoint(source, { zoom: Math.max(0, source.roundZoom ? Math.round(zoom) : Math.floor(zoom)), limit: this.markLimit(),
       bounds: [bounds.getWest() - x, bounds.getSouth() - y, bounds.getEast() + x, bounds.getNorth() + y] });
     if (!scene) return null;
-    const layers = map.getStyle().layers.map(layer => layer.id);
+    const layers = map.getLayersOrder();
     const nodes: Node[] = scene.map(node => {
       const native = this.presentNodes.get(node.key);
-      const reference = ['city', 'city_reference_approximate', 'provider_locality_approximate', 'locality_reference_coarse'].includes(String(node.properties.precision));
-      return { ...node, source: node.kind === 'shared' ? OVERLAP_BADGE_SOURCE : 'locations',
-        layer: native?.layer ?? (node.kind === 'cluster' ? 'clusters' : node.kind === 'shared' ? OVERLAP_BADGE_LAYER : reference ? 'approx-reference-pins' : 'v1-source-pins') };
+      return { ...node, source: 'locations',
+        layer: native?.layer ?? (node.kind === 'cluster' && !node.properties.sharedPointKey ? 'clusters' : 'v1-source-pins') };
     });
     // Match native topmost-first order for the canvas's existing paint sorter.
     const layerOrder = new Map(layers.map((layer, index) => [layer, index]));
@@ -502,7 +501,7 @@ export class NativeClusterMotionController {
   private report(state: ClusterMotionState): void { this.canvas?.setAttribute('data-state', state); this.options.onState?.(state); }
   private sourcesReady(): boolean {
     const map = this.options.getMap();
-    return !!map?.isSourceLoaded('locations') && (!map.getSource(OVERLAP_BADGE_SOURCE) || map.isSourceLoaded(OVERLAP_BADGE_SOURCE));
+    return !!map?.isSourceLoaded('locations');
   }
   private markLimit(): number { return Math.max(50, Math.min(MAX_CLUSTER_MOTION_LIMIT, this.options.limit())); }
 
@@ -541,25 +540,6 @@ export class NativeClusterMotionController {
       if (typeof id !== 'string' && typeof id !== 'number') continue;
       nodes.set(key, { key, id, source: feature.source, coordinates: feature.geometry.coordinates as [number, number], properties: feature.properties, layer: feature.layer.id, ancestors: nativeClusterParents(feature.properties) });
       if (nodes.size > MAX_CLUSTER_MOTION_LIMIT) return;
-    }
-    // The count badge represents one native leaf from an exact shared point.
-    // Read that leaf's existing tile ancestry even though its individual icon
-    // is filtered out. This keeps merges and splits on the same native tree.
-    const badges = [...nodes.values()].filter(node => node.layer === OVERLAP_BADGE_LAYER);
-    if (badges.length && map.querySourceFeatures) {
-      const keys = badges.map(node => node.properties.key as string);
-      const features = map.querySourceFeatures('locations', { filter: ['any',
-        ['in', ['get', 'key'], ['literal', keys]], ['in', ['get', 'sharedPointKey'], ['literal', keys]],
-      ] });
-      for (const feature of features) {
-        const parents = nativeClusterParents(feature.properties);
-        if (!parents) continue;
-        const cluster = typeof feature.properties.cluster_id === 'number';
-        const key = cluster ? feature.properties.sharedPointKey : feature.properties.key;
-        const badge = nodes.get(`p:${key}`);
-        if (badge?.layer === OVERLAP_BADGE_LAYER && badge.ancestors === undefined)
-          badge.ancestors = cluster ? [`c:${feature.properties.cluster_id}`, ...parents] : parents;
-      }
     }
     return nodes;
   }
@@ -771,7 +751,7 @@ export class NativeClusterMotionController {
     if (!placed) {
       const image = this.image(clusterMotionImage(node.properties)); if (!image) return;
       const cluster = node.key.startsWith('c:') && !node.properties.sharedPointKey;
-      const scale = node.properties.sharedPointKey ? SHARED_POINT_PIN_SCALE : this.markScale(map, node);
+      const scale = this.markScale(map, node);
       const positions: PlacedMark['positions'] = [];
       for (const path of clusterMotionPaths(from.coordinates, to.coordinates, this.frameCenter, this.frameWorldBounds)) {
         const start = this.projectNode(map, from, path.from), end = from.key === to.key ? start : this.projectNode(map, to, path.to);
@@ -811,7 +791,7 @@ export class NativeClusterMotionController {
     const [node, from, to] = mark, map = this.options.getMap(), image = this.image(clusterMotionImage(node.properties));
     if (!map || !image) return [];
     const cluster = node.key.startsWith('c:') && !node.properties.sharedPointKey;
-    const scale = node.properties.sharedPointKey ? SHARED_POINT_PIN_SCALE : this.markScale(map, node);
+    const scale = this.markScale(map, node);
     const shadow = !cluster ? this.image('v1-pin-shadow') : undefined;
     return clusterMotionPaths(from.coordinates, to.coordinates, this.frameCenter, this.frameWorldBounds).map(path => {
       const a = this.projectNode(map, from, path.from), b = this.projectNode(map, to, path.to);
@@ -878,10 +858,9 @@ export class NativeClusterMotionController {
       const node = mark[0], cluster = node.key.startsWith('c:') && !node.properties.sharedPointKey;
       const order = ranks.get(node.key) ?? fallback.get(node.key) ?? all.length - i;
       tasks.push({ mark, layer: node.layer, part: 'icon', order });
-      if (!cluster) tasks.push({ mark, layer: node.layer === OVERLAP_BADGE_LAYER ? OVERLAP_SHADOW_LAYER
-        : node.layer === 'clusters' ? 'shared-cluster-shadows' : node.layer === 'v1-source-pins' ? 'v1-source-shadows' : 'approx-reference-shadows', part: 'shadow', order });
+      if (!cluster) tasks.push({ mark, layer: node.layer === 'v1-source-pins' ? 'v1-source-shadows' : 'approx-reference-shadows', part: 'shadow', order });
       if (cluster || Number(node.properties.weight) > 1 && !node.properties.sharedPointKey)
-        tasks.push({ mark, layer: cluster ? 'clusters' : 'aggregate-count', part: 'text', order });
+        tasks.push({ mark, layer: node.layer, part: 'text', order });
     }
     tasks.sort((a, b) => (layers.get(a.layer) ?? 0) - (layers.get(b.layer) ?? 0)
       || Number(a.part === 'text') - Number(b.part === 'text') || b.order - a.order);

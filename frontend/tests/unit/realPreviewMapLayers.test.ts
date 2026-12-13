@@ -22,18 +22,16 @@ describe('real-preview native clustering layers', () => {
     expect(sources.locations.data).toBe(data);
     expect(sources['approximate-reference-area']).toMatchObject({ type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     expect(sources.locations).toMatchObject({ cluster: true, clusterRadius: 50, clusterMaxZoom: 8, roundZoom: false, clusterProperties: { representedCount: ['+', ['get', 'weight']], approximateCount: ['+', ['case', ['any', ['==', ['get', 'precision'], 'approximate'], ['==', ['get', 'precision'], 'city'], ['==', ['get', 'precision'], 'locality_reference_coarse']], ['get', 'weight'], 0]] } });
-    expect(layers.find(layer => layer.id === 'clusters')?.filter).toEqual(['has', 'cluster']);
+    expect(layers.find(layer => layer.id === 'clusters')?.filter).toEqual(['all', ['has', 'cluster'], ['!', ['!=', ['coalesce', ['get', 'sharedPointKey'], ''], '']]]);
     expect(layers.find(layer => layer.id === 'clusters')?.layout['icon-image'])
-      .toEqual(['case', ['!=', ['coalesce', ['get', 'sharedPointKey'], ''], ''],
-        ['concat', 'v1-pin-shared-point-', ['to-string', ['get', 'representedCount']]],
-        ['step', ['get', 'representedCount'], 'cluster-low', 10, 'cluster-mid', 100, 'cluster-high', 1001, 'cluster-very-high']]);
+      .toEqual(['step', ['get', 'representedCount'], 'cluster-low', 10, 'cluster-mid', 100, 'cluster-high', 1001, 'cluster-very-high']);
     expect(layers.find(layer => layer.id === 'approx-reference-points')?.maxzoom).toBeUndefined();
     expect(JSON.stringify(layers.find(layer => layer.id === 'approx-reference-points')?.layout['icon-image'])).toContain('v1-pin-graphite');
     expect(JSON.stringify(layers.find(layer => layer.id === 'source-coordinate-points')?.paint['circle-color'])).toContain('#515B60');
     expect(layers.find(layer => layer.id === 'approx-reference-points')).toMatchObject({
       type: 'symbol',
       layout: {
-        'icon-image': expect.any(Array), 'icon-anchor': 'bottom', 'icon-size': 0.48,
+        'icon-image': expect.any(Array), 'icon-anchor': 'bottom', 'icon-size': 0.41,
         'text-field': ['case', ['>', ['get', 'weight'], 1], ['to-string', ['get', 'weight']], ''],
       },
       paint: { 'text-color': '#172019' },
@@ -46,7 +44,7 @@ describe('real-preview native clustering layers', () => {
     expect(approximatePins).toMatchObject({
       type: 'symbol',
       filter: ['all', ['!', ['has', 'cluster']], ['in', ['get', 'kind'], ['literal', ['reference', 'provider_locality_approximate']]], ['==', ['get', 'precision'], 'approximate']],
-      layout: { visibility: 'none', 'icon-anchor': 'bottom', 'icon-size': 0.48, 'text-field': ['case', ['>', ['get', 'weight'], 1], ['to-string', ['get', 'weight']], ''] },
+      layout: { visibility: 'none', 'icon-anchor': 'bottom', 'icon-size': 0.41, 'text-field': ['case', ['>', ['get', 'weight'], 1], ['to-string', ['get', 'weight']], ''] },
     });
     expect(JSON.stringify(approximatePins.layout['icon-image'])).toContain('category_keys');
     expect(JSON.stringify(approximatePins.layout['icon-image'])).toContain('v1-pin-red');
@@ -124,8 +122,8 @@ describe('real-preview native clustering layers', () => {
       ['v1-source-shadows', 'visibility', 'visible'],
       ['v1-source-pins', 'visibility', 'visible'],
       ['approx-reference-circles', 'visibility', 'none'],
-      ['approx-reference-shadows', 'visibility', 'visible'],
-      ['approx-reference-pins', 'visibility', 'visible'],
+      ['approx-reference-shadows', 'visibility', 'none'],
+      ['approx-reference-pins', 'visibility', 'none'],
     ]);
   });
 
@@ -167,7 +165,7 @@ describe('real-preview native clustering layers', () => {
     ]);
     expect(changes.some(([id]) => id === 'approx-reference-cue')).toBe(false);
     await setRealPreviewPinMode(map as any, true, '/pins/');
-    expect(changes.at(-1)).toEqual(['approx-reference-pins', 'visibility', 'visible']);
+    expect(changes.at(-1)).toEqual(['approx-reference-pins', 'visibility', 'none']);
     canvasContext.mockRestore();
   });
 

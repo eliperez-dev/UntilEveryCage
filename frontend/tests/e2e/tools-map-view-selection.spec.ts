@@ -115,12 +115,12 @@ for (const listState of ['closed', 'open'] as const) {
       await expect(page.locator('[data-data-mode="public-release"]')).toBeVisible();
       await page.waitForFunction(() => {
         const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
-        return map?.isStyleLoaded() && map.isSourceLoaded('locations') && map.getLayer('approx-reference-pins');
+        return map?.isStyleLoaded() && map.isSourceLoaded('locations') && map.getLayer('v1-source-pins');
       });
       if (listState === 'open') await expect(page.locator('#field-record-list')).toBeVisible();
       else await expect(page.getByRole('button', { name: 'Search map' })).toBeVisible();
 
-      const layer = precision === 'approximate' ? 'approx-reference-pins' : 'approx-reference-points';
+      const layer = 'v1-source-pins';
       await expect.poll(() => page.evaluate(({ id, coordinates, layerId }) => {
         const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
         const point = map.project(coordinates);

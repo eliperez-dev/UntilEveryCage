@@ -40,7 +40,7 @@ async function clickCameraFixturePin(page: import('@playwright/test').Page) {
   await expect(page.getByText('No records match this search and these filters.', { exact: true })).toBeHidden();
   await expect.poll(() => page.evaluate(() => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
-    return map?.getLayer('approx-reference-pins') && map.queryRenderedFeatures({ layers: ['approx-reference-pins'] }).length > 0;
+    return map?.getLayer('v1-source-pins') && map.queryRenderedFeatures({ layers: ['v1-source-pins'] }).length > 0;
   })).toBe(true);
   const point = await page.evaluate(coordinate => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
@@ -731,7 +731,7 @@ test('a 3D search flight centers a facility on sloping terrain after elevation t
     await route.fulfill({ contentType: 'image/png', body });
   });
   await page.goto('./#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.1&z=13&pitch=45&bearing=23');
-  await page.waitForFunction(() => { const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__; return map?.getTerrain() && map.isSourceLoaded('mapterhorn-terrain') && map.getLayer('approx-reference-pins'); });
+  await page.waitForFunction(() => { const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__; return map?.getTerrain() && map.isSourceLoaded('mapterhorn-terrain') && map.getLayer('v1-source-pins'); });
   await page.getByRole('button', { name: /Search map/ }).click();
   await page.getByRole('button', { name: 'Show on map: Synthetic camera fixture', exact: true }).click();
   await expect.poll(() => new URL(page.url()).hash).toContain(`selected=${cameraFixtureId}`);
@@ -843,7 +843,7 @@ test('one approximate-pin click draws and dismisses its area while raster tiles 
     await page.waitForFunction(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__?.isStyleLoaded());
     await expect.poll(() => page.evaluate(() => {
       const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
-      return Boolean(map?.getLayer('approx-reference-pins') && map.queryRenderedFeatures({ layers: ['approx-reference-pins'] }).length);
+      return Boolean(map?.getLayer('v1-source-pins') && map.queryRenderedFeatures({ layers: ['v1-source-pins'] }).length);
     })).toBe(true);
     hold = true;
     await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.jumpTo({ zoom: 16 }));

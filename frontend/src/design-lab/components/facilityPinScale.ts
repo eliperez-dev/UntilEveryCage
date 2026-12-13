@@ -1,4 +1,4 @@
-export const DEFAULT_FACILITY_PIN_SCALE = 0.96;
+export const DEFAULT_FACILITY_PIN_SCALE = 0.82;
 
 /** Icon sizes/offsets share their anchor; cluster bodies and location areas stay independent. */
 export function applyFacilityPinScale(map: {

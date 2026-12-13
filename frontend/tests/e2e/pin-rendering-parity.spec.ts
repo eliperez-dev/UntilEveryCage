@@ -12,7 +12,7 @@ async function setup(page: Page, pitch = 0, bearing = 0, width = 1000) {
     m.setTerrain(null); m.jumpTo({ center: [5, 45], zoom: 8, pitch, bearing: 0 });
     for (const layer of m.getStyle().layers) {
       if (layer.type === 'background') m.setPaintProperty(layer.id, 'background-color', '#f4f4f4');
-      else if (layer.type !== 'custom' && !['locations', 'public-pin-stacks'].includes(layer.source)) m.setLayoutProperty(layer.id, 'visibility', 'none');
+      else if (layer.type !== 'custom' && layer.source !== 'locations') m.setLayoutProperty(layer.id, 'visibility', 'none');
     }
   }, pitch);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
@@ -24,7 +24,7 @@ async function setup(page: Page, pitch = 0, bearing = 0, width = 1000) {
   await expect(page.locator('.native-cluster-motion')).not.toHaveAttribute('data-phase', /holding|moving/, { timeout: 15000 });
   await page.waitForFunction(() => {
     const m = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
-    return m.queryRenderedFeatures({ layers: ['v1-source-pins', 'approx-reference-pins', 'public-pin-stack-count'] }).length >= 20;
+    return m.queryRenderedFeatures({ layers: ['v1-source-pins'] }).length >= 20;
   });
   await paint(page);
 }
@@ -83,7 +83,7 @@ test('viewport expansion preserves the native pin pixels and tie order', async (
     return m.getSource('locations').getClusterOptions().clusterMaxZoom === 8 && m.isSourceLoaded('locations') && !m.queryRenderedFeatures({ layers: ['clusters'] }).length;
   })).toBe(true);
   await expect(page.locator('.native-cluster-motion')).not.toHaveAttribute('data-phase', /holding|moving/);
-  await page.waitForTimeout(500);
+  await paint(page);
   const after = await capture(page);
   await writeFile(info.outputPath('native.png'), before); await writeFile(info.outputPath('comparison.png'), after);
   await info.attach('native', { body: before, contentType: 'image/png' });

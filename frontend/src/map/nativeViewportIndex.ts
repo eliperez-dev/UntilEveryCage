@@ -12,12 +12,15 @@ let nextToken = 0;
 export function nativeViewportExpanded(index: unknown): boolean {
   return !!index && typeof index === 'object' && states.get(index)?.display != null;
 }
+export function nativeViewportSelection(index: unknown): readonly number[] | null {
+  return index && typeof index === 'object' ? states.get(index)?.display ?? null : null;
+}
 export type ViewportPoint = { ordinal: number; key: string; coordinates: [number, number] };
 export type ViewportResult = { token: number; complete: boolean; points: ViewportPoint[]; expanded?: boolean };
 export type ViewportRequest = { action: 'query'; bounds: [number, number, number, number] }
   | { action: 'display'; token: number; serial: number; ordinals: number[] | null };
 const renderProperties = ['key', 'id', 'facility_id', 'source_id', 'country_code', 'category_key', 'category_keys', 'kind',
-  'weight', 'precision', 'cosLatitude', 'municipality_code', 'municipality_name', 'reference_id', '__uecSharedPointKey'];
+  'weight', 'precision', 'cosLatitude', 'municipality_code', 'municipality_name', 'reference_id', '__uecSharedPointKey', '__uecSharedPointCount'];
 
 export function validViewportRequest(value: unknown): value is ViewportRequest {
   if (!value || typeof value !== 'object') return false;
@@ -44,7 +47,7 @@ export function installNativeViewportIndex<T>(value: T, previous?: unknown): T {
     && prior.ordinals.every(id => {
       const a = oldPoints[id], b = newPoints[id];
       return a && b && a.id === b.id && a.geometry[0] === b.geometry[0] && a.geometry[1] === b.geometry[1]
-        && renderProperties.every(key => JSON.stringify(a.tags?.[key]) === JSON.stringify(b.tags?.[key]));
+        && renderProperties.every(key => key === '__uecSharedPointCount' || JSON.stringify(a.tags?.[key]) === JSON.stringify(b.tags?.[key]));
     });
   const state: State = { token: ++nextToken, serial: 0, display: null, ordinals: null };
   if (reusable) selectNativePoints(index, state, prior.ordinals!);

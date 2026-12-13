@@ -3,7 +3,7 @@ const point: [number, number] = [5, 45];
 const id = (i: number) => `550e8400-e29b-41d4-a716-${i.toString(16).padStart(12, '0')}`;
 const categories = ['slaughter', 'processing_and_preparation', 'research_and_animal_use'];
 export async function installPublicPinFixture(page: Page, count: number, labelDelay = 0, coordinates: (index: number) => [number, number] = () => point, viewportThreshold = 0) {
-  await page.addInitScript(value => localStorage.setItem('uec-map-display-settings', JSON.stringify({ clusterViewportCount: value })), viewportThreshold);
+  await page.addInitScript(value => localStorage.setItem('uec-map-display-settings', JSON.stringify({ defaultsVersion: 2, clusterViewportCount: value })), viewportThreshold);
   const release = `synthetic-overlap-${count}`;
   page.on('pageerror', error => console.log('Synthetic ring page error:', error.message));
   const state = { feeds: 0, privateRequests: 0, detailRequests: 0, onlyFirst: false };
@@ -35,6 +35,6 @@ export async function installPublicPinFixture(page: Page, count: number, labelDe
   });
   await page.goto(`./#/map?release_id=${release}&lat=45&lon=5&z=12`);
   await page.waitForFunction(() => { const m = (window as any).__UEC_LOCAL_PREVIEW_MAP__; return m?.getLayer('v1-source-pins') && m.isSourceLoaded('locations') && !m.isMoving(); }, undefined, { timeout: 30000 }).catch(async error => { console.log('Synthetic map startup:', await page.locator('body').innerText(), await page.evaluate(() => ({ map: !!(window as any).__UEC_LOCAL_PREVIEW_MAP__, href: location.href }))); throw error; });
-  await expect.poll(() => page.evaluate(() => { const m = (window as any).__UEC_LOCAL_PREVIEW_MAP__; return m.queryRenderedFeatures({ layers: ['v1-source-pins', 'approx-reference-pins', 'public-pin-stack-count'].filter(id => m.getLayer(id)) }).length; }), { timeout: 15000 }).toBeGreaterThan(0);
+  await expect.poll(() => page.evaluate(() => { const m = (window as any).__UEC_LOCAL_PREVIEW_MAP__; return m.queryRenderedFeatures({ layers: ['v1-source-pins'].filter(id => m.getLayer(id)) }).length; }), { timeout: 15000 }).toBeGreaterThan(0);
   return state;
 }

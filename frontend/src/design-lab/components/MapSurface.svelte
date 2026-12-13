@@ -30,7 +30,7 @@
   import { onMount, tick, untrack, type Snippet } from "svelte";
   import * as maplibregl from "maplibre-gl";
   import mapLibreWorkerUrl from "../../map/persistentMapWorker.ts?worker&url";
-  import type { FilterSpecification, GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
+  import type { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
   import "maplibre-gl/dist/maplibre-gl.css";
   import type {
     LabRecord,
@@ -86,11 +86,11 @@
   import { DEFAULT_TERRAIN_MODE, TERRAIN_EXAGGERATION, TERRAIN_SOURCE, TERRAIN_SOURCE_ID, type TerrainMode } from "../../map/terrain";
   import { CLUSTERING_POPULATION_THRESHOLD, clusterFilteredPopulation, maskPublicMapMatches, representedMappedCount, resizeWorkspaceMap, sameVisibleMapFeatures } from './mapWorkspace';
   import { applyFacilityPinScale, DEFAULT_FACILITY_PIN_SCALE } from './facilityPinScale';
-  import { mergeMapDisplaySettings, readMapDisplaySettings } from './mapDisplaySettings';
+  import { DEFAULT_MAP_DISPLAY_SETTINGS, mergeMapDisplaySettings, readMapDisplaySettings } from './mapDisplaySettings';
   import { emptyAreaSummary, summarizeMappedArea } from '../../features/search/areaSummary';
   import { canSearchRecords, publicSearchFilters, stateSearchBoundary } from '../../features/search/powerSearch';
   import PublicOverlapList from './PublicOverlapList.svelte';
-  import { createPublicOverlapIndex, SHARED_POINT_KEY, OVERLAP_BADGE_LAYER, OVERLAP_BADGE_SOURCE, OVERLAP_SHADOW_LAYER, withSharedPointKeys, publicOverlapMember, sharedPointPinImage, SHARED_POINT_PIN_IMAGE_PREFIX, SHARED_POINT_PIN_SCALE, type OverlapMember, type PublicOverlapIndex, type OverlapBounds, type ScreenPoint } from './publicPinOverlap';
+  import { createPublicOverlapIndex, SHARED_POINT_KEY, OVERLAP_BADGE_LAYER, OVERLAP_BADGE_SOURCE, withSharedPointKeys, publicOverlapMember, sharedPointPinImage, SHARED_POINT_PIN_IMAGE_PREFIX, type OverlapMember, type PublicOverlapIndex, type OverlapBounds, type ScreenPoint } from './publicPinOverlap';
 
   let {
     active = true,
@@ -306,27 +306,10 @@
   let overlapIndexCollection: JsonMapCollection | undefined;
   let overlapIndex: PublicOverlapIndex | undefined;
   let overlapGeneration = 0;
-  const originalPinFilters = new Map<string, FilterSpecification>();
-  const categoryPinLayers = ['v1-source-pins', 'v1-source-shadows', 'source-coordinate-points'];
-  const sharedPointPinLayers = [...categoryPinLayers,
-    'approx-reference-pins', 'approx-reference-shadows', 'approx-reference-points', 'approx-reference-circles'];
-  function hideSharedPointPins(instance: MapLibreMap, groups: readonly (readonly OverlapMember[])[]) {
-    const hiddenIds = Object.fromEntries(groups.flatMap(group => group.map(member => [member.id, true])));
-    for (const id of sharedPointPinLayers) {
-      if (!instance.getLayer(id)) continue;
-      const filter = originalPinFilters.get(id) ?? instance.getFilter(id);
-      if (!filter) continue;
-      originalPinFilters.set(id, filter);
-      instance.setFilter(id, groups.length ? ['all', filter, ['!', ['has', ['get', 'key'], ['literal', hiddenIds]]]] as FilterSpecification : filter);
-    }
-  }
   function updatePublicPinCategoryFilter(instance: MapLibreMap) {
     setRealPreviewCategoryFilter(instance, mapMatchingIds === null ? publicCategoryFilterKeys() : []);
-    for (const id of categoryPinLayers) originalPinFilters.delete(id);
-    if (overlapBadgeIndex) hideSharedPointPins(instance, overlapBadgeIndex.sharedGroups());
   }
   const publicPinCategoryKey = $derived(mapMatchingIds === null ? publicCategoryFilterKeys().join(',') : '');
-  let overlapBadgeSignature = '';
   let overlapBadgeIndex: PublicOverlapIndex | undefined;
   let overlapLayoutObserver: ResizeObserver | undefined;
   let overlapLayoutFrame: number | undefined;
@@ -354,12 +337,9 @@
     overlapLayoutFrame = undefined;
   }
   function invalidateOverlap() {
-    closeOverlapList(); overlapIndexCollection = undefined; overlapIndex = undefined; overlapBadgeSignature = ''; overlapBadgeIndex = undefined;
+    closeOverlapList(); overlapIndexCollection = undefined; overlapIndex = undefined; overlapBadgeIndex = undefined;
     overlapKeyboardSignature = ''; overlapKeyboardMarkers = [];
     overlapKeyboardNeedsRefresh = true;
-    for (const layer of [OVERLAP_BADGE_LAYER, OVERLAP_SHADOW_LAYER])
-      if (map?.getLayer(layer)) map.setLayoutProperty(layer, 'visibility', 'none');
-    (map?.getSource(OVERLAP_BADGE_SOURCE) as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: [] });
   }
   function dismissOverlapPanel() {
     const triggerId = overlapList?.triggerId;
@@ -493,6 +473,11 @@
   function interceptPublicOverlap(event: any): boolean {
     if (mode !== 'public-release' || !map || !event.point) return false;
     if (event.originalEvent && overlapHandledEvents.has(event.originalEvent)) return true;
+    const shared = event.features?.[0]?.properties?.sharedPointKey;
+    if (typeof shared === 'string' && shared && openOverlapBadge(shared)) {
+      if (event.originalEvent) overlapHandledEvents.add(event.originalEvent);
+      return true;
+    }
     const index = currentOverlapIndex();
     if (!index) return false;
     const first = publicOverlapMember(event.features?.[0], true);
@@ -531,44 +516,6 @@
       }, () => {});
       return;
     }
-    const minzoom = appliedNativeClustering && !viewportPinsExpanded
-      ? Math.ceil(clusterMaxZoom) - (useRoundedClusterTiles(clusterMaxZoom) && roundedClusterTilesAvailable ? .5 : 0) : 0;
-    const signature = String(minzoom);
-    if (!instance.getSource(OVERLAP_BADGE_SOURCE)) {
-      instance.addSource(OVERLAP_BADGE_SOURCE, { type: 'geojson', promoteId: 'key', data: { type: 'FeatureCollection', features: [] } });
-      useCameraZoomLod(instance.getSource(OVERLAP_BADGE_SOURCE) as CameraLodSource);
-      overlapBadgeIndex = undefined;
-    }
-    if (!instance.getLayer(OVERLAP_BADGE_LAYER)) {
-      // Shared-location counts sit beneath nearby individual markers. Their
-      // own member pins are still replaced by the single count marker.
-      const firstFacilityLayer = instance.getStyle().layers.find(layer => [
-        'approx-reference-circles', 'approx-reference-shadows', 'approx-reference-pins',
-        'approx-reference-points', 'source-coordinate-points', 'v1-source-shadows', 'v1-source-pins',
-      ].includes(layer.id));
-      instance.addLayer({
-        id: OVERLAP_SHADOW_LAYER, type: 'symbol', source: OVERLAP_BADGE_SOURCE,
-        layout: { 'icon-image': 'v1-pin-shadow', 'icon-anchor': 'bottom', 'icon-size': 2 * SHARED_POINT_PIN_SCALE,
-          'icon-offset': [8.5, 0], 'icon-allow-overlap': true, 'icon-ignore-placement': true },
-      }, firstFacilityLayer?.id);
-      instance.addLayer({
-        id: OVERLAP_BADGE_LAYER, type: 'symbol', source: OVERLAP_BADGE_SOURCE,
-        layout: {
-          'icon-image': ['concat', SHARED_POINT_PIN_IMAGE_PREFIX, ['to-string', ['get', 'count']]],
-          'icon-size': SHARED_POINT_PIN_SCALE, 'icon-anchor': 'bottom', 'symbol-z-order': 'viewport-y',
-          'icon-allow-overlap': true, 'icon-ignore-placement': true,
-        },
-      }, firstFacilityLayer?.id);
-      nativeMotionController?.configureLayers();
-    }
-    if (signature !== overlapBadgeSignature) {
-      overlapBadgeSignature = signature;
-      for (const layer of [OVERLAP_BADGE_LAYER, OVERLAP_SHADOW_LAYER]) {
-        instance.setLayerZoomRange(layer, minzoom, 24);
-        instance.setLayoutProperty(layer, 'visibility', 'visible');
-      }
-      overlapKeyboardNeedsRefresh = true;
-    }
     if (overlapBadgeIndex === index) return;
     overlapBadgeIndex = index;
     overlapKeyboardNeedsRefresh = true;
@@ -578,19 +525,10 @@
       const image = SHARED_POINT_PIN_IMAGE_PREFIX + count;
       if (!instance.hasImage(image)) instance.addImage(image, sharedPointPinImage(sharedPointPin, count));
     }
-    hideSharedPointPins(instance, groups);
-    (instance.getSource(OVERLAP_BADGE_SOURCE) as GeoJSONSource).setData({
-      type: 'FeatureCollection',
-      features: groups.map(group => ({
-        type: 'Feature', geometry: { type: 'Point', coordinates: group[0]!.coordinates },
-        properties: { key: group[0]!.id, count: group.length, sharedPointKey: group[0]!.id },
-      })),
-    });
   }
   function refreshOverlapKeyboardMarkers(instance: MapLibreMap, index: PublicOverlapIndex) {
     const markers = new Map<string, { id: string; count: number; point: ScreenPoint }>();
-    const cutoff = Math.ceil(clusterMaxZoom) - (useRoundedClusterTiles(clusterMaxZoom) && roundedClusterTilesAvailable ? .5 : 0);
-    const layers = appliedNativeClustering && !viewportPinsExpanded && instance.getZoom() < cutoff ? ['clusters'] : [OVERLAP_BADGE_LAYER];
+    const layers = [OVERLAP_BADGE_LAYER];
     for (const feature of instance.queryRenderedFeatures({ layers })) {
       const id = feature.properties.sharedPointKey || feature.properties.key;
       if (typeof id !== 'string' || markers.has(id)) continue;
@@ -715,7 +653,6 @@
   let clusterStartCount = $state(initialDisplaySettings.clusterStartCount);
   let clusterViewportCount = $state(initialDisplaySettings.clusterViewportCount);
   let viewportPinsExpanded = $state(false);
-  let viewportBadgesPending = false;
   let viewportPinCount = $state<number | null>(null);
   let viewportClustering: ViewportClusteringController | undefined;
   let referenceRadiusKm = $state<number>(DEFAULT_REFERENCE_RADIUS_KM);
@@ -1268,7 +1205,7 @@
       threshold: () => clusterViewportCount, cutoff: () => clusterMaxZoom,
       beforeChange: expanding => nativeMotionController?.onDisplayChange(expanding),
       onPending: pending => nativeMotionController?.onDisplayPending(pending),
-      onChange: (expanded, count) => { if (viewportPinsExpanded !== expanded) { viewportBadgesPending = true; overlapBadgeSignature = ''; } viewportPinsExpanded = expanded; viewportPinCount = count; },
+      onChange: (expanded, count) => { viewportPinsExpanded = expanded; viewportPinCount = count; overlapKeyboardNeedsRefresh = true; },
     });
     viewportClustering = controller;
     return () => { controller.dispose(); if (viewportClustering === controller) viewportClustering = undefined; };
@@ -1370,7 +1307,7 @@
   function resetTemporarySettings() {
     statusTracker?.resetAnimation();
     clusterRadius = DEFAULT_CLUSTER_RADIUS; clusterMaxZoom = DEFAULT_CLUSTER_MAX_ZOOM;
-    clusterStartCount = CLUSTERING_POPULATION_THRESHOLD; clusterViewportCount = 1000; clusterEnabledOverride = null;
+    clusterStartCount = CLUSTERING_POPULATION_THRESHOLD; clusterViewportCount = DEFAULT_MAP_DISPLAY_SETTINGS.clusterViewportCount; clusterEnabledOverride = null;
     referenceRadiusKm = DEFAULT_REFERENCE_RADIUS_KM; referenceOpacity = 0.22; coordinateRadius = 6.5;
     pinScale = DEFAULT_FACILITY_PIN_SCALE; showReferenceLabels = false; useV1Pins = true; clusterZoomDuration = defaultClusterZoomDuration; clusterRebuildDebounce = 150;
     clusterMotionDuration = DEFAULT_CLUSTER_MOTION_MS; clusterMotionLimit = DEFAULT_CLUSTER_MOTION_LIMIT; clusterMotionIdleDelay = DEFAULT_CLUSTER_IDLE_MS;
@@ -2183,11 +2120,6 @@
       }
       return;
     }
-    map.on('click', OVERLAP_BADGE_LAYER, (event: any) => {
-      if (!isTopMark(event, OVERLAP_BADGE_LAYER)) return;
-      const key = event.features?.[0]?.properties?.key;
-      if (typeof key === 'string' && openOverlapBadge(key) && event.originalEvent) overlapHandledEvents.add(event.originalEvent);
-    });
     map.on("click", "clusters", async (event: any) => {
       if (activeFlight || !isTopMark(event, 'clusters')) return;
       const feature = event.features?.[0],
@@ -2231,16 +2163,16 @@
         if (activeFlight || !isTopMark(event, layer)) return;
         if (interceptPublicOverlap(event)) return;
         const properties = event.features?.[0]?.properties;
-        const id = isRealPreview() ? properties?.key : properties?.id;
+        const id = isNativeMap() ? properties?.key ?? properties?.id : properties?.id;
         if (typeof id === "string") {
           // Provider-address points represent a reference group even when the
           // source grouped just one candidate at that geometry. Their 32-hex
           // key belongs to the reference-members endpoint, not record detail.
           if (isRealPreview() && inspectReference(id, properties?.weight, properties?.source_id)) return;
-          // A source coordinate is an ordinary record selection, never an
-          // approximate reference. Clear any prior inspected reference area.
-          if (selectedReferenceKey !== null) {
-            selectedReferenceKey = null;
+          // The common pin layer carries both source coordinates and references.
+          const referenceKey = mode === 'public-release' && properties?.kind === 'reference' ? id : null;
+          if (selectedReferenceKey !== referenceKey) {
+            selectedReferenceKey = referenceKey;
             updateVisualSettings();
           }
           const coordinates = event.features?.[0]?.geometry?.coordinates;
@@ -2521,7 +2453,6 @@
     });
     instance.on("sourcedata", (event: any) => {
       if (event?.sourceId === 'locations' || event?.sourceId === OVERLAP_BADGE_SOURCE) nativeMotionController?.onSourceReady();
-      if (viewportBadgesPending && event?.sourceId === 'locations' && instance.isSourceLoaded('locations')) { viewportBadgesPending = false; refreshOverlapBadges(instance); }
       if (event?.sourceId === OVERLAP_BADGE_SOURCE || event?.sourceId === 'locations') overlapKeyboardNeedsRefresh = true;
       if (event?.sourceId === TERRAIN_SOURCE_ID) settlePendingSelectionFocus();
       if (isNativeMap() && event?.sourceId === "locations" &&

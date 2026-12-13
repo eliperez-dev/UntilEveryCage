@@ -5,7 +5,7 @@ import { CLUSTERING_POPULATION_THRESHOLD, MAX_CLUSTER_START_COUNT } from './mapW
 
 export const DEFAULT_MAP_DISPLAY_SETTINGS: MapDisplaySettings = Object.freeze({
   clusterMode: 'auto', clusterMaxZoom: DEFAULT_CLUSTER_MAX_ZOOM,
-  clusterStartCount: CLUSTERING_POPULATION_THRESHOLD, clusterViewportCount: 1000, pinScale: DEFAULT_FACILITY_PIN_SCALE,
+  clusterStartCount: CLUSTERING_POPULATION_THRESHOLD, clusterViewportCount: 200, pinScale: DEFAULT_FACILITY_PIN_SCALE,
 });
 
 const displaySettingsKey = 'uec-map-display-settings';
@@ -13,13 +13,20 @@ const displaySettingsKey = 'uec-map-display-settings';
 export function readMapDisplaySettings(): MapDisplaySettings {
   try {
     const stored = JSON.parse(localStorage.getItem(displaySettingsKey) ?? 'null');
-    if (stored && typeof stored === 'object') return mergeMapDisplaySettings(DEFAULT_MAP_DISPLAY_SETTINGS, stored);
+    if (stored && typeof stored === 'object') {
+      // Older clients persisted untouched defaults along with custom choices.
+      if (stored.defaultsVersion !== 2) {
+        if (stored.pinScale === .96) stored.pinScale = DEFAULT_FACILITY_PIN_SCALE;
+        if (stored.clusterViewportCount === 1000) stored.clusterViewportCount = DEFAULT_MAP_DISPLAY_SETTINGS.clusterViewportCount;
+      }
+      return mergeMapDisplaySettings(DEFAULT_MAP_DISPLAY_SETTINGS, stored);
+    }
   } catch { /* Preferences may be blocked or malformed. */ }
   return DEFAULT_MAP_DISPLAY_SETTINGS;
 }
 
 export function saveMapDisplaySettings(patch: Partial<MapDisplaySettings>): void {
-  try { localStorage.setItem(displaySettingsKey, JSON.stringify(mergeMapDisplaySettings(readMapDisplaySettings(), patch))); }
+  try { localStorage.setItem(displaySettingsKey, JSON.stringify({ ...mergeMapDisplaySettings(readMapDisplaySettings(), patch), defaultsVersion: 2 })); }
   catch { /* This tab can still use the chosen settings. */ }
 }
 

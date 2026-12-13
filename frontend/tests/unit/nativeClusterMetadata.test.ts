@@ -15,6 +15,24 @@ function tile(index: GeoJSONVT, zoom: number) {
 }
 
 describe('tile-local native parent metadata', () => {
+  it.each([false, true])('renders one native pin per shared location without removing source members (clustering: %s)', cluster => {
+    const shared = { ...data, features: data.features.slice(0, 3).map((feature, i) => ({ ...feature,
+      geometry: { type: 'Point' as const, coordinates: [-121.8, 37.2] },
+      properties: { key: `shared-${i}`, weight: 1, __uecSharedPointKey: 'shared-0', __uecSharedPointCount: cluster ? 9 : 3 } })) };
+    const native = installNativeClusterMetadata(new GeoJSONVT(shared, { ...options, cluster }));
+    const snapshot = cluster ? exportClusterIndex(native) : null;
+    const features = tile(native, 10).features;
+    expect(features).toHaveLength(1);
+    expect(features[0]).toMatchObject({ id: 'shared-0', tags: { key: 'shared-0', sharedPointKey: 'shared-0', count: 3 } });
+    expect(shared.features).toHaveLength(3);
+    expect(shared.features.every(f => !Object.hasOwn(f.properties, 'sharedPointKey'))).toBe(true);
+    if (!cluster) {
+      const raw = (native as any).tileIndex.getTile(10, Math.floor((-121.8 + 180) / 360 * 1024), Math.floor((1 - Math.asinh(Math.tan(37.2 * Math.PI / 180)) / Math.PI) / 2 * 1024));
+      expect(raw.features).toHaveLength(3);
+      expect(raw.features.every((f: any) => !f.tags.sharedPointKey)).toBe(true);
+    }
+    if (cluster) expect(exportClusterIndex(native)).toEqual(snapshot);
+  });
   it('identifies known roots and rejects missing or malformed ancestry', () => {
     expect(nativeClusterParents({})).toBeUndefined();
     expect(nativeClusterParents({ [NATIVE_CLUSTER_PARENTS]: '' })).toEqual([]);

@@ -1,6 +1,6 @@
 import type { GeoJSONSource } from 'maplibre-gl';
-import { nativeClusterNodeParents } from './nativeClusterMetadata';
-import { nativeViewportExpanded } from './nativeViewportIndex';
+import { nativeClusterNodeParents, nativeSharedPointCount } from './nativeClusterMetadata';
+import { nativeViewportSelection } from './nativeViewportIndex';
 
 export const NATIVE_CHECKPOINT_PORT = 'uec-native-checkpoint-v1';
 export type CheckpointRequest = { bounds: [number, number, number, number]; zoom: number; limit: number };
@@ -37,7 +37,8 @@ export function nativeCheckpointScene(index: unknown, request: CheckpointRequest
   const fields = (index as { tileIndex?: Fields } | undefined)?.tileIndex;
   if (!fields || !fields.options || ![6, 7].includes(fields.stride) || !Array.isArray(fields.points)
     || !Array.isArray(fields.trees) || !Array.isArray(fields.clusterProps)) return null;
-  const zoom = nativeViewportExpanded(index) ? fields.options.maxZoom + 1
+  const selection = nativeViewportSelection(index), selected = selection === null ? null : new Set(selection);
+  const zoom = selected ? fields.options.maxZoom + 1
     : Math.max(fields.options.minZoom, Math.min(Math.floor(request.zoom), fields.options.maxZoom + 1));
   const tree = fields.trees[zoom]; if (!tree || typeof tree.range !== 'function') return null;
   const [west, south, east, north] = request.bounds;
@@ -46,21 +47,26 @@ export function nativeCheckpointScene(index: unknown, request: CheckpointRequest
   const nodes = new Map<string, CheckpointNode & { ancestorIndex: number }>();
   const visited = new Set<number>();
   for (const [min, max] of ranges) {
-    const ids = tree.range(min! / 360 + .5, projectY(north), max! / 360 + .5, projectY(south));
+    const minX = min! / 360 + .5, maxX = max! / 360 + .5, minY = projectY(north), maxY = projectY(south);
+    // An expanded view already has a bounded selection. Do not allocate a
+    // world-sized leaf range merely to discard its unselected members.
+    const ids = selected ?? tree.range(minX, minY, maxX, maxY);
     for (const item of ids) {
-      if (visited.has(item)) continue; visited.add(item);
       const offset = item * fields.stride, data = tree.flatData;
-      const cluster = data[offset + 5]! > 1, ordinal = data[offset + 3]!;
+      const cluster = selected ? false : data[offset + 5]! > 1, ordinal = selected ? item : data[offset + 3]!;
       const point = cluster ? undefined : fields.points[ordinal];
+      if (selected && (!point || Math.fround(point.geometry[0]!) < minX || Math.fround(point.geometry[0]!) > maxX
+        || Math.fround(point.geometry[1]!) < minY || Math.fround(point.geometry[1]!) > maxY)) continue;
+      if (visited.has(item)) continue; visited.add(item);
       const raw = cluster ? fields.clusterProps[data[offset + 6]!] ?? {} : point?.tags ?? {};
       const sharedKey = !cluster && typeof raw.__uecSharedPointKey === 'string' ? raw.__uecSharedPointKey : undefined;
       const id = cluster ? ordinal : sharedKey ?? raw.key ?? raw.id ?? raw.facility_id ?? point?.id;
       if (typeof id !== 'string' && typeof id !== 'number') continue;
       const key = `${cluster ? 'c' : 'p'}:${id}`;
-      if (sharedKey && nodes.has(key)) { nodes.get(key)!.properties.count = Number(nodes.get(key)!.properties.count) + 1; continue; }
+      if (sharedKey && nodes.has(key)) continue;
       if (nodes.size >= request.limit) return null;
       const properties = cluster ? { ...presentation(raw), cluster: true, cluster_id: ordinal, point_count: data[offset + 5]! }
-        : sharedKey ? { key: sharedKey, sharedPointKey: sharedKey, count: 1 } : presentation(raw);
+        : sharedKey ? { key: sharedKey, sharedPointKey: sharedKey, count: Number(nativeSharedPointCount(index, sharedKey) ?? raw.__uecSharedPointCount ?? 1) } : presentation(raw);
       // Point trees use Float32 positions for lookup. Retain the source's
       // double precision geometry so a high-zoom handoff cannot shift a pin.
       const x = cluster ? data[offset]! : point!.geometry[0]!;

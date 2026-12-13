@@ -59,6 +59,18 @@ describe('coordinate-only viewport expansion', () => {
     expect(queryNativeViewport(index(99, previous), { action: 'query', bounds })!.expanded).toBe(false);
     expect(setNativeViewport(rebuilt, { action: 'display', token: query.token, serial: 2, ordinals: null })).toBe(false);
   });
+  it('retains an expanded shared location when a restored snapshot gains derived count metadata', () => {
+    const make = (count: boolean, previous?: unknown) => installNativeClusterMetadata(installNativeViewportIndex(new GeoJSONVT({ type: 'FeatureCollection',
+      features: Array.from({ length: 8 }, (_, i) => ({ type: 'Feature', id: `shared-${i}`,
+        properties: { key: `shared-${i}`, weight: 1, __uecSharedPointKey: 'shared-0', ...(count ? { __uecSharedPointCount: 8 } : {}) },
+        geometry: { type: 'Point', coordinates: [5, 45] } })) },
+      { cluster: true, updateable: true, extent: 8192, clusterOptions: { maxZoom: 8, radius: 50 } }), previous));
+    const old = make(false), query = queryNativeViewport(old, { action: 'query', bounds })!;
+    setNativeViewport(old, { action: 'display', token: query.token, serial: 1, ordinals: query.points.map(p => p.ordinal) });
+    const next = make(true, old);
+    expect(queryNativeViewport(next, { action: 'query', bounds })!.expanded).toBe(true);
+    expect(nativeCheckpointScene(next, { bounds, zoom: 6, limit: 1000 })).toMatchObject([{ properties: { sharedPointKey: 'shared-0', count: 8 } }]);
+  });
 
   it('rejects old generations and out-of-order changes', () => {
     const native = index(), query = queryNativeViewport(native, { action: 'query', bounds })!;
@@ -78,6 +90,15 @@ describe('coordinate-only viewport expansion', () => {
     expect(expanded.every(node => node.kind === 'point' && node.ancestors.length > 0)).toBe(true);
     setNativeViewport(native, { action: 'display', token: query.token, serial: 2, ordinals: null });
     expect(nativeCheckpointScene(native, { bounds, zoom: 6, limit: 1000 })!.some(node => node.kind === 'cluster')).toBe(true);
+  });
+  it('never expands unselected leaves when a fast zoom-out reads a wider checkpoint', () => {
+    const native = index(200), query = queryNativeViewport(native, { action: 'query', bounds })!;
+    const selected = query.points.slice(0, 10);
+    setNativeViewport(native, { action: 'display', token: query.token, serial: 1, ordinals: selected.map(p => p.ordinal) });
+    (native as any).tileIndex.trees[(native as any).tileIndex.options.maxZoom + 1].range = () => { throw new Error('Expanded checkpoints must not query the complete leaf range'); };
+    const scene = nativeCheckpointScene(native, { bounds: [-180, -85, 180, 85], zoom: 0, limit: 2000 })!;
+    expect(scene.map(n => n.key).sort()).toEqual(selected.map(p => 'p:' + p.key).sort());
+    expect(scene).toHaveLength(10);
   });
 
   it('bounds dense queries and does not pretend an incomplete count is a sparse view', () => {

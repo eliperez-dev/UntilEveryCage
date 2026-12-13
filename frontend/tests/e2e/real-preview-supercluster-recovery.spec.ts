@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-const MAP_LAYERS = ['clusters', 'source-coordinate-points', 'approx-reference-points'];
+const MAP_LAYERS = ['clusters', 'source-coordinate-points', 'v1-source-pins'];
 
 async function waitForProjection(page: import('@playwright/test').Page) {
   await page.waitForFunction(() => {
@@ -99,7 +99,7 @@ test('dense Belgium approximate areas stay legible on desktop and mobile', async
       fill: map.getPaintProperty('aggregate-outer', 'circle-opacity'),
       strokeWidth: map.getPaintProperty('aggregate-outer', 'circle-stroke-width'),
       strokeOpacity: map.getPaintProperty('aggregate-outer', 'circle-stroke-opacity'),
-      references: map.queryRenderedFeatures({ layers: ['approx-reference-points'] }).length,
+      references: map.queryRenderedFeatures({ layers: ['v1-source-pins'] }).length,
     };
   });
   expect(desktop.references).toBeGreaterThan(0);
@@ -145,7 +145,7 @@ test('camera movement remains client-local on desktop and mobile', async ({ page
       else map.panBy([action === 'pan-east' ? 120 : -120, 0], { duration: 180 });
       await new Promise<void>(resolve => map.once('moveend', resolve));
       const elapsed = Math.round(performance.now() - started);
-      const visibleAtMoveend = map.queryRenderedFeatures({ layers: ['clusters', 'source-coordinate-points', 'approx-reference-points'] }).length;
+      const visibleAtMoveend = map.queryRenderedFeatures({ layers: ['clusters', 'source-coordinate-points', 'v1-source-pins'] }).length;
       await idle;
       values.push({ elapsed, visibleAtMoveend, loadedAfterIdle: map.isSourceLoaded('locations') });
     }

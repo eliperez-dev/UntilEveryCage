@@ -2,11 +2,11 @@
  * properties, the persisted index, or the public map/API payload. */
 export const NATIVE_CLUSTER_PARENTS = '__uecClusterParents';
 type Properties = Record<string, unknown>;
-type Tile = { features: { id?: string | number; tags?: Properties | null }[] };
+type Tile = { features: { id?: string | number; tags?: Properties | null; geometry?: number[][] }[] };
 type Fields = { stride: number; points: { id?: string | number; tags?: Properties | null }[]; trees: ({ flatData: ArrayLike<number> } | undefined)[] };
 type Index = { options?: { cluster?: boolean }; tileIndex?: Fields; getTile?: (z: number, x: number, y: number) => Tile | null };
 const installed = new WeakSet<object>();
-const metadata = new WeakMap<object, { parents: Map<number, number>; points: Map<string | number, number> }>();
+const metadata = new WeakMap<object, { parents: Map<number, number>; points: Map<string | number, number>; shared: Map<string, number> }>();
 const pointKey = (properties?: Properties | null, id?: string | number) => properties?.key ?? properties?.id ?? properties?.facility_id ?? id;
 
 export function nativeClusterParents(properties: Properties): string[] | undefined {
@@ -25,10 +25,12 @@ function linksFor(fields: Fields) {
   if (!generation) return;
   let links = metadata.get(generation);
   if (!links) {
-    links = { parents: new Map(), points: new Map() };
+    links = { parents: new Map(), points: new Map(), shared: new Map() };
     fields.points.forEach((point, i) => {
       const key = pointKey(point.tags, point.id);
       if (typeof key === 'string' || typeof key === 'number') links!.points.set(key, i);
+      const shared = point.tags?.__uecSharedPointKey;
+      if (typeof shared === 'string' && shared) links!.shared.set(shared, (links!.shared.get(shared) ?? 0) + 1);
     });
     // Original point offsets are below points.length; native cluster IDs
     // start above it, so both can share the same numeric parent table.
@@ -41,6 +43,30 @@ function linksFor(fields: Fields) {
     metadata.set(generation, links);
   }
   return links;
+}
+
+export function nativeSharedPointCount(index: unknown, key: string): number | undefined {
+  const fields = (index as Index | undefined)?.tileIndex;
+  return fields && Array.isArray(fields.points) && Array.isArray(fields.trees) ? linksFor(fields)?.shared.get(key) : undefined;
+}
+
+/** Collapse only the tile's display copies. Every member remains in the full
+ * native hierarchy, source data and protected persistent index. */
+function projectSharedPoints(tile: Tile, counts?: ReadonlyMap<string, number>): Tile {
+  const seen = new Set<string>();
+  tile.features = tile.features.filter(feature => {
+    const raw = feature.tags, key = raw?.__uecSharedPointKey;
+    if (raw?.cluster || typeof key !== 'string' || !key) return true;
+    const count = Number(counts?.get(key) ?? raw.__uecSharedPointCount);
+    if (!Number.isSafeInteger(count) || count < 2) return true;
+    const copy = `${key}@${feature.geometry?.[0]?.join(',')}`;
+    if (seen.has(copy)) return false;
+    seen.add(copy);
+    feature.tags = { ...raw, key, sharedPointKey: key, count, representedCount: count };
+    feature.id = key;
+    return true;
+  });
+  return tile;
 }
 
 /** Read the same cached parent table used by native tile metadata. */
@@ -68,10 +94,13 @@ export function installNativeClusterMetadata<T>(value: T): T {
   if (typeof getTile !== 'function') return value;
   installed.add(value);
   index.getTile = function (z, x, y) {
-    const tile = getTile.call(this, z, x, y), fields = this.tileIndex;
+    const original = getTile.call(this, z, x, y), fields = this.tileIndex;
+    // Plain GeoJSONVT tiles are cached. Keep virtual badge IDs and collapsed
+    // display members out of that cache and its updateable feature tracking.
+    const tile = original ? { ...original, features: original.features.map(feature => ({ ...feature })) } : null;
     if (tile && this.options?.cluster === false) {
       for (const feature of tile.features) feature.tags = { ...feature.tags, [NATIVE_CLUSTER_PARENTS]: '' };
-      return tile;
+      return projectSharedPoints(tile);
     }
     if (!tile || !fields || ![6, 7].includes(fields.stride) || !Array.isArray(fields.trees) || !Array.isArray(fields.points)) return tile;
     const links = linksFor(fields);
@@ -90,7 +119,7 @@ export function installNativeClusterMetadata<T>(value: T): T {
       // this derived field cannot enter release hashes or persisted snapshots.
       feature.tags = { ...feature.tags, [NATIVE_CLUSTER_PARENTS]: parents.join(',') };
     }
-    return tile;
+    return projectSharedPoints(tile, links.shared);
   };
   return value;
 }

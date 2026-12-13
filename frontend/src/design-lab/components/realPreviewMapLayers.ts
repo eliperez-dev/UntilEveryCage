@@ -4,13 +4,15 @@ import type { JsonMapCollection } from './jsonMapFallback';
 import { CATEGORY_PRESENTATIONS, CATEGORY_PRIMARY_BY_SOURCE_KEY, CATEGORY_PIN_IMAGES } from '../../features/locations/categoryPresentation';
 import { applyFacilityPinScale, DEFAULT_FACILITY_PIN_SCALE } from './facilityPinScale';
 import { APPROXIMATE_LOCATION_FILL, APPROXIMATE_LOCATION_OUTLINE, APPROXIMATE_LOCATION_RADIUS_KM } from '../../map/approximateLocation';
-import { SHARED_POINT_KEY, SHARED_POINT_PIN_IMAGE_PREFIX, SHARED_POINT_PIN_SCALE } from './publicPinOverlap';
+import { SHARED_POINT_KEY, SHARED_POINT_PIN_IMAGE_PREFIX } from './publicPinOverlap';
 
 export const DEFAULT_CLUSTER_RADIUS = 50;
 /** Requested camera zoom. Native GeoJSON tile zooms are whole numbers. */
 export const DEFAULT_CLUSTER_MAX_ZOOM = 9;
 export const DEFAULT_REFERENCE_RADIUS_KM = APPROXIMATE_LOCATION_RADIUS_KM;
 export const APPROX_MARKER_SCALE = 0.8;
+const sharedPoint = ['!=', ['coalesce', ['get', 'sharedPointKey'], ''], ''];
+const facilityPoint = ['any', ['!', ['has', 'cluster']], sharedPoint];
 
 export type RealPreviewClusterSettings = Readonly<{
   enabled: boolean;
@@ -75,7 +77,7 @@ const v1CategoryPin = ['case',
   v1PinBySourceKey,
 ];
 export const REAL_PREVIEW_LAYER_IDS = [
-  'clusters', 'shared-cluster-shadows', 'approximate-reference-area-fill', 'approximate-reference-area-outline',
+  'clusters', 'approximate-reference-area-fill', 'approximate-reference-area-outline',
   'aggregate-outer', 'approx-reference-pins', 'approx-reference-shadows', 'approx-reference-circles', 'approx-reference-points', 'aggregate-count',
   'aggregate-kind', 'source-coordinate-points', 'v1-source-shadows', 'v1-source-pins',
 ] as const;
@@ -134,22 +136,16 @@ export function addRealPreviewMapLayers(
   const representedCount = ['get', 'representedCount'];
   const approximateCount = ['get', 'approximateCount'];
   const countPalette = (prefix: string) => ['step', representedCount, `${prefix}-low`, 10, `${prefix}-mid`, 100, `${prefix}-high`, 1001, `${prefix}-very-high`];
-  const sharedPoint = ['!=', ['coalesce', ['get', 'sharedPointKey'], ''], ''];
   map.addLayer({
-    id: 'shared-cluster-shadows', type: 'symbol', source: 'locations', filter: ['all', ['has', 'cluster'], sharedPoint],
-    layout: { 'icon-image': 'v1-pin-shadow', 'icon-anchor': 'bottom', 'icon-size': 2 * SHARED_POINT_PIN_SCALE,
-      'icon-offset': [8.5, 0], 'icon-allow-overlap': true, 'icon-ignore-placement': true },
-  } as any);
-  map.addLayer({
-    id: 'clusters', type: 'symbol', source: 'locations', filter: ['has', 'cluster'],
+    id: 'clusters', type: 'symbol', source: 'locations', filter: ['all', ['has', 'cluster'], ['!', sharedPoint]],
     layout: {
       // Cluster colour expresses record count only. Precision remains visible
       // through the red reference ring, not a competing cluster palette.
-      'icon-image': ['case', sharedPoint, ['concat', SHARED_POINT_PIN_IMAGE_PREFIX, ['to-string', representedCount]], countPalette('cluster')],
-      'icon-size': ['case', sharedPoint, SHARED_POINT_PIN_SCALE, 1],
-      'icon-anchor': ['case', sharedPoint, 'bottom', 'center'],
+      'icon-image': countPalette('cluster'),
+      'icon-size': 1,
+      'icon-anchor': 'center',
       'icon-allow-overlap': true, 'icon-ignore-placement': true,
-      'text-field': ['case', sharedPoint, '', ['to-string', representedCount]], 'text-font': ['Open Sans Bold'], 'text-size': 12, 'text-offset': [0, -.125],
+      'text-field': ['to-string', representedCount], 'text-font': ['Open Sans Bold'], 'text-size': 12, 'text-offset': [0, -.125],
       'text-allow-overlap': true, 'text-ignore-placement': true,
     },
     paint: { 'text-color': '#172019' },
@@ -250,14 +246,19 @@ export function addRealPreviewMapLayers(
   // Exact V1 raster assets, anchored at the record coordinate as Leaflet did.
   // They remain hidden unless explicitly selected in the local debug menu.
   map.addLayer({
-    id: 'v1-source-shadows', type: 'symbol', source: 'locations', filter: coordinate,
+    id: 'v1-source-shadows', type: 'symbol', source: 'locations', filter: facilityPoint,
     layout: { 'visibility': 'none', 'icon-image': 'v1-pin-shadow', 'icon-anchor': 'bottom',
       'icon-size': DEFAULT_FACILITY_PIN_SCALE, 'icon-offset': [8.5, 0], 'icon-allow-overlap': true, 'icon-ignore-placement': true },
   } as any);
   map.addLayer({
-    id: 'v1-source-pins', type: 'symbol', source: 'locations', filter: coordinate,
-    layout: { 'visibility': 'none', 'icon-image': v1CategoryPin, 'icon-anchor': 'bottom',
-      'icon-size': 0.5 * DEFAULT_FACILITY_PIN_SCALE, 'icon-allow-overlap': true, 'icon-ignore-placement': true },
+    id: 'v1-source-pins', type: 'symbol', source: 'locations', filter: facilityPoint,
+    layout: { 'visibility': 'none', 'icon-image': ['case', sharedPoint,
+      ['concat', SHARED_POINT_PIN_IMAGE_PREFIX, ['to-string', ['coalesce', ['get', 'count'], representedCount]]], v1CategoryPin], 'icon-anchor': 'bottom',
+      'symbol-z-order': 'viewport-y',
+      'icon-size': 0.5 * DEFAULT_FACILITY_PIN_SCALE, 'icon-allow-overlap': true, 'icon-ignore-placement': true,
+      'text-field': ['case', ['all', ['!', sharedPoint], ['>', ['coalesce', weight, 1], 1]], ['to-string', weight], ''],
+      'text-font': ['Open Sans Bold'], 'text-size': 11, 'text-allow-overlap': true, 'text-ignore-placement': true },
+    paint: { 'text-color': '#172019' },
   } as any);
 }
 
@@ -312,10 +313,11 @@ function applyRealPreviewPinVisibility(map: MapLibreMap, enabled: boolean): void
   map.setLayoutProperty('source-coordinate-points', 'visibility', enabled ? 'none' : 'visible');
   map.setLayoutProperty('v1-source-shadows', 'visibility', enabled ? 'visible' : 'none');
   map.setLayoutProperty('v1-source-pins', 'visibility', enabled ? 'visible' : 'none');
+  if (map.getLayer('aggregate-count')) map.setLayoutProperty('aggregate-count', 'visibility', enabled ? 'none' : 'visible');
   if (map.getLayer('approx-reference-circles')) map.setLayoutProperty('approx-reference-circles', 'visibility', enabled ? 'none' : 'visible');
-  if (map.getLayer('approx-reference-shadows')) map.setLayoutProperty('approx-reference-shadows', 'visibility', enabled ? 'visible' : 'none');
-  if (map.getLayer('approx-reference-pins')) map.setLayoutProperty('approx-reference-pins', 'visibility', enabled ? 'visible' : 'none');
-  if (map.getLayer('approx-reference-points')) map.setLayoutProperty('approx-reference-points', 'visibility', enabled ? 'visible' : 'none');
+  if (map.getLayer('approx-reference-shadows')) map.setLayoutProperty('approx-reference-shadows', 'visibility', 'none');
+  if (map.getLayer('approx-reference-pins')) map.setLayoutProperty('approx-reference-pins', 'visibility', 'none');
+  if (map.getLayer('approx-reference-points')) map.setLayoutProperty('approx-reference-points', 'visibility', 'none');
 }
 
 /** Paint/layout changes do not rebuild the full 39k-unit cluster index. */
@@ -347,8 +349,8 @@ export function setRealPreviewCategoryFilter(map: MapLibreMap, categories: reado
   const categoryFilter = categories.length
     ? ['any', ...categories.map(key => ['in', key, ['get', 'category_keys']])]
     : true;
-  const filter = categoryFilter === true ? base : ['all', base, categoryFilter];
-  map.setFilter('source-coordinate-points', filter as any);
+  const filter = categoryFilter === true ? facilityPoint : ['all', facilityPoint, ['any', ['!', base[2]], categoryFilter]];
+  map.setFilter('source-coordinate-points', (categoryFilter === true ? base : ['all', base, categoryFilter]) as any);
   if (map.getLayer('v1-source-pins')) map.setFilter('v1-source-pins', filter as any);
   if (map.getLayer('v1-source-shadows')) map.setFilter('v1-source-shadows', filter as any);
 }
