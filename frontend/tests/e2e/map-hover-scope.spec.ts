@@ -45,37 +45,6 @@ async function pointAtPin(page: Page, verticalOffset = 14) {
   return { ...pixel, y: pixel.y - verticalOffset };
 }
 
-for (const width of [390, 1440]) test(`selected pin leaves room for its complete popup at ${width}px and after resize`, async ({ page }) => {
-  await page.setViewportSize({ width, height: 844 });
-  await install(page);
-  const pin = await pointAtPin(page);
-  await page.mouse.click(pin.x, pin.y);
-  const popup = page.locator('.map-summary');
-  await expect(popup).toBeVisible();
-  const placement = () => page.evaluate(coordinates => {
-    const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__, point = map.project(coordinates);
-    const popup = document.querySelector('.map-summary')!.getBoundingClientRect();
-    const toolbar = document.querySelector('.map-toolbar')!.getBoundingClientRect();
-    const content = document.querySelector('.map-summary-content')!;
-    return { moving: map.isMoving(), belowCenter: point.y - map.getCanvas().clientHeight / 2,
-      headroom: popup.top - toolbar.bottom, clipped: content.scrollHeight - content.clientHeight, zoom: map.getZoom() };
-  }, point);
-  await expect.poll(placement).toMatchObject({ moving: false, clipped: 0, zoom: 12 });
-  expect((await placement()).belowCenter).toBeGreaterThan(60);
-  expect((await placement()).headroom).toBeGreaterThanOrEqual(8);
-  await page.setViewportSize({ width, height: 740 });
-  await expect.poll(placement).toMatchObject({ moving: false, clipped: 0, zoom: 12 });
-  expect((await placement()).headroom).toBeGreaterThanOrEqual(8);
-  const canvas = await page.locator('.maplibregl-canvas').boundingBox();
-  await page.mouse.move(canvas!.x + canvas!.width * .85, canvas!.y + canvas!.height * .85);
-  await page.mouse.down(); await page.mouse.move(canvas!.x + canvas!.width * .65, canvas!.y + canvas!.height * .85, { steps: 8 }); await page.mouse.up();
-  await page.waitForFunction(() => !(window as any).__UEC_LOCAL_PREVIEW_MAP__.isMoving());
-  const center = await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getCenter().toArray());
-  await page.setViewportSize({ width, height: 800 });
-  await page.waitForTimeout(250);
-  expect(await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getCenter().toArray())).toEqual(center);
-});
-
 test('pointer movement leaves the map quiet and a cold approximate click opens the vetted summary', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const state = await install(page, 'approximate');

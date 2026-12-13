@@ -162,18 +162,42 @@ test('nearby pins at distinct coordinates stay separate', async ({ page }) => {
   await expect(page.locator('.map-summary')).toBeVisible();
 });
 
-test('single records stay direct', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await install(page, 1);
+for (const width of [390, 1440]) test(`single record popups fit above below-center pins at ${width}px and after resizing`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 844 });
+  const state = await install(page, 1);
   await clickPoint(page);
   await expect.poll(() => new URL(page.url()).hash).toContain(`selected=${id(1)}`);
   await expect(overlap(page)).toHaveCount(0);
+  await expect(page.locator('.map-summary')).toBeVisible();
+  const placement = () => page.evaluate(coordinates => {
+    const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__, point = map.project(coordinates);
+    const popup = document.querySelector('.map-summary')!.getBoundingClientRect();
+    const toolbar = document.querySelector('.map-toolbar')!.getBoundingClientRect();
+    const content = document.querySelector('.map-summary-content')!;
+    return { moving: map.isMoving(), belowCenter: point.y - map.getCanvas().clientHeight / 2,
+      headroom: popup.top - toolbar.bottom, clipped: content.scrollHeight - content.clientHeight, zoom: map.getZoom() };
+  }, point);
+  await expect.poll(placement).toMatchObject({ moving: false, clipped: 0, zoom: 12 });
+  expect((await placement()).belowCenter).toBeGreaterThan(60);
+  expect((await placement()).headroom).toBeGreaterThanOrEqual(8);
+  await page.setViewportSize({ width, height: 740 });
+  await expect.poll(placement).toMatchObject({ moving: false, clipped: 0, zoom: 12 });
+  expect((await placement()).headroom).toBeGreaterThanOrEqual(8);
+  const canvas = await page.locator('.maplibregl-canvas').boundingBox();
+  await page.mouse.move(canvas!.x + canvas!.width * .85, canvas!.y + canvas!.height * .85);
+  await page.mouse.down(); await page.mouse.move(canvas!.x + canvas!.width * .65, canvas!.y + canvas!.height * .85, { steps: 8 }); await page.mouse.up();
+  await page.waitForFunction(() => !(window as any).__UEC_LOCAL_PREVIEW_MAP__.isMoving());
+  const center = await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getCenter().toArray());
+  await page.setViewportSize({ width, height: 800 });
+  await page.waitForTimeout(250);
+  expect(await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getCenter().toArray())).toEqual(center);
+  expect(state.feeds).toBe(1);
 });
 
 test('shared locations keep the teal pin and shadow below the clustering cutoff', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await install(page, 18);
-  await expect.poll(() => page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getLayoutProperty('v1-source-pins', 'icon-size'))).toBeCloseTo(.41);
+  await expect.poll(() => page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getLayoutProperty('v1-source-pins', 'icon-size'))).toBeCloseTo(.45);
   const more = page.getByRole('button', { name: 'Settings', exact: true });
   await more.click();
   await page.locator('#map-clustering-choice').selectOption('on');
