@@ -48,6 +48,12 @@ describe('map workspace population', () => {
 });
 
 describe('map workspace resize', () => {
+  it('retains popup space when an explicitly focused map resizes', () => {
+    const map = { resize: vi.fn(), jumpTo: vi.fn(), easeTo: vi.fn() };
+    resizeWorkspaceMap(map, [0, 51], false, [0, 110]);
+    expect(map.easeTo).toHaveBeenCalledWith({ center: [0, 51], offset: [0, 110], duration: 0 });
+    expect(map.jumpTo).not.toHaveBeenCalled();
+  });
   it('resizes during a flight and after deselection without replacing the camera or touching sources', () => {
     const map = { resize: vi.fn(), jumpTo: vi.fn(), getSource: vi.fn(), addSource: vi.fn() };
     resizeWorkspaceMap(map, [0, 51], true);

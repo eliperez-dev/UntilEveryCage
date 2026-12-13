@@ -142,6 +142,7 @@
     satelliteZoom = DEFAULT_SATELLITE_ZOOM,
     terrainMode = DEFAULT_TERRAIN_MODE,
     popupLocation = null,
+    popupFocusOffset = [0, 0],
     onPopupAnchor,
     onTipPinAnchor,
     onStartupSettled,
@@ -174,6 +175,7 @@
     mapDiagnostics?: MapDiagnostics | undefined;
     referenceLoading?: boolean;
     jumpTarget?: Readonly<{ id: number; longitude: number; latitude: number; zoom?: number | undefined; offset?: [number, number] | undefined }> | null;
+    popupFocusOffset?: [number, number];
     debugOpen?: boolean;
     onDebugPanel?(panel: Snippet<[() => void]> | undefined): void;
     searchDiagnostics?: SearchDiagnostics;
@@ -272,7 +274,7 @@
   let syncing = false;
   let activeFlight = false;
   let handledJumpId = 0;
-  let selectionFocus: { id: string; center: [number, number] } | null = null;
+  let selectionFocus: { id: string; center: [number, number]; offset?: [number, number] } | null = null;
   let pendingSelectionFocus: [number, number] | null = null;
   let settlingSelectionFocus = false;
   let interactionsBound = false;
@@ -857,8 +859,10 @@
       }
     }
     const center = instance.getCenter();
-    instance.easeTo({ center: [center.lng, center.lat], zoom: instance.getZoom(), bearing: enable3d ? instance.getBearing() : 0,
+    const focus = selectionFocus?.id === mapState.selectedId ? selectionFocus : null;
+    instance.easeTo({ center: focus?.center ?? [center.lng, center.lat], ...(focus ? { offset: selectionPopupOffset() } : {}), zoom: instance.getZoom(), bearing: enable3d ? instance.getBearing() : 0,
       pitch: enable3d ? 60 : 0, duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 450 });
+    if (focus) pendingSelectionFocus = focus.center;
   }
   $effect(() => {
     const request = cameraViewRequest;
@@ -874,8 +878,11 @@
     const instance = map, center = pendingSelectionFocus;
     if (!active || !instance || !center || instance.isMoving() || settlingSelectionFocus) return;
     settlingSelectionFocus = true;
-    try { if (settleTerrainSelection(instance, center)) pendingSelectionFocus = null; }
+    try { if (settleTerrainSelection(instance, center, selectionPopupOffset())) pendingSelectionFocus = null; }
     finally { settlingSelectionFocus = false; }
+  }
+  function selectionPopupOffset(): [number, number] {
+    return [selectionFocus?.offset?.[0] ?? 0, Math.max(selectionFocus?.offset?.[1] ?? 0, popupFocusOffset[1])];
   }
   function basemapLabel(basemap: Basemap): string {
     return basemap === "satellite" ? "Satellite" : basemap === "muted" ? "Muted Street" : "Street";
@@ -1318,6 +1325,15 @@
     mapState.selectedId;
     if (!mapState.selectedId) { pendingSelectionFocus = null; selectionFocus = null; }
     syncSelectionOverlayWhenReady(map, updateVisualSettings);
+  });
+  $effect(() => {
+    popupFocusOffset;
+    const id = mapState.selectedId;
+    untrack(() => {
+      if (!active || !map || selectionFocus?.id !== id) return;
+      pendingSelectionFocus = selectionFocus.center;
+      settlePendingSelectionFocus();
+    });
   });
   $effect(() => {
     const selectedId = mapState.selectedId;
@@ -2017,7 +2033,7 @@
       if (!map || !center.every(Number.isFinite)) return;
       selectionFocus = { id, center };
       pendingSelectionFocus = center;
-      map.easeTo({ center, duration: 380, essential: false });
+      map.easeTo({ center, offset: popupFocusOffset, duration: 380, essential: false });
     };
     const inspectReference = (key: unknown, count: unknown, sourceId?: unknown) => {
       if (typeof key !== "string" || !/^[a-f0-9]{32}$/i.test(key)) return false;
@@ -2363,7 +2379,7 @@
         refreshOverlapLayout();
         nativeMotionController?.onMoveStart();
         if (resumePending) { instance.resize(); return; }
-        resizeWorkspaceMap(instance, selectionFocus?.id === mapState.selectedId ? selectionFocus.center : null, activeFlight);
+        resizeWorkspaceMap(instance, selectionFocus?.id === mapState.selectedId ? selectionFocus.center : null, activeFlight, selectionPopupOffset());
         if (diagnosticsOpen) sampleDebugDimensions();
         publishBounds();
       });
@@ -2726,12 +2742,12 @@
     const target = jumpTarget;
     if (!active || !map || !target || target.id === handledJumpId) return;
     handledJumpId = target.id;
-    selectionFocus = mapState.selectedId ? { id: mapState.selectedId, center: [target.longitude, target.latitude] } : null;
-    pendingSelectionFocus = target.offset ? null : [target.longitude, target.latitude];
+    const offset: [number, number] = target.offset ? [target.offset[0], Math.max(target.offset[1], popupFocusOffset[1])] : popupFocusOffset;
+    selectionFocus = mapState.selectedId ? { id: mapState.selectedId, center: [target.longitude, target.latitude], ...(target.offset ? { offset: target.offset } : {}) } : null;
+    pendingSelectionFocus = [target.longitude, target.latitude];
     activeFlight = true;
     const camera = { center: [target.longitude, target.latitude] as [number, number], ...(target.zoom === undefined ? {} : { zoom: target.zoom }) };
-    if (target.offset) map.easeTo({ ...camera, offset: target.offset, duration: 0 });
-    else map.jumpTo(camera);
+    map.easeTo({ ...camera, offset, duration: 0 });
   });
   $effect(() => {
     const loading = referenceLoading,

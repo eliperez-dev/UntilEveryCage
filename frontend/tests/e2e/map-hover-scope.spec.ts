@@ -45,6 +45,37 @@ async function pointAtPin(page: Page, verticalOffset = 14) {
   return { ...pixel, y: pixel.y - verticalOffset };
 }
 
+for (const width of [390, 1440]) test(`selected pin leaves room for its complete popup at ${width}px and after resize`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 844 });
+  await install(page);
+  const pin = await pointAtPin(page);
+  await page.mouse.click(pin.x, pin.y);
+  const popup = page.locator('.map-summary');
+  await expect(popup).toBeVisible();
+  const placement = () => page.evaluate(coordinates => {
+    const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__, point = map.project(coordinates);
+    const popup = document.querySelector('.map-summary')!.getBoundingClientRect();
+    const toolbar = document.querySelector('.map-toolbar')!.getBoundingClientRect();
+    const content = document.querySelector('.map-summary-content')!;
+    return { moving: map.isMoving(), belowCenter: point.y - map.getCanvas().clientHeight / 2,
+      headroom: popup.top - toolbar.bottom, clipped: content.scrollHeight - content.clientHeight, zoom: map.getZoom() };
+  }, point);
+  await expect.poll(placement).toMatchObject({ moving: false, clipped: 0, zoom: 12 });
+  expect((await placement()).belowCenter).toBeGreaterThan(60);
+  expect((await placement()).headroom).toBeGreaterThanOrEqual(8);
+  await page.setViewportSize({ width, height: 740 });
+  await expect.poll(placement).toMatchObject({ moving: false, clipped: 0, zoom: 12 });
+  expect((await placement()).headroom).toBeGreaterThanOrEqual(8);
+  const canvas = await page.locator('.maplibregl-canvas').boundingBox();
+  await page.mouse.move(canvas!.x + canvas!.width * .85, canvas!.y + canvas!.height * .85);
+  await page.mouse.down(); await page.mouse.move(canvas!.x + canvas!.width * .65, canvas!.y + canvas!.height * .85, { steps: 8 }); await page.mouse.up();
+  await page.waitForFunction(() => !(window as any).__UEC_LOCAL_PREVIEW_MAP__.isMoving());
+  const center = await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getCenter().toArray());
+  await page.setViewportSize({ width, height: 800 });
+  await page.waitForTimeout(250);
+  expect(await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getCenter().toArray())).toEqual(center);
+});
+
 test('pointer movement leaves the map quiet and a cold approximate click opens the vetted summary', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const state = await install(page, 'approximate');
@@ -63,17 +94,19 @@ test('pointer movement leaves the map quiet and a cold approximate click opens t
   finishDetail();
   await expect(summary.locator('strong')).toHaveText('Synthetic <img src=x onerror=alert(1)> facility');
   await expect(summary.locator('img')).toHaveCount(0);
-  await expect(summary.locator('p')).toHaveText(['Slaughter', 'Synthetic city, Belgium']);
+  await expect(summary.locator('.summary-locality')).toHaveText('Synthetic city, Belgium');
+  await expect(summary.locator('.summary-category')).toHaveText('Slaughter');
+  await expect(summary.locator('.popup-description')).toHaveText('Slaughterhouses are places where animals are killed for meat.');
   await expect(summary.getByRole('link', { name: 'Open full record' })).toBeVisible();
 });
 test('pin-size tuning changes art without changing the source', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const state = await install(page);
-  await expect.poll(() => page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getLayoutProperty('v1-source-pins', 'icon-size'))).toBe(0.41);
+  await expect.poll(() => page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getLayoutProperty('v1-source-pins', 'icon-size'))).toBe(0.45);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.locator('#shared-tools-menu .debug-tools > summary').click();
   await page.getByText('Map tuning', { exact: true }).click();
-  const slider = page.locator('#pin-scale'); await expect(slider).toHaveValue('0.82');
+  const slider = page.locator('#pin-scale'); await expect(slider).toHaveValue('0.9');
   await page.evaluate(() => {
     const source = (window as any).__UEC_LOCAL_PREVIEW_MAP__.getSource('locations');
     (window as any).__syntheticSourceChanges = 0;
@@ -97,7 +130,7 @@ for (const precision of ['source_reported', 'approximate', 'city']) test(`ordina
   });
   const more = page.getByRole('button', { name: 'Settings', exact: true }); await more.click();
   await expect(page.locator('#map-clustering-choice')).toHaveValue('auto');
-  await expect(page.getByRole('slider', { name: 'Icon size', exact: true })).toHaveValue('0.82');
+  await expect(page.getByRole('slider', { name: 'Icon size', exact: true })).toHaveValue('0.9');
   await page.getByRole('slider', { name: 'Icon size', exact: true }).fill('1.2');
   const layer = 'v1-source-pins';
   await expect.poll(() => page.evaluate(target => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getLayoutProperty(target, 'icon-size'), layer)).toBe(0.6);
@@ -114,10 +147,10 @@ for (const precision of ['source_reported', 'approximate', 'city']) test(`ordina
   await page.locator('#shared-tools-menu .debug-tools > summary').click(); await page.getByText('Map tuning', { exact: true }).click();
   await expect(page.locator('#cluster-mode')).toHaveValue('off'); await expect(page.locator('#pin-scale')).toHaveValue('1.2');
   await page.getByRole('button', { name: 'Reset temporary settings', exact: true }).click();
-  await expect(page.locator('#cluster-mode')).toHaveValue('auto'); await expect(page.locator('#pin-scale')).toHaveValue('0.82');
+  await expect(page.locator('#cluster-mode')).toHaveValue('auto'); await expect(page.locator('#pin-scale')).toHaveValue('0.9');
   await page.getByRole('button', { name: 'Close debug menu', exact: true }).click();
   await expect(page.locator('#map-clustering-choice')).toHaveValue('auto');
-  await expect(page.getByRole('slider', { name: 'Icon size', exact: true })).toHaveValue('0.82');
+  await expect(page.getByRole('slider', { name: 'Icon size', exact: true })).toHaveValue('0.9');
   expect(await page.evaluate(() => { const m = (window as any).__UEC_LOCAL_PREVIEW_MAP__; return [m.getCenter().toArray(), m.getZoom(), m.getPitch(), m.getBearing()]; })).toEqual(resetCamera);
   expect(new URL(page.url()).hash).toContain('category=slaughter'); expect(new URL(page.url()).hash).toContain('country=BE'); expect(state.feeds).toBe(1);
 });

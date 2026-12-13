@@ -15,10 +15,11 @@ export function readMapDisplaySettings(): MapDisplaySettings {
     const stored = JSON.parse(localStorage.getItem(displaySettingsKey) ?? 'null');
     if (stored && typeof stored === 'object') {
       // Older clients persisted untouched defaults along with custom choices.
-      if (stored.defaultsVersion !== 2) {
+      if (!stored.defaultsVersion || stored.defaultsVersion < 2) {
         if (stored.pinScale === .96) stored.pinScale = DEFAULT_FACILITY_PIN_SCALE;
         if (stored.clusterViewportCount === 1000) stored.clusterViewportCount = DEFAULT_MAP_DISPLAY_SETTINGS.clusterViewportCount;
       }
+      if ((stored.defaultsVersion ?? 0) < 3 && stored.pinScale === .82) stored.pinScale = DEFAULT_FACILITY_PIN_SCALE;
       return mergeMapDisplaySettings(DEFAULT_MAP_DISPLAY_SETTINGS, stored);
     }
   } catch { /* Preferences may be blocked or malformed. */ }
@@ -26,7 +27,7 @@ export function readMapDisplaySettings(): MapDisplaySettings {
 }
 
 export function saveMapDisplaySettings(patch: Partial<MapDisplaySettings>): void {
-  try { localStorage.setItem(displaySettingsKey, JSON.stringify({ ...mergeMapDisplaySettings(readMapDisplaySettings(), patch), defaultsVersion: 2 })); }
+  try { localStorage.setItem(displaySettingsKey, JSON.stringify({ ...mergeMapDisplaySettings(readMapDisplaySettings(), patch), defaultsVersion: 3 })); }
   catch { /* This tab can still use the chosen settings. */ }
 }
 
