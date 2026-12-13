@@ -1,5 +1,6 @@
 /** A bounded visual bridge between native Supercluster levels. Never changes source data. */
 import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
+import { MercatorCoordinate } from 'maplibre-gl';
 import { CATEGORY_PRIMARY_BY_SOURCE_KEY, CATEGORY_PIN_IMAGES } from '../../features/locations/categoryPresentation';
 import { readNativeClusterLineage } from '../../map/nativeClusterLineage';
 import { prepareMotionFeatureState } from '../../map/prepareMotionFeatureState';
@@ -27,6 +28,8 @@ type Pair = { parent: Node; child: Node };
 type Motion = { direction: 'split' | 'merge'; pairs: Pair[]; parents: Node[]; appearing: Node[]; participantKeys: ReadonlySet<string>; startedAt?: number; completedAt?: number };
 type Options = { getMap: () => MapLibreMap | undefined; reducedMotion: () => boolean; enabled: () => boolean; duration: () => number; limit: () => number; idleDelay?: () => number; cooldown?: () => number; onState?: (state: ClusterMotionState) => void };
 type DrawMark = [node: Node, from: Node, to: Node, progress: number, opacity: number];
+type PlacedMark = { cluster: boolean; image: { canvas: HTMLCanvasElement; pixelRatio: number };
+  positions: { x: number; y: number; size: number; width: number; height: number; perspective: number }[] };
 
 function someMarkCell(x: number, y: number, width: number, height: number, visit: (cell: string) => boolean): boolean {
   if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
@@ -125,13 +128,18 @@ export class NativeClusterMotionController {
   private displayDirection: 'split' | 'merge' | undefined;
   private displayPending = false;
   private images = new Map<string, { canvas: HTMLCanvasElement; pixelRatio: number }>();
-  private pinSprites = new Map<string, { canvas: HTMLCanvasElement; left: number; top: number; width: number; height: number }>();
+  private labels = new Map<string, HTMLCanvasElement>();
+  private composited = new Map<string, Node>();
+  private preparing = false;
   private projected = new Map<string, { x: number; y: number }>();
   private frameCenter = 0;
   private frameWorldBounds: [number, number] | undefined;
   private frameWidth = 0;
   private frameHeight = 0;
   private frameScales = new Map<string, number>();
+  private perspectives = new Map<string, number>();
+  private frameProjection: { matrix: ArrayLike<number>; distance: number } | undefined;
+  private drawnMarks = new Map<Node, PlacedMark>();
   private handoff: { map: MapLibreMap; listener: () => void; finish: () => void } | undefined;
 
   constructor(private readonly options: Options) {}
@@ -176,7 +184,8 @@ export class NativeClusterMotionController {
   onMoveStart(): void {
     // Panning and rotation only reproject the held scene. They must not restart
     // the zoom quiet timer or invalidate an in-flight hierarchy read.
-    this.projected.clear(); this.frameScales.clear();
+    this.projected.clear(); this.frameScales.clear(); this.perspectives.clear();
+    this.frameProjection = undefined;
   }
 
   private retarget(): void {
@@ -200,7 +209,8 @@ export class NativeClusterMotionController {
 
   onZoomStart(): void {
     this.displayDirection = undefined;
-    this.projected.clear(); this.frameScales.clear();
+    this.projected.clear(); this.frameScales.clear(); this.perspectives.clear();
+    this.frameProjection = undefined;
     this.handoff?.finish();
     if (this.motion && this.after && this.allowed()) {
       // Finish the short visible cue rather than snapping partially moved pins
@@ -243,7 +253,8 @@ export class NativeClusterMotionController {
       this.options.getMap()?.triggerRepaint();
       return;
     }
-    this.advanceRender();
+    this.preparing = true;
+    try { this.advanceRender(); } finally { this.preparing = false; }
     if (this.repaintQueued) {
       const map = this.options.getMap();
       if (map) prepareMotionFeatureState(map, ['locations', OVERLAP_BADGE_SOURCE]);
@@ -254,9 +265,14 @@ export class NativeClusterMotionController {
   private advanceRender(): void {
     // Native paint follows camera/terrain/layout updates. Animation-only RAFs
     // between those paints reuse the same projected positions and icon sizes.
-    this.projected.clear(); this.frameScales.clear();
+    this.projected.clear(); this.frameScales.clear(); this.perspectives.clear();
+    this.frameProjection = undefined;
     if (!this.armed) {
-      if (this.motion) this.draw();
+      if (this.motion) {
+        const scene = this.capture();
+        if (scene) this.presentNodes = scene;
+        this.applyMask(); this.draw();
+      }
       return;
     }
     if (!this.allowed()) { this.cancel(false, 'disabled'); return; }
@@ -459,7 +475,8 @@ export class NativeClusterMotionController {
     this.placementStartedAt = undefined; this.placementSignature = undefined;
     this.direction = undefined; this.displayDirection = undefined; this.footprint = undefined;
     this.heldAncestors.clear();
-    this.projected.clear(); this.frameScales.clear();
+    this.projected.clear(); this.frameScales.clear(); this.perspectives.clear();
+    this.frameProjection = undefined;
     this.motion = undefined;
     this.checkpointPending = false;
     if (this.frame !== undefined) cancelAnimationFrame(this.frame);
@@ -469,7 +486,7 @@ export class NativeClusterMotionController {
     // interruption keeps the last frame until restored native paint is visible.
     this.unmask(retainCanvas);
     if (!retainCanvas) this.clear();
-    if (clearImages) { this.images.clear(); this.pinSprites.clear(); }
+    if (clearImages) { this.images.clear(); this.labels.clear(); }
     this.report(reason);
   }
 
@@ -629,9 +646,9 @@ export class NativeClusterMotionController {
       }
     }
     for (const node of this.presentNodes.values()) {
-      if (node.id !== undefined && (scope.retain
+      if (node.id !== undefined && (this.composited.has(node.key) || (scope.retain
         ? !scope.keys.has(node.key) && this.relatedToHeld(node)
-        : scope.keys.has(node.key))) {
+        : scope.keys.has(node.key)))) {
         next.set(node.key, node.id); nextSources.set(node.key, node.source ?? 'locations');
       }
     }
@@ -714,81 +731,164 @@ export class NativeClusterMotionController {
     return Number.isFinite(scale) ? scale : node.key.startsWith('c:') ? 1 : 0.5;
   }
 
-  private drawNode(context: CanvasRenderingContext2D, node: Node, from: Node, to: Node, progress: number, opacity: number, clusterCells?: Set<string>): void {
-    const map = this.options.getMap(); if (!map || opacity <= 0) return;
-    const cluster = node.key.startsWith('c:') && !node.properties.sharedPointKey, imageKey = clusterMotionImage(node.properties), image = this.image(imageKey);
-    if (!image) return;
-    const scale = node.properties.sharedPointKey ? SHARED_POINT_PIN_SCALE : this.markScale(map, node);
-    const width = image.canvas.width / image.pixelRatio * scale, height = image.canvas.height / image.pixelRatio * scale;
-    const pin = !cluster ? this.pinSprite(imageKey, image) : undefined;
-    for (const path of clusterMotionPaths(from.coordinates, to.coordinates, this.frameCenter, this.frameWorldBounds)) {
-      const start = this.projectNode(map, from, path.from), end = from.key === to.key ? start : this.projectNode(map, to, path.to);
-      const x = start.x + (end.x - start.x) * progress, y = start.y + (end.y - start.y) * progress;
-      if (x < -width * 2 || x > this.frameWidth + width * 2 || y < -height * 2 || y > this.frameHeight + height * 2) continue;
-      if (cluster && clusterCells) someMarkCell(x - width / 2, y - height / 2, width, height, cell => { clusterCells.add(cell); return false; });
-      context.globalAlpha = opacity;
-      if (pin) context.drawImage(pin.canvas, x + pin.left * scale, y + pin.top * scale, pin.width * scale, pin.height * scale);
-      else context.drawImage(image.canvas, x - width / 2, y - (cluster ? height / 2 : height), width, height);
-      const count = Number(node.properties.representedCount ?? node.properties.point_count ?? node.properties.weight ?? 1);
-      if (cluster || count > 1 && !node.properties.sharedPointKey) {
-        context.fillStyle = '#172019'; context.font = `700 ${cluster ? 12 : 11}px "Open Sans", sans-serif`; context.textAlign = 'center'; context.textBaseline = 'middle';
-        context.fillText(String(count), x, cluster ? y - 1.5 : y);
-      }
-    }
-  }
-
-  /** Match the native layer order without moving stable pins off MapLibre's canvas. */
-  private drawFrame(context: CanvasRenderingContext2D, marks: readonly DrawMark[]): void {
-    const clusterCells = new Set<string>();
-    context.save();
-    for (const mark of marks) if (mark[0].key.startsWith('c:')) this.drawNode(context, ...mark, clusterCells);
-    context.globalAlpha = 1;
-    this.revealNativePins(context, clusterCells);
-    for (const mark of marks) if (!mark[0].key.startsWith('c:')) this.drawNode(context, ...mark);
-    context.restore();
-  }
-
-  private revealNativePins(context: CanvasRenderingContext2D, clusterCells: ReadonlySet<string>): void {
+  /** Viewport-aligned symbols still change size with camera distance at pitch. */
+  private perspective(coordinates: [number, number]): number {
     const map = this.options.getMap();
-    if (!map || !clusterCells.size) return;
-    context.save();
-    // The transition canvas sits above the map. Punch out a stable pin's
-    // silhouette wherever an animated cluster crosses its native artwork.
-    context.globalCompositeOperation = 'destination-out';
-    for (const node of this.presentNodes.values()) {
-      if (node.key.startsWith('c:') || this.hidden.has(node.key)) continue;
-      const image = this.image(clusterMotionImage(node.properties));
-      if (!image) continue;
-      const scale = this.markScale(map, node);
-      const width = image.canvas.width / image.pixelRatio * scale;
-      const height = image.canvas.height / image.pixelRatio * scale;
-      for (const path of clusterMotionPaths(node.coordinates, node.coordinates, this.frameCenter, this.frameWorldBounds)) {
-        const point = this.projectNode(map, node, path.from);
-        const left = point.x - width / 2;
-        const top = point.y - height;
-        if (someMarkCell(left, top, width, height, cell => clusterCells.has(cell)))
-          context.drawImage(image.canvas, left, top, width, height);
-      }
-    }
-    context.restore();
+    if (!map || !map.getPitch() || map.getProjection()?.type === 'globe') return 1;
+    const key = coordinates.join(',');
+    const cached = this.perspectives.get(key); if (cached !== undefined) return cached;
+    // MapLibre 6.11's symbol shader uses this same camera-distance ratio.
+    // This adapter is version-locked alongside the native paint-state adapter.
+    const transform = map._camera.transform;
+    this.frameProjection ??= { matrix: transform.getProjectionDataForCustomLayer(true).mainMatrix, distance: transform.cameraToCenterDistance };
+    const { matrix } = this.frameProjection;
+    const location = MercatorCoordinate.fromLngLat(coordinates, map.queryTerrainElevation(coordinates) ?? 0);
+    const distance = matrix[3]! * location.x + matrix[7]! * location.y + matrix[11]! * location.z + matrix[15]!;
+    const ratio = Math.max(0, Math.min(4, .5 + .5 * this.frameProjection.distance / distance));
+    this.perspectives.set(key, ratio); return ratio;
   }
 
-  /** One image per pin lets its shadow and icon fade together. */
-  private pinSprite(key: string, image: { canvas: HTMLCanvasElement; pixelRatio: number }) {
-    const cached = this.pinSprites.get(key); if (cached) return cached;
-    const shadow = this.image('v1-pin-shadow'); if (!shadow) return;
-    const width = image.canvas.width / image.pixelRatio, height = image.canvas.height / image.pixelRatio;
-    const sw = shadow.canvas.width / shadow.pixelRatio * 2, sh = shadow.canvas.height / shadow.pixelRatio * 2;
-    const left = Math.min(-width / 2, -sw / 2 + 17), top = -Math.max(height, sh);
-    const right = Math.max(width / 2, sw / 2 + 17), ratio = Math.max(image.pixelRatio, shadow.pixelRatio);
-    const canvas = document.createElement('canvas'); canvas.width = Math.ceil((right - left) * ratio); canvas.height = Math.ceil(-top * ratio);
-    const context = canvas.getContext('2d', { willReadFrequently: true }); if (!context) return;
-    context.setTransform(ratio, 0, 0, ratio, -left * ratio, -top * ratio);
-    context.drawImage(shadow.canvas, -sw / 2 + 17, -sh, sw, sh);
-    context.drawImage(image.canvas, -width / 2, -height, width, height);
-    const sprite = { canvas, left, top, width: canvas.width / ratio, height: canvas.height / ratio };
-    this.pinSprites.set(key, sprite);
-    return sprite;
+  /** Rasterize a count once at the overlay's pixel ratio. Fractional pitched
+   * font sizes otherwise rerasterize hundreds of fonts on each camera frame. */
+  private label(count: number, cluster: boolean): HTMLCanvasElement | undefined {
+    const size = cluster ? 12 : 11, key = `${size}:${count}`;
+    const cached = this.labels.get(key); if (cached) return cached;
+    const canvas = document.createElement('canvas'), context = canvas.getContext('2d', { willReadFrequently: true });
+    if (!context) return;
+    context.font = `700 ${size}px "Open Sans", sans-serif`;
+    canvas.width = Math.ceil(context.measureText(String(count)).width + 4) * 2; canvas.height = (size + 8) * 2;
+    context.setTransform(2, 0, 0, 2, 0, 0);
+    context.fillStyle = '#172019'; context.font = `700 ${size}px "Open Sans", sans-serif`;
+    context.textAlign = 'center'; context.textBaseline = 'middle';
+    context.fillText(String(count), canvas.width / 4, canvas.height / 4);
+    if (this.labels.size >= 256) this.labels.delete(this.labels.keys().next().value!);
+    this.labels.set(key, canvas); return canvas;
+  }
+
+  private drawNode(context: CanvasRenderingContext2D, node: Node, from: Node, to: Node, progress: number, opacity: number, part: 'shadow' | 'icon' | 'text'): void {
+    const map = this.options.getMap(); if (!map || opacity <= 0) return;
+    let placed = this.drawnMarks.get(node);
+    if (!placed) {
+      const image = this.image(clusterMotionImage(node.properties)); if (!image) return;
+      const cluster = node.key.startsWith('c:') && !node.properties.sharedPointKey;
+      const scale = node.properties.sharedPointKey ? SHARED_POINT_PIN_SCALE : this.markScale(map, node);
+      const positions: PlacedMark['positions'] = [];
+      for (const path of clusterMotionPaths(from.coordinates, to.coordinates, this.frameCenter, this.frameWorldBounds)) {
+        const start = this.projectNode(map, from, path.from), end = from.key === to.key ? start : this.projectNode(map, to, path.to);
+        const x = start.x + (end.x - start.x) * progress, y = start.y + (end.y - start.y) * progress;
+        const perspective = this.perspective(path.from) * (1 - progress) + this.perspective(path.to) * progress;
+        const size = scale * perspective;
+        const width = image.canvas.width / image.pixelRatio * size, height = image.canvas.height / image.pixelRatio * size;
+        if (x >= -width * 2 && x <= this.frameWidth + width * 2 && y >= -height * 2 && y <= this.frameHeight + height * 2)
+          positions.push({ x, y, size, width, height, perspective });
+      }
+      placed = { cluster, image, positions }; this.drawnMarks.set(node, placed);
+    }
+    const { cluster, image } = placed;
+    for (const { x, y, size, width, height, perspective } of placed.positions) {
+      context.globalAlpha = opacity;
+      if (part === 'shadow' && !cluster) {
+        const shadow = this.image('v1-pin-shadow');
+        if (shadow) {
+          const sw = shadow.canvas.width / shadow.pixelRatio * 2 * size, sh = shadow.canvas.height / shadow.pixelRatio * 2 * size;
+          context.drawImage(shadow.canvas, x - sw / 2 + 17 * size, y - sh, sw, sh);
+        }
+      }
+      if (part === 'icon') context.drawImage(image.canvas, x - width / 2, y - (cluster ? height / 2 : height), width, height);
+      const count = Number(node.properties.representedCount ?? node.properties.point_count ?? node.properties.weight ?? 1);
+      if (part === 'text' && (cluster || count > 1 && !node.properties.sharedPointKey)) {
+        const label = this.label(count, cluster);
+        if (label) {
+          const w = label.width / 2 * perspective, h = label.height / 2 * perspective;
+          context.drawImage(label, x - w / 2, y - h / 2 - (cluster ? 1.5 * perspective : 0), w, h);
+        }
+      }
+    }
+  }
+
+  /** Include shadows and the entire travel path, not just this RAF's position. */
+  private markBounds(mark: DrawMark): [number, number, number, number][] {
+    const [node, from, to] = mark, map = this.options.getMap(), image = this.image(clusterMotionImage(node.properties));
+    if (!map || !image) return [];
+    const cluster = node.key.startsWith('c:') && !node.properties.sharedPointKey;
+    const scale = node.properties.sharedPointKey ? SHARED_POINT_PIN_SCALE : this.markScale(map, node);
+    const shadow = !cluster ? this.image('v1-pin-shadow') : undefined;
+    return clusterMotionPaths(from.coordinates, to.coordinates, this.frameCenter, this.frameWorldBounds).map(path => {
+      const a = this.projectNode(map, from, path.from), b = this.projectNode(map, to, path.to);
+      const size = scale * Math.max(this.perspective(path.from), this.perspective(path.to));
+      const w = image.canvas.width / image.pixelRatio * size, h = image.canvas.height / image.pixelRatio * size;
+      const sw = shadow ? shadow.canvas.width / shadow.pixelRatio * 2 * size : 0;
+      const sh = shadow ? shadow.canvas.height / shadow.pixelRatio * 2 * size : 0;
+      return [Math.min(a.x, b.x) + Math.min(-w / 2, -sw / 2 + 17 * size) - 2,
+        Math.min(a.y, b.y) - Math.max(cluster ? h / 2 : h, sh) - 2,
+        Math.max(a.x, b.x) + Math.max(w / 2, sw / 2 + 17 * size) + 2,
+        Math.max(a.y, b.y) + (cluster ? h / 2 : 0) + 2];
+    });
+  }
+
+  /** A canvas cannot interleave with native pixels. Composite only the connected
+   * overlap group, leaving every non-overlapping symbol in its native renderer. */
+  private prepareComposite(marks: readonly DrawMark[]): boolean {
+    if (!this.preparing || !this.maskScope) return true;
+    const animated = new Set(marks.map(mark => mark[0].key));
+    type Box = { node: Node; bounds: [number, number, number, number] };
+    const cells = new Map<string, Box[]>(), queue = marks.flatMap(mark => this.markBounds(mark));
+    for (const node of this.presentNodes.values()) {
+      if (animated.has(node.key) || this.hidden.has(node.key) && !this.composited.has(node.key)) continue;
+      for (const bounds of this.markBounds([node, node, node, 1, 1])) {
+        const [left, top, right, bottom] = bounds;
+        someMarkCell(Math.max(-100, left), Math.max(-100, top), Math.min(this.frameWidth + 100, right) - Math.max(-100, left), Math.min(this.frameHeight + 100, bottom) - Math.max(-100, top), cell => {
+          const list = cells.get(cell) ?? []; list.push({ node, bounds }); cells.set(cell, list); return false;
+        });
+      }
+    }
+    const next = new Map<string, Node>();
+    for (let i = 0; i < queue.length; i++) {
+      const bounds = queue[i]!, [left, top, right, bottom] = bounds;
+      someMarkCell(Math.max(-100, left), Math.max(-100, top), Math.min(this.frameWidth + 100, right) - Math.max(-100, left), Math.min(this.frameHeight + 100, bottom) - Math.max(-100, top), cell => {
+        for (const candidate of cells.get(cell) ?? []) {
+          const [l, t, r, b] = candidate.bounds;
+          if (!next.has(candidate.node.key) && l <= right && r >= left && t <= bottom && b >= top) {
+            next.set(candidate.node.key, candidate.node); queue.push(...this.markBounds([candidate.node, candidate.node, candidate.node, 1, 1]));
+          }
+        }
+        return false;
+      });
+      // Holding may adopt up to the existing scene cap while a three-level
+      // checkpoint is being read. The selected cue cap applies when playing.
+      const limit = this.motion ? this.markLimit() : MAX_CLUSTER_MOTION_LIMIT;
+      if (next.size + animated.size > limit) { this.cancel(false, 'density-limit'); return false; }
+    }
+    this.composited = next; this.applyMask();
+    return true;
+  }
+
+  /** Use the actual native layer and feature order, with shadows and icons in
+   * separate passes. A pin's shadow must not paint over another pin's body. */
+  private drawFrame(context: CanvasRenderingContext2D, marks: readonly DrawMark[]): boolean {
+    if (!this.prepareComposite(marks)) return false;
+    this.drawnMarks.clear();
+    const map = this.options.getMap(); if (!map) return false;
+    const all: DrawMark[] = [...marks, ...[...this.composited.values()].map((node): DrawMark => [node, node, node, 1, 1])];
+    const layers = new Map(map.getLayersOrder().map((id, i) => [id, i]));
+    const ranks = new Map([...this.presentNodes.keys()].map((key, i) => [key, i]));
+    const fallback = new Map([...this.before?.keys() ?? [], ...this.after?.keys() ?? []].map((key, i) => [key, i]));
+    const tasks: { mark: DrawMark; layer: string; part: 'shadow' | 'icon' | 'text'; order: number }[] = [];
+    for (const [i, mark] of all.entries()) {
+      const node = mark[0], cluster = node.key.startsWith('c:') && !node.properties.sharedPointKey;
+      const order = ranks.get(node.key) ?? fallback.get(node.key) ?? all.length - i;
+      tasks.push({ mark, layer: node.layer, part: 'icon', order });
+      if (!cluster) tasks.push({ mark, layer: node.layer === OVERLAP_BADGE_LAYER ? OVERLAP_SHADOW_LAYER
+        : node.layer === 'clusters' ? 'shared-cluster-shadows' : node.layer === 'v1-source-pins' ? 'v1-source-shadows' : 'approx-reference-shadows', part: 'shadow', order });
+      if (cluster || Number(node.properties.weight) > 1 && !node.properties.sharedPointKey)
+        tasks.push({ mark, layer: cluster ? 'clusters' : 'aggregate-count', part: 'text', order });
+    }
+    tasks.sort((a, b) => (layers.get(a.layer) ?? 0) - (layers.get(b.layer) ?? 0)
+      || Number(a.part === 'text') - Number(b.part === 'text') || b.order - a.order);
+    context.save();
+    for (const task of tasks) this.drawNode(context, ...task.mark, task.part);
+    context.restore();
+    return true;
   }
 
   private clear(): void {
@@ -796,8 +896,8 @@ export class NativeClusterMotionController {
     this.heldDrawn = false;
     this.canvas?.removeAttribute('data-direction');
     this.canvas?.removeAttribute('data-phase');
-    // Count sprites are tied to the current overlap cue.
-    for (const key of this.pinSprites.keys()) if (key.startsWith(SHARED_POINT_PIN_IMAGE_PREFIX)) this.pinSprites.delete(key);
+    this.composited.clear();
+    this.drawnMarks.clear();
   }
 
   private draw(): void {
@@ -808,6 +908,7 @@ export class NativeClusterMotionController {
     const held = this.before && (this.armed || this.pending)
       ? [...this.before.values()].filter(node => !this.presentNodes.has(node.key) && !motion?.participantKeys.has(node.key)) : [];
     if (!motion && !held.length) {
+      if (this.preparing && this.composited.size) { this.composited.clear(); this.applyMask(); }
       if (this.heldDrawn) canvas.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
       this.heldDrawn = false;
       return;
@@ -825,7 +926,7 @@ export class NativeClusterMotionController {
     const marks = held.reverse().map((node): DrawMark => [node, node, node, 1, 1]);
     if (!motion) {
       // Native queries return topmost first; canvas paint order is the reverse.
-      this.drawFrame(context, marks);
+      if (!this.drawFrame(context, marks)) return;
       this.heldDrawn = true;
       return;
     }
@@ -839,7 +940,7 @@ export class NativeClusterMotionController {
     for (const parent of motion.parents) marks.push([parent, parent, parent, 1, splitting ? 1 - ease : ease]);
     for (const { parent, child } of motion.pairs) marks.push([child, splitting ? parent : child, splitting ? child : parent, ease, splitting ? ease : 1 - ease]);
     for (const node of motion.appearing) marks.push([node, node, node, 1, ease]);
-    this.drawFrame(context, marks);
+    if (!this.drawFrame(context, marks)) return;
     this.heldDrawn = true;
     if (progress < 1) this.frame = requestAnimationFrame(() => this.draw());
     else {

@@ -17,6 +17,13 @@ function index(count = 100, previous?: unknown) {
 const bounds: [number, number, number, number] = [4, 44, 6, 46];
 
 describe('coordinate-only viewport expansion', () => {
+  it('emits the same ordered native leaf geometry when expanded', () => {
+    const native = index(200), query = queryNativeViewport(native, { action: 'query', bounds })!;
+    const signature = (tile: ReturnType<typeof native.getTile>) => tile?.features.map(f => ({ id: f.id, geometry: f.geometry }));
+    const before = signature(native.getTile(9, 263, 184));
+    setNativeViewport(native, { action: 'display', token: query.token, serial: 1, ordinals: query.points.map(p => p.ordinal).sort((a, b) => a - b) });
+    expect(signature(native.getTile(9, 263, 184))).toEqual(before);
+  });
   it.each([999, 1000, 1001])('counts %i on-canvas coordinates independently of current clusters', count => {
     const points = Array.from({ length: count }, (_, i) => ({ ordinal: i, key: `synthetic-${i}`, coordinates: [5, 45] as [number, number] }));
     expect(viewportCoordinateCount(points, [4, 6], 390, 844, ([x, y]) => ({ x: (x - 4) * 100, y }), 1000)).toBe(count);

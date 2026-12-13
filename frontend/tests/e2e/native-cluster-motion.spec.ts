@@ -144,13 +144,13 @@ test('world-scale splits and merges draw every visible copy of masked cluster id
     const { NativeClusterMotionController } = await import(url!);
     const original = NativeClusterMotionController.prototype.drawNode;
     const samples: any[] = []; (window as any).__wrappedMotion = samples;
-    NativeClusterMotionController.prototype.drawNode = function (context: CanvasRenderingContext2D, node: any, from: any, to: any, progress: number, opacity: number) {
+    NativeClusterMotionController.prototype.drawNode = function (context: CanvasRenderingContext2D, node: any, from: any, to: any, progress: number, opacity: number, part: 'shadow' | 'icon' | 'text') {
       const centers: number[] = [], draw = context.drawImage.bind(context);
       context.drawImage = (...args: any[]) => { centers.push(args[1] + args[3] / 2); return draw(...args as [any, number, number, number, number]); };
-      try { return original.call(this, context, node, from, to, progress, opacity); }
+      try { return original.call(this, context, node, from, to, progress, opacity, part); }
       finally {
         context.drawImage = draw;
-        if (node.key.startsWith('c:') && opacity > .1 && from.key === to.key) {
+        if (part === 'icon' && node.key.startsWith('c:') && opacity > .1 && from.key === to.key) {
           const projected: number[] = [];
           for (let wrap = -2; wrap <= 2; wrap++) {
             const p = map.project([from.coordinates[0] + 360 * wrap, from.coordinates[1]]);
@@ -331,6 +331,14 @@ for (const pitch of [0, 60]) test(`large zoom jumps at ${pitch} degrees reveal n
 
 for (const pitch of [0, 60]) test(`newly revealed regions join subsequent animated merges at pitch ${pitch}`, async ({ page }, testInfo) => {
   await fixture(page, undefined, false, 'spread');
+  // This 3,200-record spread exceeds the default cue budget at steep pitch.
+  // Exercise continuity with the supported larger budget; dense skip behavior
+  // and the default budget are covered separately below.
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.locator('#shared-tools-menu .debug-tools > summary').click();
+  await page.locator('#map-diagnostics details').filter({ has: page.locator('#cluster-motion-limit') }).locator('summary').click();
+  await page.getByRole('slider', { name: 'Animation mark limit', exact: true }).fill('2000');
+  await page.getByRole('button', { name: 'Close debug menu', exact: true }).click();
   await expect.poll(() => page.evaluate(field => {
     const features = (window as any).__UEC_LOCAL_PREVIEW_MAP__.queryRenderedFeatures({ layers: ['clusters'] });
     return features.length > 0 && features.every((feature: any) => typeof feature.properties[field] === 'string');
@@ -383,7 +391,7 @@ for (const pitch of [0, 60]) test(`newly revealed regions join subsequent animat
   await testInfo.attach('new-region-animated-coverage', { body: JSON.stringify(sample), contentType: 'application/json' });
   expect(sample.observed).toBeGreaterThan(0);
   expect(sample.forgotten).toBe(0);
-  expect(sample.movingChildren).toBeGreaterThan(3);
+  expect(sample.movingChildren, JSON.stringify(sample)).toBeGreaterThan(3);
   expect(sample.movedFromOrigin).toBeGreaterThan(3);
 });
 

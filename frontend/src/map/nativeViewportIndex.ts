@@ -1,4 +1,3 @@
-import { GeoJSONVT } from '@maplibre/geojson-vt';
 import type { GeoJSONSource } from 'maplibre-gl';
 
 export const NATIVE_VIEWPORT_PORT = 'uec-native-viewport-v1';
@@ -6,8 +5,8 @@ export const VIEWPORT_CANDIDATE_LIMIT = 8000;
 type Properties = Record<string, unknown>;
 type Point = { id?: string | number; geometry: number[]; tags?: Properties | null };
 type Tree = { ids: ArrayLike<number>; coords: ArrayLike<number>; nodeSize: number; flatData: ArrayLike<number> };
-type Index = { options: Record<string, unknown>; tileIndex: { options: { maxZoom: number }; stride: number; points: Point[]; trees: Tree[] }; getTile(z: number, x: number, y: number): unknown };
-type State = { token: number; serial: number; display: GeoJSONVT | null; ordinals: number[] | null };
+type Index = { options: Record<string, unknown>; tileIndex: { options: { maxZoom: number; extent: number; radius: number; generateId?: boolean }; stride: number; points: Point[]; trees: Tree[] }; getTile(z: number, x: number, y: number): unknown };
+type State = { token: number; serial: number; display: number[] | null; ordinals: number[] | null; order?: Uint32Array };
 const states = new WeakMap<object, State>();
 let nextToken = 0;
 export function nativeViewportExpanded(index: unknown): boolean {
@@ -47,12 +46,56 @@ export function installNativeViewportIndex<T>(value: T, previous?: unknown): T {
       return a && b && a.id === b.id && a.geometry[0] === b.geometry[0] && a.geometry[1] === b.geometry[1]
         && renderProperties.every(key => JSON.stringify(a.tags?.[key]) === JSON.stringify(b.tags?.[key]));
     });
-  const state: State = { token: ++nextToken, serial: 0, display: reusable ? prior.display : null,
-    ordinals: reusable ? prior.ordinals : null };
+  const state: State = { token: ++nextToken, serial: 0, display: null, ordinals: null };
+  if (reusable) selectNativePoints(index, state, prior.ordinals!);
   states.set(value, state);
   const original = index.getTile;
-  index.getTile = function(z, x, y) { return state.display ? state.display.getTile(z, x, y) : original.call(this, z, x, y); };
+  index.getTile = function(z, x, y) { return state.display ? nativePointTile(index, state.display, z, x, y) : original.call(this, z, x, y); };
   return value;
+}
+
+/** KDBush range queries are a filtered traversal of this fixed order. Keep its
+ * native tie order without scanning the complete tree for every display tile. */
+function selectNativePoints(index: Index, state: State, ordinals: number[]): void {
+  const fields = index.tileIndex, tree = fields.trees[fields.options.maxZoom + 1]!;
+  if (!state.order) {
+    const order = state.order = new Uint32Array(fields.points.length);
+    let rank = 0;
+    const visit = (position: number) => { order[tree.flatData[tree.ids[position]! * fields.stride + 3]!] = rank++; };
+    const stack = [0, tree.ids.length - 1];
+    while (stack.length) {
+      const hi = stack.pop()!, lo = stack.pop()!;
+      if (hi < lo) continue;
+      if (hi - lo <= tree.nodeSize) { for (let i = lo; i <= hi; i++) visit(i); }
+      else { const mid = (lo + hi) >> 1; visit(mid); stack.push(lo, mid - 1, mid + 1, hi); }
+    }
+  }
+  state.ordinals = ordinals.slice();
+  state.display = ordinals.slice().sort((a, b) => state.order![a]! - state.order![b]!);
+}
+
+/** Same extent, Float32 lookup, double-precision anchors, rounding, wrapping,
+ * and feature order as ClusterTileIndex.getTile at its leaf level. A second
+ * GeoJSONVT projection changes those details and therefore the visible pin. */
+function nativePointTile(index: Index, ordinals: number[], z: number, x: number, y: number) {
+  if (z < 0 || z > 24) return null;
+  const fields = index.tileIndex, extent = fields.options.extent, z2 = 2 ** z, p = fields.options.radius / extent;
+  const top = (y - p) / z2, bottom = (y + 1 + p) / z2;
+  const features: { type: number; geometry: number[][]; id: string | number | undefined; tags: Properties }[] = [];
+  const append = (left: number, right: number, tileX: number) => {
+    for (const ordinal of ordinals) {
+      const point = fields.points[ordinal]!, px = Math.fround(point.geometry[0]!), py = Math.fround(point.geometry[1]!);
+      if (px < left || px > right || py < top || py > bottom) continue;
+      const raw = point.tags ?? {};
+      features.push({ type: 1, id: fields.options.generateId ? ordinal : point.id,
+        geometry: [[Math.round(extent * (point.geometry[0]! * z2 - tileX)), Math.round(extent * (point.geometry[1]! * z2 - y))]],
+        tags: Object.fromEntries(renderProperties.filter(key => Object.hasOwn(raw, key)).map(key => [key, raw[key]])) });
+    }
+  };
+  append((x - p) / z2, (x + 1 + p) / z2, x);
+  if (x === 0) append(1 - p / z2, 1, z2);
+  if (x === z2 - 1) append(0, p / z2, -1);
+  return { transformed: true, features, source: null, x, y, z };
 }
 
 const longitude = (x: number) => ((x + 180) % 360 + 360) % 360 - 180;
@@ -114,15 +157,10 @@ export function setNativeViewport(value: unknown, request: ViewportRequest): boo
   const index = value as unknown as Index, state = states.get(index);
   if (!state || state.token !== request.token || request.serial < state.serial) return false;
   const ordinals = request.ordinals;
-  if (ordinals?.some(id => !index.tileIndex.points[id])) return false;
+  if (!index.tileIndex?.points || ![6, 7].includes(index.tileIndex.stride) || ordinals?.some(id => !index.tileIndex.points[id])) return false;
   state.serial = request.serial;
-  state.display = ordinals === null ? null : new GeoJSONVT({ type: 'FeatureCollection', features: ordinals.map(id => {
-    const point = index.tileIndex.points[id]!, raw = point.tags ?? {};
-    return { type: 'Feature', id: point.id, properties: Object.fromEntries(renderProperties.filter(key => Object.hasOwn(raw, key)).map(key => [key, raw[key]])),
-      geometry: { type: 'Point', coordinates: [point.geometry[0]! * 360 - 180,
-        Math.atan(Math.sinh(Math.PI * (1 - 2 * point.geometry[1]!))) * 180 / Math.PI] } };
-  }) } as GeoJSON.FeatureCollection, { ...index.options, cluster: false, updateable: false });
-  state.ordinals = ordinals?.slice() ?? null;
+  if (ordinals === null) { state.display = null; state.ordinals = null; }
+  else selectNativePoints(index, state, ordinals);
   return true;
 }
 

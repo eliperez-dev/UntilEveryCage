@@ -66,7 +66,7 @@ describe('selective native visibility and stacking', () => {
     } });
   });
   function paintMap(prepare = vi.fn()) {
-    return { style: { tileManagers: { locations: { prepare } } }, painter: { context: {} },
+    return { style: { tileManagers: { locations: { prepare } } }, painter: { context: {} }, getLayersOrder: () => [],
       getSource: () => ({}), isSourceLoaded: () => true, on: vi.fn(), off: vi.fn(),
       triggerRepaint: vi.fn(), removeFeatureState: vi.fn(), redraw: vi.fn() };
   }
@@ -98,6 +98,53 @@ describe('selective native visibility and stacking', () => {
       expect(ordered.parents).toEqual([parent]);
       expect(ordered.pairs.map(pair => pair.child.key)).toEqual(['p:bottom', 'p:top']);
     }
+  });
+  it('composites only the connected overlapping native symbols, including shadow neighbors', () => {
+    const controller = new NativeClusterMotionController({ getMap: () => undefined, reducedMotion: () => false,
+      enabled: () => true, duration: () => 300, limit: () => 1200 }) as any;
+    const node = (key: string) => ({ key, properties: {}, layer: 'v1-source-pins' });
+    const moving = node('p:moving'), nearby = node('p:nearby'), neighbor = node('p:shadow-neighbor'), distant = node('p:distant');
+    controller.presentNodes = new Map([nearby, neighbor, distant].map(n => [n.key, n]));
+    controller.preparing = true; controller.maskScope = { keys: new Set([moving.key]), retain: false };
+    controller.frameWidth = 500; controller.frameHeight = 500;
+    const boxes = { 'p:moving': [10, 10, 40, 40], 'p:nearby': [35, 20, 70, 50],
+      'p:shadow-neighbor': [65, 30, 100, 60], 'p:distant': [200, 200, 240, 250] };
+    controller.markBounds = ([n]) => [boxes[n.key]];
+    controller.applyMask = vi.fn();
+    expect(controller.prepareComposite([[moving, moving, moving, 1, 1]])).toBe(true);
+    expect([...controller.composited.keys()]).toEqual([nearby.key, neighbor.key]);
+    expect(controller.applyMask).toHaveBeenCalledOnce();
+  });
+  it('draws shadows in their own native layers and interleaves stable and moving pin icons', () => {
+    const layers = ['approx-reference-shadows', 'approx-reference-pins', 'v1-source-shadows', 'v1-source-pins'];
+    const controller = new NativeClusterMotionController({ getMap: () => ({ getLayersOrder: () => layers }) as any,
+      reducedMotion: () => false, enabled: () => true, duration: () => 300, limit: () => 1200 }) as any;
+    const node = (key: string, layer = 'v1-source-pins') => ({ key, layer, properties: {} });
+    const top = node('p:top'), moving = node('p:moving'), bottom = node('p:bottom'), reference = node('p:reference', 'approx-reference-pins');
+    controller.presentNodes = new Map([top, moving, bottom, reference].map(n => [n.key, n]));
+    controller.composited = new Map([top, bottom, reference].map(n => [n.key, n]));
+    controller.drawNode = vi.fn();
+    controller.drawFrame({ save() {}, restore() {} }, [[moving, moving, moving, 1, 1]]);
+    expect(controller.drawNode.mock.calls.map(call => [call[1].key, call[6]])).toEqual([
+      [reference.key, 'shadow'], [reference.key, 'icon'],
+      [bottom.key, 'shadow'], [moving.key, 'shadow'], [top.key, 'shadow'],
+      [bottom.key, 'icon'], [moving.key, 'icon'], [top.key, 'icon'],
+    ]);
+  });
+  it('preserves the held-scene allowance while enforcing the selected limit on playing overlap groups', () => {
+    const controller = new NativeClusterMotionController({ getMap: () => undefined, reducedMotion: () => false,
+      enabled: () => true, duration: () => 300, limit: () => 50 }) as any;
+    const moving = { key: 'p:moving' };
+    controller.presentNodes = new Map(Array.from({ length: 50 }, (_, i) => [`p:${i}`, { key: `p:${i}` }]));
+    controller.preparing = true; controller.maskScope = { keys: new Set([moving.key]), retain: false };
+    controller.frameWidth = 500; controller.frameHeight = 500;
+    controller.markBounds = () => [[10, 10, 40, 40]];
+    controller.applyMask = vi.fn(); controller.cancel = vi.fn();
+    expect(controller.prepareComposite([[moving, moving, moving, 1, 1]])).toBe(true);
+    expect(controller.composited.size).toBe(50);
+    controller.motion = {};
+    expect(controller.prepareComposite([[moving, moving, moving, 1, 1]])).toBe(false);
+    expect(controller.cancel).toHaveBeenCalledWith(false, 'density-limit');
   });
   it('installs paint once and changes only its own bounded feature state during gestures', async () => {
     const paint = new Map<string, unknown>();
@@ -566,17 +613,17 @@ describe('newly exposed regions', () => {
     expect(controller.hidden.size).toBe(0);
   });
   it('holds an unpaired arrival during another cue without painting fading arrivals twice', () => {
-    const map = { getCenter: () => ({ lng: 0 }), triggerRepaint: vi.fn() };
+    const map = { getCenter: () => ({ lng: 0 }), getLayersOrder: () => [], triggerRepaint: vi.fn() };
     const controller = new NativeClusterMotionController({ getMap: () => map as any, reducedMotion: () => false, enabled: () => true, duration: () => 210, limit: () => 1200, cooldown: () => 0 }) as any;
     const context = { setTransform: vi.fn(), save: vi.fn(), restore: vi.fn(), clearRect: vi.fn() };
     controller.canvas = { width: 320, height: 200, getContext: () => context, getBoundingClientRect: () => ({ width: 320, height: 200 }), setAttribute: vi.fn() };
-    const held = { key: 'c:held' }, fading = { key: 'c:fading' };
+    const held = { key: 'c:held', properties: {}, layer: 'clusters' }, fading = { key: 'c:fading', properties: {}, layer: 'clusters' };
     controller.before = new Map([[held.key, held], [fading.key, fading]]);
     controller.armed = true; controller.queued = true;
     controller.motion = { direction: 'merge', pairs: [], parents: [], appearing: [fading], participantKeys: new Set([fading.key]), startedAt: performance.now() - 211 };
     controller.mask = vi.fn(); controller.drawNode = vi.fn();
     controller.draw();
-    expect(controller.drawNode.mock.calls.map(call => call[1].key)).toEqual(['c:held', 'c:fading']);
+    expect(controller.drawNode.mock.calls.filter(call => call[6] === 'icon').map(call => call[1].key)).toEqual(['c:fading', 'c:held']);
   });
 
   it('starts the configurable cooldown after a settled cue hands pins back to the map', () => {
@@ -584,7 +631,7 @@ describe('newly exposed regions', () => {
     const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
     try {
       let zoom = 8;
-      const map = { getCenter: () => ({ lng: 0 }), getZoom: () => zoom, isZooming: () => true, isMoving: () => true, getSource: () => undefined,
+      const map = { getCenter: () => ({ lng: 0 }), getLayersOrder: () => [], getZoom: () => zoom, isZooming: () => true, isMoving: () => true, getSource: () => undefined,
         getBounds: () => ({ getWest: () => -1, getEast: () => 1, getSouth: () => -1, getNorth: () => 1 }) };
       const onState = vi.fn();
       let cooldown = 800;

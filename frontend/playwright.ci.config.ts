@@ -6,7 +6,7 @@ import base from './playwright.config';
 // with one worker per runner to avoid competing software-rendered map frames.
 const chromiumSpecs = [
   'shell-routes', 'local-safety', 'private-preview', 'map-unavailable', 'navigation-consolidation',
-  'facility-detail-presentation', 'public-pin-ring', 'viewport-clustering',
+  'facility-detail-presentation', 'public-pin-ring', 'viewport-clustering', 'pin-rendering-parity',
   'landing', 'landing-scale-story', 'public-api-help',
   'map-tile-cache', 'public-map-keepalive',
   'language-switch', 'new-languages', 'language-url', 'theme', 'about-tabs',

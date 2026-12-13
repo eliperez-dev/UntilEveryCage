@@ -298,8 +298,12 @@ API schemas own supported fields. They are not additional roadmaps.
   index rebuilds retain that display only for the same source input and validated
   render fields. Dataset/filter
   invalidation drops old display state without reloading the previous data.
-  Bounded worker queries reuse the original leaf KD tree, with a small buffered
-  display index in the same source. Camera movement never rebuilds or replaces
+  Bounded worker queries reuse the original leaf KD tree, with a buffered
+  selection in the same source. Emit selected leaves with the native tree's
+  traversal order, extent, quantization and wrap padding; rebuilding them through
+  a separate tiler changes overlapping pin order and anchor positions. A compact
+  leaf-order array belongs to the active index, outside its persisted snapshot.
+  Camera movement never rebuilds or replaces
   the complete hierarchy or its protected persistent snapshot. Incomplete dense
   queries retain clustering. Clusters group geographically, not into a
   visible square grid. Exact and approximate records participate in clustering;
@@ -1245,11 +1249,11 @@ set this fade separately from the 2D tile fade. Raster handoffs allow 30 seconds
 readiness, and terrain activation allows ten. A source error or cancellation
 ends the wait immediately and leaves the current imagery visible.
 
-Native cluster animation keeps unchanged identities visible in the native
-renderer and holds only vanished originals on a bounded, geographically anchored
+Native cluster animation keeps non-overlapping unchanged identities visible in
+the native renderer and holds vanished originals on a bounded, geographically anchored
 canvas during a zoom gesture. Permanent feature-state paint expressions mask
-only changing identities; gestures do not rewrite layer paint or reload source
-tiles. Promote the existing point key to preserve full UUID feature identities.
+changing identities and their connected overlapping symbols; gestures do not
+rewrite layer paint or reload source tiles. Promote the existing point key to preserve full UUID feature identities.
 When zoom-in settles, children travel from their parent cluster to their new
 positions. With the default zero idle delay, zoom-out merges advance through
 placed scenes while the camera moves, coalescing further changes until the
@@ -1302,8 +1306,16 @@ native paint has drawn the unmasked destination, then resume the held scene.
 Reuse projected positions between native camera paints; invalidate them on
 each native render, zoom start and cancellation so movement and terrain updates
 still reproject correctly.
-Cache each fixed pin-and-shadow sprite once, then fade and draw it as one
-image. A shared pin count sprite is reused during the cue and cleared at handoff.
+Cache the original artwork and draw shadows, pin bodies and labels in their
+native layer order, preserving the placed feature order within each layer.
+Composite stationary symbols only when their artwork or shadow overlaps an
+animated symbol's full travel path, including connected shadow neighbors.
+Mask that bounded group before native paint; all other symbols stay native.
+The combined playing group shares the configured animation mark cap; held
+scenes retain their existing 2,000-mark allowance during checkpoint reads. Apply the native
+camera-distance size adjustment at pitch and refresh stacking after camera paints.
+Reuse bounded count-label sprites so fractional pitched sizes do not rerasterize
+text on every frame; shadow, icon and label passes share each mark's projection.
 The separate shared-location badge and shadow participate in the same hold,
 settled animation and native-paint handoff as ordinary pins. Its stable source
 ID and representative leaf ancestry connect it to the existing cluster tree
