@@ -3,41 +3,38 @@
 An independent, open-source map of the infrastructure of animal exploitation.
 
 [Original website](https://untileverycage.org/) ·
-[V2 on Render](https://untileverycage.onrender.com/) ·
-[Documentation](docs/README.md) · [Current roadmap](docs/PRODUCT-READINESS.md)
+[V2 on Render](https://untileverycage.onrender.com/)
 
-## V2
+## Start here
 
-V2 uses Svelte/TypeScript and MapLibre, served by a Rust/Axum API backed by
-PostgreSQL/PostGIS. It provides a searchable map, facility pages,
-source-backed and inferred connections, dated datasets, exports and contribution intake.
-
-The legacy vanilla-JavaScript/Leaflet application remains in `static/` during
-the transition. It is a migration reference, not the V2 frontend to edit.
-Country coverage and launch readiness are recorded in the roadmap and source
-inventory, not inferred from the legacy datasets.
-
-## Development
-
-- The [frontend shell](frontend/src/app/App.svelte) owns navigation and loads pages.
-  The [frontend guide](docs/frontend/README.md#implementation-and-references) traces the map and facility pages.
-- The [Rust entry point](src/main.rs) starts the API and serves the built frontend.
-- The [data pipeline](pipeline/ONBOARDING.md) prepares source data for published releases.
-
-Start with [AGENTS.md](AGENTS.md), [ETHICS.md](docs/ETHICS.md),
-[VISION.md](docs/VISION.md), then [the documentation hub](docs/README.md).
-For setup, use [development.md](docs/development.md); for frontend commands,
-[frontend/README.md](frontend/README.md); for source work,
-[pipeline/ONBOARDING.md](pipeline/ONBOARDING.md).
+Use the [pinned Node version](frontend/.node-version). From the repo root, run:
 
 ```powershell
-python scripts/dev.py --help
-python scripts/dev.py --json doctor
+npm --prefix frontend ci
+npm --prefix frontend run dev
 ```
 
-Use the approved real-data baseline for data-backed acceptance. Keep raw source
-rows, private inputs and credentials outside Git. Do not start or reset a
-database without checking the development instructions and exact target.
+Open [the local fixture map](http://localhost:5173/v2-preview/#/map?f1a=field).
+It uses built-in sample records and needs no database. Use the port printed by
+Vite if 5173 is already in use. Run the frontend unit tests with
+`npm --prefix frontend test`. For work backed by published data, follow
+[Development](docs/development.md#approved-v0-development-baseline).
+
+The [Svelte frontend](frontend/src/app/App.svelte) owns the pages,
+the [Rust API](src/main.rs) serves the public data, and the
+[pipeline](pipeline/ONBOARDING.md) prepares releases. V2 uses MapLibre and
+PostgreSQL/PostGIS. The legacy site and its tests live in `static/`.
+
+## Maintainer guides
+
+| Guide | Use it to |
+| --- | --- |
+| [Project and roadmap](docs/PRODUCT-READINESS.md) | Understand the product, what is live, and what remains |
+| [Development](docs/development.md) | Run the app, set up approved data, and choose tests |
+| [Architecture](docs/architecture/README.md) | Follow the UI, API, data pipeline, and contracts |
+| [Data and sources](docs/countries/README.md) | Find source evidence, status, and the adapter workflow |
+| [Operations](docs/deployment/production-operations.md) | Deploy, roll back, restore, or respond to an incident |
+| [Data policy](docs/ETHICS.md) | Decide what can be collected, retained, and published |
 
 ## Contribute
 

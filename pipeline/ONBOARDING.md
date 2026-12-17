@@ -1,9 +1,8 @@
 # Pipeline contributor onboarding
 
-Read [AGENTS.md](../AGENTS.md), [ETHICS.md](../docs/ETHICS.md),
-[VISION.md](../docs/VISION.md) and [the hub](../docs/README.md), then the assigned
-source entry in [source-status.json](../docs/source-status.json).
-This is the source-worker workflow, not a separate readiness tracker.
+Start with [Data and sources](../docs/countries/README.md), the
+[data policy](../docs/ETHICS.md), and the assigned entry in
+[source-status.json](../docs/source-status.json).
 
 ## One source, one pattern
 

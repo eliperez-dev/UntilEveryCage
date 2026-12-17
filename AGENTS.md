@@ -1,34 +1,13 @@
 # Repository operating guide
 
-## Required reading order
+Start at the [README](README.md#maintainer-guides) and read the guide for the
+task. The [data policy](docs/ETHICS.md) governs evidence, privacy, and
+publication. The [project roadmap](docs/PRODUCT-READINESS.md) owns product
+readiness. [Source status](docs/source-status.json) owns source readiness.
 
-Before repository work, read in order: `AGENTS.md` (this file) → [docs/ETHICS.md](docs/ETHICS.md)
-→ [docs/VISION.md](docs/VISION.md) → [docs/README.md](docs/README.md) →
-task-specific documents routed by the hub. The ethics policy governs data,
-privacy, evidence, and publication decisions. The vision is not a readiness
-claim; [docs/PRODUCT-READINESS.md](docs/PRODUCT-READINESS.md) owns current
-product completion and [docs/source-status.json](docs/source-status.json) owns
-source readiness and metadata; [docs/source-status.md](docs/source-status.md)
-is navigation only.
-
-## Project map and local work
-
-The V2 application is Rust/Axum in `src/` with the Svelte client in
-`frontend/`; the container serves its compiled output from `static/`.
-The legacy vanilla JavaScript client is also retained in `static/`, not the
-V2 implementation target. The public map currently follows `App.svelte` →
-`DesignLab.svelte` → `Field.svelte` → `MapSurface.svelte`, despite the
-`design-lab` folder name. Trace the active route before choosing a renderer.
-The V2 pipeline is in `pipeline/`; private inputs and generated
-artifacts live in ignored/local `data/`. Start at [docs/README.md](docs/README.md)
-for architecture, frontend, source, operations, and governance navigation.
-
-Use `python scripts/dev.py --help` for the V2 developer entrypoint and
-`python scripts/dev.py --json doctor` before starting local services. Root
-`npm test` runs the legacy/static Jest suite after `npm ci`; the Svelte preview
-has separate dependencies under `frontend/`. For the standard database-backed
-pipeline gate, use `pwsh -NoProfile -ExecutionPolicy Bypass -File
-pipeline/tests/run-standard.ps1`.
+Follow [Development](docs/development.md) for local setup and tests, and run
+`python scripts/dev.py --json doctor` before starting database-backed local
+services. Trace the active UI through the [architecture guide](docs/architecture/README.md).
 
 ## Approved real-data development baseline
 
@@ -46,8 +25,7 @@ restrictions effective in historical releases and restored copies.
 
 Preserve existing and untracked work. Do not commit private source rows,
 addresses, coordinates, credentials, or geocoder responses. Keep changes scoped
-and report verification and evidence limits. Documentation additions and
-retention follow [the writing policy](docs/README.md#where-durable-facts-live).
+and report verification and evidence limits.
 
 ## Working agreement
 
@@ -58,9 +36,8 @@ Plan, implement, integrate, test and clean up. Use focused local checks for
 small edits; do not repeatedly rebuild or run unrelated suites. Report actual
 CI/deployment states, and monitor active workers until completion or a blocker.
 
-Only [the roadmap](docs/PRODUCT-READINESS.md) owns product completion and only
-`docs/source-status.json` owns source readiness. Current frontend behavior is
-in [one guide](docs/frontend/README.md). Do not use old Git versions, archived
-reports or frozen test snapshots as design instructions. Do not create plans,
-handoffs or status documents. Preserve the latest maintainer wording/layout;
-frontend work is not permission for unsolicited redesign or disclaimer copy.
+Update the existing owner for a durable fact. Keep source URLs, field mappings,
+and rights evidence with the source. Preserve historical evidence and frozen
+contracts as references. Keep assignments and progress in the conversation.
+Preserve the maintainer's wording and layout in the
+[frontend specification](docs/frontend/README.md).

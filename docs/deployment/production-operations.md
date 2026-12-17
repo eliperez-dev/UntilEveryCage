@@ -1,4 +1,19 @@
-# Production operations runbook
+# Operations
+
+For a code deployment, check GitHub CI for the pushed `eli/v2` revision, then
+check the [Render deploy history](https://dashboard.render.com/web/srv-dbalq2nbtjjs73flolmg/deploys)
+for that exact revision to become live. Production auto-deploys after CI passes.
+After rollout, check [readiness](https://untileverycage.onrender.com/health/ready),
+then open the live map, search for a known facility, and select it on the map.
+Dataset activation is a separate operation with its own checks below.
+
+For an outage, start with [incident response](#incident-response). For source
+refreshes and geocoding, see [source operations](../architecture/source-operations.md)
+and the [geocoding worker guide](../geocoding-worker.md).
+For the local operator surface, use the [private environment reference](private-environment.md)
+and [preview protocol](dev-preview.md). Geocoding design is documented in the
+[enrichment contract](../async-location-enrichment-contract.md); source
+implementation starts at [pipeline onboarding](../../pipeline/ONBOARDING.md).
 
 Status: production operations procedure. Current verified Render deployment
 state and remaining acceptance work live in [product readiness](../PRODUCT-READINESS.md).
@@ -763,9 +778,9 @@ acceptance evidence for a release with source-backed graph edges. For that
 case, require nonempty exact and inferred pages, two-page cursor coverage,
 current suppression behavior, and the negative private-table grants check.
 
-## Render preparation (not a deployment instruction)
+## Render configuration and recovery reference
 
-This is the bounded hosting shape approved for later operator use: one paid
+The production hosting setup uses one paid
 Render Docker web service running this binary and the approved Svelte build on
 the same origin, plus one paid Render Postgres database with PostGIS. It does
 not authorize creating a Render account, database, service, custom domain,
@@ -782,7 +797,7 @@ digest with the exact repository revision before a deploy; exact image tags do
 not replace recording that digest. Render builds Docker images with BuildKit;
 do not declare or consume a build argument for any secret.
 
-Render web-service settings to enter after an authorized account exists:
+Render web-service settings for setup and recovery:
 
 | Setting | Required value / decision |
 | --- | --- |
@@ -793,7 +808,7 @@ Render web-service settings to enter after an authorized account exists:
 | Public origin / CORS | Set `UEC_CORS_ORIGINS` to the final exact `https://` public origin(s), no wildcard and no path. Same-origin browser API use needs no extra origin. |
 | Proxy trust | Start with `UEC_TRUST_PROXY=false` and omit `UEC_TRUSTED_PROXY_CIDRS`. Enable it only after Render supplies a stable, verified proxy CIDR boundary that is recorded in the restricted change record; never use a wildcard or guessed range. |
 | Filesystem | Treat it as ephemeral. Do not attach a persistent disk for release artifacts or the ledger; it is not an independent backup. |
-| Auto-deploy / previews | Keep disabled until an authorized maintainer accepts the explicit release procedure. No preview environment receives production controls or data. |
+| Auto-deploy / previews | Production follows `eli/v2` after CI checks pass. Keep production controls and data out of preview environments. |
 
 Required runtime variables are the values in the configuration preflight above,
 including `UEC_RUNTIME_MODE=production`, the read-only serving-role Render

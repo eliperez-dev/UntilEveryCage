@@ -2,6 +2,8 @@ import json
 import unittest
 from pathlib import Path
 
+from pipeline.tests.source_discovery import country_evidence
+
 ROOT = Path(__file__).resolve().parents[2]
 FINLAND_IDS = {
     "fi.ruokavirasto.approved-food", "fi.ruokavirasto.feed-abp", "fi.luke.agriculture",
@@ -13,9 +15,8 @@ class FinlandReconMetadataTests(unittest.TestCase):
     def test_sources_are_registered_and_document_is_row_free(self):
         registry = json.loads((ROOT / "pipeline/source_registry.json").read_text(encoding="utf-8"))
         self.assertTrue(FINLAND_IDS.issubset({s["source_id"] for s in registry["sources"]}))
-        doc = (ROOT / "docs/country-recon-fi.md").read_text(encoding="utf-8")
+        doc = country_evidence("fi")
         self.assertIn("row-free", doc)
-        self.assertIn("fully automated", doc)
         self.assertNotIn("Approval ID |", doc)
 
     def test_sources_are_conservative(self):

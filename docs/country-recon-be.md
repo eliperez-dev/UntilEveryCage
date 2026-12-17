@@ -1,6 +1,6 @@
 # Belgium source reconnaissance
 
-Status: source reconnaissance, private adapter implementation, and strict live private E2E. The operator/codebook pair completed one live private run on 2026-09-24: 4,033 source observations and 1,793 source-scoped candidates. No real facility rows, names, addresses, contacts, coordinates, release, or publication are retained in Git. Synthetic fixtures contain no real operators; current status is in [source-status](source-status.md).
+Status: source reconnaissance, private adapter implementation, and strict live private E2E. The operator/codebook pair completed one live private run on 2026-09-24: 4,033 source observations and 1,793 source-scoped candidates. No real facility rows, names, addresses, contacts, coordinates, release, or publication are retained in Git. Synthetic fixtures contain no real operators; current status is in [source-status](source-status.json).
 
 Last checked: 2026-09-17 UTC under `docs/ETHICS.md`, policy version 1.0, last reviewed 2026-09-12. This is source-status evidence, not publication approval or a runtime-health claim.
 

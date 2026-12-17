@@ -43,8 +43,8 @@ def _markdown_links(path: Path) -> list[str]:
 
 
 def internal_link_errors(source: str, links: list[str], existing: set[str]) -> list[str]:
-    """Validate local links in the hub and docs section index files."""
-    if not (source == "docs/README.md" or (source.startswith("docs/") and Path(source).name.lower() in {"readme.md", "index.md"})):
+    """Validate local links in the README and docs section indexes."""
+    if not (source == "README.md" or (source.startswith("docs/") and Path(source).name.lower() in {"readme.md", "index.md"})):
         return []
     errors = []
     for raw in links:
@@ -63,10 +63,11 @@ def _doc_errors(root: Path, files: list[str]) -> list[str]:
     docs = {name for name in files if name.startswith("docs/") and name.lower().endswith(".md")}
     incoming: set[str] = set()
     errors: list[str] = []
-    for name in docs:
+    existing = set(files)
+    for name in sorted(docs | ({"README.md"} & existing)):
         path = root / name
         links = _markdown_links(path)
-        errors.extend(internal_link_errors(name, links, set(files)))
+        errors.extend(internal_link_errors(name, links, existing))
         for raw in links:
             target = raw.split("#", 1)[0].strip()
             if not target:
@@ -115,8 +116,7 @@ def check_repository(root: Path, files: list[str] | None = None) -> list[str]:
     for name in files:
         size = (root / name).stat().st_size if name in KNOWN_GENERATED else None
         errors.extend(path_policy_errors(name, size))
-    if (root / "docs" / "README.md").exists():
-        errors.extend(_doc_errors(root, files))
+    errors.extend(_doc_errors(root, files))
     return errors
 
 

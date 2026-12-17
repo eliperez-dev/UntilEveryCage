@@ -39,15 +39,6 @@ class SourceStatusBaselineTests(unittest.TestCase):
                 self.assertTrue(source.get("runtime_health_evidence"))
         self.assertTrue(all(source["publication_eligibility"] != "eligible" for source in payload["sources"]))
 
-    def test_json_is_authority_and_markdown_is_only_a_router(self):
-        markdown = (ROOT / "docs" / "source-status.md").read_text(encoding="utf-8")
-        self.assertIn("sole authoritative record", markdown)
-        self.assertIn("source-status.json", markdown)
-        self.assertIn("runtime_health: healthy", markdown)
-        self.assertIn("freshness SLA", markdown)
-        self.assertNotIn("| Source |", markdown)
-        self.assertNotIn("## Current baseline", markdown)
-
     def test_sweden_blocker_is_explicit_and_conservative(self):
         payload = self.load_status()
         source = next(item for item in payload["sources"]

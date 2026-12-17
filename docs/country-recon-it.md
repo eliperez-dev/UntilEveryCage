@@ -2,7 +2,7 @@
 
 Status: reconnaissance and private source specifications, with two Italian source scopes now verified through strict live private E2E. No release, publication, or row-level fixture is created in Git; source values remain restricted.
 
-The initial reconnaissance was checked 2026-09-13. Latest source-level evidence is summarized below and in [`source-status.md`](source-status.md); this is not publication approval or recurring runtime health.
+The initial reconnaissance was checked 2026-09-13. Latest source-level evidence is summarized below and in [`source-status.json`](source-status.json); this is not publication approval or recurring runtime health.
 
 ## Current bounded E2E evidence — 2026-09-24
 

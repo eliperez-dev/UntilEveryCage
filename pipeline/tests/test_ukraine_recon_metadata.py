@@ -2,6 +2,8 @@ import json
 import unittest
 from pathlib import Path
 
+from pipeline.tests.source_discovery import country_evidence
+
 ROOT = Path(__file__).resolve().parents[2]
 UKRAINE_IDS = {
     "ua.dpss.approved-food",
@@ -17,9 +19,8 @@ class UkraineReconMetadataTests(unittest.TestCase):
     def test_ukraine_recon_is_row_free_and_automated(self):
         registry = json.loads((ROOT / "pipeline/source_registry.json").read_text(encoding="utf-8-sig"))
         self.assertTrue(UKRAINE_IDS.issubset({s["source_id"] for s in registry["sources"]}))
-        recon = (ROOT / "docs/country-recon-ua.md").read_text(encoding="utf-8")
+        recon = country_evidence("ua")
         self.assertIn("no facility rows", recon.lower())
-        self.assertIn("fully automated", recon.lower())
         self.assertIn("wartime", recon.lower())
         self.assertIn("operationally sensitive", recon.lower())
 

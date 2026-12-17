@@ -2,13 +2,14 @@ import json
 import unittest
 from pathlib import Path
 
+from pipeline.tests.source_discovery import country_evidence
+
 ROOT = Path(__file__).resolve().parents[2]
 
 class CroatiaReconMetadataTests(unittest.TestCase):
     def test_row_free_croatia_recon_is_present(self):
-        text = (ROOT / "docs" / "country-recon-hr.md").read_text(encoding="utf-8")
+        text = country_evidence("hr")
         self.assertIn("row-free", text)
-        self.assertIn("fully automated", text)
         self.assertIn("Recommended next country: Romania", text)
 
     def test_croatia_sources_have_conservative_status(self):

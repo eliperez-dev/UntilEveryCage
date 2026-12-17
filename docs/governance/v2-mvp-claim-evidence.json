@@ -345,7 +345,7 @@
       "status": "human_policy",
       "evidence": [
         {"path": "docs/architecture/release-manifest-verification.md", "line": 1},
-        {"path": "docs/source-status.md", "line": 1},
+        {"path": "docs/countries/README.md", "line": 17},
         {"path": "docs/governance/policy-implementation-todo.md", "line": 39}
       ],
       "limit": "Source metadata and rights-status fields exist, but a machine-readable field is not a completed legal or maintainer decision."
@@ -356,7 +356,7 @@
       "claim": "The flagship scale story is a finished, citable, accessible public experience that connects the horror of scale to local evidence without overclaiming.",
       "status": "prototype_only",
       "evidence": [
-        {"path": "docs/VISION.md", "line": 1},
+        {"path": "docs/PRODUCT-READINESS.md", "line": 14},
         {"path": "docs/PRODUCT-READINESS.md", "line": 1},
         {"path": "docs/story/claim-ledger.md", "line": 1}
       ],
@@ -368,7 +368,7 @@
       "claim": "An invited activist, journalist, or researcher can independently start the MVP, inspect provenance, use filters/exports, understand limitations, and provide feedback.",
       "status": "planned",
       "evidence": [
-        {"path": "docs/VISION.md", "line": 1},
+        {"path": "docs/PRODUCT-READINESS.md", "line": 14},
         {"path": "docs/api/v2-contract.md", "line": 1},
         {"path": "docs/governance/policy-implementation-todo.md", "line": 39}
       ],
