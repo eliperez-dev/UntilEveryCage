@@ -3,7 +3,6 @@
 # This script reads the cleaned APHIS data and splits the combined
 # 'City, State, Zip' column into three separate columns for easy geocoding.
 #
-# Author: Gemini
 # Date: June 25, 2025
 
 # --- 1. SETUP ---

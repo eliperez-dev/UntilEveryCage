@@ -214,7 +214,6 @@ pub struct Location {
     pub other_voluntary_poultry_processing: String,
 }
 
-// --- NEW HELPER FUNCTION FOR PROCESSED ANIMALS ---
 pub fn get_processed_animals(location: &Location) -> String {
     if !location.animals_processed_list.is_empty() {
         return location.animals_processed_list.clone();
@@ -222,7 +221,6 @@ pub fn get_processed_animals(location: &Location) -> String {
 
     let mut processed_animals: Vec<&str> = Vec::new();
 
-    // Helper closure to check the Option<String> fields safely
     let mut add_if_processed = |field: &str, name: &'static str| {
         if field == "Yes" {
             processed_animals.push(name);
@@ -267,7 +265,6 @@ pub fn get_processed_animals(location: &Location) -> String {
     }
 }
 
-// --- UPDATED to use more common names ---
 pub fn get_slaughtered_animals(location: &Location) -> String {
     if !location.animals_slaughtered_list.is_empty() {
         return location.animals_slaughtered_list.clone();
@@ -377,7 +374,6 @@ pub fn get_slaughtered_animals(location: &Location) -> String {
         killed_animals.push("Other Poultry");
     }
 
-    // Join the collected names with a comma and space
     killed_animals.join(", ")
 }
 
@@ -433,15 +429,10 @@ pub struct AphisReport {
     pub animals_tested: Option<String>,
 }
 
-// This function takes a reference to an AphisReport and returns the formatted string.
 pub fn get_tested_animals(report: &AphisReport) -> String {
     let mut tested_animals: Vec<String> = Vec::new();
 
-    // Helper closure to reduce code repetition.
-    // It takes the count string and the animal name, and if valid, adds the formatted string to the list.
     let mut add_if_tested = |count_str: &str, name: &str| {
-        // Attempt to parse the string into an integer.
-        // If it succeeds and the number is > 0, format it and push to the vector.
         if let Ok(num) = count_str.parse::<f32>() {
             if num > 0.0 {
                 tested_animals.push(format!("{} {}", num as i32, name));
@@ -449,7 +440,6 @@ pub fn get_tested_animals(report: &AphisReport) -> String {
         }
     };
 
-    // Call the helper for each animal type
     add_if_tested(&report.dogs, "Dogs");
     add_if_tested(&report.cats, "Cats");
     add_if_tested(&report.guinea_pigs, "Guinea Pigs");
@@ -461,7 +451,6 @@ pub fn get_tested_animals(report: &AphisReport) -> String {
     add_if_tested(&report.other_farm_animals, "Other Farm Animals");
     add_if_tested(&report.all_other_animals, "All Other Animals");
 
-    // If no animals were found, return "N/A". Otherwise, join the list.
     if tested_animals.is_empty() {
         "Unknown".to_string()
     } else {
@@ -469,7 +458,6 @@ pub fn get_tested_animals(report: &AphisReport) -> String {
     }
 }
 
-// --- NEW STRUCT for Inspection Reports ---
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct InspectionReport {
     #[serde(rename = "Account Name")]

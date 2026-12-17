@@ -3,7 +3,6 @@
 # This script reads a large CSV file and splits it into smaller, numbered
 # chunks to accommodate tools with file size or row limits.
 #
-# Author: Gemini
 # Date: June 25, 2025
 
 # --- 1. SETUP ---

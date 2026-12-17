@@ -52,9 +52,8 @@ retention follow [the writing policy](docs/README.md#where-durable-facts-live).
 ## Working agreement
 
 Use one integration branch, currently `eli/v2`; worker branches use
-`eli/<feature>`. Keep at most five total worktrees. Give workers exclusive paths,
-use Luna for routine delegated work when requested, and follow
-[the coordination contract](docs/operations/parallel-agent-workflow.md).
+`eli/<feature>`. Keep at most five total worktrees. Give workers exclusive paths
+and follow [the coordination contract](docs/operations/parallel-agent-workflow.md).
 Plan, implement, integrate, test and clean up. Use focused local checks for
 small edits; do not repeatedly rebuild or run unrelated suites. Report actual
 CI/deployment states, and monitor active workers until completion or a blocker.
