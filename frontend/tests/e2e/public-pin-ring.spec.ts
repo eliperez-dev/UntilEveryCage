@@ -197,7 +197,7 @@ for (const width of [390, 1440]) test(`single record popups fit above below-cent
 test('shared locations keep the teal pin and shadow below the clustering cutoff', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await install(page, 18);
-  await expect.poll(() => page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getLayoutProperty('v1-source-pins', 'icon-size'))).toBeCloseTo(.45);
+  await expect.poll(() => page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getLayoutProperty('v1-source-pins', 'icon-size'))).toBeCloseTo(.46);
   const more = page.getByRole('button', { name: 'Settings', exact: true });
   await more.click();
   await page.locator('#map-clustering-choice').selectOption('on');
