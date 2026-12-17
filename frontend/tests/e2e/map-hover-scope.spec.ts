@@ -71,11 +71,11 @@ test('pointer movement leaves the map quiet and a cold approximate click opens t
 test('pin-size tuning changes art without changing the source', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const state = await install(page);
-  await expect.poll(() => page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getLayoutProperty('v1-source-pins', 'icon-size'))).toBe(0.45);
+  await expect.poll(() => page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getLayoutProperty('v1-source-pins', 'icon-size'))).toBe(0.46);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.locator('#shared-tools-menu .debug-tools > summary').click();
   await page.getByText('Map tuning', { exact: true }).click();
-  const slider = page.locator('#pin-scale'); await expect(slider).toHaveValue('0.9');
+  const slider = page.locator('#pin-scale'); await expect(slider).toHaveValue('0.92');
   await page.evaluate(() => {
     const source = (window as any).__UEC_LOCAL_PREVIEW_MAP__.getSource('locations');
     (window as any).__syntheticSourceChanges = 0;
@@ -99,7 +99,7 @@ for (const precision of ['source_reported', 'approximate', 'city']) test(`ordina
   });
   const more = page.getByRole('button', { name: 'Settings', exact: true }); await more.click();
   await expect(page.locator('#map-clustering-choice')).toHaveValue('auto');
-  await expect(page.getByRole('slider', { name: 'Icon size', exact: true })).toHaveValue('0.9');
+  await expect(page.getByRole('slider', { name: 'Icon size', exact: true })).toHaveValue('0.92');
   await page.getByRole('slider', { name: 'Icon size', exact: true }).fill('1.2');
   const layer = 'v1-source-pins';
   await expect.poll(() => page.evaluate(target => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getLayoutProperty(target, 'icon-size'), layer)).toBe(0.6);
@@ -116,10 +116,10 @@ for (const precision of ['source_reported', 'approximate', 'city']) test(`ordina
   await page.locator('#shared-tools-menu .debug-tools > summary').click(); await page.getByText('Map tuning', { exact: true }).click();
   await expect(page.locator('#cluster-mode')).toHaveValue('off'); await expect(page.locator('#pin-scale')).toHaveValue('1.2');
   await page.getByRole('button', { name: 'Reset temporary settings', exact: true }).click();
-  await expect(page.locator('#cluster-mode')).toHaveValue('auto'); await expect(page.locator('#pin-scale')).toHaveValue('0.9');
+  await expect(page.locator('#cluster-mode')).toHaveValue('auto'); await expect(page.locator('#pin-scale')).toHaveValue('0.92');
   await page.getByRole('button', { name: 'Close debug menu', exact: true }).click();
   await expect(page.locator('#map-clustering-choice')).toHaveValue('auto');
-  await expect(page.getByRole('slider', { name: 'Icon size', exact: true })).toHaveValue('0.9');
+  await expect(page.getByRole('slider', { name: 'Icon size', exact: true })).toHaveValue('0.92');
   expect(await page.evaluate(() => { const m = (window as any).__UEC_LOCAL_PREVIEW_MAP__; return [m.getCenter().toArray(), m.getZoom(), m.getPitch(), m.getBearing()]; })).toEqual(resetCamera);
   expect(new URL(page.url()).hash).toContain('category=slaughter'); expect(new URL(page.url()).hash).toContain('country=BE'); expect(state.feeds).toBe(1);
 });

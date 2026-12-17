@@ -275,7 +275,7 @@ API schemas own supported fields. They are not additional roadmaps.
   recently loaded summaries can render immediately. For a new record, the
   summary waits for the release-pinned detail response. The small in-memory
   display cache clears when the release, restrictions or search context changes.
-- Facility icons default to 90% size. Settings and Debug share clustering,
+- Facility icons default to 92% size. Settings and Debug share clustering,
   cluster cutoff and icon size controls. Changes retain camera, filters and
   selection for the current map session.
 - Use MapLibre, the existing V1 PNG pin family and V2 taxonomy mappings.
