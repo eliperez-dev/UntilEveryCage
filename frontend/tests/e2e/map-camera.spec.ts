@@ -738,12 +738,13 @@ test('a 3D search flight centers a facility on sloping terrain after elevation t
   await page.waitForFunction(() => { const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__; return !map.isMoving() && map.isSourceLoaded('mapterhorn-terrain'); });
   const result = await page.evaluate(coordinate => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__, point = map.project(coordinate), canvas = map.getCanvas();
-    return { drift: Math.hypot(point.x - canvas.clientWidth / 2, point.y - canvas.clientHeight / 2),
-      elevation: map.queryTerrainElevation(coordinate), cameraElevation: map.getCenterElevation(), center: map.getCenter().toArray(), pitch: map.getPitch(), bearing: map.getBearing() };
+    return { drift: Math.hypot(point.x - canvas.clientWidth / 2, point.y - canvas.clientHeight / 2 - Math.round(canvas.clientHeight * .16)),
+      elevation: map.queryTerrainElevation(coordinate), cameraElevation: map.getCenterElevation(), center: map.getCenter().toArray(), zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() };
   }, cameraFixturePoint);
   expect(result.elevation).toBeGreaterThan(900);
   expect(result.drift, JSON.stringify(result)).toBeLessThan(1);
   expect(result.pitch).toBe(45); expect(result.bearing).toBe(23);
+  expect(result.zoom).toBe(13);
   // A nearby pin click crosses a smaller elevation difference on the same slope.
   await page.evaluate(() => {
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__, center = [4.445, 50.95];
@@ -755,7 +756,7 @@ test('a 3D search flight centers a facility on sloping terrain after elevation t
     const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
     if (map.isMoving() || !map.isSourceLoaded('mapterhorn-terrain')) return Infinity;
     const point = map.project(coordinate), canvas = map.getCanvas();
-    return Math.hypot(point.x - canvas.clientWidth / 2, point.y - canvas.clientHeight / 2);
+    return Math.hypot(point.x - canvas.clientWidth / 2, point.y - canvas.clientHeight / 2 - Math.round(canvas.clientHeight * .16));
   }, cameraFixturePoint)).toBeLessThan(1);
 });
 
@@ -858,59 +859,38 @@ test('one approximate-pin click draws and dismisses its area while raster tiles 
   } finally { release(); }
 });
 
-test('delayed high-elevation terrain keeps the selected geographic focus anchored through 3D and 2D', async ({ page }) => {
-  test.setTimeout(60_000);
+test('delayed high-elevation terrain keeps the selected popup anchor below center after resizing', async ({ page }) => {
+  test.setTimeout(45_000);
   await installPublicCameraFixture(page);
-  const tile = await mockCameraRaster(page);
-  await page.route('https://tile.openstreetmap.org/**', route => route.fulfill({ status: 200, contentType: 'image/png', body: tile }));
-  const elevationTile = await page.evaluate(() => {
-    const canvas = document.createElement('canvas'); canvas.width = canvas.height = 512;
-    const context = canvas.getContext('2d')!;
-    context.fillStyle = 'rgb(131,232,0)'; // Terrarium: exactly 1,000 metres.
-    context.fillRect(0, 0, 512, 512); return canvas.toDataURL('image/png').split(',')[1];
-  });
-  let demRequests = 0, release!: () => void;
+  let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
+  const body = Buffer.from(await page.evaluate(() => {
+    const canvas = document.createElement('canvas'); canvas.width = canvas.height = 512;
+    const context = canvas.getContext('2d')!; context.fillStyle = 'rgb(131,232,0)';
+    context.fillRect(0, 0, 512, 512); return canvas.toDataURL('image/png').split(',')[1]!;
+  }), 'base64');
   await page.route('https://tiles.mapterhorn.com/**', async route => {
-    demRequests++; await gate;
-    await route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from(elevationTile!, 'base64') });
+    await gate; await route.fulfill({ contentType: 'image/png', body });
   });
   try {
-    await page.goto('./#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=13&bearing=23');
-    await page.waitForFunction(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__?.isStyleLoaded());
-    expect(demRequests).toBe(0);
+    await page.goto('./#/map?release_id=synthetic-release-2026-09&lat=50.95&lon=4.45&z=13&pitch=45&bearing=23');
     await clickCameraFixturePin(page);
-    await expect.poll(() => page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.isMoving())).toBe(false);
-    const toggle = page.locator('.map-navigation .dimension-button');
-    await toggle.click();
-    await expect.poll(() => demRequests).toBeGreaterThan(0);
-    // Load elevation while overhead, before tilting, so no late height jump is visible.
-    await expect.poll(() => page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.isMoving())).toBe(false);
-    await expect.poll(() => page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getPitch())).toBe(0);
+    await page.waitForFunction(() => !(window as any).__UEC_LOCAL_PREVIEW_MAP__.isMoving());
     release();
-    // DEM readiness has its own bounded 10s lifecycle. The 450ms tilt starts
-    // after it, so do not spend the tilt assertion's budget decoding terrain.
-    await page.waitForFunction(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.isSourceLoaded('mapterhorn-terrain'), null, { timeout: 10_000 });
-    await expect.poll(() => page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getPitch())).toBe(60);
-    const camera = await page.evaluate(() => {
+    const drift = () => page.evaluate(coordinate => {
       const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
-      return { zoom: map.getZoom(), bearing: map.getBearing() };
-    });
-    const assertFocus = async (bearing = camera.bearing) => {
-      await expect.poll(() => page.evaluate(({ coordinate, previous }) => {
-        const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__, pixel = map.project(coordinate), box = map.getCanvas().getBoundingClientRect();
-        return Math.max(Math.abs(pixel.x - box.width / 2), Math.abs(pixel.y - box.height / 2), Math.abs(map.getZoom() - previous.zoom), Math.abs(map.getBearing() - previous.bearing));
-      }, { coordinate: cameraFixturePoint, previous: { ...camera, bearing } })).toBeLessThan(1);
-    };
-    await assertFocus(); await toggle.click();
-    await expect.poll(() => page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getPitch())).toBe(0);
-    await expect.poll(() => page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getTerrain())).toMatchObject({ source: 'mapterhorn-terrain', exaggeration: 1 });
-    await assertFocus(0); await toggle.click();
-    await expect.poll(() => page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.getPitch())).toBe(60);
-    await assertFocus(0);
+      if (map.isMoving() || !map.isSourceLoaded('mapterhorn-terrain')) return Infinity;
+      const point = map.project(coordinate), canvas = map.getCanvas();
+      return Math.max(Math.abs(point.x - canvas.clientWidth / 2), Math.abs(point.y - canvas.clientHeight / 2 - Math.round(canvas.clientHeight * .16)),
+        Math.abs(map.getZoom() - 13), Math.abs(map.getBearing() - 23), Math.abs(map.getPitch() - 45));
+    }, cameraFixturePoint);
+    await expect.poll(drift, { timeout: 12_000 }).toBeLessThan(1);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(drift).toBeLessThan(1);
+    await page.waitForTimeout(300);
+    expect(await drift()).toBeLessThan(1);
   } finally { release(); }
 });
-
 test('returning from About revalidates the release and reuses the live canvas and cluster index', async ({ page }) => {
   test.setTimeout(45_000);
   const requests = await installPublicCameraFixture(page);

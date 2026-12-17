@@ -26,6 +26,7 @@
   import { DEFAULT_LAB_STATE } from "../../contract";
   import type { CandidateFacets } from "../../../api/TestReleaseRepository";
   import MapSurface from "../../components/MapSurface.svelte";
+  import { popupSelectionOffset } from '../../components/selectionCamera';
   import MapNavigation from "../../components/MapNavigation.svelte";
   import RecordList from "../../components/RecordList.svelte";
   import MobileSearchSheet from "../../components/MobileSearchSheet.svelte";
@@ -178,6 +179,7 @@
   let popupAnchor = $state<{ x: number; y: number } | null>(null);
   let resultsBounds = $state<{ right: number; bottom: number } | null>(null);
   let mapSummary = $state<HTMLElement>();
+  let popupNaturalHeight = $state(240);
   let mapWidth = $state(0);
   const workspaceHeight = writable(0);
   // Short landscape views have room for two columns but little room to stack them.
@@ -193,6 +195,7 @@
     popupAnchor.y + 12 >= popupSearchEnd && popupSpaceAbove < 192 && popupSpaceBelow > popupSpaceAbove));
   const popupTop = $derived(popupAnchor ? popupAnchor.y + (popupBelow ? 12 : -44) : null);
   const popupMaxHeight = $derived(popupBelow ? popupSpaceBelow : popupSpaceAbove);
+  const popupFocusOffset = $derived(popupSelectionOffset($workspaceHeight, Math.max(76, popupSearchEnd), popupNaturalHeight));
   const popupVisible = $derived(Boolean(popupAnchor || (selected?.id === popupId && selected?.latitude === null && selected?.longitude === null)));
   const mapStyle = $derived(mapState.mapStyle ?? (mapState.basemap === 'satellite' ? 'satellite' : 'automatic'));
   const automaticBasemap = $derived(publicMap && mapStyle === 'automatic');
@@ -332,6 +335,13 @@
     const observer = new ResizeObserver(measure);
     observer.observe(node);
     observer.observe(workspace);
+    measure();
+    return { destroy: () => observer.disconnect() };
+  }
+  function measurePopup(node: HTMLElement) {
+    const measure = () => { popupNaturalHeight = node.scrollHeight + 2; };
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
     measure();
     return { destroy: () => observer.disconnect() };
   }
@@ -1452,6 +1462,7 @@
         {satelliteZoom}
         {terrainMode}
         {popupLocation}
+        popupFocusOffset={publicMap ? popupFocusOffset : [0, 0]}
         onPopupAnchor={(point) => { popupAnchor = point; }}
         onTipPinAnchor={canFindTipPin ? point => { tipPinAnchor = point; } : undefined}
         {mode}
@@ -1529,7 +1540,7 @@
         style:--popup-height={popupTop === null ? undefined : `${popupMaxHeight}px`}
         style:--popup-arrow={popupAnchor ? `clamp(12px, calc(50% + ${popupAnchor.x - popupLeft}px), 100% - 12px)` : undefined}>
         <button class="summary-close" type="button" aria-label={tr('Close record detail', $language)} onclick={dismissSelection}><OverlayCloseIcon /></button>
-        <div class="map-summary-content">
+        <div class="map-summary-content" use:measurePopup>
         {#if popupError}
           <p role="alert">{tr(detailError, $language)}</p>
         {:else if popupRecord}

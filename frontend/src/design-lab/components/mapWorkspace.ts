@@ -53,12 +53,16 @@ export function maskPublicMapMatches(
 
 /** A layout change only resizes the existing renderer; it does not touch data. */
 export function resizeWorkspaceMap(
-  map: { resize(): unknown; jumpTo(camera: { center: [number, number] }): unknown },
+  map: { resize(): unknown; jumpTo(camera: { center: [number, number] }): unknown; easeTo?(camera: { center: [number, number]; offset: [number, number]; duration: number }): unknown },
   activeSelectionCenter: [number, number] | null,
   flying: boolean,
+  offset?: [number, number],
 ): void {
   map.resize();
   // Only an explicit selection flight owns a focus. A selected shared URL or
   // a manually panned camera must not be recentered when the panel resizes.
-  if (activeSelectionCenter && !flying) map.jumpTo({ center: activeSelectionCenter });
+  if (activeSelectionCenter && !flying) {
+    if (offset && map.easeTo) map.easeTo({ center: activeSelectionCenter, offset, duration: 0 });
+    else map.jumpTo({ center: activeSelectionCenter });
+  }
 }

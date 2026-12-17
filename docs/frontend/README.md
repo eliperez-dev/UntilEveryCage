@@ -235,7 +235,10 @@ API schemas own supported fields. They are not additional roadmaps.
   the camera view. Unmapped
   results use the same summary without a pin. Show the name, locality,
   activity and generated description using the public record data. Map pin
-  clicks animate at the current zoom. Facility jumps use zoom 16 for precise
+  clicks animate at the current zoom and place the selected point below center,
+  leaving room for the popup and search bar. Popup content and map resizing
+  update that space; terrain settling retains it. Manually panning releases
+  this focus. Facility jumps use zoom 16 for precise
   points and zoom 13 for approximate points.
   Open full record is a slim, dark button with a magnifying-glass icon in the
   white pin popup, with a larger touch target on touch devices. It opens the release-pinned page for
@@ -272,7 +275,7 @@ API schemas own supported fields. They are not additional roadmaps.
   recently loaded summaries can render immediately. For a new record, the
   summary waits for the release-pinned detail response. The small in-memory
   display cache clears when the release, restrictions or search context changes.
-- Facility icons default to 82% size. Settings and Debug share clustering,
+- Facility icons default to 90% size. Settings and Debug share clustering,
   cluster cutoff and icon size controls. Changes retain camera, filters and
   selection for the current map session.
 - Use MapLibre, the existing V1 PNG pin family and V2 taxonomy mappings.

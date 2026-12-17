@@ -5,11 +5,17 @@ import { DEFAULT_CLUSTER_MAX_ZOOM } from '../../src/design-lab/components/realPr
 describe('map display settings requests', () => {
   it('updates legacy defaults while preserving custom and newly chosen values', () => {
     localStorage.setItem('uec-map-display-settings', JSON.stringify({ pinScale: .96, clusterViewportCount: 1000, clusterMaxZoom: 11 }));
-    expect(readMapDisplaySettings()).toMatchObject({ pinScale: .82, clusterViewportCount: 200, clusterMaxZoom: 11 });
+    expect(readMapDisplaySettings()).toMatchObject({ pinScale: .90, clusterViewportCount: 200, clusterMaxZoom: 11 });
     saveMapDisplaySettings({ pinScale: .96, clusterViewportCount: 1000 });
     expect(readMapDisplaySettings()).toMatchObject({ pinScale: .96, clusterViewportCount: 1000 });
     localStorage.setItem('uec-map-display-settings', JSON.stringify({ pinScale: 1.2, clusterViewportCount: 0 }));
     expect(readMapDisplaySettings()).toMatchObject({ pinScale: 1.2, clusterViewportCount: 0 });
+    localStorage.setItem('uec-map-display-settings', JSON.stringify({ defaultsVersion: 2, pinScale: .82, clusterViewportCount: 200 }));
+    expect(readMapDisplaySettings()).toMatchObject({ pinScale: .90, clusterViewportCount: 200 });
+    localStorage.setItem('uec-map-display-settings', JSON.stringify({ defaultsVersion: 2, pinScale: .96, clusterViewportCount: 1000 }));
+    expect(readMapDisplaySettings()).toMatchObject({ pinScale: .96, clusterViewportCount: 1000 });
+    saveMapDisplaySettings({ pinScale: .82 });
+    expect(readMapDisplaySettings().pinScale).toBe(.82);
     localStorage.clear();
   });
   it('shares initial defaults with the renderer and changes only explicitly supplied values', () => {
