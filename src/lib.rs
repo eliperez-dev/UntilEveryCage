@@ -363,15 +363,34 @@ pub struct PublicMapFeedParams {
 
 const PUBLIC_MAP_FEED_MAX_FEATURES: i64 = 150_000;
 const PUBLIC_MAP_FEED_CACHE_MAX_ENTRIES: usize = 8;
+const PUBLIC_MAP_FEED_CACHE_MAX_BYTES: usize = 96 * 1024 * 1024;
 // Increment whenever the private candidate map projection changes while its
 // immutable candidate snapshot may remain the same. This keeps both the
 // in-process cache and browser validators from reusing an older projection.
 const PRIVATE_CANDIDATE_MAP_PROJECTION_VERSION: &str = "v4";
 
 #[derive(Clone)]
-struct PublicMapFeedCacheEntry { body: Arc<str>, content_type: &'static str, last_used: u64 }
+struct PublicMapFeedCacheEntry { body: axum::body::Bytes, content_type: &'static str, last_used: u64 }
 #[derive(Default)]
 struct PublicMapFeedCache { entries: HashMap<String, PublicMapFeedCacheEntry>, clock: u64 }
+impl PublicMapFeedCache {
+    fn put(&mut self, key: String, body: axum::body::Bytes, content_type: &'static str, byte_limit: usize) -> PublicMapFeedCacheEntry {
+        self.clock = self.clock.wrapping_add(1);
+        let entry = PublicMapFeedCacheEntry { body, content_type, last_used: self.clock };
+        // Oversized responses may be served but must not expand retained cache memory.
+        self.entries.remove(&key);
+        if entry.body.len() <= byte_limit {
+            self.entries.insert(key, entry.clone());
+            while self.entries.len() > PUBLIC_MAP_FEED_CACHE_MAX_ENTRIES
+                || self.entries.values().map(|value| value.body.len()).sum::<usize>() > byte_limit {
+                if let Some(oldest) = self.entries.iter().min_by_key(|(_, value)| value.last_used).map(|(key, _)| key.clone()) {
+                    self.entries.remove(&oldest);
+                } else { break; }
+            }
+        }
+        entry
+    }
+}
 static PUBLIC_MAP_FEED_CACHE: Lazy<StdMutex<PublicMapFeedCache>> = Lazy::new(|| StdMutex::new(PublicMapFeedCache::default()));
 /// Coalesce concurrent cold projections. The cache is only consulted after a
 /// live release/manifest/suppression identity check; it is never TTL-authoritative.
@@ -383,21 +402,16 @@ fn public_map_feed_cache_get(key: &str) -> Option<PublicMapFeedCacheEntry> {
     let clock = cache.clock;
     cache.entries.get_mut(key).map(|entry| { entry.last_used = clock; entry.clone() })
 }
-fn public_map_feed_cache_put(key: String, body: String, content_type: &'static str) {
+fn public_map_feed_cache_put(key: String, body: impl Into<axum::body::Bytes>, content_type: &'static str) -> PublicMapFeedCacheEntry {
     let mut cache = PUBLIC_MAP_FEED_CACHE.lock().expect("public map feed cache lock is not poisoned");
-    cache.clock = cache.clock.wrapping_add(1);
-    let clock = cache.clock;
-    cache.entries.insert(key, PublicMapFeedCacheEntry { body: Arc::from(body), content_type, last_used: clock });
-    if cache.entries.len() > PUBLIC_MAP_FEED_CACHE_MAX_ENTRIES {
-        if let Some(oldest) = cache.entries.iter().min_by_key(|(_, entry)| entry.last_used).map(|(key, _)| key.clone()) { cache.entries.remove(&oldest); }
-    }
+    cache.put(key, body.into(), content_type, PUBLIC_MAP_FEED_CACHE_MAX_BYTES)
 }
 fn public_map_feed_response(headers: &HeaderMap, entry: PublicMapFeedCacheEntry, release_id: &str, profile: &str, manifest_sha256: &str, suppression_generation: i64) -> Response<axum::body::Body> {
     let etag = release_manifest_etag(manifest_sha256, suppression_generation);
     let cache_control = HeaderValue::from_static("public, max-age=0, must-revalidate");
     let mut builder = Response::builder().header(axum::http::header::ETAG, etag).header(axum::http::header::CACHE_CONTROL, cache_control).header("x-uec-release-id", release_id).header("x-uec-profile", profile).header("x-uec-manifest-sha256", manifest_sha256).header("x-uec-suppression-generation", suppression_generation.to_string());
     if if_none_match(headers, &release_manifest_etag(manifest_sha256, suppression_generation)) { builder = builder.status(StatusCode::NOT_MODIFIED); return builder.body(axum::body::Body::empty()).expect("map feed 304 response is valid"); }
-    builder.status(StatusCode::OK).header(axum::http::header::CONTENT_TYPE, entry.content_type).body(axum::body::Body::from(entry.body.to_string())).expect("map feed response is valid")
+    builder.status(StatusCode::OK).header(axum::http::header::CONTENT_TYPE, entry.content_type).body(axum::body::Body::from(entry.body)).expect("map feed response is valid")
 }
 
 fn private_candidate_map_feed_response(
@@ -409,7 +423,7 @@ fn private_candidate_map_feed_response(
         .header(axum::http::header::ETAG, etag)
         .header(axum::http::header::CACHE_CONTROL, "private, max-age=0, must-revalidate")
         .header(axum::http::header::CONTENT_TYPE, entry.content_type)
-        .body(axum::body::Body::from(entry.body.to_string()))
+        .body(axum::body::Body::from(entry.body))
         .expect("private candidate map feed response is valid")
 }
 
@@ -418,6 +432,38 @@ fn private_candidate_map_identity(release_id: &str, snapshot_id: &str) -> (Strin
         format!("\"candidate-map-{}-{snapshot_id}\"", PRIVATE_CANDIDATE_MAP_PROJECTION_VERSION),
         format!("dev-test-candidate-map-{}|{release_id}|{snapshot_id}", PRIVATE_CANDIDATE_MAP_PROJECTION_VERSION),
     )
+}
+
+/// Serialize one feature at a time instead of retaining a second JSON tree for
+/// the entire feed. The completed UTF-8 buffer is shared by cache and responses.
+struct MapFeedSequence<I>(I);
+impl<I> Serialize for MapFeedSequence<I>
+where I: Iterator + Clone, I::Item: Serialize {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeSeq;
+        let mut sequence = serializer.serialize_seq(None)?;
+        for feature in self.0.clone() { sequence.serialize_element(&feature)?; }
+        sequence.end()
+    }
+}
+#[derive(Serialize)]
+#[serde(bound(serialize = "MapFeedSequence<I>: Serialize"))]
+struct GeoJsonMapFeed<I> {
+    features: MapFeedSequence<I>,
+    #[serde(rename = "type")]
+    kind: &'static str,
+}
+#[derive(Serialize)]
+#[serde(bound(serialize = "MapFeedSequence<I>: Serialize"))]
+struct CompactMapFeed<I> {
+    dictionaries: Value,
+    features: MapFeedSequence<I>,
+    format: &'static str,
+}
+#[derive(Serialize)]
+struct MapFeedEnvelope<'a, T> { api_version: &'static str, data: T, meta: &'a Value }
+fn encode_map_feed<T: Serialize>(data: T, meta: &Value) -> Result<Vec<u8>, serde_json::Error> {
+    serde_json::to_vec(&MapFeedEnvelope { api_version: "v2", data, meta })
 }
 
 /// Return the small, public, release-pinned point projection used by the
@@ -594,7 +640,15 @@ pub async fn get_v2_public_map_feed_handler(
             .body(axum::body::Body::empty())
             .expect("map feed 304 response is valid");
     }
-    let data = if compact {
+    let meta = json!({
+        "profile": profile, "release_id": release_id,
+        "manifest_sha256": manifest_sha256, "suppression_generation": suppression_generation,
+        "dataset_version": manifest.get("dataset_version").and_then(Value::as_str),
+        "release_label": manifest.get("release_label").and_then(Value::as_str),
+        "public_record_count": public_record_count, "feature_count": feature_count,
+        "unmapped_count": unmapped_count
+    });
+    let encoded = if compact {
         let mut source_ids = Vec::<String>::new();
         let mut category_keys = Vec::<String>::new();
         let mut precisions = Vec::<String>::new();
@@ -606,18 +660,26 @@ pub async fn get_v2_public_map_feed_handler(
                 let index = values.len(); values.push(value.clone()); indexes.insert(value, index); index
             }
         };
-        let compact_features = rows.iter().filter_map(|row| {
+        for row in rows.iter().filter(|row| row.get::<_, Option<uuid::Uuid>>(2).is_some()) {
+            intern(row.get::<_, String>(6), &mut source_ids, &mut source_index);
+            intern(row.get::<_, String>(7), &mut category_keys, &mut category_index);
+            intern(row.get::<_, String>(5), &mut precisions, &mut precision_index);
+            for value in row.get::<_, Vec<String>>(8) { intern(value, &mut category_keys, &mut category_index); }
+        }
+        let features = rows.iter().filter_map(|row| {
             let facility_id = row.get::<_, Option<uuid::Uuid>>(2)?;
-            let source = intern(row.get::<_, String>(6), &mut source_ids, &mut source_index);
-            let category = intern(row.get::<_, String>(7), &mut category_keys, &mut category_index);
-            let precision = intern(row.get::<_, String>(5), &mut precisions, &mut precision_index);
-            let categories = row.get::<_, Vec<String>>(8).into_iter().map(|value| intern(value, &mut category_keys, &mut category_index)).collect::<Vec<_>>();
+            let source = source_index[&row.get::<_, String>(6)];
+            let category = category_index[&row.get::<_, String>(7)];
+            let precision = precision_index[&row.get::<_, String>(5)];
+            let categories = row.get::<_, Vec<String>>(8).into_iter().map(|value| category_index[&value]).collect::<Vec<_>>();
             Some(json!([facility_id, row.get::<_, f64>(3), row.get::<_, f64>(4), source, category, categories, precision, row.get::<_, String>(9)]))
-        }).collect::<Vec<_>>();
-        json!({"format":"compact-v1", "dictionaries":{"source_ids":source_ids,"category_keys":category_keys,"precisions":precisions}, "features":compact_features})
+        });
+        encode_map_feed(CompactMapFeed {
+            dictionaries: json!({"source_ids": source_ids, "category_keys": category_keys, "precisions": precisions}),
+            features: MapFeedSequence(features), format: "compact-v1",
+        }, &meta)
     } else {
-        // Compact requests should not also allocate a full GeoJSON copy.
-        let features: Vec<Value> = rows.iter().filter_map(|row| {
+        let features = rows.iter().filter_map(|row| {
             let facility_id: uuid::Uuid = row.get::<_, Option<uuid::Uuid>>(2)?;
             let category_key: String = row.get(7);
             Some(json!({
@@ -634,53 +696,17 @@ pub async fn get_v2_public_map_feed_handler(
                     "weight": 1
                 }
             }))
-        }).collect();
-        json!({"type": "FeatureCollection", "features": features})
+        });
+        encode_map_feed(GeoJsonMapFeed { features: MapFeedSequence(features), kind: "FeatureCollection" }, &meta)
     };
-    let body = Json(json!({
-            "api_version": "v2",
-            "data": data,
-            "meta": {
-                "profile": profile,
-                "release_id": release_id,
-                "manifest_sha256": manifest_sha256,
-                "suppression_generation": suppression_generation,
-                "dataset_version": manifest.get("dataset_version").and_then(Value::as_str),
-                "release_label": manifest.get("release_label").and_then(Value::as_str),
-                "public_record_count": public_record_count,
-                "feature_count": feature_count,
-                "unmapped_count": unmapped_count
-            }
-        })).to_string();
+    let body = match encoded {
+        Ok(body) => body,
+        Err(_) => return v2_error(StatusCode::SERVICE_UNAVAILABLE, "map_feed_unavailable", "public map feed could not be encoded"),
+    };
+    drop(rows);
     let content_type = if compact { "application/json" } else { "application/geo+json" };
-    public_map_feed_cache_put(cache_key, body, content_type);
-    let entry = public_map_feed_cache_get(&format!("v1|{}|{}|{}|{}|{}", profile, release_id, manifest_sha256, suppression_generation, if compact { "compact" } else { "geojson" })).expect("inserted public map cache entry is available");
+    let entry = public_map_feed_cache_put(cache_key, body, content_type);
     public_map_feed_response(&headers, entry, release_id, profile, &manifest_sha256, suppression_generation)
-    /*Response::builder()
-        .status(StatusCode::OK)
-        .header(axum::http::header::CONTENT_TYPE, "application/geo+json")
-        .header(axum::http::header::ETAG, etag)
-        .header(axum::http::header::CACHE_CONTROL, cache_control)
-        .header("x-uec-release-id", release_id)
-        .header("x-uec-profile", profile)
-        .header("x-uec-manifest-sha256", manifest_sha256.as_str())
-        .header("x-uec-suppression-generation", suppression_generation.to_string())
-        .body(axum::body::Body::from(Json(json!({
-            "api_version": "v2",
-            "data": data,
-            "meta": {
-                "profile": profile,
-                "release_id": release_id,
-                "manifest_sha256": manifest_sha256,
-                "suppression_generation": suppression_generation,
-                "dataset_version": manifest.get("dataset_version").and_then(Value::as_str),
-                "release_label": manifest.get("release_label").and_then(Value::as_str),
-                "public_record_count": public_record_count,
-                "feature_count": feature_count,
-                "unmapped_count": unmapped_count
-            }
-        })).to_string()))
-        .expect("map feed response is valid")*/
 }
 
 fn valid_public_release_id(value: &str) -> bool {
@@ -4069,9 +4095,7 @@ pub async fn get_dev_test_release_map_feed_handler(
                  "preview_label":"Private candidate preview"}
     }))
     .to_string();
-    public_map_feed_cache_put(cache_key.clone(), body, "application/json");
-    let entry = public_map_feed_cache_get(&cache_key)
-        .expect("inserted candidate map cache entry is available");
+    let entry = public_map_feed_cache_put(cache_key, body, "application/json");
     private_candidate_map_feed_response(entry, &etag)
 }
 
@@ -6376,6 +6400,89 @@ mod v2_api_tests {
     };
     use tokio_postgres::NoTls;
     use tower::ServiceExt;
+
+    #[test]
+    fn map_feed_serialization_preserves_both_wire_formats() {
+        let features = [json!({"type":"Feature","id":"synthetic-1","geometry":{"type":"Point","coordinates":[0.0,1.0]},"properties":{"weight":1}})];
+        let meta = json!({"feature_count":1,"public_record_count":2,"unmapped_count":1});
+        let streamed = encode_map_feed(GeoJsonMapFeed { features: MapFeedSequence(features.iter()), kind: "FeatureCollection" }, &meta).unwrap();
+        let expected = json!({"api_version":"v2","data":{"type":"FeatureCollection","features":features},"meta":meta});
+        assert_eq!(streamed, expected.to_string().into_bytes());
+        let rows = [json!(["synthetic-1",0.0,1.0,0,0,[0],0,"ZZ"])];
+        let dictionaries = json!({"source_ids":["synthetic"],"category_keys":["unclassified"],"precisions":["source_reported"]});
+        let streamed = encode_map_feed(CompactMapFeed { dictionaries: dictionaries.clone(), features: MapFeedSequence(rows.iter()), format: "compact-v1" }, &meta).unwrap();
+        let expected = json!({"api_version":"v2","data":{"format":"compact-v1","dictionaries":dictionaries,"features":rows},"meta":meta});
+        assert_eq!(streamed, expected.to_string().into_bytes());
+    }
+
+    #[test]
+    fn map_feed_serialization_does_not_materialize_the_feature_iterator() {
+        use std::{cell::Cell, rc::Rc};
+        struct Feature { live: Rc<Cell<usize>> }
+        impl Serialize for Feature {
+            fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> { serializer.serialize_u8(1) }
+        }
+        impl Drop for Feature { fn drop(&mut self) { self.live.set(self.live.get() - 1); } }
+        let (live, peak) = (Rc::new(Cell::new(0)), Rc::new(Cell::new(0)));
+        let features = (0..1000).map(|_| {
+            live.set(live.get() + 1); peak.set(peak.get().max(live.get()));
+            Feature { live: live.clone() }
+        });
+        let encoded = encode_map_feed(GeoJsonMapFeed { features: MapFeedSequence(features), kind: "FeatureCollection" }, &json!({})).unwrap();
+        assert_eq!(peak.get(), 1);
+        assert_eq!(live.get(), 0);
+        assert_eq!(serde_json::from_slice::<Value>(&encoded).unwrap()["data"]["features"].as_array().unwrap().len(), 1000);
+    }
+
+    #[test]
+    fn map_feed_cache_is_byte_bounded_and_oversized_responses_remain_servable() {
+        let mut cache = PublicMapFeedCache::default();
+        for key in ["a", "b", "c"] { cache.put(key.into(), vec![0; 10].into(), "application/json", 24); }
+        assert!(!cache.entries.contains_key("a"));
+        assert_eq!(cache.entries.values().map(|entry| entry.body.len()).sum::<usize>(), 20);
+        cache.put("b".into(), vec![0; 3].into(), "application/json", 24);
+        assert_eq!(cache.entries.values().map(|entry| entry.body.len()).sum::<usize>(), 13);
+        let large = cache.put("large".into(), vec![0; 25].into(), "application/json", 24);
+        assert_eq!(large.body.len(), 25);
+        assert!(!cache.entries.contains_key("large"));
+        for index in 0..20 { cache.put(index.to_string(), vec![0; 1].into(), "application/json", 100); }
+        assert_eq!(cache.entries.len(), PUBLIC_MAP_FEED_CACHE_MAX_ENTRIES);
+    }
+
+    #[tokio::test]
+    async fn map_feed_responses_share_cached_bytes_and_preserve_validators() {
+        let entry = PublicMapFeedCacheEntry { body: axum::body::Bytes::from_static(b"synthetic-feed"), content_type: "application/json", last_used: 0 };
+        let pointer = entry.body.as_ptr();
+        let response = public_map_feed_response(&HeaderMap::new(), entry.clone(), "r1", "official", "abc", 7);
+        assert_eq!(response.headers()[axum::http::header::ETAG], "\"abc-7\"");
+        assert_eq!(response.headers()["x-uec-release-id"], "r1");
+        let body = axum::body::to_bytes(response.into_body(), 100).await.unwrap();
+        assert_eq!(body.as_ptr(), pointer);
+        let mut headers = HeaderMap::new(); headers.insert(axum::http::header::IF_NONE_MATCH, HeaderValue::from_static("\"abc-7\""));
+        let response = public_map_feed_response(&headers, entry.clone(), "r1", "official", "abc", 7);
+        assert_eq!(response.status(), StatusCode::NOT_MODIFIED);
+        assert!(axum::body::to_bytes(response.into_body(), 100).await.unwrap().is_empty());
+        assert_eq!(public_map_feed_response(&headers, entry, "r1", "official", "abc", 8).status(), StatusCode::OK);
+    }
+
+    #[test]
+    #[ignore = "explicit synthetic memory measurement; never uses a database"]
+    fn map_feed_memory_probe() {
+        let count = 120_000;
+        let feature = |index| json!({"type":"Feature","id":uuid::Uuid::from_u128(index),
+            "geometry":{"type":"Point","coordinates":[0.0,1.0]},
+            "properties":{"facility_id":uuid::Uuid::from_u128(index),"source_id":"synthetic.source",
+            "country_code":"ZZ","category_key":"animal_keeping_and_production",
+            "category_keys":["animal_keeping_and_production","other_regulated_premises"],"precision":"source_reported","weight":1}});
+        let meta = json!({"feature_count":count,"public_record_count":count,"unmapped_count":0});
+        let legacy = matches!(std::env::var("UEC_MAP_FEED_MEMORY_PROBE").as_deref(), Ok("legacy"));
+        let body = if legacy {
+            let data = { let features = (0..count).map(feature).collect::<Vec<_>>(); json!({"type":"FeatureCollection","features":features}) };
+            Json(json!({"api_version":"v2","data":data,"meta":meta})).to_string().into_bytes()
+        } else { encode_map_feed(GeoJsonMapFeed { features: MapFeedSequence((0..count).map(feature)), kind: "FeatureCollection" }, &meta).unwrap() };
+        assert!(!body.is_empty());
+        println!("synthetic features={count} encoded_bytes={} legacy={legacy}", body.len());
+    }
 
     #[test]
     fn facet_cache_only_accepts_unfiltered_requests() {

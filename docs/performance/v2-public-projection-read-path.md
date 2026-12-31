@@ -4,14 +4,27 @@
 
 The approved v0 repair supersedes the earlier no-request-cache decision below.
 Public map reads use the manifest-bound discovery read model and a prepared,
-serialized projection. Rust keeps at most eight projection identities in memory
-and coalesces concurrent builds. Production builds the current official facets
+serialized projection. Rust keeps at most eight projection identities and 96 MiB
+of serialized payloads in its cache, evicting the least recently used entries.
+A response larger than that budget is served without being retained. Cache and
+HTTP responses share immutable bytes instead of copying each complete response.
+Both feed formats serialize one feature at a time, avoiding a second full JSON
+tree while SQL rows are held. Concurrent cold builds are coalesced.
+Production builds the current official facets
 before opening its listener, then warms the compact map projection in the
 background. A map-feed request can still wait if that separate warmup is unfinished.
 HTTP gzip and Brotli use the fastest compression setting: compressing a large
 cached map body at the default effort delayed unrelated list requests on the
 async runtime. This trades some transfer size for lower compression contention;
 it does not change decoded payloads or remove encoding support.
+
+A controlled Windows debug-process measurement with 120,000 synthetic GeoJSON
+points produced identical 47,880,149-byte bodies. Peak working set was 712.9 MiB
+with the previous JSON-tree construction and 71.7 MiB with the incremental
+serializer. Run the ignored `v2_api_tests::map_feed_memory_probe` test explicitly,
+using `UEC_MAP_FEED_MEMORY_PROBE=legacy` for the comparison. This isolates
+serialization; it excludes database rows, other caches, compression and
+concurrent traffic, and is not a production RSS or capacity guarantee.
 
 Every server lookup, including conditional `304` responses, first verifies the
 current eligible release, manifest checksum and suppression generation. The
