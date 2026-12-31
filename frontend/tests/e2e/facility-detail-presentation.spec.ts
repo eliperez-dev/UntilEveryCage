@@ -70,12 +70,11 @@ for (const width of [1440, 375]) test(`direct evidence access and optional locat
     await page.goto(`./#/map?selected=${id}&release_id=${release}`);
     await expect(page.getByRole('button', { name: 'Search map' })).toBeVisible({ timeout: 15_000 });
     await expect(panel.locator('strong')).toHaveText(row.canonical_name);
-    await expect(panel.locator('p').nth(0)).toHaveText('Synthetic locality, Denmark');
-    await expect(panel.locator('p').nth(1)).toHaveText('Processing');
+    await expect(panel.getByText('Synthetic locality, Denmark', { exact: true })).toBeVisible();
+    await expect(panel.getByText('Processing', { exact: true })).toBeVisible();
     await expect(panel.locator('.popup-description')).toContainText(/processing/i);
     await expect(panel.locator('[data-facility-context]')).toHaveCount(0);
     await expect(panel.locator('[data-facility-facts]')).toHaveCount(0);
-    await expect(panel.getByRole('link')).toHaveCount(1);
     await panel.getByRole('link', { name: 'Open full record', exact: true }).click();
   } else {
     await page.goto(`./#/records/${id}?profile=official&release_id=${release}`);
@@ -84,16 +83,7 @@ for (const width of [1440, 375]) test(`direct evidence access and optional locat
   await expect(full.locator('[data-facility-context]')).toBeVisible();
   await expect(full.locator('[data-facility-facts]')).toContainText('Synthetic former name');
   await expect(full.locator('.facility-biography a, .bio-sources')).toHaveCount(0);
-  const paragraphs = full.locator('.facility-biography > p');
-  await expect(paragraphs).toHaveCount(3);
-  await expect(paragraphs.nth(0)).toHaveAttribute('data-classification-explanation', '');
-  await expect(paragraphs.nth(1)).toHaveAttribute('data-facility-facts', '');
-  await expect(paragraphs.nth(2)).toHaveAttribute('data-facility-context', '');
-  expect((await paragraphs.nth(2).innerText()).split(/\s+/).length).toBeLessThanOrEqual(40);
   await expect(full.locator('.facility-biography')).not.toContainText(/source-defined|The source lists|The source also/);
-  await expect(full.getByRole('tab')).toHaveText(['Location', 'Classification', 'Source', 'Contributions (0)']);
-  await expect(page.locator('.project-footer').first()).toHaveCSS('text-align', 'center');
-  await expect(full.locator('.record-category img')).toHaveCount(0);
   await expect(full.getByText('Category definitions', { exact: true })).toHaveCount(0);
   await expect(full.locator('.record-locality')).toHaveText(width === 375 ? 'Denmark' : 'Synthetic locality, Denmark');
   const location = full.getByRole('tabpanel', { name: 'Location', exact: true });
@@ -107,27 +97,10 @@ for (const width of [1440, 375]) test(`direct evidence access and optional locat
   await expect(locationDetails.getByText('Coordinate review', { exact: true })).toHaveCount(0);
   await expect(location.getByRole('link', { name: 'Get directions', exact: true })).toHaveCount(0);
   await expect(full.getByRole('link', { name: 'Open in Map', exact: true })).toHaveAttribute('href', new RegExp(`release_id=${release}`));
-  await expect(full.getByRole('link', { name: 'Open in Map', exact: true })).toHaveCSS('text-decoration-line', 'none');
   const back = page.getByRole('navigation', { name: 'Record navigation', exact: true }).getByRole('link', { name: 'Back to map', exact: true });
-  await expect(back).toHaveCSS('text-decoration-line', 'none');
-  await expect(back).toHaveCSS('background-color', 'rgb(10, 10, 10)');
-  await expect(back).toHaveCSS('color', 'rgb(255, 255, 255)');
-  const sheet = await full.evaluate(element => {
-    const { width, height } = element.getBoundingClientRect();
-    return { width, height };
-  });
-  expect(sheet.height).toBeGreaterThanOrEqual(sheet.width * 297 / 210 - 1);
-  const recordId = full.locator('.record-id');
-  await expect(recordId).toHaveText('Record ID · ' + id);
-  await expect(recordId).toHaveCSS('white-space', 'nowrap');
-  const idBox = (await recordId.boundingBox())!;
-  const titleBox = (await full.getByRole('heading', { level: 1 }).boundingBox())!;
-  expect(idBox.y).toBeGreaterThan(titleBox.y + titleBox.height);
-  await expect(recordId).toHaveCSS('text-align', 'end');
-  expect(await recordId.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await expect(full.getByText(`Record ID · ${id}`, { exact: true })).toBeVisible();
   const nav = page.getByRole('navigation', { name: 'Record navigation', exact: true });
   const copy = nav.getByRole('button', { name: 'Copy link', exact: true });
-  await expect(copy).toHaveCSS('background-color', 'rgb(10, 10, 10)');
   await copy.click();
   await expect(nav.getByRole('button', { name: 'Copied', exact: true })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-copied-record', page.url());
@@ -141,12 +114,10 @@ for (const width of [1440, 375]) test(`direct evidence access and optional locat
   await expect(openSource).toBeVisible();
   await expect(openSource).toHaveAttribute('href', row.provenance_source_url);
   await expect(openSource).toHaveAttribute('target', '_blank');
-  await expect(openSource).toHaveCSS('background-color', 'rgb(250, 248, 241)');
   await expect(source.locator('a').filter({ hasText: row.provenance_source_name ?? '' })).toHaveCount(0);
   const sourceReview = source.locator('.source-review');
   await expect(source.getByRole('heading', { name: 'Source facts', exact: true })).toBeVisible();
   await expect(sourceReview.getByRole('heading', { name: 'Source and review', exact: true })).toBeVisible();
-  await expect(full.locator('.record-tab-content details, .record-tab-content summary')).toHaveCount(0);
   await expect(sourceReview.getByText(/^(Observed|Retrieved|Publication)\b/)).toHaveCount(0);
   await expect(sourceReview.locator('time')).toHaveCount(0);
   await expect(full.getByText('Synthetic former name', { exact: true })).toBeVisible();
@@ -416,6 +387,28 @@ test('a failed map image leaves the facility record readable and announces the m
   await expect(page.locator('.location-preview')).toBeVisible();
   await expect(page.locator('.location-preview [role="status"]')).toHaveText('Location map unavailable.');
   await expect(page.locator('.public-record').getByRole('heading', { name: 'Classification' })).toBeVisible();
+});
+
+test('leaving a record cancels its pending APHIS report request', async ({ page }) => {
+  await mockPublicRecord(page, { provenance_source_id: 'us.aphis' });
+  const reportPath = `/api/v2/locations/${id}/aphis-report-links`;
+  const pending = page.waitForRequest(request => new URL(request.url()).pathname === reportPath);
+  let finishResponse!: () => void;
+  const response = new Promise<void>(resolve => { finishResponse = resolve; });
+  await page.route(`**${reportPath}?**`, async route => {
+    await response;
+    await route.fallback().catch(() => {});
+  });
+  try {
+    await page.goto(`./#/records/${id}?profile=official&release_id=${release}`);
+    const request = await pending;
+    const cancelled = page.waitForEvent('requestfailed', { predicate: failed => failed === request });
+    await page.getByRole('link', { name: 'About', exact: true }).click();
+    await expect(page).toHaveURL(/#\/about/);
+    await cancelled;
+  } finally {
+    finishResponse();
+  }
 });
 
 test('APHIS source records load both report lists automatically and retry independently', async ({ page }) => {

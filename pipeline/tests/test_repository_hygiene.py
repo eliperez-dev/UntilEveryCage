@@ -20,7 +20,7 @@ class RepositoryHygieneTests(unittest.TestCase):
 
     def test_orphan_temporary_markdown_is_found_but_archive_evidence_is_kept(self):
         files = [
-            "docs/README.md",
+            "README.md",
             "docs/temporary-kickoff.md",
             "docs/linked-sprint-plan.md",
             "docs/archive/sprints/sprint01-integration-execution.md",
@@ -28,11 +28,15 @@ class RepositoryHygieneTests(unittest.TestCase):
         found = HYGIENE.orphan_temporary_docs(files, {"docs/linked-sprint-plan.md"})
         self.assertEqual(found, ["orphan temporary Markdown: docs/temporary-kickoff.md"])
 
-    def test_hub_and_section_index_internal_links_are_validated(self):
-        existing = {"docs/README.md", "docs/section/README.md", "docs/guide.md"}
+    def test_root_readme_and_section_index_internal_links_are_validated(self):
+        existing = {"README.md", "docs/section/README.md", "docs/guide.md"}
         self.assertEqual(
-            HYGIENE.internal_link_errors("docs/README.md", ["guide.md", "https://example.com"], existing),
+            HYGIENE.internal_link_errors("README.md", ["docs/guide.md", "https://example.com"], existing),
             [],
+        )
+        self.assertEqual(
+            HYGIENE.internal_link_errors("README.md", ["docs/missing.md"], existing),
+            ["README.md: broken internal link: docs/missing.md"],
         )
         self.assertEqual(
             HYGIENE.internal_link_errors("docs/section/README.md", ["missing.md"], existing),

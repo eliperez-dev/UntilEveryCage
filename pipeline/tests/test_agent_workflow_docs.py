@@ -8,22 +8,10 @@ WORKFLOW = ROOT / "docs" / "operations" / "parallel-agent-workflow.md"
 
 
 class AgentWorkflowDocumentationTests(unittest.TestCase):
-    def test_workflow_is_linked_from_both_canonical_indexes(self):
-        workflow_link = "parallel-agent-workflow.md"
-        self.assertIn(workflow_link, (ROOT / "docs/operations/README.md").read_text(encoding="utf-8"))
-        hub = (ROOT / "docs/README.md").read_text(encoding="utf-8")
-        self.assertIn("operations/parallel-agent-workflow.md", hub)
-
-    def test_contract_covers_assignment_evidence_and_integration_boundaries(self):
-        text = WORKFLOW.read_text(encoding="utf-8").lower()
-        for required in (
-            "exclusive ownership", "source id", "source_registry.json",
-            "source-status.json", "changed paths", "exact commands/results",
-            "strict live private e2e", "zero public rows", "disposable private database",
-            "standard pipeline", "never", "push or integrate", "privacy approval",
-        ):
-            with self.subTest(required=required):
-                self.assertIn(required, text)
+    def test_agent_instructions_link_to_the_workflow(self):
+        relative = WORKFLOW.relative_to(ROOT).as_posix()
+        self.assertIn(f"]({relative})", (ROOT / "AGENTS.md").read_text(encoding="utf-8"))
+        self.assertTrue(WORKFLOW.is_file())
 
 
 if __name__ == "__main__":

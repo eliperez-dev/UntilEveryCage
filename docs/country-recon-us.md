@@ -40,7 +40,7 @@ direct-access finding is superseded as to acquisition by the authorized
 2026-09-24 browser download; source rights, privacy, validation, and release
 remain separate decisions.
 
-See the current [source-status row](source-status.md) for the private E2E
+See the current [source-status row](source-status.json) for the private E2E
 result and outstanding review gates.
 
 ## Blockers and recommendation

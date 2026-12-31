@@ -1,4 +1,4 @@
-# Until Every Cage: data ethics and credibility principles
+# Data policy
 
 Start with the [plain-language summary](ETHICS-SUMMARY.md). This full document remains authoritative. [Implementation tasks](governance/policy-implementation-todo.md) track unfinished protections; [policy history](governance/ethics-changelog.md) records amendments.
 

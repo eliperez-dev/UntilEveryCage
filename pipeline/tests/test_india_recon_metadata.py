@@ -2,12 +2,14 @@ import json
 import unittest
 from pathlib import Path
 
+from pipeline.tests.source_discovery import country_evidence
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
 class IndiaReconMetadataTests(unittest.TestCase):
     def test_row_free_recon_and_policy_boundaries_are_present(self):
-        text = (ROOT / "docs" / "country-recon-in.md").read_text(encoding="utf-8")
+        text = country_evidence("in")
         self.assertIn("row-free", text)
         self.assertIn("Publication remains blocked", text)
         self.assertIn("No adapter is built", text)

@@ -4,7 +4,6 @@
 # current directory, merges them into a single file, removes any duplicate
 # records, and saves the final result.
 #
-# Author: Gemini
 # Date: June 25, 2025
 
 # --- 1. SETUP ---

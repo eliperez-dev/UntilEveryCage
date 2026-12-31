@@ -251,7 +251,7 @@
       : tr(precisionLabelFor(record.coordinatePrecision?.includes('provider_address') ? record.coordinatePrecision : precision), $language),
   );
   const sourceFacts = $derived('sourceFacts' in record ? record.sourceFacts : undefined);
-  const speciesSlaughtered = $derived(compactSourceFacts(sourceFacts, 'speciesSlaughtered'));
+  const speciesSlaughtered = $derived(formatSpeciesSlaughtered(sourceFacts?.speciesSlaughtered));
   const classificationRecord = $derived({ category: activity, taxonomy, sourceId, sourceFacts, activitySource });
 
   function humanizeValue(raw: string | null): string | null {
@@ -274,18 +274,13 @@
   function coordinate(value: number | null | undefined): string {
     return typeof value === 'number' ? String(Number(value.toFixed(6))) : '';
   }
-  function sourceFactLabels(facts: LocationSourceFacts | undefined, field: 'speciesSlaughtered' | 'processingActivities', localizeGenerated = true): string[] {
-    const entries = facts?.[field]
-      ? affirmativeSourceEntries(facts[field])
-      : [];
-    return entries.map(([name, included]) => {
-      const label = field === 'processingActivities' ? (localizeGenerated ? displayGeneratedValue(name) : humanizeValue(name)) ?? name : sourceFactLabel(name);
+  function formatSpeciesSlaughtered(species: LocationSourceFacts['speciesSlaughtered']): string {
+    if (!species) return '';
+    return affirmativeSourceEntries(species).map(([name, included]) => {
+      const label = sourceFactLabel(name);
       if (typeof included !== 'string' || !included.trim() || /^(?:yes|true|1)$/i.test(included.trim())) return label;
-      return `${label}: ${field === 'processingActivities' && localizeGenerated ? displayGeneratedValue(included) ?? included : humanizeValue(included) ?? included}`;
-    });
-  }
-  function compactSourceFacts(facts: LocationSourceFacts | undefined, field: 'speciesSlaughtered' | 'processingActivities'): string | null {
-    return sourceFactLabels(facts, field).join(', ') || null;
+      return `${label}: ${humanizeValue(included) ?? included}`;
+    }).join(', ');
   }
   function formattedRange(range: DerivedSourceVolumeRange): string | null {
     const number = (value: number) => new Intl.NumberFormat($language).format(value);
@@ -310,26 +305,14 @@
     } catch { return null; }
   }
   function precisionLabelFor(raw: string): string {
-    if (raw === 'source_reported') {
-      return 'Source-provided coordinates';
-    }
-    if (raw === 'approximate') {
-      return 'Approximate location';
-    }
-    if (raw === 'source_provided_unverified') {
+    if (raw === 'source_reported' || raw === 'source_provided_unverified') {
       return 'Source-provided coordinates';
     }
     if (raw === 'exact' || raw.includes('source_numeric')) {
       return 'Source coordinate · review status shown below';
     }
-    if (raw === 'city' || raw.includes('city_reference')) {
-      return 'Approximate location';
-    }
-    if (raw.includes('provider_locality') || raw.includes('provider_address')) return 'Approximate location';
-    if (raw === 'coarse' || raw.includes('city_postal')) {
-      return 'Approximate location';
-    }
-    if (raw === 'approximate' || raw.includes('approximate')) {
+    if (raw === 'city' || raw === 'coarse' ||
+        /city_reference|provider_locality|provider_address|city_postal|approximate/.test(raw)) {
       return 'Approximate location';
     }
     return 'Unmapped · no map location supplied';

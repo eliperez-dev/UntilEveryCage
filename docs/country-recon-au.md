@@ -35,7 +35,7 @@ monitor is configured. Terms, ANZSIC/activity semantics, licence aggregation,
 multi-activity children, approximate-point semantics, privacy, and publication
 remain review gates. Safe counts and raw/normalized artifact hashes are in the
 [artifact metadata](countries/australia/artifact-metadata.json); see also the
-[source status](source-status.md) and
+[source status](source-status.json) and
 [source crosswalk](countries/australia/source-crosswalk.json).
 
 ## Source matrix

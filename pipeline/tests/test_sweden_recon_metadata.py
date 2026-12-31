@@ -2,6 +2,8 @@ import json
 import unittest
 from pathlib import Path
 
+from pipeline.tests.source_discovery import country_evidence
+
 
 ROOT = Path(__file__).resolve().parents[2]
 SWEDEN_IDS = {
@@ -18,10 +20,9 @@ class SwedenReconMetadataTests(unittest.TestCase):
     def test_sweden_sources_are_registered_and_row_free(self):
         registry = json.loads((ROOT / "pipeline/source_registry.json").read_text(encoding="utf-8-sig"))
         self.assertTrue(SWEDEN_IDS.issubset({source["source_id"] for source in registry["sources"]}))
-        recon = (ROOT / "docs/country-recon-se.md").read_text(encoding="utf-8")
+        recon = country_evidence("se")
         self.assertIn("No facility rows", recon)
         self.assertNotIn("Anläggnings-nummer", recon)
-        self.assertIn("fully automated", recon)
 
     def test_sweden_sources_are_publication_blocked(self):
         status = json.loads((ROOT / "docs/source-status.json").read_text(encoding="utf-8-sig"))

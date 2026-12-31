@@ -9,6 +9,14 @@ from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
 LOCAL_LINK = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
+MAINTAINER_GUIDES = {
+    "docs/PRODUCT-READINESS.md",
+    "docs/development.md",
+    "docs/architecture/README.md",
+    "docs/countries/README.md",
+    "docs/deployment/production-operations.md",
+    "docs/ETHICS.md",
+}
 CANONICAL_DECLARATION = re.compile(
     r"\*\*Canonical authority:\*\*\s*this document is the sole product-level\s+"
     r"readiness\s+and\s+overall V2 roadmap authority\."
@@ -37,35 +45,9 @@ class ProductReadinessDocumentationTests(unittest.TestCase):
         self.assertEqual(len(matches), 1)
         self.assertEqual(matches[0][0], ROOT / "docs" / "PRODUCT-READINESS.md")
 
-    def test_universal_reading_order_is_declared(self):
-        root_instructions = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
-        hub = (ROOT / "docs" / "README.md").read_text(encoding="utf-8")
-        for content in (root_instructions, hub):
-            self.assertLess(content.index("AGENTS.md"), content.index("ETHICS.md"))
-            self.assertLess(content.index("ETHICS.md"), content.index("VISION.md"))
-            self.assertLess(content.index("VISION.md"), content.index("docs/README.md") if "docs/README.md" in content else content.index("this hub"))
-        for label in ("Canonical", "Reference", "Generated", "Historical evidence"):
-            self.assertIn(label, hub)
-
-    def test_product_readiness_and_documentation_indexes_link_resolve(self):
-        checked = [
-            ROOT / "docs" / "PRODUCT-READINESS.md",
-            ROOT / "docs" / "README.md",
-            ROOT / "docs" / "archive" / "README.md",
-            ROOT / "docs" / "architecture" / "README.md",
-            ROOT / "docs" / "api" / "README.md",
-            ROOT / "docs" / "sources" / "README.md",
-            ROOT / "docs" / "countries" / "README.md",
-            ROOT / "docs" / "frontend" / "README.md",
-            ROOT / "docs" / "operations" / "README.md",
-            ROOT / "docs" / "governance" / "README.md",
-        ]
-        missing = []
-        for path in checked:
-            for target in local_markdown_targets(path):
-                if not target.resolve().exists():
-                    missing.append(f"{path.relative_to(ROOT)} -> {target}")
-        self.assertEqual(missing, [])
+    def test_readme_links_directly_to_the_six_maintainer_guides(self):
+        targets = {target.resolve() for target in local_markdown_targets(ROOT / "README.md")}
+        self.assertTrue({ROOT / guide for guide in MAINTAINER_GUIDES} <= targets)
 
     def test_strict_live_private_e2e_state_is_separate_from_monitoring_and_release(self):
         payload = json.loads((ROOT / "docs" / "source-status.json").read_text(encoding="utf-8"))
@@ -132,14 +114,14 @@ class ProductReadinessDocumentationTests(unittest.TestCase):
         ]
         for relative in forbidden:
             self.assertFalse((ROOT / relative).exists(), relative)
-        self.assertTrue((ROOT / "docs" / "VISION.md").is_file())
         self.assertTrue((ROOT / "docs" / "archive" / "rehearsals" / "country-rehearsal-2026-09-15.json").is_file())
 
-    def test_documentation_hub_and_section_indexes_have_no_broken_local_paths(self):
-        checked = [ROOT / "docs" / "README.md"]
-        checked.extend((ROOT / "docs").rglob("README.md"))
+    def test_maintainer_guides_and_section_indexes_have_no_broken_local_paths(self):
+        checked = {ROOT / "README.md", ROOT / "AGENTS.md", ROOT / "docs" / "source-discovery.md"}
+        checked.update(ROOT / guide for guide in MAINTAINER_GUIDES)
+        checked.update((ROOT / "docs").rglob("README.md"))
         missing = []
-        for path in checked:
+        for path in sorted(checked):
             for target in local_markdown_targets(path):
                 if not target.resolve().exists():
                     missing.append(f"{path.relative_to(ROOT)} -> {target}")

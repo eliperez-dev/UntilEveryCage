@@ -1741,10 +1741,9 @@
     if (active && mode === 'public-release' && nativeStyleReady && feedStatus === 'ready')
       untrack(() => applyLocalSourceFilter(mapState.sourceId));
   });
-  function ensureNativeFeedWhenStyleReady(): () => void {
+  function ensureNativeFeedWhenStyleReady() {
     const instance = map;
-    if (!instance) return () => {};
-    if (!nativeStyleReady) return () => {};
+    if (!instance || !nativeStyleReady) return;
     if (mode === "public-release") {
       if (!publicReleaseId) {
         if (requestedPublicReleaseId || nativeFullCollection) {
@@ -1764,16 +1763,15 @@
           startupStage = "ready";
           mvtError = "No current public map release is available.";
         }
-      } else if (!active) return () => {};
+      } else if (!active) return;
       else if (canReusePublicMapFeed(publicReleaseId, publicReleaseIdentity, requestedPublicReleaseId, requestedPublicReleaseIdentity, !!nativeFullCollection)) {
         applyLocalSourceFilter(mapState.sourceId);
       } else {
         void loadNativeFeed();
       }
-    } else if (!active) return () => {};
+    } else if (!active) return;
     else if (nativeFullCollection) applyLocalSourceFilter(mapState.sourceId);
     else void loadNativeFeed();
-    return () => {};
   }
   async function clearProjectionCache() {
     nativeMotionController?.invalidate();
@@ -2705,7 +2703,7 @@
       source; releaseId; releaseIdentity;
       // Status and timing updates are outcomes, not new feed requests. In
       // particular, a failed request must remain retryable without a retry loop.
-      return untrack(ensureNativeFeedWhenStyleReady);
+      untrack(ensureNativeFeedWhenStyleReady);
     }
   });
   $effect(() => {

@@ -4,10 +4,9 @@
 parallel repository work. Read it after the [documentation hub](../README.md).
 
 Use one integration branch (`eli/v2` currently) and `eli/<feature>` worker
-branches, with at most five total worktrees. Prefer Luna for routine delegated
-work when requested. Workers report completion or an unresolved blocker; avoid
-repetitive cross-agent status exchanges. The coordinator monitors active
-workers and continues integration rather than ending with unattended work.
+branches, with at most five total worktrees. Workers report completion or an
+unresolved blocker. Avoid repetitive cross-agent status exchanges. The
+coordinator monitors active workers and continues integration through completion.
 
 ## Assignment contract
 

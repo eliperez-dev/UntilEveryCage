@@ -3,7 +3,6 @@
 # This script finds all geocoded chunk files (e.g., "chunk_1_geocoded.csv"),
 # merges them into a single file, and saves the final, complete dataset.
 #
-# Author: Gemini
 # Date: June 25, 2025
 
 # --- 1. SETUP ---

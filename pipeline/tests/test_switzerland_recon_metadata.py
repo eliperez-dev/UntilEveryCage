@@ -2,12 +2,14 @@ import json
 import unittest
 from pathlib import Path
 
+from pipeline.tests.source_discovery import country_evidence
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
 class SwitzerlandReconMetadataTests(unittest.TestCase):
     def test_row_free_recon_and_conservative_language(self):
-        text = (ROOT / "docs" / "country-recon-ch.md").read_text(encoding="utf-8")
+        text = country_evidence("ch")
         self.assertIn("row-free", text)
         self.assertIn("Difficulty estimate: high", text)
         self.assertIn("No adapter", text)

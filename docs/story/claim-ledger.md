@@ -1,5 +1,14 @@
 # Narrative claim ledger
 
+The [FAOSTAT catalog](../../data/manifests/animal-scale-statistics-catalog.json)
+covers sixteen 2024 World meat items and uses a 366-day model. The 2026-10-24
+check reproduced the arithmetic. The raw archive was unavailable for that run,
+so upstream extraction and the recorded checksum still needed re-verification.
+The About counter uses a separate 18-group V1-derived model. Use the
+[frontend specification](../frontend/README.md) for its presentation and the
+[aggregate-statistics rules](../statistics/aggregate-statistics-spec.md) for
+units and denominators.
+
 Status vocabulary: **candidate** means a source still needs review; **ready-for-prototype** means the method and source scope are documented but not public approval; **blocked** means do not use in public copy.
 
 | ID | Candidate claim/copy | Type | Required evidence and scope | Calculation / uncertainty | Status |

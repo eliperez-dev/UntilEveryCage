@@ -1,4 +1,4 @@
-# Product readiness and V2 roadmap
+# Project and roadmap
 
 **Canonical authority:** this document is the sole product-level readiness and overall V2 roadmap authority.
 
@@ -10,6 +10,23 @@ behavior in [the frontend guide](frontend/README.md), and data policy in
 V2 is the product. Its `2.0.0` version comes from the Rust crate. Datasets use
 release dates. The original website has not been replaced and its domain has
 not been changed.
+
+## Purpose
+
+Until Every Cage helps visitors understand the scale of animal exploitation,
+discover documented facilities, inspect the evidence and uncertainty behind a
+record, and share or export what they find. Keep stable record URLs, a usable
+list for unmapped records, optional location search, keyboard access, and
+reduced motion. Preserve source statements separately from project
+interpretations, review decisions, publication, and community claims.
+
+The project takes a clear moral position and keeps its factual claims
+traceable. Explain gaps and approximate locations plainly, and avoid shock
+imagery and unsupported comparisons. Estimates identify their population,
+period, units, method, and limits. Use the [story evidence](story/claim-ledger.md) and
+[statistics rules](statistics/aggregate-statistics-spec.md) when writing about
+scale. The [frontend specification](frontend/README.md) describes the approved
+experience, and the [data policy](ETHICS.md) governs disclosure.
 
 ## Live deployment
 

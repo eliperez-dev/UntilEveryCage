@@ -1,4 +1,11 @@
-# Developer entrypoint
+# Development
+
+Start with the [README fixture setup](../README.md#start-here) for UI work and
+use `npm --prefix frontend test` for the frontend unit suite. For a small
+change, run a focused test and `npm --prefix frontend run check`. The fixture
+map is for local interaction checks; use the approved v0 workflow below for
+data-backed acceptance. See [Architecture](architecture/README.md) to locate
+the code that owns the behavior.
 
 ## Approved v0 development baseline
 
@@ -281,6 +288,13 @@ matching its Compose publication boundary.
 The fixture preview is available for isolated UI/unit checks without a database. Use the approved v0 copy for data-backed UI development. `npm run test:e2e:fixture` starts its own local preview and proves fixture behavior only. Do not add `?mode=local-v2` until `python scripts/dev.py --json doctor` reports a healthy environment, then use `up`, `probe`, and `npm run test:e2e:local` as documented in the frontend README. `status` distinguishes a running Axum process from a database-only local environment, and `probe` reports a concise next step when the backend is unavailable. Port conflicts and an unavailable Docker engine are environment problems, not a reason to stop an unknown process or silently fall back to fixtures.
 
 ### Local real-preview for map testing
+
+For an existing isolated real-preview environment, use
+`python scripts/dev.py real-preview up`, `status`, `probe`, and `down`.
+Check the reported loopback ports after a restart. Stopping preserves the
+database. Reset only a verified disposable Compose volume. Imports verify
+handoff manifests, artifact hashes, and counts before writing; unavailable
+inputs stay unavailable. Use the source-owned runner for new refreshes.
 
 Synthetic fixtures remain available for diagnostics. For a prepared disposable candidate
 release that needs real-location rendering tests, use the guarded local
