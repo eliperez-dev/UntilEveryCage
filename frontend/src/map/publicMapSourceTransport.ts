@@ -4,6 +4,7 @@ export const PUBLIC_MAP_TRANSPORT_FIELD = 'uec_public_geojson_transport_v2';
 const MAX_TEXT_LENGTH = 64 * 1024 * 1024;
 type Parameters = { source?: string; data?: unknown };
 export type PublicTransportPrototype = {
+  _removed?: boolean;
   _getLoadGeoJSONParameters(...args: unknown[]): Promise<Parameters | undefined>;
 };
 type Envelope = { type: 'FeatureCollection'; features: []; [PUBLIC_MAP_TRANSPORT_FIELD]: string; metadata: string; encodeMs: number };
@@ -69,7 +70,13 @@ export function installPublicMapTransport(prototype: PublicTransportPrototype): 
   installed.add(prototype);
   prototype._getLoadGeoJSONParameters = async function(...args) {
     const parameters = await original.apply(this, args);
-    if (parameters?.source === 'locations' && parameters.data) parameters.data = encodePublicMapTransport(parameters.data);
+    if (parameters?.source === 'locations') {
+      // MapLibre can drain queued updates after removeSource. The replacement
+      // uses the same worker source ID, so an old update could erase its pins.
+      // Its dispatcher already treats a removed source's rejection as an abort.
+      if (this._removed) throw new DOMException('Retired map source update cancelled.', 'AbortError');
+      if (parameters.data) parameters.data = encodePublicMapTransport(parameters.data);
+    }
     return parameters;
   };
   return true;
