@@ -365,7 +365,7 @@ API schemas own supported fields. They are not additional roadmaps.
   source, geographic clusters and existing teal shared-point pin renderer.
   Co-located records use that renderer's count pin and shared member list;
   singletons use the existing category pin.
-  shared-point counts use unique facility identities, excluding wrapped-world
+  Shared-point counts use unique facility identities, excluding wrapped-world
   display copies. Their list heading reads “5 facilities at this location”.
   Selection highlights the IBGE administrative boundary, including
   rural territory, with the approximation fill/red outline and a 3px border below
