@@ -49,7 +49,7 @@ for(const width of [1440,390])test(`operator post uses the normal form and expli
  await expect(page.getByLabel('Moderator posting identity')).toContainText(name);
  const details=page.locator('.operator-composer .optional-details');
  const username=page.getByLabel('Public username',{exact:true});
- await expect(username).toBeHidden();
+ await expect(username).toBeVisible();await expect(username).not.toHaveAttribute('required');
  await details.locator('summary').click();
  await expect(username).toBeVisible();await expect(username).toHaveValue(name);await expect(username).toHaveAttribute('readonly','');
  await details.locator('summary').click();

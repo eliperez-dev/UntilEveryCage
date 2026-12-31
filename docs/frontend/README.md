@@ -440,8 +440,8 @@ Setup and limitations belong in [production operations](../deployment/production
   arrive before full counting/map matching. Sparse exhausted first pages may
   expand to clearly labeled similar matches, preserving the ordered strong
   cohort and adopting the expanded cursor. Never show a final empty state while
-  expansion is pending. A failed expansion preserves strong results. A timeout offers narrowing guidance
-  in the warning bar; other failures retain the existing Retry action.
+  expansion is pending. A failed expansion preserves strong results. Query
+  timeouts do not show a narrowing warning; other failures retain Retry.
   Match highlights preserve original names and render as escaped text.
   Map/count requests use the resolved matching mode and complete match set;
   they never represent only the loaded page. Query, filter, mode and public
@@ -450,8 +450,8 @@ Setup and limitations belong in [production operations](../deployment/production
   results page. The release-pinned `/api/v2/map/matches` read-only route shares
   list predicates and returns mapped facility IDs with manifest/restriction
   identity. Pending or failed matching requests never show unfiltered pins;
-  failed requests offer Retry, except query timeouts, which offer narrowing
-  guidance. Unmapped matches remain in the results.
+  failed requests offer Retry, except query timeouts, which stay silent while
+  preserving verified results. Unmapped matches remain in the results.
   A filter that crosses the clustering threshold replaces the pins and cluster
   mode together, so the previous collection never expands into individual pins.
   Unchanged map features within the same verified release keep the current
@@ -1126,7 +1126,7 @@ queue. The native tile-cover order remains center-first. A compact bottom-center
 pill leaves the basemap visible throughout startup. Independently tracked tasks
 cover dataset verification, locations, search results, selected-record details,
 filters, pin-index build/restore, visible tiles and terrain. One task stays selected
-until it completes; short tasks wait 350 ms before appearing. The smaller pill
+until it completes; short tasks wait 800 ms before appearing. The smaller pill
 uses one line: a fixed percentage column with room for `100%`, followed by the action
 and bold subject, for example `67% Building **cluster index** · Pass 1/2`. Observed
 index preparation phases are numbered, not labeled as separate zoom builds: one index
@@ -1192,15 +1192,16 @@ finishes. Cleared warnings fade out over 140 ms. Public search and map-matching
 failures use this bar instead of duplicate inline recovery panels.
 Settings → Debug contains timing, cache and loading-animation controls; there
 is no separate optional performance mini-panel.
-Slow-loading bases are three seconds for data, ten for pin preparation, and
-five seconds without progress for settled visible tiles. The default 35%
-margin makes these warning thresholds 4.05, 13.5 and 6.75 seconds. Camera health samples only
-visible movement, warning after a two-second window with p95 frame gaps over
-50 ms; idle and hidden-tab frame rates are not treated as failures. Request,
+Slow-loading bases are five seconds for data, fifteen for pin preparation, and
+eight seconds without progress for settled visible tiles. The default 35%
+margin makes these warning thresholds 6.75, 20.25 and 10.8 seconds. Camera health samples only
+visible movement, warning after a three-second window with p90 frame gaps over
+67 ms; idle and hidden-tab frame rates are not treated as failures. Request,
 verification, renderer, imagery, terrain and filter failures have localized
 messages; retryable requests offer Retry for their current context.
-`search_timed_out` remains distinct from connection/admission errors: the bar
-says “Narrow the search”, with specific-word/filter guidance and no Retry.
+Automatic busy retries get a two-second grace period before showing a warning.
+`search_timed_out` remains distinct from connection/admission errors internally,
+but its narrowing warning is disabled. Do not replace it with another popup.
 A timed-out similar-match expansion keeps only its verified strong cohort and
 does not show a duplicate generic refinement notice or a false final empty state. Errors take
 precedence, with stable selection among equal-priority warnings. Success,

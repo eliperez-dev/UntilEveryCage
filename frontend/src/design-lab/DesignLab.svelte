@@ -218,7 +218,6 @@
   $effect(() => {
     const enabled = dataActive && mode === 'public-release';
     const pending = listRefreshing || searchRefining || pageLoading || $dataStatus === 'loading';
-    mapStatus.warning('search-refinement', enabled && searchRefinementError && searchRefinementTimedOut ? 'search-timeout' : null, statusSearchContext);
     mapStatus.observe('results', { kind: 'results', context: statusSearchContext,
       state: !enabled ? 'idle' : pending ? 'loading' : ['error', 'unauthorized'].includes($dataStatus) ? 'error' : 'ready',
       issue: enabled && pending && listBusy && listBusyContext === statusSearchContext ? 'busy' : enabled && !pending && ['error', 'unauthorized'].includes($dataStatus) ? listFailure : undefined,

@@ -164,14 +164,22 @@ test('composition is not submitted until it ends and ordinary typing uses the sh
   await expect.poll(() => calls.some(call => call.params.q === 'northbank'), { timeout: 3000 }).toBe(true);
 });
 
-for (const phase of ['matching','refinement','words'] as const) test(`a ${phase} timeout preserves verified results and offers narrowing instead of Retry`,async({page})=>{
+for (const phase of ['matching','refinement','words'] as const) test(`a ${phase} timeout preserves verified results without a narrowing warning`,async({page})=>{
   const calls=await install(page,{timeoutMap:phase==='matching',timeoutFuzzy:phase==='refinement',timeoutWords:phase==='words'});
-  const input=await open(page);await input.fill('northbank');await input.press('Enter');
+  const input=await open(page);await input.fill('northbank');
+  const timeoutResponse = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return response.status() === 503 && url.searchParams.get('q') === 'northbank'
+      && (phase === 'matching' ? url.pathname === '/api/v2/map/matches'
+        : url.pathname === '/api/v2/locations' && url.searchParams.get('search_mode') === (phase === 'words' ? 'words' : 'fuzzy'));
+  });
+  await input.press('Enter');
+  await (await timeoutResponse).finished();
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   const warning=page.locator('.map-issue-bar');
-  await expect(warning.getByRole('status')).toHaveAccessibleName('Search timed out. Try more specific words or add filters.');
-  await expect(warning).toContainText('Narrow the search');
-  await expect(warning.getByRole('button',{name:'Retry',exact:true})).toHaveCount(0);
   await expect(page.locator('#field-record-list [data-record-id]')).toHaveCount(phase==='matching'?20:1);
+  await expect(warning.filter({hasText:'Narrow the search'})).toHaveCount(0);
+  await expect(warning.getByRole('status', {name:'Search timed out. Try more specific words or add filters.',exact:true})).toHaveCount(0);
   await expect(page.getByText('Similar matches are unavailable.',{exact:true})).toHaveCount(0);
   await expect(page.getByText('No records match this search and these filters.',{exact:true})).toHaveCount(0);
   expect(calls.filter(call=>phase==='matching'?call.path==='/api/v2/map/matches'&&call.params.q==='northbank':call.path==='/api/v2/locations'&&call.params.q==='northbank'&&call.params.search_mode===(phase==='words'?'words':'fuzzy'))).toHaveLength(1);

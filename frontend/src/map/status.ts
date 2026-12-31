@@ -53,7 +53,7 @@ export type MapNotice = Readonly<{ id: string; severity: 'loading' | 'warning' |
 type Observation = { state: 'loading' | 'ready' | 'error' | 'idle'; kind: MapTask; context: string; label?: string | undefined;
   issue?: MapIssue | undefined; progress?: TileProgress | undefined; zoom?: number | undefined; suppressSlow?: boolean; retry?: (() => void) | undefined };
 type Entry = Observation & { started: number; progressed: number; order: number; iteration: number };
-export const MAP_STATUS_TIMING = { showAfter: 350, data: 3000, tiles: 5000, pins: 10000, frameWindow: 2000, slowFrame: 50 } as const;
+export const MAP_STATUS_TIMING = { showAfter: 800, busyGrace: 2000, data: 5000, tiles: 8000, pins: 15000, frameWindow: 3000, slowFrame: 67 } as const;
 
 /** Unknown stage progress is explicitly zero; never derive it from elapsed time. */
 export function mapProgressPercent(progress?: TileProgress): number {
@@ -90,6 +90,10 @@ export function createMapStatus(options: { now?: () => number; autoTick?: boolea
       { label: entry.label, iteration: entry.iteration, zoom: entry.zoom });
     else { animation.clear(); animatedNotice = null; }
     for (const [id, entry] of entries) {
+      // Keep timeout classification for search recovery, without the noisy
+      // narrowing warning. Verified results remain usable after refinement.
+      if (entry.issue === 'search-timeout') continue;
+      if (entry.issue === 'busy' && entry.state === 'loading' && at - entry.started < MAP_STATUS_TIMING.busyGrace) continue;
       let issue = entry.issue;
       if (!issue && entry.state === 'loading' && !entry.suppressSlow) {
         const age = now() - entry.started;
@@ -238,6 +242,6 @@ export class MapFrameHealth {
     this.samples = this.samples.filter(value => at - value.at <= MAP_STATUS_TIMING.frameWindow).slice(-300);
     if (at - this.start < MAP_STATUS_TIMING.frameWindow || this.samples.length < 20) return false;
     const values = this.samples.map(value => value.ms).sort((a, b) => a - b);
-    return values[Math.min(values.length - 1, Math.floor(values.length * .95))]! > MAP_STATUS_TIMING.slowFrame;
+    return values[Math.min(values.length - 1, Math.floor(values.length * .9))]! > MAP_STATUS_TIMING.slowFrame;
   }
 }

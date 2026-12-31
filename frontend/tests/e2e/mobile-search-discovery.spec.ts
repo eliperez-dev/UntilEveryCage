@@ -732,7 +732,6 @@ for (const width of [390, 1440]) test(`a busy search retries the list before ask
   const query = page.getByRole('combobox', { name: 'Search across public release records' });
   await query.fill(term);
   await query.press('Enter');
-  await expect(page.locator('.map-issue-bar [role="status"]')).toHaveAccessibleName('Search is busy. Retrying…');
   await expect.poll(() => calls.filter(call => call.params.q === term).map(call => call.path)).toEqual([
     '/api/v2/locations',
     '/api/v2/locations',

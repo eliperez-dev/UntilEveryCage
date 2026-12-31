@@ -16,17 +16,16 @@ describe('shared map status arbitration', () => {
     const status = createMapStatus({ now: () => now, autoTick: false });
     status.setReducedMotion(true);
     status.observe('results', { kind: 'results', context: 'synthetic', state: 'loading' });
-    now = 4049; status.tick(); expect(get(status.warningNotice)).toBeNull();
-    now = 4050; status.tick(); expect(get(status.warningNotice)?.issue).toBe('slow-results');
+    now = 6749; status.tick(); expect(get(status.warningNotice)).toBeNull();
+    now = 6750; status.tick(); expect(get(status.warningNotice)?.issue).toBe('slow-results');
     status.warning('failed', 'results-failed'); expect(get(status.warningNotice)?.severity).toBe('error');
     status.destroy();
   });
-  it('gives timed-out searches refinement guidance without offering the same request again',()=>{
+  it('keeps timed-out searches silent without repeating the same request',()=>{
     const {status,read}=setup();
     const issue=classifyMapFailure({code:'search_timed_out'},'map-data-failed');
     status.observe('matches',{kind:'locations',context:'synthetic',state:'error',issue,retry:vi.fn()});
-    expect(read()).toMatchObject({severity:'warning',issue:'search-timeout',message:'Search timed out. Try more specific words or add filters.'});
-    expect(read()?.retry).toBeUndefined();
+    expect(read()).toBeNull();
     status.clear('matches');expect(read()).toBeNull();
   });
   it('skips the dataset progress bar for fast checks and shows it for slower checks', () => {
@@ -36,14 +35,23 @@ describe('shared map status arbitration', () => {
     status.observe('dataset', { kind: 'dataset', context: 'first', state: 'ready' });
     expect(read()).toBeNull();
     status.observe('dataset', { kind: 'dataset', context: 'second', state: 'loading' });
-    advance(350); expect(read()?.task).toBe('dataset');
+    advance(799); expect(read()).toBeNull();
+    advance(1); expect(read()?.task).toBe('dataset');
+  });
+  it('gives automatic busy retries two seconds before showing a warning', () => {
+    const { status, advance } = setup();
+    status.observe('results', { kind: 'results', context: 'query', state: 'loading', issue: 'busy' });
+    advance(1999); expect(get(status.warningNotice)).toBeNull();
+    advance(1); expect(get(status.warningNotice)?.issue).toBe('busy');
+    status.observe('results', { kind: 'results', context: 'query', state: 'ready' });
+    expect(get(status.warningNotice)).toBeNull();
   });
   it('shows one steady task and its own progress while concurrent tasks change', () => {
     const { status, advance, read } = setup();
     status.observe('feed', { kind: 'locations', context: 'a', state: 'loading' });
     advance(200); expect(read()).toBeNull();
     status.observe('tiles', { kind: 'tiles', context: 'a', state: 'loading', progress: { ready: 2, total: 3 } });
-    advance(400); expect(read()?.task).toBe('locations'); expect(mapProgressPercent(read()?.progress)).toBe(0);
+    advance(800); expect(read()?.task).toBe('locations'); expect(mapProgressPercent(read()?.progress)).toBe(0);
     status.observe('details', { kind: 'details', context: 'a', state: 'loading' });
     advance(400); expect(read()?.task).toBe('locations');
     status.clear('feed'); expect(read()?.task).toBe('tiles'); expect(mapProgressPercent(read()?.progress)).toBe(67);
@@ -63,7 +71,7 @@ describe('shared map status arbitration', () => {
     const { status, advance, read } = setup();
     status.observe('feed', { kind: 'locations', context: 'release', state: 'loading' });
     status.observe('tiles', { kind: 'tiles', context: 'view', state: 'loading', progress: { ready: 18, total: 24 } });
-    expect(read()).toBeNull(); advance(400);
+    expect(read()).toBeNull(); advance(800);
     expect(read()).toMatchObject({ severity: 'loading', tasks: ['locations', 'tiles'], task: 'locations' });
     expect(read()?.progress).toBeUndefined();
     status.observe('feed', { kind: 'locations', context: 'release', state: 'ready' });
@@ -75,7 +83,7 @@ describe('shared map status arbitration', () => {
     const { status, advance, read } = setup();
     status.observe('records', { kind: 'results', context: 'query', state: 'loading' });
     status.observe('pins', { kind: 'pins', context: 'query', state: 'loading' });
-    advance(3000); expect(read()?.message).toBe('Search results are taking longer than usual.');
+    advance(5000); expect(read()?.message).toBe('Search results are taking longer than usual.');
     status.clear('records'); expect(read()?.tasks).toEqual(['pins']);
   });
   it('prioritizes errors and keeps equal-ranked warnings stable', () => {
@@ -88,10 +96,10 @@ describe('shared map status arbitration', () => {
   });
   it('resets slow timers and stale errors when request context changes', () => {
     const { status, advance, read } = setup();
-    status.observe('records', { kind: 'results', context: 'old-query', state: 'loading' }); advance(4000);
+    status.observe('records', { kind: 'results', context: 'old-query', state: 'loading' }); advance(5000);
     expect(read()?.severity).toBe('warning');
     status.observe('records', { kind: 'results', context: 'new-query', state: 'loading' });
-    expect(read()).toBeNull(); advance(400); expect(read()?.severity).toBe('loading');
+    expect(read()).toBeNull(); advance(800); expect(read()?.severity).toBe('loading');
     status.observe('records', { kind: 'results', context: 'new-query', state: 'error', issue: 'results-failed' });
     status.clear('records'); expect(read()).toBeNull();
   });
@@ -101,14 +109,14 @@ describe('shared map status arbitration', () => {
     status.observe('tiles', { ...tile, progress: { ready: 1, total: 10 } }); advance(4000);
     expect(read()?.severity).toBe('loading');
     status.observe('tiles', { ...tile, progress: { ready: 2, total: 10 } }); advance(4000);
-    expect(read()?.severity).toBe('loading'); advance(1000); expect(read()?.severity).toBe('warning');
+    expect(read()?.severity).toBe('loading'); advance(4000); expect(read()?.severity).toBe('warning');
     status.observe('tiles', { ...tile, suppressSlow: true }); expect(read()?.severity).toBe('loading');
   });
   it('allows a normal index build and warns only at the separate index threshold', () => {
     const { status, advance, read } = setup();
     status.observe('index', { kind: 'pins', context: 'index', state: 'loading' });
     advance(6700); expect(read()?.severity).toBe('loading');
-    advance(3300); expect(read()?.message).toBe('Preparing map pins is taking longer than usual.');
+    advance(8300); expect(read()?.message).toBe('Preparing map pins is taking longer than usual.');
   });
   it('updates retry handlers for new failures and clears state on deactivation', () => {
     const { status, read } = setup(); let retried = '';
@@ -144,10 +152,12 @@ it('uses bounded whole percentages and zero for unmeasured stages', () => {
 describe('active-camera frame health', () => {
   it('ignores isolated spikes, detects sustained slow frames and resets cleanly', () => {
     const health = new MapFrameHealth(); health.reset(0); let slow = false;
-    for (let at = 16; at <= 2400; at += 16) slow = health.sample(at);
+    for (let at = 16; at <= 3200; at += 16) slow = health.sample(at);
     expect(slow).toBe(false);
-    health.sample(2600); expect(health.sample(2616)).toBe(false);
-    health.reset(0); for (let at = 60; at <= 2400; at += 60) slow = health.sample(at);
+    health.sample(3400); expect(health.sample(3416)).toBe(false);
+    health.reset(0); for (let at = 80; at <= 2400; at += 80) slow = health.sample(at);
+    expect(slow).toBe(false);
+    for (let at = 2480; at <= 3200; at += 80) slow = health.sample(at);
     expect(slow).toBe(true);
     health.reset(3000); expect(health.sample(3016)).toBe(false);
   });
