@@ -59,7 +59,8 @@ for (const width of [320, 390, 1280]) test(`About tabs organize the existing gui
 
   await tabs.getByRole('link', { name: 'FAQ', exact: true }).click();
   await expect.poll(() => page.locator('.faq-page details').count()).toBeGreaterThanOrEqual(10);
-  expect(await page.locator('.faq-page details').count()).toBeLessThan(13);
+  expect(await page.locator('.faq-page details').count()).toBeLessThan(14);
+  await expect(page.locator('.faq-page summary').filter({ hasText: /^Do you use visitor analytics\?$/ })).toHaveCount(1);
   for (const question of ['What can I contribute?', 'How do I track a submission, and is email required?', 'Do shared links keep my language choice?']) await expect(page.locator('.faq-page summary').filter({ hasText: question })).toHaveCount(0);
   await expect(page.locator('.faq-page summary').filter({ hasText: /^What can I type into search\?$/ })).toHaveCount(0);
   await expect(page.locator('.faq-page summary').filter({ hasText: /^Where can I find APHIS research reports\?$/ })).toHaveCount(0);
