@@ -39,6 +39,11 @@ Nothing has been switched yet. The public launch checks passed, but private
 Render settings still need checking after sign-in. The earlier review did not
 submit posts, approve them or send email.
 
+The [robots.txt draft](robots.txt) allows public crawling and excludes private/
+development API paths. It is a draft, not the live website file. No sitemap is
+declared because one has not been verified. Hash routes are not sent to a web
+server, so robots rules cannot protect private pages; authentication does that.
+
 Developers can find the exact configuration and recovery details in
 [production operations](production-operations.md). The
 [user/operator manual](user-operator-manual.md) covers day-to-day use.

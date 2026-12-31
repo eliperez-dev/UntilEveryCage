@@ -1,0 +1,7 @@
+# Draft for https://untileverycage.org/robots.txt; not published by this file.
+User-agent: *
+Allow: /
+Disallow: /api/private/
+Disallow: /api/dev/
+Disallow: /dev/
+Disallow: /v2-preview/
