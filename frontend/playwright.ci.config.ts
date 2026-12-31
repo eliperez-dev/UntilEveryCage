@@ -10,7 +10,7 @@ const chromiumSpecs = [
   'landing', 'landing-scale-story', 'public-api-help',
   'map-tile-cache', 'public-map-keepalive',
   'language-switch', 'new-languages', 'language-url', 'theme', 'about-tabs',
-  'mobile-search-discovery', 'progressive-search',
+  'mobile-search-discovery', 'progressive-search', 'retired-search-source',
   'community-pilot', 'reviewed-contributions', 'forum-ui', 'general-posts', 'post-subscriptions',
   'moderator-authorship', 'operator-review-ui', 'operator-read-first',
   'operator-audit-ui', 'community-tools', 'approval-safety', 'mobile-contribution',
