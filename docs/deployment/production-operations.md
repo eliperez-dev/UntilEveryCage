@@ -1,5 +1,14 @@
 # Production operations runbook
 
+For the requested domain transition, use the [launch checklist](launch-plan.md).
+For public features and routine moderation, use the
+[user and operator manual](user-operator-manual.md). This runbook remains the
+configuration, deployment and recovery reference.
+
+For a later dataset update, follow the
+[source refresh and release runbook](data-refresh-runbook.md) before changing
+the serving database or its trusted manifest.
+
 Status: production operations procedure. Current verified Render deployment
 state and remaining acceptance work live in [product readiness](../PRODUCT-READINESS.md).
 This procedure is not evidence that the service is hosted, that a reviewer is

@@ -4,6 +4,10 @@ For the shared one-source acquisition-to-preview command, begin with
 [pipeline onboarding](../../pipeline/ONBOARDING.md). This reference describes
 artifact/history mechanics, not a current readiness table.
 
+For the complete operator sequence from fresh acquisition through review and a
+production dataset update, use the
+[data refresh and release runbook](../deployment/data-refresh-runbook.md).
+
 `pipeline/source_operations.json` is the shared operational source of truth
 for schedule and freshness expectations. It covers every source identity in
 `pipeline/source_registry.json` without changing country adapter packages or
