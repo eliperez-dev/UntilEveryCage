@@ -7,6 +7,7 @@
   import { sourceDisplayName } from '../features/locations/sourcePresentation';
   import { explorerOptions, guardExplorerRequest, type ExplorerRequest } from './publicApiExplorer';
   import { serializeRoute } from './routeState';
+  import { recordPublicAction } from './publicAnalytics';
   import swaggerTheme from './swaggerTheme.css?raw';
 
   type DataSection = 'downloads' | 'api';
@@ -366,7 +367,7 @@
 
         <div class="download-controls">
           {#if csvHref && exportStatus === 'available'}
-            <a class="action primary-action download-action" href={csvHref}>{tr('Download CSV', $language)}</a>
+            <a class="action primary-action download-action" href={csvHref} onclick={() => recordPublicAction('Data download clicked')}>{tr('Download CSV', $language)}</a>
           {:else}
             <button class="action primary-action download-action" type="button" disabled>{tr('Download CSV', $language)}</button>
           {/if}

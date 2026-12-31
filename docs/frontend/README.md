@@ -30,6 +30,16 @@ API schemas own supported fields. They are not additional roadmaps.
 
 ## Layout and navigation
 
+Optional Plausible measurement is manual and off without the public build's
+`VITE_PLAUSIBLE_DOMAIN`. It runs only on that HTTPS hostname (and its `www`
+alias), with fixed page-type labels and two allowlisted action counts. Raw
+URLs, searches, coordinates, facility/post IDs, form contents and private
+review/tracking/email routes are excluded. Camera/filter changes do not create
+pageviews. Referrers are hostname-only; Do Not Track/GPC disable requests.
+No automatic third-party tracker or browser visitor identifier is added. About's
+Technology FAQ explains the provider's network data and links to its data policy.
+Setup and limitations belong in [production operations](../deployment/production-operations.md#optional-basic-analytics).
+
 - Compact, serious, data-driven interface. No unsolicited redesign, oversized
   cards, decorative labels, glow, filler or large empty spaces.
 - The interface uses a fixed palette. The header, map controls, menus, filters,

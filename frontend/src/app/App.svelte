@@ -4,6 +4,7 @@
   import { onMount, setContext } from 'svelte';
   import { createMapStatus, MAP_STATUS_CONTEXT, MAP_STATUS_HOSTED } from '../map/status';
   import { createNavigationCommitGuard } from './navigationCommit';
+  import { recordPublicPage, startPublicAnalytics } from './publicAnalytics';
   import { clearMapBuildRecovery, recoverMapBuild } from './mapBuildRecovery';
   import { canonicalRouteHref, legacyMapBookmark, mapHrefFromHash, parseRoute, safeMapHref, type RouteState } from './routeState';
   import LandingPage from './LandingPage.svelte';
@@ -144,6 +145,7 @@
         if (!wasPublicMap) publicMapActivation++;
       }
       wasPublicMap = publicMap;
+      recordPublicPage(route, reviewMode);
       if (generation !== routeGeneration) return;
       if (!needsCommunityModule || CommunityContributions) loading = false;
       loadError = '';
@@ -154,6 +156,7 @@
   };
 
   onMount(() => {
+    const stopAnalytics = startPublicAnalytics();
     const syncLanguage = () => { void syncLanguageFromUrl(); };
     syncLanguage();
     window.addEventListener('popstate', syncLanguage);
@@ -166,6 +169,7 @@
     syncRoute();
     window.addEventListener('hashchange', syncRoute);
     return () => {
+      stopAnalytics();
       navigationCommit?.dispose();
       publicMapStatus.destroy();
       window.removeEventListener('hashchange', syncRoute);

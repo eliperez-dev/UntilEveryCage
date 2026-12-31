@@ -2,6 +2,7 @@
   import { tick, untrack } from 'svelte';
   import { CommunityError, createCommunityRepository, type ContributionDraft, type Receipt, type SubmissionKind } from '../../api/CommunityRepository';
   import { language, tr } from '../language';
+  import { recordPublicAction } from '../publicAnalytics';
   import { countryOptions } from '../countryOptions';
   import { TAXONOMY_PRIMARY_KEYS } from '../../domain/taxonomy';
   import { CATEGORY_PRESENTATIONS } from '../../features/locations/categoryPresentation';
@@ -63,7 +64,13 @@
     try {
       const payload = buildIntakePayload(requestKind, { ...requestDraft, publicationConsent: publicationEnabled && requestDraft.publicationConsent }, emailUpdatesEnabled, threadUpdatesEnabled, $language);
       if (submitOverride) await submitOverride(payload);
-      else { const receipt = await repository.submit(payload); if (kind === requestKind && draft === requestDraft) onreceived?.(receipt); }
+      else {
+        const receipt = await repository.submit(payload);
+        if (kind === requestKind && draft === requestDraft) {
+          if (payload.publication_consent) recordPublicAction('Public contribution sent');
+          onreceived?.(receipt);
+        }
+      }
     }
     catch (error) { if (kind === requestKind && draft === requestDraft) submitError = error instanceof CommunityError ? error.message : 'Your contribution could not be sent. Try again.'; }
     finally { busy = false; onbusychange?.(false); }

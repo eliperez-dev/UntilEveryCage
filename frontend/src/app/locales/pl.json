@@ -1993,5 +1993,9 @@
   "Help by finding public sources, correcting records, testing the site or contributing code.": "Pomóż znajdować publiczne źródła, poprawiać rekordy, testować stronę lub rozwijać kod.",
   "Private note for moderators": "Prywatna notatka dla moderatorów",
   "This is a private note that only the project moderators will receive.": "Tę prywatną notatkę otrzymają wyłącznie moderatorzy projektu.",
-  "facilities at this location": "obiektów w tej lokalizacji"
+  "facilities at this location": "obiektów w tej lokalizacji",
+  "Do you use visitor analytics?": "Czy korzystacie ze statystyk odwiedzin?",
+  "When enabled, Plausible receives public page types, basic action counts and the referring website. We do not send searches, map coordinates, record IDs, private links or form contents.": "Po włączeniu Plausible otrzymuje typy stron publicznych, liczbę podstawowych działań i witrynę odsyłającą. Nie wysyłamy wyszukiwań, współrzędnych mapy, identyfikatorów rekordów, prywatnych linków ani treści formularzy.",
+  "Plausible receives your IP address and browser information to estimate visits and location. We add no analytics cookies or persistent visitor ID, and respect Do Not Track and Global Privacy Control.": "Plausible otrzymuje Twój adres IP i informacje o przeglądarce, aby oszacować odwiedziny i lokalizację. Nie dodajemy analitycznych plików cookie ani trwałego identyfikatora odwiedzającego oraz respektujemy Do Not Track i Global Privacy Control.",
+  "Plausible data policy": "Polityka danych Plausible"
 }

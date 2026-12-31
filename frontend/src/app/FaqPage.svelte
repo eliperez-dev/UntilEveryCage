@@ -27,6 +27,10 @@
       { question: tr('Can I download and reuse the data?', $language), paragraphs: [tr('You’ll find CSV downloads and a public API in Data. Its Reuse and citation section covers credit, licensing and source-specific terms.', $language)], links: [{ href: route('database/downloads'), label: tr('Downloads', $language) }, { href: route('database/api'), label: tr('API', $language) }] },
     ] },
     { id: 'technology', alias: 'records', title: tr('Technology', $language), answers: [
+      { question: tr('Do you use visitor analytics?', $language), paragraphs: [
+        tr('When enabled, Plausible receives public page types, basic action counts and the referring website. We do not send searches, map coordinates, record IDs, private links or form contents.', $language),
+        tr('Plausible receives your IP address and browser information to estimate visits and location. We add no analytics cookies or persistent visitor ID, and respect Do Not Track and Global Privacy Control.', $language),
+      ], links: [{ href: 'https://plausible.io/data-policy', label: tr('Plausible data policy', $language) }] },
       { question: tr('How do you source the data?', $language), paragraphs: [
         tr('We collect records from public registers, licensing lists and inspection reports. We save where each file came from and when we downloaded it.', $language),
         tr('Each file gets a checksum: a digital fingerprint that helps us identify the exact version we used and detect changes.', $language),

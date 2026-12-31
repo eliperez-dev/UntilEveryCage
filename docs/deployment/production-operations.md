@@ -44,6 +44,41 @@ before opening the HTTP listener. A failed warmup stops startup; the compact map
 feed warms in the background afterward. The `startup_facets_warmup` event records
 the outcome and duration without record data.
 
+## Optional basic analytics
+
+Plausible is off unless the public build has `VITE_PLAUSIBLE_DOMAIN` set.
+To enable it:
+
+1. Create a Plausible account and add **untileverycage.org**, without a protocol
+   or `www`. Choose the reporting timezone you want.
+2. In Render's web-service Environment settings, add
+   `VITE_PLAUSIBLE_DOMAIN=untileverycage.org`, then rebuild/deploy. This is a
+   public site identifier, not an API key. Render passes it to the Docker build;
+   changing it requires a new build. Leave it empty to disable analytics.
+3. In Plausible, add custom event goals named exactly **Data download clicked**
+   and **Public contribution sent**. No tracker snippet, API key, automatic
+   form/download tracking or hash-route tracking should be added.
+4. After the domain cutover, visit the new domain and check its Plausible
+   dashboard. Requests are deliberately disabled on localhost, private previews
+   and the Render preview address when the configured domain is the main site.
+
+The application uses the documented [Events API](https://plausible.io/docs/events-api).
+Page URLs are fixed labels such as `/map`, `/record` and `/data`, without IDs,
+queries or fragments. Referrers include only the website hostname. It counts
+download clicks, not completed transfers; a public-contribution event follows
+successful intake, not moderator publication. Private queues, tracking/email
+links, problem reports and private form contents are excluded. Browser Do Not
+Track and Global Privacy Control disable requests. Blocking/failing analytics
+does not affect normal operation; no retries or ad-blocker bypass is used.
+
+Plausible still receives the network IP and browser headers and uses its own
+daily visitor-counting/session method; this is not a claim of anonymous network
+access or zero provider retention. See the [visitor privacy inventory](../governance/visitor-privacy-inventory.md)
+and [Plausible data policy](https://plausible.io/data-policy). Keep dashboard
+access private and review actual provider retention/account settings when
+activating it. Account setup and real dashboard delivery are separate from the
+mocked transport tests; a 202 response alone is not proof of dashboard ingestion.
+
 ## Configuration preflight
 
 Set secrets through the deployment platform's secret store or an equivalent

@@ -1,5 +1,9 @@
 // English source labels are the stable interface keys.
 export const es = {
+  "Do you use visitor analytics?": "¿Utilizan analítica de visitas?",
+  "When enabled, Plausible receives public page types, basic action counts and the referring website. We do not send searches, map coordinates, record IDs, private links or form contents.": "Cuando está activado, Plausible recibe tipos de páginas públicas, recuentos de acciones básicas y el sitio web de procedencia. No enviamos búsquedas, coordenadas del mapa, identificadores de registros, enlaces privados ni contenido de formularios.",
+  "Plausible receives your IP address and browser information to estimate visits and location. We add no analytics cookies or persistent visitor ID, and respect Do Not Track and Global Privacy Control.": "Plausible recibe tu dirección IP e información del navegador para estimar las visitas y la ubicación. No añadimos cookies de analítica ni un identificador persistente de visitante, y respetamos Do Not Track y Global Privacy Control.",
+  "Plausible data policy": "Política de datos de Plausible",
   "USDA Filters": "Filtros del USDA",
   "Currently Active": "Filtros activos",
   "Volume": "Volumen",

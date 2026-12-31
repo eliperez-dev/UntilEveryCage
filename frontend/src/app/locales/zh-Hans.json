@@ -1993,5 +1993,9 @@
   "Help by finding public sources, correcting records, testing the site or contributing code.": "你可以帮助寻找公开来源、纠正记录、测试网站或贡献代码。",
   "Private note for moderators": "给版主的私人备注",
   "This is a private note that only the project moderators will receive.": "这条私人备注只有项目版主会收到。",
-  "facilities at this location": "处设施位于此位置"
+  "facilities at this location": "处设施位于此位置",
+  "Do you use visitor analytics?": "你们使用访客分析吗？",
+  "When enabled, Plausible receives public page types, basic action counts and the referring website. We do not send searches, map coordinates, record IDs, private links or form contents.": "启用后，Plausible 会收到公开页面类型、基本操作次数和来源网站。我们不会发送搜索内容、地图坐标、记录编号、私人链接或表单内容。",
+  "Plausible receives your IP address and browser information to estimate visits and location. We add no analytics cookies or persistent visitor ID, and respect Do Not Track and Global Privacy Control.": "Plausible 会收到你的 IP 地址和浏览器信息，以估算访问量和大致位置。我们不添加分析 Cookie 或持久访客标识，并尊重 Do Not Track 和 Global Privacy Control。",
+  "Plausible data policy": "Plausible 数据政策"
 }
