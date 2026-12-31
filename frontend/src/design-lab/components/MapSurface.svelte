@@ -2796,7 +2796,7 @@
   {#each overlapKeyboardMarkers as marker (marker.id)}
     <button class="overlap-keyboard-marker" type="button" data-overlap-key={marker.id}
       style:left={`${marker.point.x}px`} style:top={`${marker.point.y - 22}px`}
-      aria-label={`${marker.count.toLocaleString($language)} ${tr('Records at this map point', $language)}`}
+      aria-label={`${marker.count.toLocaleString($language)} ${tr('facilities at this location', $language)}`}
       aria-expanded={!!overlapList?.anchor && overlapList.triggerId === marker.id} aria-controls={overlapList?.anchor ? 'public-overlap-panel' : undefined}
       tabindex={overlapList?.anchor ? -1 : 0} onclick={() => openOverlapBadge(marker.id)}></button>
   {/each}

@@ -19,7 +19,10 @@ describe('tile-local native parent metadata', () => {
     const shared = { ...data, features: data.features.slice(0, 3).map((feature, i) => ({ ...feature,
       geometry: { type: 'Point' as const, coordinates: [-121.8, 37.2] },
       properties: { key: `shared-${i}`, weight: 1, __uecSharedPointKey: 'shared-0', __uecSharedPointCount: cluster ? 9 : 3 } })) };
-    const native = installNativeClusterMetadata(new GeoJSONVT(shared, { ...options, cluster }));
+    // Match MapLibre's default 128px buffer in its 8192-unit tiles. Western
+    // points also have a wrapped-world copy inside the native index.
+    const nativeOptions = { ...options, cluster, extent: 8192, buffer: 2048 };
+    const native = installNativeClusterMetadata(new GeoJSONVT(shared, nativeOptions));
     const snapshot = cluster ? exportClusterIndex(native) : null;
     const features = tile(native, 10).features;
     expect(features).toHaveLength(1);
@@ -31,7 +34,11 @@ describe('tile-local native parent metadata', () => {
       expect(raw.features).toHaveLength(3);
       expect(raw.features.every((f: any) => !f.tags.sharedPointKey)).toBe(true);
     }
-    if (cluster) expect(exportClusterIndex(native)).toEqual(snapshot);
+    if (cluster) {
+      expect(exportClusterIndex(native)).toEqual(snapshot);
+      const restored = installNativeClusterMetadata(restoreClusterIndex(snapshot, () => new GeoJSONVT({ type: 'FeatureCollection', features: [] }, nativeOptions)) as GeoJSONVT);
+      expect(tile(restored, 10).features[0]).toMatchObject({ tags: { count: 3, representedCount: 3 } });
+    }
   });
   it('identifies known roots and rejects missing or malformed ancestry', () => {
     expect(nativeClusterParents({})).toBeUndefined();

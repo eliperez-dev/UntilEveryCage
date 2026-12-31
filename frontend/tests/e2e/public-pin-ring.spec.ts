@@ -3,8 +3,8 @@ import { installPublicPinFixture as install } from '../helpers/publicPinFixture'
 
 const point: [number, number] = [5, 45];
 const id = (i: number) => `550e8400-e29b-41d4-a716-${i.toString(16).padStart(12, '0')}`;
-async function clickPoint(page: Page, verticalOffset = 13) {
-  const p = await page.evaluate(({ coordinates, verticalOffset }) => { const m = (window as any).__UEC_LOCAL_PREVIEW_MAP__, p = m.project(coordinates), r = m.getCanvas().getBoundingClientRect(); return { x: r.x + p.x, y: r.y + p.y - verticalOffset }; }, { coordinates: point, verticalOffset });
+async function clickPoint(page: Page, verticalOffset = 13, coordinates: [number, number] = point) {
+  const p = await page.evaluate(({ coordinates, verticalOffset }) => { const m = (window as any).__UEC_LOCAL_PREVIEW_MAP__, p = m.project(coordinates), r = m.getCanvas().getBoundingClientRect(); return { x: r.x + p.x, y: r.y + p.y - verticalOffset }; }, { coordinates, verticalOffset });
   await page.mouse.click(p.x, p.y);
 }
 async function camera(page: Page) { return page.evaluate(() => { const m = (window as any).__UEC_LOCAL_PREVIEW_MAP__; return [m.getCenter().toArray(), m.getZoom(), m.getPitch(), m.getBearing()]; }); }
@@ -217,6 +217,28 @@ test('shared locations keep the teal pin and shadow below the clustering cutoff'
   await page.evaluate(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__.panBy([72, -36], { duration: 0 }));
   await expect(overlap(page)).toBeVisible();
   await expect(members(page)).toHaveCount(18);
+});
+
+for (const center of [[-118, 34], [145, -35]] as [number, number][]) test(`shared-location pin counts match their five members before and after cache restore at ${center[0]}`, async ({ page }) => {
+  await install(page, 5, 0, () => center, 0, center);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.locator('#map-clustering-choice').selectOption('on');
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  for (const restored of [false, true]) {
+    if (restored) await page.reload();
+    for (const zoom of [12, 4]) {
+      await page.waitForFunction(() => (window as any).__UEC_LOCAL_PREVIEW_MAP__?.isStyleLoaded());
+      await page.evaluate(zoom => (window as any).__UEC_LOCAL_PREVIEW_MAP__.jumpTo({ zoom }), zoom);
+      await expect.poll(() => page.evaluate(() => {
+        const map = (window as any).__UEC_LOCAL_PREVIEW_MAP__;
+        return map.queryRenderedFeatures({ layers: ['v1-source-pins'] }).map((feature: any) => Number(feature.properties.representedCount ?? feature.properties.count));
+      })).toEqual([5]);
+      await clickPoint(page, 22, center);
+      await expect(members(page)).toHaveCount(5);
+      await expect(page.getByRole('heading', { name: '5 facilities at this location', exact: true })).toBeVisible();
+      await overlap(page).getByRole('button', { name: 'Close overlapping records' }).click();
+    }
+  }
 });
 
 test('new query membership clears the old overlap and count', async ({ page }) => {

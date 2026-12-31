@@ -364,7 +364,10 @@ API schemas own supported fields. They are not additional roadmaps.
 - Municipality references join ordinary records in the same native `locations`
   source, geographic clusters and existing teal shared-point pin renderer.
   Co-located records use that renderer's count pin and shared member list;
-  singletons use the existing category pin. Selection highlights the IBGE administrative boundary, including
+  singletons use the existing category pin.
+  shared-point counts use unique facility identities, excluding wrapped-world
+  display copies. Their list heading reads “5 facilities at this location”.
+  Selection highlights the IBGE administrative boundary, including
   rural territory, with the approximation fill/red outline and a 3px border below
   every pin and cluster. The display anchor uses the largest polygon component's
   centroid, falling back to an interior point for holes/concavity. The original
@@ -785,7 +788,11 @@ Evidence starts with the existing record and the finding. New facility intake
 places the name and primary activity in the main form. Reports lead with the
 record or issue being reported. Secondary fields stay available under
 Additional details (optional). Keep draft values when it closes and reopen it
-to show and focus an invalid secondary field. Public posting and sharing
+to show and focus an invalid secondary field. The optional public username stays
+outside that disclosure, directly above the community-board posting checkbox.
+Supporting notes are labeled Private note for moderators, with the explanation
+“This is a private note that only the project moderators will receive.”
+Public posting and sharing
 permission stay visible beside submission. Explain that public posting requires
 moderator approval and clearing its checkbox keeps the submission private.
 Optional follow-up email stays visible at the bottom of the form. When email

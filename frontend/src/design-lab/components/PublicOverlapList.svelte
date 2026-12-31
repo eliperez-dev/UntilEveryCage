@@ -17,7 +17,7 @@
   } = $props();
 
   const frame = $derived(anchor ? overlapPanelFrame(bounds, anchor, members.length) : null);
-  const title = $derived(titleOverride ?? tr('Records at this map point', $language));
+  const title = $derived(titleOverride ?? tr('facilities at this location', $language));
   let list: HTMLUListElement;
   let labels = $state<Record<string, PublicPinSummary | null>>({});
   const queue: OverlapMember[] = [];

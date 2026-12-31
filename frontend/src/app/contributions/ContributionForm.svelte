@@ -164,10 +164,10 @@
     {#if errors.additionalSources}<span class="field-error" id="additional-sources-error" role="alert">{tr(errors.additionalSources, $language)}</span>{/if}
   </label>
   <div class="details-fields">
-    <label>{tr('For moderators only', $language)}
+    <label>{tr('Private note for moderators', $language)}
       <textarea name="private_note" bind:value={draft.privateNote} maxlength="2000" rows="2" aria-describedby="private-note-help"></textarea>
     </label>
-    <p id="private-note-help" class="field-help">{tr('This private note and your email are excluded from the public contribution.', $language)}</p>
+    <p id="private-note-help" class="field-help">{tr('This is a private note that only the project moderators will receive.', $language)}</p>
   </div>
 {/snippet}
 
@@ -287,7 +287,6 @@
       <details class="optional-details" bind:open={detailsOpen}>
         <summary>{tr('Additional details (optional)', $language)}</summary>
         <div class="optional-fields">
-          {#if moderatorName || publicPost || (canPost && errors.publicUsername)}{@render identity()}{/if}
           {#if kind === 'facility'}{@render geography()}{:else if kind === 'general'}{@render country()}{/if}
           {#if kind !== 'bug' && kind !== 'evidence'}{@render source()}{/if}
           {#if kind === 'general' || kind === 'evidence'}{@render supportingDetails()}{/if}
@@ -299,7 +298,6 @@
       </details>
     {:else}
       <div class="lead-fields">
-        {#if publicPost}{@render identity()}{/if}
         {#if kind === 'evidence' || kind === 'general'}
           {@render titleField(false)}
           <p class="field-help">{tr(kind === 'general' ? 'Questions, ideas and notes for Community.' : 'Approved contributions can appear on the facility record and in Community.', $language)}</p>
@@ -330,6 +328,7 @@
     {/if}
 
     {#if canPost}
+      {@render identity()}
       <div class="publication-consent">
         <label class="consent">
           <input type="checkbox" bind:checked={draft.publicationConsent} aria-describedby="publication-consent-help" />

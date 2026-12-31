@@ -28,7 +28,13 @@ function linksFor(fields: Fields) {
     links = { parents: new Map(), points: new Map(), shared: new Map() };
     fields.points.forEach((point, i) => {
       const key = pointKey(point.tags, point.id);
-      if (typeof key === 'string' || typeof key === 'number') links!.points.set(key, i);
+      if (typeof key === 'string' || typeof key === 'number') {
+        const alreadyCounted = links!.points.has(key);
+        links!.points.set(key, i);
+        // Wrapped-world copies draw the same facility in another world tile.
+        // Keep their ancestry, but count each facility only once.
+        if (alreadyCounted) return;
+      }
       const shared = point.tags?.__uecSharedPointKey;
       if (typeof shared === 'string' && shared) links!.shared.set(shared, (links!.shared.get(shared) ?? 0) + 1);
     });
