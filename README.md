@@ -1,110 +1,46 @@
 # Until Every Cage is Empty
 
-An interactive, data-driven map exposing the **global** infrastructure of animal exploitation.
-[Live website.](https://www.untileverycage.org/)
+Until Every Cage is Empty is an independent, open-source map and public records database documenting where animals are bred, confined, used in research, processed, and slaughtered. It helps activists, journalists, researchers, and anyone curious about this system find facilities and follow the evidence behind each record.
 
-![alt text](https://github.com/eliperez-dev/UntilEveryCage/blob/master/static/assets/icon.png)
+[Live Webiste](https://untileverycage.org/)
 
-### Their Power is Secrecy. Our Power is Information.
+## What you can do
 
-The animal agriculture industry's power is built on a foundation of propaganda and secrecy. This project is a tool designed to shatter that secrecy. It is not a directory; it is a blueprint of an industrial atrocity. By consolidating publicly available data into a single, accessible map, we aim to provide a resource for activists, journalists, and researchers to investigate, document, and ultimately dismantle this system of violence.
+- **Find facilities.** Search by name, place, activity, or record ID. Filter by activity, country, or source. The results list also includes records without a map point.
+- **Check the evidence.** See what the source reported, how the location was determined, and whether published connections are exact or inferred. Some U.S. research records link to USDA APHIS annual and inspection reports.
+- **Share or download records.** Copy a link to a record in a specific release, browse past releases, download a CSV by country or source, or query the [public API](docs/api/README.md).
 
-## Key Features
+The [October 31, 2026 release](docs/PRODUCT-READINESS.md#live-deployment) includes **149,091 records from 22 sources across 33 countries**, with **116,840 mapped records**. Coverage varies by country and activity, and a facility can appear in multiple sources.
 
-* **Multi-Layer Interactive Map:** Visualizes tens of thousands of facilities across the globe on distinct, toggleable layers.
-* **Comprehensive Data:** Integrates multiple public datasets from government bodies worldwide, such as:
-    * **Slaughterhouses & Processing Plants** (USDA in the U.S., BVL in Germany, FSA in the UK)
-    * **Animal Research Laboratories** (APHIS in the U.S.)
-    * **Farms/Breeders, Dealers, & Exhibitors** (APHIS in the U.S.)
-* **Detailed Facility Information:** Click on any pin to view detailed information, including names, addresses, certificate numbers, operational data, and license types.
-* **Powerful Filtering:** Filter the entire dataset by country and region (state, province, etc.) to focus on local and international infrastructure.
-* **Performance Optimized:** The map uses marker clustering to handle thousands of data points smoothly, and the backend utilizes compression for fast initial load times.
-* **Shareable Views:** The URL automatically updates as you pan, zoom, and filter, allowing you to share a link to a specific view for collaboration or reporting.
+## How it’s built
 
-## Technology Stack
+- **Frontend:** Svelte 5, TypeScript, and Vite. MapLibre GL JS renders the map and clusters points in the browser from a compact, release-specific feed.
+- **Backend:** Rust and Axum serve the compiled frontend and the `/api/v2` REST API. PostgreSQL with PostGIS stores the approved releases and supports spatial queries.
+- **Data pipeline:** Python tools and source-specific adapters collect and normalize records. The pipeline prepares reviewed releases for the public API.
+- **Deployment:** A multi-stage Docker build packages the frontend and API together. The [operations guide](docs/deployment/production-operations.md) covers deployment, rollback, and recovery.
 
-This project is built with a focus on performance, transparency, and open-source principles.
+## Run it locally
 
-* **Backend API:** A high-performance RESTful API written in **Rust** using the **Axum** framework.
-* **Frontend:** A client-side application built with vanilla **HTML, CSS, and JavaScript**.
-* **Deployment:** Fully Dockerized for easy deployment on any platform (Railway, Fly.io, DigitalOcean, etc.).
-* **Mapping Library:** **Leaflet.js** is used for all mapping functionalities, with the **Leaflet.markercluster** plugin for performance.
-* **Data Processing:** A series of **Python** scripts using `pandas` and `selenium` were used to download, clean, geocode, and compile the source data.
+Use **Node.js 22**. From the repository root on `eli/v2`, run:
 
-## Running Locally
+```sh
+npm --prefix frontend ci
+npm --prefix frontend run dev
+```
 
-This project serves both the API and the frontend from a single high-performance Rust server.
+Open the [local sample-data map](http://localhost:5173/v2-preview/#/map?f1a=field). It runs without Rust or a database. Use the port Vite prints if `5173` is busy.
 
-### Prerequisites
+```sh
+npm --prefix frontend run check
+npm --prefix frontend test
+```
 
-* **Rust:** [rust-lang.org](https://www.rust-lang.org/tools/install) (for running without Docker)
-* **Docker** (optional, for containerized running)
+For API or database work, use the approved **v0 Early Access** dataset on a disposable PostgreSQL/PostGIS copy. The [development guide](docs/development.md) covers setup and integration tests. The [architecture guide](docs/architecture/README.md) shows where the map, API, and pipeline code live.
 
-### Option 1: Running with Cargo (Recommended for dev)
+## Contribute
 
-1.  **Clone the repository:**
-    ```bash
-    git clone https://github.com/eliperez-dev/UntilEveryCage.git
-    cd UntilEveryCage
-    ```
+Use the [Contribute form](https://untileverycage.onrender.com/#/contribute) to suggest a facility, submit evidence, or report a correction, duplicate, or privacy concern. Community posts and replies are moderated, and changes to the curated dataset go through a separate review. Share public source leads, bug reports, and pull requests on [GitHub](https://github.com/eliperez-dev/UntilEveryCage). For private concerns, email **untileverycageproject@protonmail.com**.
 
-2.  **Run the server:**
-    The server will compile and start listening on port 8000.
-    ```bash
-    cargo run
-    ```
+## License and credits
 
-3.  **View the app:**
-    Open [http://localhost:8000](http://localhost:8000) in your browser.
-
-### Option 2: Running with Docker
-
-1.  **Build the image:**
-    ```bash
-    docker build -t heatmap-backend .
-    ```
-
-2.  **Run the container:**
-    ```bash
-    docker run -p 8000:8000 heatmap-backend
-    ```
-
-3.  **View the app:**
-    Open [http://localhost:8000](http://localhost:8000) in your browser.
-
-## Deployment
-
-This project includes a `Dockerfile` optimized for production (multi-stage build). You can deploy it to any provider that supports Docker.
-
-
-## How to Contribute
-
-This is a living project, and collaboration is vital to its success. We welcome contributions of all kinds.
-
-* **Contributing International Data:** A primary goal is to expand our global coverage. If you know of a public, official dataset for your country, please open an "Issue" with a link to the source. We welcome help in sourcing, cleaning, and integrating new datasets.
-* **Reporting Bugs or Data Errors:** If you find a bug on the website or see data that seems incorrect, please open an "Issue" on our GitHub repository. Provide as much detail as possible.
-* **Suggesting Features:** Have an idea for a new feature? We'd love to hear it. Open an "Issue" and label it as an "enhancement."
-* **Contributing Code:** If you are a developer, feel free to fork the repository and submit a pull request with your changes. Please try to adhere to the existing code style.
-
-## License
-
-The source code for this project is licensed under the **GNU Affero General Public License v3.0 (AGPLv3)**.
-
-This is a "copyleft" license, which means that any derivative work (e.g., if you run a modified version of this code on your own public-facing website) must also be open-sourced under the same AGPLv3 license. This ensures the project and its derivatives remain free and open for the entire community, preventing corporate co-opting. You can read the full license text in the `LICENSE` file.
-
-The compiled data presented on this map is licensed separately under a <a href="http://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License</a>. The full text of this license can be found in the `DATA_LICENSE` file.
-
-## Acknowledgements
-
-This project stands on the shoulders of giants and is inspired by the vital work of other activist projects, including:
-
-* [FinalNail.com](https://finalnail.com/)
-* [ADAPTT](https://www.adaptt.org/)
-* The countless activists and undercover investigators who risk their safety to expose the truth.
-* The open-source contributors who help expand this project's reach by adding data from around the world.
-
-## Contact
-
-For questions, suggestions, or to contribute directly, please send a secure email to: **untileverycageproject@protonmail.com**
-
-### Until every cage is empty
+The code is licensed under [AGPL-3.0-or-later](LICENSE) and the project’s data compilation under [CC BY-NC-SA 4.0](DATA_LICENSE). Upstream records retain their own terms. The project was inspired by [Final Nail](https://finalnail.com/), and the landing-page counter was adapted from [ADAPTT](https://www.adaptt.org/).
