@@ -14,6 +14,11 @@ The [October 31, 2026 release](docs/PRODUCT-READINESS.md#live-deployment) includ
 
 <a name="maintainer-guides"></a>
 
+Maintainer guides: [Project roadmap](docs/PRODUCT-READINESS.md) ·
+[Development](docs/development.md) · [Architecture](docs/architecture/README.md) ·
+[Data and sources](docs/countries/README.md) ·
+[Operations](docs/deployment/production-operations.md) · [Data policy](docs/ETHICS.md).
+
 ## How it’s built
 
 - **Frontend:** Svelte 5, TypeScript, and Vite. MapLibre GL JS renders the map and clusters points in the browser from a compact, release-specific feed.

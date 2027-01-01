@@ -223,22 +223,20 @@ test('landing shared navigation preserves map context without loading map data',
   await expect(nav.getByRole('link', { name: 'Map', exact: true })).toHaveAttribute('href', mapHref);
   await expect(nav.getByRole('link', { name: 'Data', exact: true })).toHaveAttribute('href', `#/database/downloads?map=${encodeURIComponent(mapHref)}`);
   await expect(nav.getByRole('link', { name: 'Community', exact: true })).toHaveAttribute('href', `#/community?map=${encodeURIComponent(mapHref)}`);
-  await expect(page.locator('.hero-guide').getByRole('link')).toHaveAttribute('href', `#/about?tab=how-to-use&map=${encodeURIComponent(mapHref)}`);
-  await expect(page.getByRole('link', { name: 'How to contribute', exact: true })).toHaveAttribute('href', `#/about?tab=contribute&map=${encodeURIComponent(mapHref)}`);
+  await expect(nav.getByRole('link', { name: 'About', exact: true })).toHaveAttribute('href', `#/about?map=${encodeURIComponent(mapHref)}`);
+  await expect(page.getByRole('contentinfo', { name: 'Project information', exact: true }).getByRole('link', { name: 'Data reuse terms', exact: true }))
+    .toHaveAttribute('href', `#/database/downloads?focus=terms&map=${encodeURIComponent(mapHref)}`);
   await expect(page.getByRole('link', { name: 'Open the map', exact: true }).first()).toHaveAttribute('href', mapHref);
   await expect(page.locator('.maplibregl-map:not(.hero-example .maplibregl-map)')).toHaveCount(0);
   expect(onlyLandingRequests(apiRequests)).toBe(true);
 });
 
-test('landing guide links open the matching About sections', async ({ page }) => {
+test('landing footer opens the data reuse terms', async ({ page }) => {
   await page.goto('./?lang=en#/');
-  await page.locator('.hero-guide').getByRole('link').click();
-  await expect(page.locator('.about-tabs [aria-current="page"]')).toHaveText('How to use');
-  await expect(page.getByRole('heading', { name: 'How to use the map', exact: true })).toBeVisible();
-  await page.goBack();
-  await page.getByRole('link', { name: 'How to contribute', exact: true }).click();
-  await expect(page.locator('.about-tabs [aria-current="page"]')).toHaveText('Contribute');
-  await expect(page.getByRole('heading', { name: 'Where we’re heading', exact: true })).toBeAttached();
+  await page.getByRole('contentinfo', { name: 'Project information', exact: true }).getByRole('link', { name: 'Data reuse terms', exact: true }).click();
+  await expect(page.locator('#data-reuse-title')).toBeVisible();
+  await expect(page.locator('#data-reuse-title')).toBeFocused();
+  await expect(page).toHaveURL(/#\/database\/downloads\?focus=terms/);
 });
 
 test('landing shows release-scoped totals and category shortcuts without fetching the full facility list or requesting device location', async ({ page }) => {
