@@ -942,6 +942,12 @@
     if (!isPlainLinkClick(event)) return;
     const context = resultBrowseContext(id, fromPhone);
     if (!context) return;
+    if ($mobileLayout) {
+      finishTip('record-preview');
+      finishTip('full-record');
+      recordResultBrowse.set(context);
+      return;
+    }
     openRecordPanel(id, event, context, true);
   }
   function openPinPanel(id: string, event: MouseEvent) {
@@ -1569,8 +1575,8 @@
           <div class="summary-record-actions">
             <a class="summary-record-link" href={recordHref}
               onclick={event => { if (!event.defaultPrevented) finishTip('full-record'); if (origin) rememberResults(id, event, origin.phoneSearch, origin.scrollTop); }}><RecordActionIcon kind="preview" /><span>{tr('Open full record', $language)}</span></a>
-            <a class="summary-record-link summary-side-link" href={recordHref}
-              onclick={event => openPinPanel(id, event)}>{tr('Open in panel', $language)}</a>
+            {#if !$mobileLayout}<a class="summary-record-link summary-side-link" href={recordHref}
+              onclick={event => openPinPanel(id, event)}>{tr('Open in panel', $language)}</a>{/if}
           </div>
           {#if visibleTip === 'full-record'}{@render mapTip('full-record')}{/if}
         {/if}
@@ -1616,7 +1622,7 @@
               {#if mode !== 'public-release' && (dataStatus === 'error' || dataStatus === 'unauthorized')}
                 <p class="search-error search-list-recovery" role="alert"><span>{tr(resultCount ? 'Search unavailable · showing previous results' : 'Search unavailable', $language)}</span>{#if onRetrySearch}<button type="button" disabled={listRefreshing} onclick={onRetrySearch}>{tr('Retry', $language)}</button>{/if}</p>
               {/if}
-              <MobileSearchRecords query={mapState.query} records={phoneRecords} selectedId={recordDrawer?.id ?? mapState.selectedId} onselect={choosePhoneRecord} recordhref={searchResultHref} onopenrecord={(id, event) => openResultPanel(id, event, true)} beforeRecords={showSearchSuggestions ? inlineSearchSuggestions : undefined} />
+              <MobileSearchRecords fullPage query={mapState.query} records={phoneRecords} selectedId={recordDrawer?.id ?? mapState.selectedId} onselect={choosePhoneRecord} recordhref={searchResultHref} onopenrecord={(id, event) => openResultPanel(id, event, true)} beforeRecords={showSearchSuggestions ? inlineSearchSuggestions : undefined} />
               {#if !listRefreshing && !searchRefining && !searchRefinementError && dataStatus === 'empty'}{@render noSearchResults()}{/if}
               {#if records.length > 0}<button type="button" class="load-more" onclick={showPhoneResults}>{tr('Show results', $language)}</button>{/if}
             </div>
@@ -1763,7 +1769,7 @@
               ? "record"
               : "records"} from this map reference. Members remain private-preview
             records.
-          </p>{/if}{#if publicMap}<MobileSearchRecords query={mapState.query} records={aggregateRecords} selectedId={recordDrawer?.id ?? mapState.selectedId} onselect={selectSearchRecord} recordhref={searchResultHref} onopenrecord={openResultPanel} beforeRecords={!phoneSearchOpen && !aggregateOpen && showSearchSuggestions ? inlineSearchSuggestions : undefined} />{:else}<RecordList
+          </p>{/if}{#if publicMap}<MobileSearchRecords fullPage={$mobileLayout} query={mapState.query} records={aggregateRecords} selectedId={recordDrawer?.id ?? mapState.selectedId} onselect={selectSearchRecord} recordhref={searchResultHref} onopenrecord={openResultPanel} beforeRecords={!phoneSearchOpen && !aggregateOpen && showSearchSuggestions ? inlineSearchSuggestions : undefined} />{:else}<RecordList
           records={aggregateRecords}
           selectedId={mapState.selectedId}
           onselect={selectSearchRecord}

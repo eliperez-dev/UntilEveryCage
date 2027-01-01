@@ -197,9 +197,10 @@ test('phone search teaches Filters and retires the two result actions independen
   await expect(summary.getByRole('link', { name: 'Open full record' })).toBeVisible();
   await summary.getByRole('button', { name: 'Close record detail' }).click();
   await expect(tip('record-preview')).toBeVisible();
-  await page.getByRole('link', { name: /^Preview record:/ }).first().click();
-  await expect(page.getByRole('region', { name: 'Facility record', exact: true })).toBeVisible();
-  await expect.poll(completed).toEqual(expect.arrayContaining(['legend', 'search', 'filters', 'result-location', 'record-preview']));
+  await page.getByRole('link', { name: /^Open full record:/ }).first().click();
+  await expect(page).toHaveURL(/#\/records\//);
+  await expect(page.locator('.public-record > h1')).toBeVisible();
+  await expect.poll(completed).toEqual(expect.arrayContaining(['legend', 'search', 'filters', 'result-location', 'full-record']));
   await expect(page.getByRole('complementary', { name: 'Map tip', exact: true })).toHaveCount(0);
 });
 
@@ -829,4 +830,57 @@ for (const width of [320,390]) test(`keyboard animation keeps the map fixed at $
   await expect(icon).toHaveCSS('box-shadow','none');
   await resize(originalHeight-30,0);
   await resize(originalHeight,0,true);
+});
+
+for (const action of ['name', 'icon', 'results sheet'] as const) test('mobile search opens full records and restores results via ' + action, async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { calls } = await install(page);
+  await page.route('**/health/live', route => route.fulfill({ json: { application_version: '2.0.0' } }));
+  await page.route('**/api/community/contributions?**', route => route.fulfill({ json: { contributions: [], next_cursor: null, total_count: 0 } }));
+  await page.goto('./#/map?release_id=' + release + '&list=open&country=US&category=slaughter&lat=38.8&lon=-94.45&z=8');
+  const query = page.getByRole('combobox', { name: 'Search across public release records' });
+  await query.fill('Synthetic facility');
+  let results = page.locator('.phone-search-results');
+  await expect.poll(() => calls.filter(call => call.path === '/api/v2/locations' && call.params.q === 'Synthetic facility').length).toBe(1);
+  await expect(results.locator('[data-record-id]')).toHaveCount(20);
+  await expect(results.locator('a.full-record')).toHaveCount(20);
+  if (action === 'results sheet') {
+    await query.press('Enter');
+    results = page.locator('.list-content');
+    await expect(results.locator('a.full-record')).toHaveCount(20);
+  }
+  await expect(results.getByRole('link', { name: /^Preview record:/ })).toHaveCount(0);
+  await expect.poll(() => results.evaluate(node => node.scrollHeight - node.clientHeight)).toBeGreaterThan(0);
+  await results.evaluate(node => { node.scrollTop = 400; });
+  const row = results.locator('[data-record-id]').nth(15);
+  const opener = row.locator(action === 'icon' ? '.full-record' : 'a.record-label');
+  await opener.scrollIntoViewIfNeeded();
+  const scrollTop = await results.evaluate(node => node.scrollTop);
+  expect(scrollTop).toBeGreaterThan(0);
+  const facilityId = await row.getAttribute('data-record-id');
+  await page.waitForFunction(() => {
+    const map = (window as unknown as { __UEC_LOCAL_PREVIEW_MAP__?: MapLibreMap }).__UEC_LOCAL_PREVIEW_MAP__;
+    return map?.getSource('locations') && map.isSourceLoaded('locations') && !map.isMoving();
+  });
+  const beforeHash = new URL(page.url()).hash;
+  const listRequests = () => calls.filter(call => call.path === '/api/v2/locations').length;
+  const feedRequests = () => calls.filter(call => call.path === '/api/v2/map/feed').length;
+  const beforeRequests = listRequests();
+  await opener.click();
+  await expect(page).toHaveURL(new RegExp('#/records/' + facilityId));
+  await expect(page.locator('.public-record > h1')).toBeVisible();
+  await expect(page.locator('.map-record-panel')).toHaveCount(0);
+  if (action === 'name') await page.goBack();
+  else await page.getByRole('link', { name: 'Back to map', exact: true }).click();
+  await expect(results).toBeVisible();
+  await expect(query).toHaveValue('Synthetic facility');
+  await expect.poll(() => results.evaluate(node => node.scrollTop)).toBeCloseTo(scrollTop, 0);
+  expect(new URL(page.url()).hash).toBe(beforeHash);
+  expect(listRequests()).toBe(beforeRequests);
+  expect(feedRequests()).toBe(1);
+  // The separate pin action still opens a summary with one full-record action.
+  await row.getByRole('button', { name: /^Show on map:/ }).click();
+  await expect(page.locator('.map-summary').getByRole('link', { name: 'Open full record', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open in panel', exact: true })).toHaveCount(0);
+  await expect(page.locator('.map-record-panel')).toHaveCount(0);
 });

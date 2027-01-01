@@ -45,9 +45,9 @@ for (const canonicalName of [null, 'Name not provided'] as const) test(`unmapped
   const result = page.locator(`[data-record-id="${id}"]`);
   await expect(result.locator('strong')).toHaveText(name);
   await expect(result).toContainText(de['Unmapped']);
-  await result.getByText(name, { exact: true }).click();
+  await result.locator('a.record-label').click();
   await expect(page.locator('.map-summary, .map-record-panel')).toHaveCount(0);
-  await result.locator('.full-record').click();
+  await expect(page).toHaveURL(new RegExp(`#/records/${id}`));
   await expect(page.locator('.public-record > h1')).toContainText(name);
   await expect(page.locator('.public-record .location-preview')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

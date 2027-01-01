@@ -58,7 +58,7 @@ async function clickPin(page: Page) {
   await page.mouse.click(pixel.x, pixel.y);
 }
 
-for (const width of [1440, 390]) test(`pin opens the existing floating record without opening search at ${width}px`, async ({ page }, testInfo) => {
+for (const width of [1440, 390]) test(`pin offers ${width === 390 ? 'only the full page on mobile' : 'the floating record on desktop'} at ${width}px`, async ({ page }, testInfo) => {
   await page.setViewportSize({ width, height: 900 });
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -69,6 +69,20 @@ for (const width of [1440, 390]) test(`pin opens the existing floating record wi
   await expect(summary.locator('strong')).toHaveText('Synthetic pin facility');
   const full = summary.getByRole('link', { name: 'Open full record', exact: true });
   const side = summary.getByRole('link', { name: 'Open in panel', exact: true });
+  if (width === 390) {
+    await expect(side).toHaveCount(0);
+    await expect(summary.locator('.summary-record-actions a')).toHaveCount(1);
+    await full.click();
+    await expect(page).toHaveURL(new RegExp(`#/records/${id}`));
+    await expect(page.locator('.public-record > h1')).toHaveText('Synthetic pin facility');
+    await expect(page.locator('.map-record-panel')).toHaveCount(0);
+    await page.getByRole('link', { name: 'Back to map', exact: true }).click();
+    await expect(summary.locator('strong')).toHaveText('Synthetic pin facility');
+    await expect(side).toHaveCount(0);
+    expect(state.feeds).toBe(1);
+    expect(errors).toEqual([]);
+    return;
+  }
   await expect(side).toBeVisible();
   await expect(side).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   await expect(full).toHaveCSS('background-color', 'rgb(38, 36, 33)');

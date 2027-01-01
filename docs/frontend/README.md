@@ -254,13 +254,17 @@ Setup and limitations belong in [production operations](../deployment/production
   Open full record is a slim, dark button with a magnifying-glass icon in the
   white pin popup, with a larger touch target on touch devices. It opens the release-pinned page for
   location methods and coordinates, source evidence, and connections.
-  A smaller white Open in panel action shares the same row and opens the existing
+  On desktop, a smaller white Open in panel action shares the same row and opens the existing
   floating record viewer. It preserves the current search visibility and supports
   pins outside the loaded result page without borrowing unrelated result pagination.
   Each search result shows its name, locality, activity and actions. Hover
   highlights the row. The pin button closes the record panel, keeps the results
   open and shows the pin summary. Preview record (the magnifying glass)
-  opens the floating record viewer and jumps the map to the record. The viewer
+  opens the floating record viewer and jumps the map to the record on desktop.
+  On phones (at most 40rem wide), both the result name and magnifying glass open
+  the full record page. Back restores the search, filters, list scroll and map
+  camera. The separate pin button still opens the map summary. Phone pin popups
+  offer only Open full record; omit Open in panel. The desktop viewer
   puts the drag grip, Close Record, Open full page, Copy link and any available
   Previous and Next actions in one toolbar. Open full page keeps its text label
   at narrow widths. The paper fills the viewer. The
