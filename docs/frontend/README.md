@@ -94,10 +94,11 @@ Setup and limitations belong in [production operations](../deployment/production
   short manifesto states the project's moral position explicitly as a belief,
   welcomes learners, researchers and activists, and explains traceable evidence
   and visible location limits without claiming independent verification of every
-  record. Community copy invites documents, corrections and local context.
-  A small hero link opens About's How to use guide. The contribution invitation
-  links to About's Contribute guide and briefly states wider coverage, stronger
-  evidence and better research/activism tools as ambitions, not shipped features.
+  record. The landing page omits the introductory guide link, contribution/ambition
+  section, separate evidence-principles block, Source code links, and visible
+  South America caption. Keep the collage's descriptive alt text and map attribution.
+  Use the shared project footer with contact/resource links, licence/reuse terms,
+  credits and application version, as on the other public pages.
   An uncropped collage of individual
   pins in North America, Europe, and Oceania and municipality references in
   South America appears above “What the map covers,” which lists compact
@@ -253,6 +254,9 @@ Setup and limitations belong in [production operations](../deployment/production
   Open full record is a slim, dark button with a magnifying-glass icon in the
   white pin popup, with a larger touch target on touch devices. It opens the release-pinned page for
   location methods and coordinates, source evidence, and connections.
+  A smaller white Open in panel action shares the same row and opens the existing
+  floating record viewer. It preserves the current search visibility and supports
+  pins outside the loaded result page without borrowing unrelated result pagination.
   Each search result shows its name, locality, activity and actions. Hover
   highlights the row. The pin button closes the record panel, keeps the results
   open and shows the pin summary. Preview record (the magnifying glass)

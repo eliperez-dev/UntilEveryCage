@@ -1997,5 +1997,6 @@
   "Do you use visitor analytics?": "Gebruiken jullie bezoekersstatistieken?",
   "When enabled, Plausible receives public page types, basic action counts and the referring website. We do not send searches, map coordinates, record IDs, private links or form contents.": "Indien ingeschakeld ontvangt Plausible openbare paginatypen, aantallen basisacties en de verwijzende website. We versturen geen zoekopdrachten, kaartcoördinaten, record-ID’s, privélinks of formulierinhoud.",
   "Plausible receives your IP address and browser information to estimate visits and location. We add no analytics cookies or persistent visitor ID, and respect Do Not Track and Global Privacy Control.": "Plausible ontvangt je IP-adres en browserinformatie om bezoeken en locatie te schatten. We voegen geen analysecookies of blijvende bezoekers-ID toe en respecteren Do Not Track en Global Privacy Control.",
-  "Plausible data policy": "Gegevensbeleid van Plausible"
+  "Plausible data policy": "Gegevensbeleid van Plausible",
+  "Open in panel": "Openen in paneel"
 }

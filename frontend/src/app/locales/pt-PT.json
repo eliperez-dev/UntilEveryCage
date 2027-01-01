@@ -1125,5 +1125,6 @@
   "Do you use visitor analytics?": "Utilizam estatísticas de visitas?",
   "When enabled, Plausible receives public page types, basic action counts and the referring website. We do not send searches, map coordinates, record IDs, private links or form contents.": "Quando ativado, o Plausible recebe tipos de páginas públicas, contagens de ações básicas e o site de origem. Não enviamos pesquisas, coordenadas do mapa, identificadores de registos, ligações privadas nem conteúdo de formulários.",
   "Plausible receives your IP address and browser information to estimate visits and location. We add no analytics cookies or persistent visitor ID, and respect Do Not Track and Global Privacy Control.": "O Plausible recebe o seu endereço IP e informações do navegador para estimar visitas e localização. Não adicionamos cookies de análise nem identificadores persistentes de visitantes e respeitamos Do Not Track e Global Privacy Control.",
-  "Plausible data policy": "Política de dados do Plausible"
+  "Plausible data policy": "Política de dados do Plausible",
+  "Open in panel": "Abrir no painel"
 }

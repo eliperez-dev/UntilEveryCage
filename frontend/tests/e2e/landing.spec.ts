@@ -13,6 +13,7 @@ const example = { facility_id: exampleId, canonical_name: 'Synthetic facility', 
   provenance_source_name: 'Synthetic source', provenance_source_url: 'https://example.test/source', provenance_retrieved_at: observed,
   source_rights_status: 'cleared', release_id: syntheticRelease, release_ruleset_version: 'synthetic-rules' };
 async function installLandingSummary(page: Page) {
+  await page.route('**/health/live', route => route.fulfill({ json: { application_version: '2.0.0' } }));
   await page.route(url => url.pathname === '/' || url.pathname === '/v2-preview/', async route => {
     if (!route.request().isNavigationRequest()) return route.fallback();
     const response = await route.fetch();
@@ -100,8 +101,26 @@ test('landing shows a source-backed satellite example without loading the intera
   ))).toBe(true);
   await expect(page.getByRole('heading', { name: 'Why we built this', exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Why we built this' })).toContainText('We believe this accepted suffering is one of the deepest moral failures of our time.');
-  await expect(page.getByRole('heading', { name: 'Public records. Traceable evidence. Clear limits.', exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Help make the picture clearer.', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Public records. Traceable evidence. Clear limits.', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Help make the picture clearer.', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'New here? Learn how to use the site.', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Source code', exact: true })).toHaveCount(0);
+  await expect(page.getByText('The South America panel shows municipality references.', { exact: true })).toHaveCount(0);
+  const footer = page.getByRole('contentinfo', { name: 'Project information', exact: true });
+  await expect(footer).toHaveCount(1);
+  await expect(footer).toContainText('An independent, open-source, ad-free project.');
+  for (const [name, href] of [
+    ['Contact', 'mailto:untileverycageproject@protonmail.com'],
+    ['GitHub', 'https://github.com/eliperez-dev/UntilEveryCage'],
+    ['Discord', 'https://discord.gg/wbdTHzAZ4b'],
+    ['Support the project', 'https://ko-fi.com/untileverycageisempty'],
+    ['Vegan resources', 'https://linktr.ee/veganresource'],
+    ['AGPLv3 or later', 'https://www.gnu.org/licenses/agpl-3.0.html'],
+    ['ADAPTT', 'https://www.adaptt.org/'],
+    ['Final Nail', 'https://finalnail.com/'],
+  ]) await expect(footer.getByRole('link', { name, exact: true })).toHaveAttribute('href', href);
+  await expect(footer.getByRole('link', { name: 'Data reuse terms', exact: true })).toHaveAttribute('href', /#\/database\/downloads\?focus=terms/);
+  await expect(footer.getByLabel('Application version')).toHaveText('v2.0.0');
   await expect(page.getByRole('heading', { name: 'What a record shows', exact: true })).toHaveCount(0);
   await expect(page.locator('.record-showcase, .scale-section, .scale-story')).toHaveCount(0);
   await expect(page.locator('.maplibregl-map:not(.hero-example .maplibregl-map)')).toHaveCount(0);
@@ -122,6 +141,11 @@ test('landing supports narrow screens, keyboard entry and reduced motion', async
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await expect(page.locator('.hero-photo')).toHaveCount(0);
   await expect(page.locator('.hero-example')).toBeVisible();
+  const footer = page.getByRole('contentinfo', { name: 'Project information', exact: true });
+  await footer.scrollIntoViewIfNeeded();
+  await expect(footer.getByRole('link', { name: 'Vegan resources', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.evaluate(() => window.scrollTo(0, 0));
   await expect(page.locator('.motion-toggle')).toHaveCount(0);
   // WebKit's default Tab policy omits links, even in plain HTML. Exercise the
   // skip action explicitly there, and retain the Tab-order check in Chromium.

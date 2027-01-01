@@ -942,6 +942,21 @@
     if (!isPlainLinkClick(event)) return;
     const context = resultBrowseContext(id, fromPhone);
     if (!context) return;
+    openRecordPanel(id, event, context, true);
+  }
+  function openPinPanel(id: string, event: MouseEvent) {
+    if (!isPlainLinkClick(event) || !publicReleaseId || !publicReleaseIdentity) return;
+    const results = resultBrowseContext(id, false);
+    const context = results ?? {
+      ids: [id], releaseId: publicReleaseId, releaseIdentity: publicReleaseIdentity,
+      returnMapHref: mapHref, phoneSearch: false, scrollTop: listContent?.scrollTop ?? 0,
+    };
+    // A map pin can be outside the loaded results. Open that verified record
+    // without paging through an unrelated search sequence.
+    openRecordPanel(id, event, context, mapState.listOpen, results ? browseSearchKey : '');
+  }
+  function openRecordPanel(id: string, event: MouseEvent, context: NonNullable<ReturnType<typeof resultBrowseContext>>, keepResults: boolean, searchKey = browseSearchKey) {
+    const fromPhone = context.phoneSearch;
     finishTip('record-preview');
     event.preventDefault();
     legendOpen = false;
@@ -949,9 +964,9 @@
     autocompleteOpen.set(false);
     if (fromPhone) closePhoneSearch();
     else searchInputElement()?.blur();
-    if (fromPhone || mapState.selectedId) dispatch({ type: 'results' });
+    if (fromPhone || mapState.selectedId) dispatch({ type: keepResults ? 'results' : 'close-workspace' });
     pendingRecordScroll = null;
-    recordDrawer = { ...context, id, searchKey: browseSearchKey };
+    recordDrawer = { ...context, id, searchKey };
     void tick().then(() => {
       if (recordDrawer?.id !== id || !recordPanel) return;
       resetRecordScroll();
@@ -1551,8 +1566,12 @@
           <p class="summary-locality">{popupLocality || tr('Location unavailable', $language)}</p>
           <p class="summary-category">{popupRecord.activityLabel ? tr(popupRecord.activityLabel, $language) : categoryName(popupRecord.categoryKey)}</p>
           {#if popupDescription}<p class="popup-description">{popupDescription}</p>{/if}
-          <a class="summary-record-link" href={recordHref}
-            onclick={event => { if (!event.defaultPrevented) finishTip('full-record'); if (origin) rememberResults(id, event, origin.phoneSearch, origin.scrollTop); }}><RecordActionIcon kind="preview" /><span>{tr('Open full record', $language)}</span></a>
+          <div class="summary-record-actions">
+            <a class="summary-record-link" href={recordHref}
+              onclick={event => { if (!event.defaultPrevented) finishTip('full-record'); if (origin) rememberResults(id, event, origin.phoneSearch, origin.scrollTop); }}><RecordActionIcon kind="preview" /><span>{tr('Open full record', $language)}</span></a>
+            <a class="summary-record-link summary-side-link" href={recordHref}
+              onclick={event => openPinPanel(id, event)}>{tr('Open in panel', $language)}</a>
+          </div>
           {#if visibleTip === 'full-record'}{@render mapTip('full-record')}{/if}
         {/if}
         </div>
@@ -1887,8 +1906,11 @@
   .landscape-summary .map-summary-content { padding: .55rem .65rem; }
   .landscape-summary .popup-description { max-height: 3em; }
   .map-summary a, .map-summary button { color: inherit; font: inherit; }
-  .map-summary .summary-record-link { --record-action-icon-size: .9375rem; display: flex; align-items: center; justify-content: center; gap: .4rem; box-sizing: border-box; width: 100%; min-height: 32px; margin-block-start: .65rem; padding: .3rem .6rem; border: 1px solid #262421; border-radius: 3px; background: #262421; color: #faf8f1; font-size: .8125rem; font-weight: 600; line-height: 1.35; text-decoration: none; }
+  .summary-record-actions { display: flex; align-items: center; gap: .4rem; margin-block-start: .65rem; }
+  .map-summary .summary-record-link { --record-action-icon-size: .9375rem; display: flex; flex: 1; align-items: center; justify-content: center; gap: .4rem; box-sizing: border-box; min-width: 0; min-height: 32px; padding: .3rem .6rem; border: 1px solid #262421; border-radius: 3px; background: #262421; color: #faf8f1; font-size: .8125rem; font-weight: 600; line-height: 1.35; text-align: center; text-decoration: none; }
   .map-summary .summary-record-link:hover { background: #44403a; border-color: #44403a; }
+  .map-summary .summary-side-link { flex: 0 1 auto; min-height: 28px; padding: .25rem .45rem; border-color: #d5d1c7; background: #fff; color: #262421; font-size: .75rem; }
+  .map-summary .summary-side-link:hover { background: #f0ece3; border-color: #6c6659; }
   .map-summary .summary-record-link:focus-visible { outline: 2px solid #262421; outline-offset: 2px; }
   @media (pointer: coarse) { .map-summary .summary-record-link { min-height: 44px; } }
   .summary-close { border: 0; background: none; cursor: pointer; }

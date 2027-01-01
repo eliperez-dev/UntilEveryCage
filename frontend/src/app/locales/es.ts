@@ -1679,6 +1679,7 @@ export const es = {
   "Where we’re heading": "Hacia dónde vamos",
   "We want to cover more countries, make evidence easier to follow, and build better tools for research, education and activism.": "Queremos abarcar más países, facilitar el seguimiento de las pruebas y crear mejores herramientas para la investigación, la educación y el activismo.",
   "Help by finding public sources, correcting records, testing the site or contributing code.": "Ayuda a encontrar fuentes públicas, corregir registros, probar el sitio o aportar código.",
+  "Open in panel": "Abrir en panel",
 } satisfies Record<string, string>;
 export type TranslationKey = keyof typeof es;
 export type LocaleMessages = Record<TranslationKey, string>;
