@@ -1,55 +1,50 @@
 # Until Every Cage is Empty
 
-An independent, open-source map of the infrastructure of animal exploitation.
+Until Every Cage is Empty is an independent, open-source map and public records database documenting where animals are bred, confined, used in research, processed, and slaughtered. It helps activists, journalists, researchers, and anyone curious about this system find facilities and follow the evidence behind each record.
 
-[Original website](https://untileverycage.org/) ·
-[V2 on Render](https://untileverycage.onrender.com/)
+[Live Website](https://untileverycage.org/)
 
-## Start here
+## What you can do
 
-Use the [pinned Node version](frontend/.node-version). From the repo root, run:
+- **Find facilities.** Search by name, place, activity, or record ID. Filter by activity, country, or source. The results list also includes records without a map point.
+- **Check the evidence.** See what the source reported, how the location was determined, and whether published connections are exact or inferred. Some U.S. research records link to USDA APHIS annual and inspection reports.
+- **Share or download records.** Copy a link to a record in a specific release, browse past releases, download a CSV by country or source, or query the [public API](docs/api/README.md).
 
-```powershell
+The [October 31, 2026 release](docs/PRODUCT-READINESS.md#live-deployment) includes **149,091 records from 22 sources across 33 countries**, with **116,840 mapped records**. Coverage varies by country and activity, and a facility can appear in multiple sources.
+
+<a name="maintainer-guides"></a>
+
+## How it’s built
+
+- **Frontend:** Svelte 5, TypeScript, and Vite. MapLibre GL JS renders the map and clusters points in the browser from a compact, release-specific feed.
+- **Backend:** Rust and Axum serve the compiled frontend and the `/api/v2` REST API. PostgreSQL with PostGIS stores the approved releases and supports spatial queries.
+- **Data pipeline:** Python tools and source-specific adapters collect and normalize records. The pipeline prepares reviewed releases for the public API.
+- **Deployment:** A multi-stage Docker build packages the frontend and API together. The [operations guide](docs/deployment/production-operations.md) covers deployment, rollback, and recovery.
+
+<a name="start-here"></a>
+
+## Run it locally
+
+Use **Node.js 22**. From the repository root on `eli/v2`, run:
+
+```sh
 npm --prefix frontend ci
 npm --prefix frontend run dev
 ```
 
-Open [the local fixture map](http://localhost:5173/v2-preview/#/map?f1a=field).
-It uses built-in sample records and needs no database. Use the port printed by
-Vite if 5173 is already in use. Run the frontend unit tests with
-`npm --prefix frontend test`. For work backed by published data, follow
-[Development](docs/development.md#approved-v0-development-baseline).
+Open the [local sample-data map](http://localhost:5173/v2-preview/#/map?f1a=field). It runs without Rust or a database. Use the port Vite prints if `5173` is busy.
 
-The [Svelte frontend](frontend/src/app/App.svelte) owns the pages,
-the [Rust API](src/main.rs) serves the public data, and the
-[pipeline](pipeline/ONBOARDING.md) prepares releases. V2 uses MapLibre and
-PostgreSQL/PostGIS. The legacy site and its tests live in `static/`.
+```sh
+npm --prefix frontend run check
+npm --prefix frontend test
+```
 
-## Maintainer guides
-
-| Guide | Use it to |
-| --- | --- |
-| [Project and roadmap](docs/PRODUCT-READINESS.md) | Understand the product, what is live, and what remains |
-| [Development](docs/development.md) | Run the app, set up approved data, and choose tests |
-| [Architecture](docs/architecture/README.md) | Follow the UI, API, data pipeline, and contracts |
-| [Data and sources](docs/countries/README.md) | Find source evidence, status, and the adapter workflow |
-| [Operations](docs/deployment/production-operations.md) | Deploy, roll back, restore, or respond to an incident |
-| [Data policy](docs/ETHICS.md) | Decide what can be collected, retained, and published |
+For API or database work, use the approved **v0 Early Access** dataset on a disposable PostgreSQL/PostGIS copy. The [development guide](docs/development.md) covers setup and integration tests. The [architecture guide](docs/architecture/README.md) shows where the map, API, and pipeline code live.
 
 ## Contribute
 
-Use the site's Contribute forms for facility tips, evidence, corrections,
-duplicates and privacy/removal requests. Software issues and code contributions
-can use [GitHub](https://github.com/eliperez-dev/UntilEveryCage).
-Private concerns can be sent to **untileverycageproject@protonmail.com**.
-Do not put sensitive evidence or credentials in public issues.
+Use the [Contribute form](https://untileverycage.onrender.com/#/contribute) to suggest a facility, submit evidence, or report a correction, duplicate, or privacy concern. Community posts and replies are moderated, and changes to the curated dataset go through a separate review. Share public source leads, bug reports, and pull requests on [GitHub](https://github.com/eliperez-dev/UntilEveryCage). For private concerns, email **untileverycageproject@protonmail.com**.
 
-## Licences and credits
+## License and credits
 
-Software is [AGPL-3.0-or-later](LICENSE). Project compilation rights use
-[CC BY-NC-SA 4.0](DATA_LICENSE); upstream records, dependencies and assets retain
-their own terms and attribution. See [source rights](docs/architecture/source-rights-decisions.md)
-for scope and recorded decisions.
-
-Counter adapted from [ADAPTT](https://www.adaptt.org/).
-Inspired by [Final Nail](https://finalnail.com/).
+The code is licensed under [AGPL-3.0-or-later](LICENSE) and the project’s data compilation under [CC BY-NC-SA 4.0](DATA_LICENSE). Upstream records retain their own terms. The project was inspired by [Final Nail](https://finalnail.com/), and the landing-page counter was adapted from [ADAPTT](https://www.adaptt.org/).
